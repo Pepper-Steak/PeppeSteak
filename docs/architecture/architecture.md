@@ -18,7 +18,7 @@ Proxmox VEを実行基盤として、VMの作成・起動停止と、Webサー�
 | --- | --- | --- |
 | 確認済み | 利用者・初期機能 | 少人数、VM作成・起動停止、WebのDNS・HTTPS公開 |
 | 確認済み | 実行基盤 | Proxmox VE |
-| 共有会話の前提 | DNS委任 | DDNSを持つ `example.com` に `iaas.example.com` をNS委任 |
+| 共有会話の前提 | DNS委任 | DDNSを持つ `tukushityann.net` に `iaas.tukushityann.net` をNS委任 |
 | 候補 | 権威DNS | PowerDNS Authoritative + gsqlite3 |
 | 候補 | 公開入口 | Caddy、ドメインごとのHTTPSとリバースプロキシ |
 | 提案 | 管理アプリ | UI + Backend API + 永続化した非同期処理 |
@@ -50,7 +50,7 @@ flowchart LR
     PVE -->|作成・起動・停止| VM[利用者VM / Webアプリ]
 
     Resolver[外部DNSリゾルバ] --> Parent[親ゾーンの権威DNS]
-    Parent -.->|iaas.example.com を委任| PDNS
+    Parent -.->|iaas.tukushityann.net を委任| PDNS
     Resolver -->|UDP / TCP 53| PDNS
     Browser[外部ブラウザ] -->|HTTPS / 公開IP| Caddy
     Caddy -->|内部IPとアプリのポート| VM
@@ -91,9 +91,9 @@ VM停止時は名前と割当を保持し、公開経路を停止する案とす
 VMの内部IPはCaddyの転送先として保持する。
 
 ```text
-公開DNS:  app01.iaas.example.com. CNAME example.com.
-DDNS:     example.com. A/AAAA <到達可能な自宅の公開アドレス>
-転送設定: app01.iaas.example.com → http://10.10.20.123:8080
+公開DNS:  app01.iaas.tukushityann.net. CNAME tukushityann.net.
+DDNS:     tukushityann.net. A/AAAA <到達可能な自宅の公開アドレス>
+転送設定: app01.iaas.tukushityann.net → http://10.10.20.123:8080
 ```
 
 これはDDNSへの追従を集約するための例。ゾーン頂点の名前を公開に使う場合など、CNAMEを使えないケースは別途設計する。

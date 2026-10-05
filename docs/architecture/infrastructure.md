@@ -46,30 +46,30 @@ VMネットワークからProxmox管理IPやplatform-vmの管理口へ自由に�
 
 ## DNSの責任分担
 
-親ゾーンは既存DNS事業者が持ち、子ゾーン `iaas.example.com` を自宅のPowerDNSへ委任する。
+親ゾーンは既存DNS事業者が持ち、子ゾーン `iaas.tukushityann.net` を自宅のPowerDNSへ委任する。
 PowerDNSには子ゾーンを作り、SOAと子ゾーン側のNSも設定する。
 親子のNSを一致させる。[RFC 1034のゾーン管理](https://www.rfc-editor.org/rfc/rfc1034.html#section-4.2.2)。
 
 ```dns
-; 親ゾーン example.com（既存DNS事業者）
-example.com.       IN A     <自宅の公開IPv4 / DDNS更新>
+; 親ゾーン tukushityann.net（既存DNS事業者）
+tukushityann.net.       IN A     <自宅の公開IPv4 / DDNS更新>
 ; IPv6で到達可能な場合のみAAAAも設定
-iaas.example.com.  IN NS    example.com.
+iaas.tukushityann.net.  IN NS    tukushityann.net.
 
-; 子ゾーン iaas.example.com（PowerDNS）
-iaas.example.com.        IN SOA   <運用時に設定>
-iaas.example.com.        IN NS    example.com.
-app01.iaas.example.com.  IN CNAME example.com.
-app02.iaas.example.com.  IN CNAME example.com.
+; 子ゾーン iaas.tukushityann.net（PowerDNS）
+iaas.tukushityann.net.        IN SOA   <運用時に設定>
+iaas.tukushityann.net.        IN NS    tukushityann.net.
+app01.iaas.tukushityann.net.  IN CNAME tukushityann.net.
+app02.iaas.tukushityann.net.  IN CNAME tukushityann.net.
 ```
 
 この例はレコードの役割を示すもので、そのまま投入する設定ではない。
-既存のNS名 `example.com` は維持する前提案。NSの参照先はA/AAAAを持つ名前にし、CNAMEにはしない。
-将来 `ns1.example.com` を専用にする場合は、DDNSと親子のNSをまとめて変更する。
+既存のNS名 `tukushityann.net` は維持する前提案。NSの参照先はA/AAAAを持つ名前にし、CNAMEにはしない。
+将来 `ns1.tukushityann.net` を専用にする場合は、DDNSと親子のNSをまとめて変更する。
 上記のNS名は委任される子ゾーンの外にあるため、名前解決に必要なA/AAAAは親ゾーン側で維持する。
 
-Web名を `example.com` へのCNAMEにすると、公開IPの変更はDDNS側に集約できる。
-ゾーン頂点 `iaas.example.com` はSOA/NSを持つためCNAMEにせず、公開に使うならA/AAAA更新などを設計する。
+Web名を `tukushityann.net` へのCNAMEにすると、公開IPの変更はDDNS側に集約できる。
+ゾーン頂点 `iaas.tukushityann.net` はSOA/NSを持つためCNAMEにせず、公開に使うならA/AAAA更新などを設計する。
 [CNAMEと他のデータの関係](https://www.rfc-editor.org/rfc/rfc1034.html#section-3.6.2)。
 
 公開DNSの役割はCaddyへ到達すること。VMの内部IPはBackendの管理データとCaddyの転送設定に保持する。
