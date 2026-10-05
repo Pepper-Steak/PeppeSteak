@@ -1,0 +1,11 @@
+{
+  "name": "@peppesteak/frontend",
+  "private": true,
+  "type": "module",
+  "description": "貸し手・借り手の管理 UI。フレームワークは未選定。",
+  "scripts": {
+    "lint": "biome check . --error-on-warnings",
+    "format": "biome format --write .",
+    "typecheck": "tsc --project tsconfig.json"
+  }
+}

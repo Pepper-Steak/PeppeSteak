@@ -1,0 +1,131 @@
+{
+  "$schema": "https://raw.githubusercontent.com/sverweij/dependency-cruiser/v18.5.0/src/schema/configuration.schema.json",
+  "forbidden": [
+    {
+      "name": "no-unresolved",
+      "severity": "error",
+      "from": {},
+      "to": {
+        "couldNotResolve": true
+      }
+    },
+    {
+      "name": "no-circular",
+      "severity": "error",
+      "from": {},
+      "to": {
+        "circular": true
+      }
+    },
+    {
+      "name": "domain-stays-in-domain",
+      "severity": "error",
+      "from": {
+        "path": "^frontend/src/domain/"
+      },
+      "to": {
+        "pathNot": "^frontend/src/domain/"
+      }
+    },
+    {
+      "name": "application-depends-inward",
+      "severity": "error",
+      "from": {
+        "path": "^frontend/src/application/"
+      },
+      "to": {
+        "pathNot": "^frontend/src/(application|domain)/"
+      }
+    },
+    {
+      "name": "infrastructure-depends-inward",
+      "severity": "error",
+      "from": {
+        "path": "^frontend/src/infrastructure/"
+      },
+      "to": {
+        "path": "^frontend/(main\\.ts|src/presentation/)"
+      }
+    },
+    {
+      "name": "presentation-uses-application",
+      "severity": "error",
+      "from": {
+        "path": "^frontend/src/presentation/"
+      },
+      "to": {
+        "path": "^frontend/(main\\.ts|src/(domain|infrastructure)/)"
+      }
+    },
+    {
+      "name": "product-does-not-import-e2e",
+      "severity": "error",
+      "from": {
+        "path": "^frontend/"
+      },
+      "to": {
+        "path": "^e2e/"
+      }
+    },
+    {
+      "name": "e2e-uses-public-surfaces",
+      "severity": "error",
+      "from": {
+        "path": "^e2e/"
+      },
+      "to": {
+        "path": "^(frontend|backend)/"
+      }
+    },
+    {
+      "name": "identity-domain-is-isolated",
+      "severity": "error",
+      "from": {
+        "path": "^frontend/src/(domain|application|infrastructure|presentation)/identity/"
+      },
+      "to": {
+        "path": "^frontend/src/domain/",
+        "pathNot": "^frontend/src/domain/identity/"
+      }
+    },
+    {
+      "name": "lending-domain-is-isolated",
+      "severity": "error",
+      "from": {
+        "path": "^frontend/src/(domain|application|infrastructure|presentation)/lending/"
+      },
+      "to": {
+        "path": "^frontend/src/domain/",
+        "pathNot": "^frontend/src/domain/lending/"
+      }
+    },
+    {
+      "name": "compute-domain-is-isolated",
+      "severity": "error",
+      "from": {
+        "path": "^frontend/src/(domain|application|infrastructure|presentation)/compute/"
+      },
+      "to": {
+        "path": "^frontend/src/domain/",
+        "pathNot": "^frontend/src/domain/compute/"
+      }
+    },
+    {
+      "name": "publication-domain-is-isolated",
+      "severity": "error",
+      "from": {
+        "path": "^frontend/src/(domain|application|infrastructure|presentation)/publication/"
+      },
+      "to": {
+        "path": "^frontend/src/domain/",
+        "pathNot": "^frontend/src/domain/publication/"
+      }
+    }
+  ],
+  "options": {
+    "doNotFollow": {
+      "path": "node_modules"
+    },
+    "parser": "swc"
+  }
+}

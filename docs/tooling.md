@@ -1,0 +1,91 @@
+# 開発ツールのたたき台
+
+更新日: 2026-10-05
+
+## 設定の役割
+
+| ファイル | 担当 |
+| --- | --- |
+| ルート package.json | 共通の Biome / TypeScript / dependency-cruiser / SWC と全体コマンド |
+| .node-version / package.json の engines | Node.js 26 の指定 |
+| pnpm-workspace.yaml / pnpm-lock.yaml | frontend・e2e の依存解決と固定。lockfile はルートの一つだけ |
+| frontend/package.json | ブラウザ側固有の依存と lint / format / typecheck |
+| e2e/package.json | Playwright と Node の型、受入シナリオの実行 |
+| ルート biome.json | 全ルールの error 化、formatter、Git ignore の利用 |
+| frontend/biome.json | ルートを継承し、ブラウザの global を指定 |
+| e2e/biome.json | ルートを継承し、受入検証向け domain を明記 |
+| tsconfig.base.json | TypeScript の strict な共通設定 |
+| frontend/tsconfig.json | DOM の型と Frontend の対象ファイル |
+| e2e/tsconfig.json | Node の型と E2E の対象ファイル |
+| .dependency-cruiser.json | Frontend と E2E の依存境界 |
+| ルート makefile | ワークスペース共通コマンドと Backend への委譲 |
+| backend/makefile | Go の lint / format / test / build / run |
+| backend/golangci.yml | Go の全リンター、error 出力、DDD の import 制約 |
+| ルート .gitignore | 環境・秘密情報・依存キャッシュ |
+| 各 .gitignore | Frontend の build、Go の binary/DB、E2E の結果と認証状態 |
+| .vscode/settings.json | 保存時の整形と正しい lint 設定の参照 |
+| AGENTS.md / PR template | DDD の実装・レビュー基準 |
+
+`.gitkeep` は空ディレクトリを保持するための印。内容を書き込まない。
+Node のツールは workspace で共用し、Go は独立した module として管理する。
+アプリケーションは未実装。起動入口は composition root の配置を示すだけで、サーバーや画面は起動しない。
+
+## バージョンと公式スキーマ
+
+2026-10-05 に公式リリース・npm registry・スキーマを確認した。
+
+- Biome: 2.5.15。[設定リファレンス](https://biomejs.dev/reference/configuration/)、[固定スキーマ](https://biomejs.dev/schemas/2.5.15/schema.json)。
+- golangci-lint: 2.14.0。[設定リファレンス](https://golangci-lint.run/docs/configuration/file/)、[固定スキーマ](https://raw.githubusercontent.com/golangci/golangci-lint/v2.14.0/jsonschema/golangci.jsonschema.json)。
+- TypeScript: 7.0.2。Playwright: 1.63.0。dependency-cruiser: 18.5.0。SWC: 1.16.13。
+- Node.js: 26。pnpm: 12.9.1 を packageManager に固定。
+- Go: 1.27 系。`go.mod` は言語要件の 1.27.0 を指定し、開発・CI では最新の 1.27 patch を使う。
+
+Node.js 26 は2026年10月に LTS へ移行する系列として採用する。2026-10-05時点では Current。
+[Node.js の公式スケジュール](https://github.com/nodejs/Release/blob/main/schedule.json)を参照する。
+型検査には TypeScript 7.0.2 を使い、DDD の依存解析には dependency-cruiser の SWC parser を使う。
+TypeScript 7 の compiler API を依存解析ツールから呼び出さず、型だけの import も解析する。
+SWC parser を読み込めない場合は Node の `--import` で検査を開始前に失敗させる。
+`lint:architecture` では native cache を利用者のホームに置き、既存の `SWC_NATIVE_BINDING_CACHE` の指定を優先する。
+pnpm の `shellEmulator` で Windows / POSIX の環境変数指定を揃える。
+SWC parser は dependency-cruiser 18.5.0 で提供されるが非推奨のため、同ツールの更新時に対応状況を確認する。
+[parser の公式リファレンス](https://github.com/sverweij/dependency-cruiser/blob/v18.5.0/doc/options-reference.md#parser)。
+現時点では相対 import と package import を使う。tsconfig の paths を導入するときは、依存解析側の解決設定と型 import の検出も検証する。
+子の Biome 設定は `../biome.json` を明示的に継承し、Windows でも同じ親設定を解決する。
+
+Biome は8ルール群をそれぞれ `"error"` にする。
+最新スキーマではこの指定だけで各群の全ルールが有効になる。nursery も含める。
+`preset: "all"` だけでは nursery が含まれないため、この指定を使う。
+子設定でルールを上書きしない。
+設定済みの全 domain を `all` にして、依存パッケージからの自動推定に頼らず有効化する。
+
+golangci-lint は v2 の `linters.default: all` と `severity.default: error` を使う。
+govet / gocritic / revive / staticcheck / testifylint の全チェック指定と、
+iface / exhaustive / spancheck の利用可能なチェックも明記する。
+廃止済みリンターはツール側の仕様に従う。個別の無効化リストや行単位の抑制は追加しない。
+`exclusions.generated: disable` は生成ファイルの自動除外を止め、生成コードも検査対象にする指定。ルールの無効化ではない。
+新しいコードは有効なルールを満たすように実装する。
+format は書き換え、lint は読み取りと検査を担当する。
+
+バージョン更新時はスキーマ・依存の固定値・lockfile・この資料を同時に更新する。
+ルート設定で全群を error にしているため、新しいルールも同じ群に追加されれば有効になる。
+新しい群・domain・コンテキストの追加も確認する。
+
+## 開発コマンド
+
+Node 26、pnpm 12.9.1、Go 1.27、golangci-lint 2.14.0、GNU Make を用意する。
+Windows は Go の PATH と GNU Make（例: MSYS2）の PATH を通す。
+
+```sh
+pnpm install --frozen-lockfile
+pnpm run check
+pnpm run format
+pnpm run build:backend
+```
+
+`make check` も全体の確認入口になる。
+`make -C backend check` で Go 側だけ、`pnpm --filter @peppesteak/frontend typecheck` で Frontend だけを確認できる。
+golangci-lint の config verify と整形の読み取り検査も lint に含まれる。
+
+受入テストはアプリケーションと spec ができてから `pnpm run test:e2e` で実行する。
+現時点の `check` は E2E の lint と型検査までで、製品の受入検証は行わない。
+Go の雛形に振る舞いのテストはなく、`go test` はビルド可能性だけを確認する。

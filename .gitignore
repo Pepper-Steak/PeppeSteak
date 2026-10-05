@@ -1,0 +1,14 @@
+# リポジトリ共通: 環境、秘密情報、エディタ、依存キャッシュ
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+*.p12
+*.pfx
+node_modules/
+.pnpm-store/
+.DS_Store
+Thumbs.db
+*.log
+coverage/

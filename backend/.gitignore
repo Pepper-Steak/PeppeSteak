@@ -1,0 +1,13 @@
+# Go の生成物と管理 DB。共通の環境・秘密情報はルートで管理する。
+bin/
+*.exe
+*.test
+*.out
+coverage.txt
+data/
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal

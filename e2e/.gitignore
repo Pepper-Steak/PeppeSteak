@@ -1,0 +1,6 @@
+# 受入検証の結果と認証状態。共通キャッシュはルートで管理する。
+playwright-report/
+test-results/
+blob-report/
+playwright/.auth/
+*.tsbuildinfo

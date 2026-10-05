@@ -1,0 +1,76 @@
+# 開発環境のセットアップ
+
+更新日: 2026-10-05 / 状態: 開発基盤のたたき台
+
+この手順でローカルの依存解決・lint・型検査・Go のビルドを確認する。
+実機の配置は [インフラ構成](architecture/infrastructure.md)、通信経路は [ネットワーク構成](architecture/network.md)を参照する。
+
+## 必要なツール
+
+| ツール | バージョン | 用途 |
+| --- | --- | --- |
+| Git | 使用中の安定版 | ソースの取得と変更管理 |
+| Node.js | 26 | Frontend / E2E と共通開発ツール |
+| pnpm | 12.9.1 | workspace の依存解決 |
+| Go | 1.27 系の最新 patch | Backend のビルドと検証 |
+| golangci-lint | 2.14.0 | Go の lint と整形 |
+| GNU Make | 使用中の安定版 | Backend とルートの共通コマンド |
+
+Windows は各ツールの実行ファイルを PATH に通す。GNU Make は MSYS2 等で用意する。
+Biome・TypeScript 7・dependency-cruiser・SWC・Playwright は `pnpm install` でリポジトリ固有の固定バージョンを導入する。
+Node のメジャーバージョンはルートの `.node-version` と `package.json` の engines に揃える。
+SWC の native cache でアクセス権のエラーが出る Windows 環境では、同じ PowerShell で次を設定してからインストールする。
+
+```powershell
+$env:SWC_NATIVE_BINDING_CACHE = Join-Path $env:USERPROFILE '.peppesteak-swc-cache'
+```
+
+設定の役割とバージョンの根拠は [開発ツール](tooling.md)を参照する。
+
+## 初回の確認
+
+リポジトリのルートで実行する。
+
+```sh
+node --version
+pnpm --version
+go version
+golangci-lint version
+make --version
+pnpm install --frozen-lockfile
+pnpm run check
+pnpm run build:backend
+```
+
+依存はルートの `pnpm-lock.yaml` で固定する。frontend / e2e に個別の lockfile を作らない。
+`check` は Biome、DDD の依存制約、Go の設定・整形・lint、TypeScript の型、Go のビルド可能性を確認する。
+出力される deprecated linter の案内は golangci-lint の診断で、コードの lint 違反はエラーとして扱う。
+
+## 日々の開発
+
+```sh
+pnpm run format
+pnpm run check
+```
+
+Go 側だけは `make -C backend check`、Frontend 側だけは `pnpm --filter @peppesteak/frontend typecheck` で確認する。
+コードの追加は [DDD 方針](architecture/ddd.md)に従い、コンテキストと層を決めて配置する。
+新しい外部ライブラリは利用する package に追加し、lockfile を更新する。
+
+## 実装を始める前の未決事項
+
+- UI framework と開発サーバー、Backend の HTTP routing。
+- 認証方式、Actor と User の対応、公開 API と DTO。
+- 管理 DB の schema、migration、保存先。
+- 開発用の外部 API adapter と実機検証用の接続設定。
+- E2E の接続先・テストアカウント・データ準備と CI 実行環境。
+
+これらが決まった段階で環境変数一覧と `.env.example` を追加する。
+本物の token・秘密鍵・認証状態は Git に登録しない。
+起動入口は配置を示す雛形で、現時点では画面・サーバー・外部 API 連携を提供しない。
+
+## E2E
+
+`pnpm --filter @peppesteak/e2e install:browsers` で Chromium を用意する。
+アプリケーションと専用のテストデータ、`*.spec.ts` が揃った後に `pnpm run test:e2e` を実行する。
+現時点では spec がなく、受入テストのコマンドは失敗する。詳細は [E2E](../e2e/README.md)を参照する。

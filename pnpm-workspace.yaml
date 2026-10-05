@@ -1,0 +1,13 @@
+# frontend/e2e を同じ依存グラフとルートの lockfile で管理する。
+packages:
+  - frontend
+  - e2e
+
+sharedWorkspaceLockfile: true
+
+# 環境変数を使う scripts を Windows / POSIX で同じ構文で実行する。
+shellEmulator: true
+
+# DDD の依存解析に必要な SWC のインストール処理を許可する。
+allowBuilds:
+  "@swc/core@1.16.13": true

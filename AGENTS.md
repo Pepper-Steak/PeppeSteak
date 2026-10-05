@@ -1,0 +1,48 @@
+# PeppeSteak の開発指針
+
+## このリポジトリ
+
+目的と完成条件は `docs/PRD.md`、設計は `docs/architecture/` を参照する。
+`hoge.md` は選定メモ、`self hosted IaaS.md` は過去の構想。現在の要件の根拠にしない。
+既存の未コミット変更を保持し、製品機能や実機構成の未決事項を実装済みと記載しない。
+
+## コード全体で DDD を徹底する
+
+詳細は `docs/architecture/ddd.md`。Backend・Frontend・Worker・テストに同じ用語を使う。
+
+- identity / lending / compute / publication を初期の境界づけられたコンテキストとする。
+- 各層の下をコンテキストで分け、`domain/<context>` などに配置する。
+- Entity・Value Object・集約が不変条件と有効な状態遷移を守る。入力チェックだけに依存しない。
+- 集約の内部を外部から自由に書き換えない。IDで参照し、他の集約を丸ごと保持しない。
+- domain は標準ライブラリの純粋な処理と同じコンテキストの domain にのみ依存する。
+- application はユースケース、対象単位の認可、トランザクション境界、必要な port を定義する。
+- presentation は HTTP / UI と DTO の変換を担当し、application 経由で操作する。
+- infrastructure は port の実装と外部製品の型をドメイン用の値へ変換する。
+- 外部 SDK、SQL、HTTP、ブラウザ API、環境変数、秘密情報を domain/application に持ち込まない。
+- 各実行入口で依存を組み立てる。サービスロケータ、グローバル状態、init の副作用を使わない。
+- コンテキスト間は公開した application の契約やイベントで接続し、他の domain の内部を直接使わない。
+- 非同期処理は application の process manager として実装する。外部 API は DB transaction と分離する。
+- Frontend の domain は画面で必要な意味と状態を扱う。認可・上限の最終判定は Backend が担う。
+- E2E は利用者の操作と公開 API で検証し、製品内部の package を import しない。
+- 汎用の utils / services / models に業務ルールを集めない。
+
+## 開発ツール
+
+ルート `package.json` は共通ツールと全体コマンド。
+`frontend/package.json` はブラウザ側、`e2e/package.json` は受入検証側の依存とコマンド。
+pnpm workspace の依存解決と lockfile はルートに一本化する。
+Biome はルートの共通設定を子設定で継承し、各子設定は実行環境の違いだけを扱う。
+Go の lint/build/test/format は `backend/makefile` と `backend/golangci.yml` が担当する。
+
+Biome の nursery を含む全ルールを error、golangci-lint は全リンターを有効にする。
+off / disable / nolint / biome-ignore、パス別のルール抑制を追加しない。
+設定更新時は公式の最新安定版・スキーマを確認し、バージョン・lockfile・設計資料を揃える。
+DDD の依存方向は dependency-cruiser と depguard でも検証する。
+これらで表現できない集約境界・認可・不変条件は設計レビューと振る舞いのテストで確認する。
+
+## 変更後の確認
+
+`pnpm install --frozen-lockfile` の後、`pnpm run check` を実行する。
+業務ルールは domain、認可・競合・冪等性は application、外部製品の変換は infrastructure で検証する。
+実装された利用の流れには E2E を追加する。未実装機能を検証済みとしない。
+実機の検証には専用の VM・利用者・公開名を使い、既存の個人用 VM を対象に含めない。

@@ -1,0 +1,174 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/golangci/golangci-lint/v2.14.0/jsonschema/golangci.jsonschema.json
+# 2026-10-05 確認: golangci-lint 2.14.0 / v2 schema
+version: "2"
+
+run:
+  timeout: 5m
+  relative-path-mode: cfg
+  tests: true
+  modules-download-mode: readonly
+  issues-exit-code: 1
+
+linters:
+  default: all
+  settings:
+    depguard:
+      rules:
+        domain:
+          files:
+            - "**/internal/domain/**"
+          list-mode: strict
+          allow:
+            - $gostd
+            - github.com/Pepper-Steak/PeppeSteak/backend/internal/domain
+          deny:
+            - pkg: database
+              desc: Domain must not depend on persistence.
+            - pkg: net
+              desc: Domain must not depend on transport.
+            - pkg: os
+              desc: Inject values instead of reading the environment.
+            - pkg: io
+              desc: Domain must not depend on filesystem adapters.
+            - pkg: log
+              desc: Logging belongs to adapters.
+        application:
+          files:
+            - "**/internal/application/**"
+          list-mode: strict
+          allow:
+            - $gostd
+            - github.com/Pepper-Steak/PeppeSteak/backend/internal/domain
+            - github.com/Pepper-Steak/PeppeSteak/backend/internal/application
+          deny:
+            - pkg: database
+              desc: Use a repository or transaction port.
+            - pkg: net
+              desc: Use an external-service port.
+            - pkg: os
+              desc: Configuration belongs to the composition root.
+            - pkg: io
+              desc: Use a storage port.
+        infrastructure:
+          files:
+            - "**/internal/infrastructure/**"
+          list-mode: lax
+          deny:
+            - pkg: github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation
+              desc: Adapters must not depend on HTTP handlers.
+            - pkg: github.com/Pepper-Steak/PeppeSteak/backend/cmd/
+              desc: Only the composition root wires dependencies.
+        presentation:
+          files:
+            - "**/internal/presentation/**"
+          list-mode: strict
+          allow:
+            - $gostd
+            - github.com/Pepper-Steak/PeppeSteak/backend/internal/application
+        identity-domain:
+          files:
+            - "**/internal/domain/identity/**"
+            - "**/internal/application/identity/**"
+            - "**/internal/infrastructure/identity/**"
+            - "**/internal/presentation/identity/**"
+          list-mode: lax
+          deny:
+            - pkg: github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/lending
+              desc: Use the other context's public application contract.
+            - pkg: github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/compute
+              desc: Use the other context's public application contract.
+            - pkg: github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/publication
+              desc: Use the other context's public application contract.
+        lending-domain:
+          files:
+            - "**/internal/domain/lending/**"
+            - "**/internal/application/lending/**"
+            - "**/internal/infrastructure/lending/**"
+            - "**/internal/presentation/lending/**"
+          list-mode: lax
+          deny:
+            - pkg: github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/identity
+              desc: Use the other context's public application contract.
+            - pkg: github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/compute
+              desc: Use the other context's public application contract.
+            - pkg: github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/publication
+              desc: Use the other context's public application contract.
+        compute-domain:
+          files:
+            - "**/internal/domain/compute/**"
+            - "**/internal/application/compute/**"
+            - "**/internal/infrastructure/compute/**"
+            - "**/internal/presentation/compute/**"
+          list-mode: lax
+          deny:
+            - pkg: github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/identity
+              desc: Use the other context's public application contract.
+            - pkg: github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/lending
+              desc: Use the other context's public application contract.
+            - pkg: github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/publication
+              desc: Use the other context's public application contract.
+        publication-domain:
+          files:
+            - "**/internal/domain/publication/**"
+            - "**/internal/application/publication/**"
+            - "**/internal/infrastructure/publication/**"
+            - "**/internal/presentation/publication/**"
+          list-mode: lax
+          deny:
+            - pkg: github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/identity
+              desc: Use the other context's public application contract.
+            - pkg: github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/lending
+              desc: Use the other context's public application contract.
+            - pkg: github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/compute
+              desc: Use the other context's public application contract.
+    exhaustive:
+      check:
+        - switch
+        - map
+    gocritic:
+      enable-all: true
+    govet:
+      enable-all: true
+    iface:
+      enable:
+        - identical
+        - unused
+        - opaque
+        - unexported
+        - unusedmethod
+    revive:
+      enable-all-rules: true
+      severity: error
+    staticcheck:
+      checks:
+        - all
+    testifylint:
+      enable-all: true
+    spancheck:
+      checks:
+        - end
+        - record-error
+        - set-status
+  exclusions:
+    # 生成コードも検査するため、生成ファイルの自動除外を止める。
+    generated: disable
+
+formatters:
+  enable:
+    - gci
+    - gofmt
+    - gofumpt
+    - goimports
+    - golines
+    - swaggo
+  exclusions:
+    # 全 Go ソースを同じ整形規則で確認する。
+    generated: disable
+
+issues:
+  max-issues-per-linter: 0
+  max-same-issues: 0
+  uniq-by-line: false
+
+severity:
+  default: error
