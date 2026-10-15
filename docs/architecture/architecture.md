@@ -2,230 +2,154 @@
 
 更新日: 2026-10-15 / 状態: 設計たたき台
 
-## 設計の基準
+目的と完成条件は [PRD](../PRD.md)、前提・決定・未決事項は [前提と決定の記録](../decisions.md) を参照する。
+ここに書く構成は設計であり、実機には未構築。
 
-PeppeSteakは、自身の計算資源を他人へ容易かつセキュアに貸し出すためのプロダクト。
-学生のチーム開発カリキュラムとして作成し、初期の借り手は信頼できる少人数を想定する。
-Proxmox VEでVMとして資源を割り当て、貸し手の制御と借り手の使いやすさを両立する。
-VMの作成・起動停止と、必要に応じたWebサービスのDNS・HTTPS公開を初期機能とする。
-詳しい利用目的と初期スコープは[PRD](../PRD.md)を参照する。
+## 資料の分担
 
-構想の根拠は2026-10-05の会話と[共有会話](https://chatgpt.com/share/6ac32e5e-dc98-83ee-9e17-e14717502566)。
-`self hosted IaaS.md` の古い構想から要件・技術選定を引き継いでいない。
-以下の構成は提案であり、実環境に構築済みという意味ではない。
+各トピックの正本は1か所に置き、他の資料はリンクで参照する。
 
-## 前提と候補の区別
+| トピック | 正本 |
+| --- | --- |
+| 構成、リソース、処理の流れ、公開名と DNS | この資料 |
+| 実機、配置、HTTPS、保存と復旧、停止の影響 | [インフラ構成](infrastructure.md) |
+| VLAN、通信制御、Proxmox Firewall、踏み台 | [ネットワーク構成](network.md) |
+| API、Worker、外部製品との連携 | [バックエンド](backend.md) |
+| 画面と状態表示 | [フロントエンド](frontend.md) |
+| コンテキスト、集約、層の依存 | [DDD と依存関係](ddd.md) |
 
-| 状態 | 項目 | 内容 |
-| --- | --- | --- |
-| 確認済み | 目的と開発背景 | 自身の計算資源の容易かつセキュアな貸出。経験のある学生5人、約3か月、AIを用いたコーディング |
-| 確認済み | 利用者・初期機能 | 少人数、VM作成・起動停止、WebのDNS・HTTPS公開 |
-| 確認済み | 実行基盤 | Proxmox VE |
-| 確認済み | SSH認証鍵 | 原則Ed25519のみ。初期の登録対象はOpenSSH形式の `ssh-ed25519` |
-| 確認済み | 物理ホスト | 管理用i3-8300機1台、VM提供用OptiPlex 9020と3070の2台 |
-| 確認済み | ネットワーク機器 | IX3315、IX2215×2、Catalyst 3850（IP Services）、X710-DA4×1、各PCのRJ45 1Gbps NIC×1 |
-| 確認済み | 親ゾーンとDNS委任 | Route 53で管理する `tukushityann.net` から、子ゾーン `iaas.tukushityann.net` を自宅の権威DNSへ委任 |
-| 確認済み | AとAAAAの更新 | Aは既存DDNSを利用可能。AAAAは各VMからPowerDNSへDDNS更新 |
-| 確認済み | Web公開のIPv6入口 | Web公開名のAAAAもCaddyが動く管理VMのIPv6を指す |
-| 想定 | DDNSとNS参照先 | 共有会話に沿い、DDNSを持つ `tukushityann.net` をNS参照先とする。実際のレコードは未確認 |
-| 確認済み | 権威DNS・AAAA更新先 | PowerDNS。保存backendはgsqlite3を候補とする |
-| 確認済み | 公開入口 | Caddy、IPv4・IPv6のWeb公開名はこの入口へ到達させる |
-| 提案 | 管理アプリ | UI + Backend API + 永続化した非同期処理 |
-| 提案 | 初期配置 | 管理VMにUI/API・DB・DNS・Caddy、提供ホスト2台に利用者VM群 |
-| 確認済み | 管理ホストの実行環境 | 個人用として運用中のProxmox上に管理VMを配置。既存の個人用VMは貸出対象外 |
-| 確認済み | 提供系の踏み台 | 管理ホスト上にVMとして配置 |
-| 提案 | 踏み台の分離と接続 | 管理VMとは別の専用VM。ProxyJumpで接続し、借り手ごとに割当VMのSSHポートだけを許可 |
-| 設計判断 | 踏み台の接続許可 | 照会型を2026-10-15に採用、実機未検証。sshdが認証のたびに鍵のfingerprintで管理DBの許可を照会し、踏み台には鍵・許可を複製しない |
-| 提案 | 複数ホストの扱い | 提供ホストごとのProxmox APIを管理。クラスタ・HAは初期の必須条件にしない |
-| 開発基盤 | アプリの技術 | Go / TypeScriptの雛形とDDDの依存規則を設定。ライブラリとUIフレームワークは未決 |
+## 構成
 
-PowerDNSはゾーンを操作するREST APIと、APIの読み書きに対応するSQLite backendを持つ。
-公開DNSの管理とVMごとのAAAA更新先として使い、保存backendの具体的な構成は別途決める。
-[PowerDNS HTTP API](https://doc.powerdns.com/authoritative/http-api/index.html)、[gsqlite3](https://doc.powerdns.com/authoritative/backends/generic-sqlite3.html)。
-
-CaddyはAdmin APIで設定を更新でき、自動HTTPSを提供する。
-ドメインと転送先を管理アプリから指定し、IPv4・IPv6とも同じWeb公開の経路を通す構成にする。
-[Caddy API](https://caddyserver.com/docs/api)、[Automatic HTTPS](https://caddyserver.com/docs/automatic-https)。
-
-## 全体構成案
-
-管理の経路と、公開Webサービスの通信経路を分けて考える。
-初期配置ではPowerDNS、Caddy、Backendを管理ホスト上の管理VMに置き、これらの管理APIは内部に閉じる。
-管理ホストはVMの配置先候補に登録せず、BackendはVM提供ホスト2台のProxmox APIを操作する。
-提供用踏み台は同じ管理ホスト上の別VMに置く。借り手は管理UIと踏み台を利用し、貸出VMへのSSHは踏み台経由とする。
-Proxmoxの管理口への接続は貸し手と管理サービスに限定する。
+管理 VM に、管理 UI・Backend・Worker・管理 DB・Caddy をまとめる。踏み台は同じ管理ホスト上の別の VM とする。
+借り手の VM は提供ホスト2台に置く。管理ホストは VM の配置先にしない。
 
 ```mermaid
 flowchart LR
-    Owner[貸し手 / 管理者] -->|管理者の接続経路| UI
-    Borrower[借り手] -->|許可された接続経路| UI
-    subgraph ManagementHost[管理ホスト / i3-8300の既存Proxmox]
-        subgraph Management[管理VM]
-            UI[管理UI] --> API[Backend API]
-            API --> DB[(管理DB)]
-            Worker[Worker / 状態の再照合] <--> DB
-            Worker -->|内部API| PDNS[PowerDNS Authoritative]
-            Worker -->|内部API| Caddy[Caddy]
-            DDNS[DDNS更新専用入口 / Backend] -->|更新主体と名前の認可| API
+    Owner[貸し手] -->|HTTPS| Caddy
+    Borrower[借り手] -->|HTTPS| Caddy
+    Borrower -->|SSH / ProxyJump| Bastion
+    Visitor[公開サービスの利用者] -->|HTTPS| Caddy
+    API -->|OIDC| IdP[外部 IdP]
+
+    subgraph ManagementHost[管理ホスト / 既存の Proxmox]
+        subgraph Management[管理 VM]
+            Caddy[Caddy] --> UI[管理 UI]
+            Caddy --> API[Backend API]
+            API --> DB[(管理 DB)]
+            Worker[Worker] <--> DB
+            Worker -->|Admin API / loopback| Caddy
+            Lookup[照会専用入口] --> DB
+            Updater[edge AAAA 更新処理]
         end
-        Bastion[提供用踏み台VM / OpenSSH]
-        Personal[既存の個人用VM / 貸出対象外]
+        Bastion[踏み台 VM / OpenSSH] -->|鍵の照会| Lookup
+        Personal[既存の個人用 VM / 対象外]
     end
-    Bastion -->|鍵と転送先の許可を照会 / 照会専用入口| API
-    Worker -->|管理ネットワーク / API| PVE1[Proxmox / OptiPlex 9020]
-    Worker -->|管理ネットワーク / API| PVE2[Proxmox / OptiPlex 3070]
-    PVE1 --> VM1[利用者VM群]
-    PVE2 --> VM2[利用者VM群]
-    Borrower -->|Ed25519認証 / ProxyJump| Bastion
-    Bastion -->|借り手ごとの許可先 / SSH| VM1
-    Bastion -->|借り手ごとの許可先 / SSH| VM2
 
-    Resolver[外部DNSリゾルバ] --> Parent[Route 53 / tukushityann.net]
-    Parent -.->|iaas.tukushityann.net を委任| PDNS
-    Resolver -->|UDP / TCP 53| PDNS
-    Browser[外部ブラウザ] -->|HTTPS / 公開IP| Caddy
-    Caddy -->|内部IPと許可ポート| VM1
-    Caddy -->|内部IPと許可ポート| VM2
-    VM1 -.->|自分のAAAA更新のみ / 構成案| DDNS
-    VM2 -.->|自分のAAAA更新のみ / 構成案| DDNS
-    Bastion -.->|踏み台のAAAA更新| DDNS
+    Worker -->|Proxmox API| PVE1[提供ホスト1 / OptiPlex 9020]
+    Worker -->|Proxmox API| PVE2[提供ホスト2 / OptiPlex 3070]
+    PVE1 --> VM1[借り手の VM]
+    PVE2 --> VM2[借り手の VM]
+    Bastion -->|TCP 22 のみ| VM1
+    Bastion -->|TCP 22 のみ| VM2
+    Caddy -->|登録したポート| VM1
+    Caddy -->|登録したポート| VM2
+
+    DDNS[既存 DDNS] -->|頂点の A| R53[Route 53 / tukushityann.net]
+    Updater -->|edge の AAAA| R53
 ```
 
-親ゾーン `tukushityann.net` はRoute 53で管理し、子ゾーン `iaas.tukushityann.net` の権威応答は自宅側で行う。
-管理UI/APIと踏み台は許可されたLAN・VPNから利用する案。踏み台のインターネットへの直接公開は未決とする。
-借り手の接続範囲を管理UI・踏み台と、踏み台経由の自分のVMに限定する。
-物理機器の仕様と配置は[インフラ構成](infrastructure.md)、VLANと通信経路の案は[ネットワーク構成](network.md)を参照する。
-
-## 貸出の境界
-
-貸し手は物理資源と基盤を管理し、借り手は割り当てられたVM内で作業する。
-VMを利用できることと、ホスト・自宅LAN・他の借り手の資源を管理できることを別の権限として扱う。
-
-初期版に含める要件案は次のとおり。
-
-- VM・Endpoint・操作履歴の閲覧と変更に、借り手単位の認可を適用する。
-- 借り手の端末・VMから、他の借り手と基盤管理・保護対象の自宅LANへの通信を制限する。
-- 借り手ごとの割当上限と提供ホストの容量を、作成中の予約も含めて管理する。
-- Proxmoxなどの基盤認証情報を、借り手のブラウザとVMへ渡さない。
-- 登録するSSH公開鍵を解析してEd25519であることを確認し、秘密鍵は借り手の端末で保持する。
-- 踏み台は借り手を識別して転送先を制限し、借り手のシェル・任意コマンド実行を許可しない。
-- 貸し手が貸出を終了でき、解除後の処理再試行でも接続・公開が復活しないようにする。
-- 貸出終了後のデータ保持と削除を区別し、次の借り手に前のディスクや鍵を引き継がない。
-
-具体的な認証方式・VPN・Firewall・資源制限の実装は未決で、要件を実機で検証する。
-Ed25519の制限は登録するSSH認証鍵、踏み台の借り手認証、貸出VMの初期SSH設定に適用する。TLS・VPN・DNSSECの鍵は用途ごとに別途設計する。
-
-## 各部分の責任
-
-| 部分 | 担当すること |
+| 部分 | 責任 |
 | --- | --- |
-| Frontend | 貸し手の割当・回収、借り手のVM操作、状態と進捗の表示 |
-| Backend API | 認証・認可、割当先・上限・入力の検証、希望する状態の保存 |
-| Worker | Proxmox・接続制御・PowerDNS・Caddyへの反映、結果の確認、再試行 |
-| 管理DB | 借り手、提供ホスト、容量予約、VM識別子、IP割当、公開設定、操作履歴 |
-| Proxmox | VM・仮想ディスク・仮想NICを実際に管理 |
-| 提供用踏み台 | 借り手のSSH認証と、割当VMへの制限されたTCP転送。許可は保持せず認証のたびに照会する。借り手のプログラムは実行しない |
-| PowerDNS | 委任された公開ゾーンの権威応答とDNSデータの保存 |
-| Caddy | TLS終端、証明書管理、Webリクエストの転送 |
-| Route 53 / DDNS | 親ゾーンの管理、自宅の公開アドレスの追従と、子ゾーンへの委任 |
-| VMごとのDDNSクライアント | 対象VMのIPv6を検出し、許可されたAAAAの更新を依頼 |
-| DDNS更新専用入口（提案） | VMの更新主体・対象名・レコード種別を認可し、内部のPowerDNS APIへ反映 |
+| 管理 UI | 貸し手の登録・割当・終了、借り手の VM・公開の操作、状態と進捗の表示 |
+| Backend API | ログイン、対象単位の認可、上限・期限・入力の検証、依頼の永続化 |
+| Worker | Proxmox と Caddy への反映、結果の確認、再試行、期限の検出 |
+| 管理 DB | 借り手、貸出、提供ホスト、容量予約、VM、IP、公開設定、処理履歴 |
+| 照会専用入口 | 踏み台からの鍵の照会に応じ、その時点の貸出状態から許可を返す |
+| Caddy | 管理 UI と公開サービスの TLS 終端、証明書の取得・更新、転送 |
+| 踏み台 | 借り手の SSH 認証と、自分の VM の 22番への転送だけを許可する。状態を持たない |
+| Proxmox | VM・ディスク・NIC と、VM の NIC ごとの Firewall |
+| Route 53 | `tukushityann.net` の権威 DNS。製品からは操作しない |
+| edge AAAA 更新処理 | 管理 VM の IPv6 を `edge` の AAAA へ反映する運用スクリプト。製品の機能ではない |
 
-Frontendから外部製品の管理APIを直接呼び出さない。
-管理DBとPowerDNSのDBは別の保存先にし、DNS変更はPowerDNS APIを通す。
+Frontend は Backend API だけを使う。Proxmox・Caddy の認証情報はブラウザと借り手の VM へ渡さない。
 
-## VMと公開サービスを別のリソースにする
+## 公開名と DNS
 
-- **Instance**: Proxmox上のVM。割当先の借り手、提供ホスト/node/VMID、サイズ、内部IP、希望・観測状態を管理する。
-- **Endpoint**: 公開名と、Instance内のアプリケーションのポートの対応。DNS・経路・TLSの状態を管理する。
-- **Operation**: 作成・起動・停止・公開などの処理。進捗、外部タスクID、失敗と再試行の情報を保存する。
+DNS は Route 53 の `tukushityann.net` ゾーンで完結させ、公開・解除のたびに DNS を変更しない（D-03、D-04、D-05）。
+IPv6 の到達性は上流の方式（Q-15）に依存する。
 
-1台のVMに複数のEndpointを割り当てられるモデルにする。
-資源提供者は物理資源の所有者、Instanceの割当先は借り手として区別する。
-VMを作るだけでは公開せず、公開を解除してもVMは残す。
-VM停止時は名前と割当を保持し、公開経路を停止する案とする。再起動後はアプリの到達を確認して公開を再開する。
-
-## DNSと転送先の関係
-
-公開Web名はIPv4・IPv6ともCaddyへ到達するアドレスに解決させる。
-VMの内部IPはCaddyの転送先として保持する。
-
-```text
-公開DNS:  app01.iaas.tukushityann.net. CNAME edge.iaas.tukushityann.net.
-IPv4:     edge.iaas.tukushityann.net. A    <自宅の公開IPv4 / 既存DDNSと連携>
-IPv6:     edge.iaas.tukushityann.net. AAAA <Caddyの管理VMのIPv6 / VM側DDNS>
-転送設定: app01.iaas.tukushityann.net → http://10.10.20.123:8080
+```dns
+tukushityann.net.            A      <自宅の公開 IPv4>             ; 既存 DDNS が更新する
+edge.iaas.tukushityann.net.  A      ALIAS tukushityann.net.       ; Route 53 alias
+edge.iaas.tukushityann.net.  AAAA   <管理 VM の IPv6>             ; edge AAAA 更新処理が書く
+jump.iaas.tukushityann.net.  A      ALIAS tukushityann.net.       ; 踏み台。AAAA は置かない
+*.iaas.tukushityann.net.     CNAME  edge.iaas.tukushityann.net.
 ```
 
-`edge` は共有のWeb入口名の候補。AとAAAAを持つこの名前へWeb名をCNAMEで向け、更新を集約する案とする。
-既存DDNSから子ゾーンのAへ反映する方法は未確認。AAAAはCaddyが動く管理VMから更新し、貸出VM自身のIPv6をWeb名の転送先にはしない。
-各VMの名前を設ける場合は、そのVMが自分のAAAAだけを更新する。名前の登録と外部からの接続許可は別の操作として扱う。
-同じ名前にCNAMEとAAAAを併置できないため、従来の `CNAME tukushityann.net` にAAAAを追加する構成にはしない。
-[RFC 1034のCNAME制約](https://www.rfc-editor.org/rfc/rfc1034.html#section-3.6.2)。
-インターネット向けのWeb名にVMの内部IPを返す構成は、今回の公開経路と一致しない。
-実際のDNSレコードと外部到達性は[インフラ構成](infrastructure.md)で具体化する。
+- 名前（`edge`・`jump`）は例で、確定は Q-04。
+- Route 53 の alias は、同じホストゾーン内にある同じ型のレコードを参照できる。参照先の TTL を使う。[Route 53 の alias](https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/resource-record-sets-choosing-alias-non-alias.html)。
+- ワイルドカードは、明示したレコードを持つ名前には適用されない。`jump` は A だけを持つので、AAAA の問い合わせには何も返さず、踏み台への SSH は IPv4 になる。[RFC 4592](https://www.rfc-editor.org/rfc/rfc4592)。
+- 登録していない名前も `edge` に解決される。Caddy は登録された名前にだけ応答し、証明書を取得する。
+- 公開名に使えない予約名（`edge`、`jump`、管理 UI の名前など）を Backend で管理する。
+
+## 主なリソース
+
+| リソース | 内容 |
+| --- | --- |
+| 貸出 (Lending) | 借り手に対する上限と期限。状態は有効・終了処理中・終了 |
+| VM (Instance) | 提供ホスト・VMID・サイズ・内部 IP、希望する状態と観測した状態 |
+| IP 割当 (IPAllocation) | 借り手用サブネット内の IP。予約・使用中・冷却中・空きを区別する |
+| 公開サービス (Endpoint) | 公開名と、VM 内ポートの対応。経路と TLS の状態 |
+| 処理 (Operation) | 作成・起動・停止・公開・終了などの依頼。段階、外部タスク ID、試行回数、失敗理由 |
+
+1台の VM に複数の公開サービスを登録できる。公開を解除しても VM は残る。VM を停止しても公開名は保持し、Caddy は応答を返せない状態になる。
+集約の境界と不変条件は [DDD と依存関係](ddd.md) で定める。
 
 ## 処理の流れ
 
-### VM作成
+外部製品への変更は Worker が非同期に行う。API は依頼を受け付けると Operation の ID を返し、画面はその ID で進捗を取得する。
 
-1. 借り手の権限、割当上限、サイズ、テンプレート、Ed25519のSSH公開鍵を検証する。
-2. 管理者が許可した提供ホストから配置先を決め、容量・VMID・内部IPを予約する。
-3. InstanceとOperationを保存し、ProxmoxでテンプレートからVMを作成する。
-4. ネットワーク隔離とVMのSSH鍵を設定し、完了後にそのVMを踏み台の照会結果の許可先へ含めて、借り手の利用を可能にする。
-5. 外部タスクの完了と起動状態を確認して、結果を保存する。
+### VM 作成
 
-Cloud-Init対応テンプレートを使う案とする。Webアプリの配置は利用者が行う。
-[Proxmox Cloud-Init文書](https://github.com/proxmox/pve-docs/blob/master/qm-cloud-init.adoc)。
+1. 借り手の権限、貸出が有効で期限内であること、上限、テンプレート、サイズを検証する。
+2. 配置先のホストを選び、容量・VMID・IP を同じトランザクションで予約する。
+3. VM と Operation を保存する。
+4. Proxmox でテンプレートから VM を作り、Cloud-Init で SSH 公開鍵と IP を設定する。
+5. VM の NIC の Firewall を設定してから起動する。設定内容は [ネットワーク構成](network.md#proxmox-firewall)。
+6. 起動を確認したら、踏み台の照会結果にこの VM を含め、接続可能と表示する。
 
-### Web公開
+[Proxmox の Cloud-Init](https://pve.proxmox.com/wiki/Cloud-Init_Support)。Web アプリの配置は借り手が行う。
 
-1. 借り手の権限、公開名の重複、割当VM・ポート、アプリの到達性を検証する。
-2. EndpointとOperationを保存し、PowerDNSに公開名を登録する。
-3. 名前解決を確認し、Caddyにドメインと転送先を登録する。
-4. 証明書と外部HTTPSの到達性をIPv4・IPv6で個別に確認して、利用可能として表示する。
+### Web 公開
 
-DNS設定・経路設定・TLS準備は別の段階として表示する。Caddy APIの成功だけでHTTPSの完成と判定しない。
-証明書取得はバックグラウンドで進むためである。
-[Caddyの証明書処理](https://caddyserver.com/docs/automatic-https#errors)。
+1. 権限、貸出の状態、公開名（形式・予約名・重複）、対象の VM とポートを検証する。
+2. Endpoint と Operation を保存する。
+3. Proxmox Firewall で、Caddy から VM の対象ポートへの通信を許可する。
+4. 全 Endpoint と管理 UI を含む Caddy の設定を生成して反映する。
+5. IPv4・IPv6 のそれぞれで HTTPS の応答と証明書を確認してから、利用可能と表示する。
 
-### 公開解除・VM回収
+Caddy の設定反映が成功しても、証明書の取得はその後に非同期で進む。反映の成功だけで利用可能とは判定しない。[Caddy の自動 HTTPS](https://caddyserver.com/docs/automatic-https)。
+解除は逆の順で行う。Caddy の経路を外してから、Firewall の許可を外す。
 
-公開解除はCaddyの経路を先に外し、その後DNSレコードを削除する。
-VM削除を提供する場合は、関連Endpointと踏み台の接続許可・既存転送の解除完了後にVMを削除し、最後にIPを解放する。
-DNSのキャッシュが残る期間はあるため、IP・公開名の再利用ルールを決める。
+### 貸出の終了
 
-貸出終了では、借り手の操作権限・接続と公開を解除し、対象VMを停止・隔離する案とする。
-踏み台の新規転送許可を外すだけでなく、対象への既存転送も切断する。残った許可や転送がないことを確認してからIPを再利用する。
-解除処理の完了を確認してから、貸出終了として表示する。
-データ保持・削除の方針は別途決め、残したディスクは容量使用中として扱う。削除完了前にストレージを解放済みと数えない。
+貸し手の操作か、Worker による期限到来の検出で始まる（D-10）。
+
+1. 貸出を終了処理中にする。この時点から、借り手の新しい操作と踏み台の新規認証は拒否される。
+2. 借り手の全 Endpoint を Caddy から外す。
+3. 踏み台から VM への通信を Firewall で遮断し、VM を停止する。
+4. IP を冷却中にする。冷却期間を過ぎるまで再割当しない。
+5. すべての段階を確認してから、貸出を終了と表示する。
+
+確立済みの SSH 接続を閉じる仕組みは [ネットワーク構成](network.md#貸出終了時の既存接続) に書く（D-11）。
+ディスクは削除まで容量を使用中として数える。削除は貸し手の別の操作とし、保持期間は Q-10。
 
 ## 失敗時の方針
 
-Proxmox・PowerDNS・Caddyを一括で更新する共通トランザクションは持たない構成とする。
-各段階の結果を保存し、希望する状態と実際の状態を照合して未完了の段階を再実行する。
+Proxmox と Caddy を一括で更新するトランザクションは持たない。
+各段階の結果を保存し、希望する状態と実際の状態を照合して、未完了の段階だけを再実行する。
 
-タイムアウト時は外部側の結果を確認してから再試行する。
-例えばVM作成済みでDNS登録に失敗しても、VMを重複作成したり自動削除したりせず、失敗箇所を表示する。
-Caddy設定の変更はWorkerで直列化し、管理画面を含む共通設定を保持する。
-
-## 未決事項と決める順番
-
-| 優先 | 未決事項 | 決定に必要な情報 |
-| --- | --- | --- |
-| 1 | 実機の配置と貸出容量 | 管理VM・踏み台VMのOSとサイズ、9020のストレージ、HDDの接続先・容量、既存VM、運用用の予約 |
-| 1 | 外部公開の成立条件 | IPv4/IPv6、NAT・回線制約、53/80/443到達性、既存サービスのポート使用 |
-| 1 | DDNSの具体化 | 既存DDNSから子ゾーンAへの連携、VMごとのAAAA更新認証、IPv6アドレス選択、TTLと更新失敗時の扱い |
-| 1 | VMネットワークと接続 | bridge/VLAN、IP範囲、踏み台への到達経路、照会専用入口の認証、既存転送の切断方式、利用者間・管理基盤・自宅LANへの制限 |
-| 2 | 利用者と認証 | 既存IdPの有無、ローカル認証またはOIDC、管理者権限 |
-| 2 | テンプレートとサイズ | Linuxイメージ、Cloud-Init、SSH接続、容量上限 |
-| 2 | 実装技術 | Backend言語、Frontendフレームワーク、管理DB |
-| 2 | 復旧とバックアップ | 保存先、頻度、許容する停止時間・データ損失 |
-| 2 | 貸出終了とデータ処置 | 利用停止・回収の権限、保持期間、削除と資源再利用の条件 |
-| 2 | カリキュラムの範囲 | 5人・約3か月の工程、担当者の割当、評価方法 |
-| 3 | 拡張 | LXC、専用NS名、外部セカンダリDNS、クラスタ・HA |
-
-まず1台の提供ホストで、認証・割当・VM作成・SSH接続・貸出終了までの流れを完成させる。
-次にWeb公開と2台目の提供ホストへの配置を接続する実装順を提案する。
-初期版の目標は提示された実環境での貸出とWeb公開であり、検証順と提供範囲を混同しない。
-[チーム開発の進め方](../development-plan.md)を参照する。
+- タイムアウトしたら、外部側の結果を確認してから再試行する。
+- VM の作成後に公開が失敗しても、VM を作り直したり自動で削除したりせず、失敗した段階を表示する。
+- 再試行の直前に貸出の状態を確認する。終了した貸出の処理は、接続や公開を復活させずに打ち切る。
+- 管理下に登録していない VM には触れない。

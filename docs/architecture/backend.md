@@ -1,151 +1,97 @@
-# バックエンド方針案
+# バックエンド
 
 更新日: 2026-10-15 / 状態: 設計たたき台
 
-Backendは、貸し手が定めた割当と権限の範囲で、借り手のVM・公開サービスの状態を管理する。
-貸出開始・利用・終了を、Proxmox・接続制御・PowerDNS・Caddyへ反映する。
-初期はAPIとWorkerを一つのアプリケーション内で動かす構成案とする。
-全体の責任分担は[アーキテクチャ全体](architecture.md)を参照する。
+API、Worker、照会専用入口、外部製品との連携を扱う。
+処理の流れは [アーキテクチャ](architecture.md#処理の流れ)、層とコンテキストは [DDD と依存関係](ddd.md) を正本とする。
 
-## 実装構造
+## 実行単位
 
-Go 1.27 の雛形として、既存の `backend/internal/` の区分を利用する。
-各層の下を identity / lending / compute / publication に分け、DDD の集約と依存方向を守る。
-集約境界・port・非同期処理の方針は [DDD と依存関係](ddd.md)を参照する。アプリケーションのライブラリは未選定。
+初期は1つの Go のプロセスで、次の3つを動かす。
 
-| 区分 | 責任 |
-| --- | --- |
-| presentation | HTTP API、入力の受け取り、認証情報の取得、応答 |
-| application | VM操作とWeb公開の手順、認可、Operationの進行 |
-| domain | Instance・Endpoint・IP割当・上限・状態のルール |
-| infrastructure | DB、Proxmox/PowerDNS/Caddyクライアント、時刻・ログ |
+- API（管理 UI 向け）
+- Worker（Proxmox・Caddy への反映、期限の検出、再照合）
+- 照会専用入口（踏み台向け）
 
-外部APIの具体的な型と認証情報をdomainへ持ち込まず、applicationが定義するportをinfrastructureで実装する。
-presentationはapplication、applicationはdomainへ依存し、infrastructureはapplication/domainへ依存する。
-`cmd/PeppeSteak/main.go`で具体的な実装を組み立てる。Workerもapplicationのユースケースを呼ぶ。
-不変条件と状態遷移は集約で守り、認可・transaction・容量予約の調整はapplicationで行う。
-HTTP DTO・DBの行・domainのEntityは別の型とし、境界で明示的に変換する。
+照会専用入口は、管理 UI 向けの API とは別の listener と認証で待ち受ける。そうすることで、踏み台から他の API へ届かないようにする。
+依存の組み立ては `cmd/PeppeSteak/main.go` で行う。HTTP ルーティングのライブラリは Q-08。
 
-## APIの責任
+## ログインと認可
 
-- ログインした貸し手・借り手の権限を確認する。
-- VM・Endpoint・Operationの割当先を検証し、他の借り手の対象は一覧・詳細・変更とも許可しない。
-- CPU・メモリ・ディスク・VM数の割当上限、提供ホストの容量、名前の重複を検証する。
-- 公開対象を管理下のVMと許可ポートに限定する。
-- 作成・起動・停止・公開・貸出終了の依頼をOperationとして永続化する。
-- 一覧・詳細では、希望する状態と観測した状態・取得時刻を返す。
+- 管理 UI のログインは外部 IdP の OIDC で行う（D-09、IdP は Q-01）。
+- IdP の subject と、貸し手が登録した User を対応付ける。登録のないアカウントはログインさせない。
+- 認可は、画面で操作を隠すだけで済ませず、対象 ID を受け取る API ごとに検証する。
+  - 他の借り手の VM・Endpoint・Operation は、一覧・詳細・変更のいずれでも返さない。
+  - [OWASP のオブジェクト単位の認可](https://owasp.org/API-Security/editions/2023/en/0xa1-broken-object-level-authorization/)。
+- 借り手の操作は、貸出が有効で期限内のときだけ受け付ける。
 
-長い処理は受付後にOperation IDを返す案とする。画面はそのIDで進捗を取得する。
-同じ依頼の再送を識別し、外部製品への二重作成を避ける。
-認証方式と具体的なAPIパスは、利用者管理と画面設計を決めてから定義する。
+## API の責任
 
-認可は画面で操作を隠すだけでなく、対象IDを受け取るAPIごとに検証する。
-リソースIDの推測や直接指定でも権限を回避できないことを検証する。
-[OWASPのオブジェクト単位の認可](https://api-security.owasp.org/editions/2023/en/0xa1-broken-object-level-authorization/)。
+- 上限・容量・公開名（形式・予約名・重複）・対象ポートを検証する。
+- 作成・起動・停止・公開・解除・終了の依頼を Operation として保存し、ID を返す。
+- 依頼キーで再送を識別し、同じ依頼を二重に実行しない。
+- 一覧・詳細では、希望する状態と、観測した状態・取得時刻を分けて返す。
+- 具体的な API のパスと DTO は、画面設計と合わせて決める。
 
-借り手の上限と提供ホストの容量は、作成中の予約を含めて整合性を保って更新する。
-管理ホストは提供ホストの登録対象から外し、既存の個人用VMを操作対象に含めない。
+## SSH 公開鍵
 
-## SSH公開鍵の検証
+- 受け付ける形式は OpenSSH の `ssh-ed25519` だけとする（F-13）。
+- 鍵はパーサーで解析し、表記の種別と鍵データの中身がどちらも Ed25519 であることを確かめる。先頭の文字列だけでは判定しない。
+- 他の種別、壊れたデータ、秘密鍵、形式外の入力は拒否する。
+- 解析には `golang.org/x/crypto/ssh` などの外部パッケージを使う。そのため解析は infrastructure の adapter で行い、domain は解析済みの値（種別、鍵データ、SHA256 fingerprint）を受け取って不変条件を守る。詳細は [DDD](ddd.md#集約と不変条件)。
+- fingerprint はすべての借り手の間で一意とする。同じ鍵が複数の借り手に紐付くと、踏み台で借り手を特定できないため。
+- 公開鍵は管理 DB に保存し、VM の Cloud-Init と照会専用入口の応答に使う。
 
-初期の許可形式はOpenSSH形式の `ssh-ed25519` とする。
-公開鍵を専用のパーサーで解析し、表記された鍵種別と内部の鍵データが一致するEd25519公開鍵であることを検証する。
-先頭文字列だけの判定にはせず、他の鍵種別、壊れたデータ、秘密鍵、登録形式外の入力は拒否する。
+[ssh-keygen と fingerprint](https://man.openbsd.org/ssh-keygen)。
 
-公開鍵は借り手に紐付けて管理DBに保存し、貸出VMのCloud-Initへ渡す。提供用踏み台へは複製せず、踏み台からの照会に応じる。
-SHA256 fingerprintを保持し、画面での識別と踏み台からの照会に使う。
-fingerprintは全借り手で一意とし、別の借り手が登録済みの鍵は拒否する。同じ鍵が複数の借り手に紐付くと、踏み台で借り手と転送先を一意に決められないため。
-秘密鍵は借り手の端末で生成・保持する。鍵種別の例外対応は、必要性と対象を別途決める。
-[OpenSSHの鍵形式とfingerprint](https://man.openbsd.org/ssh-keygen)。
+## 照会専用入口
 
-## 管理データ
+- 踏み台から fingerprint を受け取り、その時点の状態から許可を生成して返す。応答の形式は [ネットワーク構成](network.md#照会型の接続許可) に書く。
+- 生成には次の3つを使う。
+  - identity: fingerprint から借り手
+  - lending: 有効な貸出
+  - compute: 起動済みの VM と IP
+- 3つは、それぞれのコンテキストが公開する application の契約を組み合わせる読み取り処理とする。
+- 許可を保存しないので、同期・反映待ち・再照合は存在しない。復旧後も、終了した貸出の許可は返らない。
+- 応答は読み取りだけで、鍵の一覧は返さない。認証方式と上限時間は Q-05。
 
-| データ | 主な内容 |
-| --- | --- |
-| User | 貸し手・借り手の識別、認証との対応、利用権限、割当上限、登録SSH公開鍵 |
-| Host | 提供ホストID、API接続先、許可するnode/storage/bridge、貸出容量と予約 |
-| Instance | 割当先の借り手、提供ホスト/node/VMID、テンプレート・サイズ、貸出状態、希望・観測状態 |
-| IPAllocation | 内部IP、割当先、予約・使用・解放待ちの区別 |
-| 踏み台の切断 | 切断対象のInstance・内部IP、切断の依頼と完了確認。新規接続の許可は保存せず、照会のたびに生成する |
-| DNS更新許可 | 更新主体、対象VM・許可FQDN、AAAA更新の権限と失効状態、IPv6・最終反映時刻 |
-| Endpoint | 割当先の借り手、FQDN、Instance、port/protocol、DNS・経路・TLS状態 |
-| Operation | 依頼者、種類、対象、段階、外部タスクID、試行回数、失敗理由 |
+## Worker
 
-管理DBはSQLiteで始める候補。PowerDNSのSQLiteとは独立させる。
-DNSやCaddyの設定はこのデータから生成するが、製品固有のSOAやTLS設定は各製品の設定として保持する。
-
-## Workerと再照合
-
-1. 永続化された未処理Operationを取得する。
+1. 未完了の Operation を取得する。
 2. 対象の現在の状態と、前回の実行結果を確認する。
-3. 未完了の段階だけを実行し、外部タスクの結果を保存する。
-4. 一時的な失敗は間隔を空けて再試行し、入力不備は修正待ちとして表示する。
-5. 起動時・定期的な再照合で、希望する状態との差を確認する。
+3. 未完了の段階だけを実行し、外部タスクの ID と結果を保存する。
+4. 一時的な失敗は間隔を空けて再試行し、入力の不備は修正待ちとして表示する。
+5. 起動時と定期的に、希望する状態と実際の状態の差を確認する。
+6. 期限を過ぎた貸出を検出し、終了の Operation を作る。
 
-初期は単一Workerで外部への変更を直列に処理する案。Operationはメモリ内だけに置かない。
-外部APIのタイムアウトでは、作成が完了している可能性を調べてから再実行する。
-初回の再照合で未登録の既存VMを削除するような動作は行わず、明示的に管理下に登録したリソースを対象とする。
-貸出終了後は、残った作成・起動・公開処理を再試行して利用を復活させない。Workerでも現在の貸出状態を確認する。
-
-貸出終了は、借り手の操作・接続権限とEndpointを解除し、VMの停止・隔離を確認する処理として実装する案。
-踏み台の新規接続は照会時の貸出状態で拒否されるため、対象への既存転送を切断して確認する。公開鍵の削除だけでは解除完了としない。
-切断・停止・隔離のいずれかが未完了なら終了処理中として保持し、許可と既存転送が残らないことを確認してからIPを解放・再利用する。
-VM・ディスクの削除は別の処理とし、データ処置と実際の容量解放を追跡する。
-
-## 踏み台からの照会
-
-2026-10-15に照会型を設計判断として採用した。実機では未検証。詳細は[ネットワーク構成](network.md)を参照する。
-
-踏み台のsshdは認証のたびに、提示された公開鍵のfingerprintで照会専用入口へ問い合わせる。
-Backendはfingerprintから借り手を特定し、現在の貸出状態と割当VMの内部IPから、鍵オプション付きの1行を返す。
-転送先は貸出状態とInstance/IPAllocationから生成し、借り手が任意のIP・ポートを指定して追加できる形にはしない。
-未登録の鍵、貸出終了の借り手、許可先がない場合は何も返さない。
-
-許可を踏み台へ複製しないため、新規接続の許可について同期・反映結果・再照合は持たない。
-復旧・再試行後も照会は現在の貸出状態から生成するため、終了済みの借り手やVMへの許可は復活しない。
-VM作成時は、隔離の完了後に許可先へ含めて接続可能として表示する。
-
-照会は、identity（fingerprint → 借り手）、lending（有効な貸出）、compute（Instanceと内部IP）の公開契約を組み合わせるapplicationの読み取り処理とする。
-所属するコンテキストは集約境界を確定する際に決める。
-
-既存転送の切断は別の処理として追跡する。踏み台上の常駐処理が照会専用入口から切断対象を取得し、切断と残存確認の結果を報告する案とする。方式は未決。
-照会専用入口は管理VMの他の内部APIと分け、認証・読み取り中心の最小限の権限とする。
-踏み台VMのライフサイクルは貸し手が管理し、Workerへ管理ホストのProxmox操作権限は渡さない。
-
-## VMごとのAAAA更新
-
-各VMのDDNSクライアントから、AAAA更新だけを受け付ける専用入口を設ける案とする。
-applicationで更新主体・許可FQDN・レコード種別・VMとのIPv6の対応を検証し、infrastructureのPowerDNS adapterへ反映を依頼する。
-貸出VMの更新許可は現在の貸出状態と照合し、終了時には資格情報を失効させる。失効後の依頼と、古い更新処理の再試行は反映しない。
-
-管理VMと踏み台VMは貸し手が登録する更新主体として扱い、貸出用Instanceや提供ホストに登録する必要はない。
-貸出VMからCaddyの共有入口・他のVMのAAAA、A・NS・TXTなどを変更できない形にする。証明書用TXT更新を追加する場合は別の権限として設計する。
-PowerDNS API keyは管理サービスだけで保持し、更新専用の資格情報をVMごとに払い出す。
-同じIPv6の再報告は重複変更を避け、反映結果と更新時刻を保存する。prefix変更時の検証・古いAAAAの処置・再試行間隔は具体化が必要。
-
-Web入口のAは既存DDNSと連携し、AAAAは管理VMから報告された値を使う。
-Endpointの作成・再照合ではWeb名のCNAMEなど対象RRsetだけを更新し、DDNSが更新した入口や他VMのAAAAを古い設定で上書きしない。
+外部への変更は、初期は単一の Worker で直列に行う。Operation はメモリだけに置かない。
+タイムアウトしたら、外部で処理が完了している可能性を確認してから再実行する。
+再試行の直前に貸出の状態を確認し、終了した貸出の作成・起動・公開を進めない。
 
 ## 外部製品との連携
 
 | 連携先 | 方針 |
 | --- | --- |
-| Proxmox | 提供ホストごとの専用API token、必要な権限、TLS検証。外部タスクの完了も確認 |
-| 提供用踏み台 | 照会専用入口でfingerprintごとの許可を返す。解除対象の既存転送の切断と確認。照会の認証方式と切断の方式は未決 |
-| ネットワーク制御 | 踏み台と割当VMの経路・隔離を反映・解除。VPN/Firewallの連携方式は未決 |
-| PowerDNS | HTTP APIで管理対象RRsetを更新。専用DBを直接変更しない |
-| 既存DDNS | Web入口Aへの更新を連携。既存処理での直接更新または結果の反映の方式は未確認 |
-| Caddy | JSON設定を生成してAdmin APIへ反映。共通設定と全Endpointを含め、変更を直列化 |
+| Proxmox | 提供ホストごとの API token。VM の作成・起動・停止、Cloud-Init、VM の Firewall と IP set を操作する。TLS を検証し、外部タスクの完了を確認する |
+| Caddy | 管理 UI と全 Endpoint を含む設定を管理 DB から生成し、loopback の Admin API へ反映する。変更は直列化する |
+| OIDC IdP | ログインと subject の取得だけに使う |
+| Route 53 | 操作しない（D-04） |
 
-Proxmox tokenはユーザーとtokenの権限に基づくため、必要権限を実際の操作に合わせて設定する。
-[Proxmox API token文書](https://github.com/proxmox/pve-docs/blob/master/pveum.adoc#api-tokens)。
+- Proxmox の API token には、提供ホストの VM と Firewall の操作に必要な権限だけを与える。管理ホストの token は持たない。[Proxmox の API token](https://pve.proxmox.com/wiki/User_Management#pveum_tokens)。
+- Caddy の `POST /load` は設定全体を置き換えるので、毎回すべてを生成する。反映の成功と、HTTPS が使えることは別に確認する。[Caddy API](https://caddyserver.com/docs/api)。
+- 外部製品の型・エラー・状態は infrastructure の adapter の中で変換し、domain と application へ持ち込まない。
 
-PowerDNSのRRset更新・削除はZones APIを使う。
-[PowerDNS Zones API](https://doc.powerdns.com/authoritative/http-api/zone.html)。
+## 管理データ
 
-Caddyの `POST /load` は設定を置き換えるため、他の公開サービスや管理画面の設定を含めた生成を行う。
-設定更新が成功しても、アプリの到達性とTLSの準備完了は別に確認する。
-[Caddy API](https://caddyserver.com/docs/api)。
+| データ | 主な内容 |
+| --- | --- |
+| User | 貸し手・借り手の区別、IdP の subject、登録した SSH 公開鍵と fingerprint |
+| Lending | 借り手、上限、期限、状態 |
+| Host | 提供ホスト、API の接続先、使ってよい node・storage・bridge、貸出容量 |
+| CapacityReservation | 作成中・使用中の容量の予約 |
+| Instance | 借り手、ホスト、VMID、テンプレート、サイズ、希望する状態と観測した状態 |
+| IPAllocation | IP、割当先、予約・使用中・冷却中（終了時刻）・空き |
+| Endpoint | 借り手、公開名、Instance、ポート、経路と TLS の状態 |
+| Operation | 依頼者、種類、対象、依頼キー、段階、外部タスク ID、試行回数、失敗理由 |
 
-公開解除・VM回収で途中失敗した場合は、残った経路・DNS・VM・IP予約をOperationに記録する。
-削除済みという表示を、外部製品での削除確認より先に確定させない。
+管理 DB は SQLite で始める。schema と migration は Q-08。

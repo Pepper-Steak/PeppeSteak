@@ -4,11 +4,9 @@
 学生5人・約3か月のチーム開発カリキュラムとして作成し、初期の貸出先は信頼できる少人数を想定する。
 開発はCodex Pro、Claude MAX等を用いたコーディングを前提とする。
 
-初期はProxmox VE上のVMを貸し出す。貸し出す側が利用者・割当・回収を管理し、借りる側が自分のVMを作成・起動・停止できる構成を目指す。
-WebサービスのDNS・HTTPS公開は、借りた資源を利用するための機能として提供する。
-Aは既存DDNS、AAAAは各VMからPowerDNSへの更新を利用する。公開Web名はIPv4・IPv6ともCaddyへ到達させる。
-借り手のSSH認証鍵は、原則としてEd25519に限定する。
-提供系の踏み台は管理ホスト上の専用VMとして配置し、借り手は踏み台を経由して自分の貸出VMへ接続する。
+初期は Proxmox VE 上の VM を貸し出す。貸し手が借り手・上限・期限を管理し、借り手は自分の VM を作成・起動・停止できる。
+借り手は踏み台を経由して自分の VM へ SSH 接続し、必要なら VM 内の Web サービスを `<名前>.iaas.tukushityann.net` で HTTPS 公開できる。
+DNS は Route 53 で完結させ、公開・解除は DNS を変更せずに Caddy の経路と VM の Firewall の変更で行う。
 
 利用料金のユーモア要素は「メンバーに昼飯1回おごり」。
 
@@ -19,17 +17,18 @@ Aは既存DDNS、AAAAは各VMからPowerDNSへの更新を利用する。公開W
 | 資料 | 内容 |
 | --- | --- |
 | [構想・初期スコープ](docs/PRD.md) | 誰に何を提供するか、初期機能、完成条件 |
-| [アーキテクチャ全体](docs/architecture/architecture.md) | 前提、役割分担、構成図、操作の流れ、未決事項 |
-| [インフラ構成](docs/architecture/infrastructure.md) | 配置、ネットワーク、DNS、HTTPS、保存・復旧 |
-| [ネットワーク構成](docs/architecture/network.md) | IX・Catalyst・NICの役割、VLANと通信制御の案 |
-| [バックエンド方針](docs/architecture/backend.md) | API、非同期処理、管理データ、外部API連携 |
-| [フロントエンド方針](docs/architecture/frontend.md) | 管理画面、操作と状態の表示 |
+| [前提と決定の記録](docs/decisions.md) | 事実・決定・不採用案・未決事項。状態の正本 |
+| [アーキテクチャ全体](docs/architecture/architecture.md) | 構成、リソース、処理の流れ、公開名と DNS |
+| [インフラ構成](docs/architecture/infrastructure.md) | 配置、貸出容量、HTTPS、保存・復旧、停止の影響 |
+| [ネットワーク構成](docs/architecture/network.md) | VLAN、通信制御、Proxmox Firewall、踏み台 |
+| [バックエンド](docs/architecture/backend.md) | API、Worker、照会専用入口、外部製品との連携 |
+| [フロントエンド](docs/architecture/frontend.md) | 画面、接続案内、状態の表示 |
 | [チーム開発の進め方](docs/development-plan.md) | 担当領域、段階的な実装、統合・検証の方針 |
 | [DDD と依存関係](docs/architecture/ddd.md) | コンテキスト、集約、層の依存方向、非同期処理 |
 | [開発ツール](docs/tooling.md) | 設定の役割、固定バージョン、lint・型検査・ビルド |
 | [セットアップ](docs/setup.md) | ローカル開発環境の準備と最初の確認 |
 
-全体像はアーキテクチャ全体から読む。各資料の「構成案」「提案」は、採用が確定した仕様と区別する。
+PRD とアーキテクチャ全体から読む。何が決定済みで何が未決かは前提と決定の記録で確認する。
 
 ## 開発の入口
 
@@ -41,7 +40,7 @@ pnpm run check
 ```
 
 ルートは共通設定と全体コマンド、frontend / e2e は実行環境固有の設定、backend は Go の設定を担当する。
-pnpm の lockfile はルートに集約する。Biome は nursery を含む全ルールを error、Go は全リンターを有効にする。
+pnpm の lockfile はルートに集約する。Biome は nursery を含む全ルールを error、Go は全リンターを有効にし、違反は原則コードを直して解消する。
 コード全体で DDD を使い、依存方向を自動検査する。詳細は [DDD 方針](docs/architecture/ddd.md)と [開発ツール](docs/tooling.md)を参照する。
 
 起動入口は配置を示す雛形であり、サーバーや UI はまだ起動しない。E2E の spec も未実装。
@@ -49,5 +48,5 @@ pnpm の lockfile はルートに集約する。Biome は nursery を含む全�
 ## 資料の扱い
 
 2026-10-05の会話と[共有会話](https://chatgpt.com/share/6ac32e5e-dc98-83ee-9e17-e14717502566)を起点に整理している。
-`hoge.md` は共有会話の選定メモ。最新の整理は `docs/` を参照する。
+`hoge.md` は共有会話の選定メモ。PowerDNS の自宅運用は採用しなかった（`docs/decisions.md` の D-03）。
 `self hosted IaaS.md` は約6か月前の構想であり、現行設計の根拠には含めない。
