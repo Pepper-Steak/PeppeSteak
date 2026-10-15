@@ -12,7 +12,7 @@
 | トピック | 正本 |
 | --- | --- |
 | 構成、リソース、処理の流れ、公開名と DNS | この資料 |
-| 実機、配置、HTTPS、保存と復旧、停止の影響 | [インフラ構成](infrastructure.md) |
+| 実機、配置、HTTPS、Route 53 の設定、保存と復旧、停止の影響 | [インフラ構成](infrastructure.md) |
 | VLAN、通信制御、Proxmox Firewall、踏み台 | [ネットワーク構成](network.md) |
 | API、Worker、外部製品との連携 | [バックエンド](backend.md) |
 | 画面と状態表示 | [フロントエンド](frontend.md) |
@@ -39,7 +39,7 @@ flowchart LR
             Worker[Worker] <--> DB
             Worker -->|Admin API / loopback| Caddy
             Lookup[照会専用入口] --> DB
-            Updater[edge AAAA 更新処理]
+            HostKey[ホスト鍵の受付口] --> DB
         end
         Bastion[踏み台 VM / OpenSSH] -->|鍵の照会| Lookup
         Personal[既存の個人用 VM / 対象外]
@@ -53,57 +53,62 @@ flowchart LR
     Bastion -->|TCP 22 のみ| VM2
     Caddy -->|登録したポート| VM1
     Caddy -->|登録したポート| VM2
+    VM1 -->|初回起動時の phone_home| HostKey
+    VM2 -->|初回起動時の phone_home| HostKey
 
     DDNS[既存 DDNS] -->|頂点の A| R53[Route 53 / tukushityann.net]
-    Updater -->|edge の AAAA| R53
+    Worker -->|公開名の CNAME| R53
 ```
 
 | 部分 | 責任 |
 | --- | --- |
-| 管理 UI | 貸し手の登録・割当・終了、借り手の VM・公開の操作、状態と進捗の表示 |
+| 管理 UI | 紹介ページ、貸し手の登録・割当・終了、借り手の VM・公開の操作、状態と進捗の表示 |
 | Backend API | ログイン、対象単位の認可、上限・期限・入力の検証、依頼の永続化 |
-| Worker | Proxmox と Caddy への反映、結果の確認、再試行、期限の検出 |
-| 管理 DB | 借り手、貸出、提供ホスト、容量予約、VM、IP、公開設定、処理履歴 |
+| Worker | Proxmox・Caddy・Route 53 への反映、結果の確認、再試行、期限の検出 |
+| 管理 DB | 借り手、貸出、割当台帳、提供ホスト、VM、公開名、公開設定、処理履歴 |
 | 照会専用入口 | 踏み台からの鍵の照会に応じ、その時点の貸出状態から許可を返す |
+| ホスト鍵の受付口 | 借り手の VM が初回起動時に送る SSH ホスト公開鍵を受け取る（D-16） |
 | Caddy | 管理 UI と公開サービスの TLS 終端、証明書の取得・更新、転送 |
 | 踏み台 | 借り手の SSH 認証と、自分の VM の 22番への転送だけを許可する。状態を持たない |
 | Proxmox | VM・ディスク・NIC と、VM の NIC ごとの Firewall |
-| Route 53 | `tukushityann.net` の権威 DNS。製品からは操作しない |
-| edge AAAA 更新処理 | 管理 VM の IPv6 を `edge` の AAAA へ反映する運用スクリプト。製品の機能ではない |
+| Route 53 | `tukushityann.net` の権威 DNS。製品は公開名の CNAME だけを書く |
 
-Frontend は Backend API だけを使う。Proxmox・Caddy の認証情報はブラウザと借り手の VM へ渡さない。
+Frontend は Backend API だけを使う。Proxmox・Caddy・AWS の認証情報はブラウザと借り手の VM へ渡さない。
 
 ## 公開名と DNS
 
-DNS は Route 53 の `tukushityann.net` ゾーンで完結させ、公開・解除のたびに DNS を変更しない（D-03、D-04、D-05）。
-IPv6 の到達性は上流の方式（Q-15）に依存する。
+DNS は Route 53 の `tukushityann.net` ゾーンで完結させる（D-03）。初期版は IPv4 だけで公開する（D-21）。
 
 ```dns
-tukushityann.net.            A      <自宅の公開 IPv4>             ; 既存 DDNS が更新する
-edge.iaas.tukushityann.net.  A      ALIAS tukushityann.net.       ; Route 53 alias
-edge.iaas.tukushityann.net.  AAAA   <管理 VM の IPv6>             ; edge AAAA 更新処理が書く
-jump.iaas.tukushityann.net.  A      ALIAS tukushityann.net.       ; 踏み台。AAAA は置かない
-*.iaas.tukushityann.net.     CNAME  edge.iaas.tukushityann.net.
+tukushityann.net.             A      <自宅の公開 IPv4>          ; 既存 DDNS が更新する
+iaas.tukushityann.net.        A      ALIAS tukushityann.net.    ; 紹介ページ・管理 UI・共有入口（D-20）
+jump.iaas.tukushityann.net.   A      ALIAS tukushityann.net.    ; 踏み台
+xygame.iaas.tukushityann.net. CNAME  iaas.tukushityann.net.     ; 公開名の例。Worker が作成・削除する（D-19）
 ```
 
-- 名前（`edge`・`jump`）は例で、確定は Q-04。
-- Route 53 の alias は、同じホストゾーン内にある同じ型のレコードを参照できる。参照先の TTL を使う。[Route 53 の alias](https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/resource-record-sets-choosing-alias-non-alias.html)。
-- ワイルドカードは、明示したレコードを持つ名前には適用されない。`jump` は A だけを持つので、AAAA の問い合わせには何も返さず、踏み台への SSH は IPv4 になる。[RFC 4592](https://www.rfc-editor.org/rfc/rfc4592)。
-- 登録していない名前も `edge` に解決される。Caddy は登録された名前にだけ応答し、証明書を取得する。
-- 公開名に使えない予約名（`edge`、`jump`、管理 UI の名前など）を Backend で管理する。
+- 管理 UI は `https://iaas.tukushityann.net` に置き、`/console/` 以下を管理画面とする（D-17）。
+- 公開名の CNAME の参照先を `iaas.tukushityann.net` にまとめ、`edge` のような別の入口名は置かない。
+- 公開名は `iaas.tukushityann.net` の直下の1ラベルとする。英小文字・数字・ハイフンで63文字以内、先頭と末尾のハイフンと `xn--` で始まる名前は不可。
+- 予約名（`jump`、`www`、`mail`、`admin`、`api` など）は Backend で管理し、公開名に使わせない。
+- 登録していない名前は NXDOMAIN になる。公開前に引かれた名前の否定応答は SOA の値だけキャッシュされる（Q-17）。
+- Route 53 の alias は、同じホストゾーン内にある同じ型のレコードを参照でき、参照先の TTL を使う。[Route 53 の alias](https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/resource-record-sets-choosing-alias-non-alias.html)。
+- ゾーンの変更と Worker の権限は [インフラ構成](infrastructure.md#route-53) に書く。
 
 ## 主なリソース
 
 | リソース | 内容 |
 | --- | --- |
-| 貸出 (Lending) | 借り手に対する上限と期限。状態は有効・終了処理中・終了 |
-| VM (Instance) | 提供ホスト・VMID・サイズ・内部 IP、希望する状態と観測した状態 |
-| IP 割当 (IPAllocation) | 借り手用サブネット内の IP。予約・使用中・冷却中・空きを区別する |
-| 公開サービス (Endpoint) | 公開名と、VM 内ポートの対応。経路と TLS の状態 |
+| 貸出 (Lending) | 借り手と期限。状態は有効・終了処理中・終了 |
+| 割当台帳 (AllocationLedger) | 提供ホストごとの貸出容量、貸出ごとの割当上限、予約、IP の状態（D-18） |
+| VM (Instance) | 提供ホスト・VMID・サイズ・使用する予約、ホスト鍵、希望する状態と観測した状態 |
+| 公開名 (PublicName) | 名前と、使用中・保留・冷却中の状態（D-22） |
+| 公開サービス (Endpoint) | 公開名と、VM 内ポートの対応。DNS・経路・TLS の状態 |
 | 処理 (Operation) | 作成・起動・停止・公開・終了などの依頼。段階、外部タスク ID、試行回数、失敗理由 |
 
-1台の VM に複数の公開サービスを登録できる。公開を解除しても VM は残る。VM を停止しても公開名は保持し、Caddy は応答を返せない状態になる。
-集約の境界と不変条件は [DDD と依存関係](ddd.md) で定める。
+- 1台の VM に複数の公開サービスを登録できる。公開を解除しても VM は残る。
+- VM を停止しても公開名は保持し、Caddy は応答を返せない状態になる。
+- IP の状態は、空き・予約・使用中・予備・冷却中。貸出中に削除された VM の IP は、その貸出の予備に戻る（D-15）。VM の削除の操作は Q-18。
+- 集約の境界と不変条件は [DDD と依存関係](ddd.md) で定める。
 
 ## 処理の流れ
 
@@ -111,45 +116,49 @@ jump.iaas.tukushityann.net.  A      ALIAS tukushityann.net.       ; 踏み台。
 
 ### VM 作成
 
-1. 借り手の権限、貸出が有効で期限内であること、上限、テンプレート、サイズを検証する。
-2. 配置先のホストを選び、容量・VMID・IP を同じトランザクションで予約する。
-3. VM と Operation を保存する。
-4. Proxmox でテンプレートから VM を作り、Cloud-Init で SSH 公開鍵と IP を設定する。
-5. VM の NIC の Firewall を設定してから起動する。設定内容は [ネットワーク構成](network.md#proxmox-firewall)。
-6. 起動を確認したら、踏み台の照会結果にこの VM を含め、接続可能と表示する。
+1. 借り手の権限、貸出が有効で期限内であること、テンプレート、サイズを検証する。
+2. 割当台帳で、借り手の上限・ホストの容量・IP をまとめて検査し、予約する。IP は貸出の予備を優先して使う。
+3. VM と Operation を、予約と同じトランザクションで保存する。
+4. Proxmox で VMID を採番し、テンプレートから VM を作る。VM の tags に Operation ID を付ける。
+5. Cloud-Init で SSH 公開鍵と IP を設定する。
+6. VM の NIC の Firewall を設定してから起動する。設定内容は [ネットワーク構成](network.md#proxmox-firewall)。
+7. 起動後、VM が `phone_home` で送るホスト鍵を受け取ったら、踏み台の照会結果にこの VM を含め、接続可能と表示する。受け取れなかったときの扱いは Q-21。
 
 [Proxmox の Cloud-Init](https://pve.proxmox.com/wiki/Cloud-Init_Support)。Web アプリの配置は借り手が行う。
 
 ### Web 公開
 
-1. 権限、貸出の状態、公開名（形式・予約名・重複）、対象の VM とポートを検証する。
-2. Endpoint と Operation を保存する。
+1. 権限、貸出の状態、公開名（形式・予約名・他人の使用中や保留中との重複）、対象の VM とポートを検証する。
+2. 公開名・Endpoint・Operation を保存する。
 3. Proxmox Firewall で、Caddy から VM の対象ポートへの通信を許可する。
-4. 全 Endpoint と管理 UI を含む Caddy の設定を生成して反映する。
-5. IPv4・IPv6 のそれぞれで HTTPS の応答と証明書を確認してから、利用可能と表示する。
+4. Route 53 に CNAME を作成し、変更が反映済み（`INSYNC`）になるまで待つ。
+5. 全 Endpoint と管理 UI を含む Caddy の設定を生成して反映する。
+6. Caddy がその名前の証明書を取得したことを確認してから、利用可能と表示する。
 
-Caddy の設定反映が成功しても、証明書の取得はその後に非同期で進む。反映の成功だけで利用可能とは判定しない。[Caddy の自動 HTTPS](https://caddyserver.com/docs/automatic-https)。
-解除は逆の順で行う。Caddy の経路を外してから、Firewall の許可を外す。
+- DNS を Caddy より先に反映する。Caddy は設定の反映直後に ACME の検証を始めるため。
+- Caddy の設定反映が成功しても、証明書の取得はその後に非同期で進む。反映の成功だけで利用可能とは判定しない。[Caddy の自動 HTTPS](https://caddyserver.com/docs/automatic-https)。
+- 管理 VM の中からの確認は、外部から届くことの確認にならない。外部からの到達は AC-04 の検証手順で確かめる。
+- 解除は逆の順で行う。Caddy の経路を外し、CNAME を削除し、Firewall の許可を外す。公開名は保留にする（D-22）。
 
 ### 貸出の終了
 
 貸し手の操作か、Worker による期限到来の検出で始まる（D-10）。
 
 1. 貸出を終了処理中にする。この時点から、借り手の新しい操作と踏み台の新規認証は拒否される。
-2. 借り手の全 Endpoint を Caddy から外す。
+2. 借り手の全 Endpoint を Caddy から外し、CNAME を削除する。
 3. 踏み台から VM への通信を Firewall で遮断し、VM を停止する。
-4. IP を冷却中にする。冷却期間を過ぎるまで再割当しない。
+4. IP と公開名を冷却中にする。冷却期間を過ぎるまで、他の借り手へ割り当てない。
 5. すべての段階を確認してから、貸出を終了と表示する。
 
-確立済みの SSH 接続を閉じる仕組みは [ネットワーク構成](network.md#貸出終了時の既存接続) に書く（D-11）。
-ディスクは削除まで容量を使用中として数える。削除は貸し手の別の操作とし、保持期間は Q-10。
+- 確立済みの SSH 接続を閉じる仕組みは [ネットワーク構成](network.md#貸出終了時の既存接続) に書く（D-11）。
+- ディスクは削除まで容量を使用中として数える。削除は貸し手の別の操作とし、保持期間は Q-10。
 
 ## 失敗時の方針
 
-Proxmox と Caddy を一括で更新するトランザクションは持たない。
+Proxmox・Caddy・Route 53 を一括で更新するトランザクションは持たない。
 各段階の結果を保存し、希望する状態と実際の状態を照合して、未完了の段階だけを再実行する。
 
-- タイムアウトしたら、外部側の結果を確認してから再試行する。
+- タイムアウトしたら、外部側の結果を確認してから再試行する。VM は tags の Operation ID で、CNAME は名前と値で確認する。
 - VM の作成後に公開が失敗しても、VM を作り直したり自動で削除したりせず、失敗した段階を表示する。
 - 再試行の直前に貸出の状態を確認する。終了した貸出の処理は、接続や公開を復活させずに打ち切る。
-- 管理下に登録していない VM には触れない。
+- 管理下に登録していない VM と DNS のレコードには触れない。

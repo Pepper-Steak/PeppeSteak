@@ -2,7 +2,7 @@
 
 更新日: 2026-10-15 / 状態: 設計たたき台
 
-実機の配置、公開入口、HTTPS、保存と復旧、停止の影響を扱う。
+実機の配置、公開入口、HTTPS、Route 53 の設定、保存と復旧、停止の影響を扱う。
 機器の仕様は [前提と決定の記録](../decisions.md) の F-05〜F-08、通信制御は [ネットワーク構成](network.md) を参照する。
 
 ## 配置
@@ -10,16 +10,14 @@
 ```text
 IX3315（ルータ）
 ├─ IPv4 TCP 80/443         → 管理 VM / Caddy
-├─ IPv4 TCP <SSH 外部ポート> → 踏み台 VM / TCP 22
-└─ IPv6 TCP 80/443         → 管理 VM / Caddy
+└─ IPv4 TCP <SSH 外部ポート> → 踏み台 VM / TCP 22
 
 管理ホスト（i3-8300 / 32GB / SSD 512GB / 既存の Proxmox）
 ├─ 既存の個人用 VM（対象外）
 ├─ 管理 VM（新設）
 │  ├─ Caddy
-│  ├─ 管理 UI + Backend API + Worker + 照会専用入口
-│  ├─ 管理 DB（SQLite）
-│  └─ edge AAAA 更新処理
+│  ├─ 管理 UI + Backend API + Worker + 照会専用入口 + ホスト鍵の受付口
+│  └─ 管理 DB（SQLite）
 └─ 踏み台 VM（新設）
    └─ OpenSSH
 
@@ -29,13 +27,13 @@ IX3315（ルータ）
 
 - 管理 VM と踏み台 VM は貸し手が作る。PeppeSteak は管理ホストの VM を操作せず、管理ホストの Proxmox 認証情報も持たない。
 - 管理 VM・踏み台 VM の OS とサイズは Q-02。
-- 提供ホストは Proxmox API を個別に登録する。クラスタ化は前提にしない。
+- 提供ホストは Proxmox API を個別に登録する。クラスタ化は前提にしない。Proxmox VE の版は Q-20。
 - 管理 DB は SQLite で始める。Caddy の Admin API は管理 VM の loopback だけで待ち受ける。
-- 外部ポートと公開名は Q-04。
+- 自宅の IPv4 の 80/443 は空いている（F-15）。踏み台の外部ポートは Q-04。
 
 ## 貸出容量とストレージ
 
-- 提供ホストごとに、貸出に使える CPU・メモリ・ディスクを貸し手が登録する。ホスト OS と運用の余裕を除いた値にする。
+- 提供ホストごとに、貸出に使える CPU・メモリ・ディスクを貸し手が割当台帳に登録する。ホスト OS と運用の余裕を除いた値にする。
 - 配置先は、借り手の上限とホストの空き容量の両方を満たすホストから、説明しやすい規則で選ぶ（例: 空きメモリが多い順）。
 - VM のディスクは各提供ホストのローカルストレージに置く。HDD の用途（VM 用かバックアップ用か）は Q-02・Q-09 で決める。
 - 停止した VM や貸出終了後のディスクも、削除するまで容量を使用中として数える。
@@ -43,43 +41,84 @@ IX3315（ルータ）
 
 ## VM の払い出し
 
-- 貸し手は、Cloud-Init に対応した Linux テンプレートと VM サイズを用意する（Q-07）。
+- 貸し手は、Cloud-Init に対応した Linux テンプレートと VM サイズを用意する（Q-07）。クラスタ化しないので、テンプレートは提供ホストごとに同じ定義で用意する。
 - Backend は、検証済みの Ed25519 公開鍵と静的な IP を Cloud-Init で渡す。
-- IP は借り手用サブネットの専用範囲から割り当て、DHCP の範囲と重ねない。割当・冷却・解放は管理 DB で追跡する。
+- IP は借り手用サブネットの専用範囲から割り当て、DHCP の範囲と重ねない。割当・予備・冷却・解放は割当台帳で追跡する（D-15、D-18）。
 - テンプレートの sshd は公開鍵認証だけを受け付け、`PubkeyAcceptedAlgorithms ssh-ed25519` とする。設定はテンプレートの OpenSSH の版で検証する。
 - SSH のホスト鍵は VM ごとに生成し、テンプレートに残さない。
 
+### ホスト鍵の受け取り
+
+- テンプレートの `/etc/cloud/cloud.cfg.d/` に、受付口の URL を固定した `phone_home` の設定を置き、`post` は `pub_key_ed25519` と `instance_id` に絞る（D-16）。
+- URL は公開名ではなく、管理 VM の管理サービス VLAN の IP を使う。IX の NAT を通ると送信元 IP が変わり、VM を特定できなくなるため。VLAN 間は NAT せずにルーティングする。
+- 受付口は、送信元 IP が「初回起動待ち」の VM に割り当てた IP のときだけ、1回だけ受け付ける。送信元 IP は Proxmox Firewall の `ipfilter` で詐称できない。
+- 受け取れなかった VM の扱い（接続を止めるか、警告付きで許すか）と再送の手段は Q-21。
+- [cloud-init の Phone Home](https://docs.cloud-init.io/en/latest/reference/modules.html)。Proxmox の upload API は `iso`・`vztmpl`・`import` だけを受け付け、VM ごとの snippet は置けない。
+
 ## 公開入口と HTTPS
 
-- 外部から到達できるのは、Caddy の 80/443 と踏み台の SSH だけにする。
+- 外部から到達できるのは、Caddy の 80/443 と踏み台の SSH だけにする。IPv6 では何も公開しない（D-21）。
 - 53番は公開しない（D-03）。
-- Caddy は登録された名前ごとに、HTTP-01 または TLS-ALPN-01 で証明書を取得する。どちらも外部から 80 または 443 に届く必要があり、IPv6 の AAAA を出すなら IPv6 でも届く必要がある。[Caddy の自動 HTTPS](https://caddyserver.com/docs/automatic-https)。
+- Caddy は登録された名前ごとに、HTTP-01 または TLS-ALPN-01 で証明書を取得する。どちらも外部から 80 または 443 に届く必要がある。[Caddy の自動 HTTPS](https://caddyserver.com/docs/automatic-https)。
+- Caddy は既定で Let's Encrypt の他に ZeroSSL も発行元に使う。発行元の固定と CAA は Q-22。
 - 証明書の発行は Certificate Transparency のログで公開されるため、公開名は外部から見える前提で扱う。
 - 検証で公開と解除を繰り返すときは、発行数の上限に当たらないよう ACME の staging 環境を使う。
-- ワイルドカード証明書は使わない。使う場合は DNS-01 と Route 53 の連携を別に設計する。
+- ワイルドカード証明書は使わない。
 - LAN 内から公開名を使う方法（IX の NAT ループバックか、内部 DNS か）は Q-03 と合わせて決める。
 
-## edge AAAA の更新
+## Route 53
 
-- 管理 VM 上の更新処理が、管理 VM の IPv6 の GUA を検出し、変わったときだけ Route 53 の `edge` の AAAA を更新する（Q-12）。
-- link-local・ULA・一時アドレスは登録しない。
-- 更新に使う IAM の権限は、条件キーで対象を `edge.iaas.tukushityann.net` の AAAA だけに絞る。対象は `route53:ChangeResourceRecordSetsNormalizedRecordNames` と `route53:ChangeResourceRecordSetsRecordTypes`。[Route 53 の IAM 条件](https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/specifying-rrset-conditions.html)。
-- AWS の認証情報は管理 VM のこの処理だけが持ち、Backend にも借り手にも渡さない。
-- ゾーン頂点の A は既存 DDNS のまま変更しない（D-05）。
+### ゾーンの変更（構築時に貸し手が行う）
+
+| 対象 | 操作 | 理由 |
+| --- | --- | --- |
+| `iaas.tukushityann.net` の NS | 削除 | 自宅への委任が残っていると、`iaas` 以下を Route 53 が応答しない（F-17） |
+| ゾーンの SOA | TTL と minimum を下げる（Q-17） | 否定応答のキャッシュが最大24時間になり、公開直後の名前が引けないことがある |
+| `iaas.tukushityann.net` の A | 追加 | 頂点の A への alias（D-20） |
+| `jump.iaas.tukushityann.net` の A | 追加 | 頂点の A への alias |
+
+- 頂点の A、メール関係などの既存のレコードは変更しない。
+- AAAA は置かない（D-21）。
+
+### Worker の権限
+
+- Worker 専用の IAM の主体を作り、認証情報は管理 VM の Worker だけが持つ。
+- `route53:ChangeResourceRecordSets` は、次の3つの条件キーを `ForAllValues:StringLike` などで組み合わせて絞る。[Route 53 の IAM 条件](https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/specifying-rrset-conditions.html)。
+  - `route53:ChangeResourceRecordSetsNormalizedRecordNames`: `*.iaas.tukushityann.net`
+  - `route53:ChangeResourceRecordSetsRecordTypes`: `CNAME`
+  - `route53:ChangeResourceRecordSetsActions`: `CREATE`、`DELETE`
+- 他に、反映の確認用の `route53:GetChange` と、照合用の `route53:ListResourceRecordSets` を許可する。
+- IAM の `*` はドットを含む複数ラベルにも一致する。1ラベルであること、ワイルドカード（`\052`）でないこと、予約名でないことは Backend が検証する。
+
+```json
+{
+  "Effect": "Allow",
+  "Action": "route53:ChangeResourceRecordSets",
+  "Resource": "arn:aws:route53:::hostedzone/<ゾーン ID>",
+  "Condition": {
+    "ForAllValues:StringLike": {
+      "route53:ChangeResourceRecordSetsNormalizedRecordNames": ["*.iaas.tukushityann.net"]
+    },
+    "ForAllValues:StringEquals": {
+      "route53:ChangeResourceRecordSetsRecordTypes": ["CNAME"],
+      "route53:ChangeResourceRecordSetsActions": ["CREATE", "DELETE"]
+    }
+  }
+}
+```
 
 ## 保存と復旧
 
 | 対象 | 保持するもの |
 | --- | --- |
-| 管理 DB | 借り手、貸出、SSH 公開鍵、提供ホスト、容量予約、VM、IP 割当、公開設定、処理履歴 |
+| 管理 DB | 借り手、貸出、割当台帳、SSH 公開鍵、提供ホスト、VM とホスト鍵、公開名、公開設定、処理履歴 |
 | Caddy | 証明書・秘密鍵・ACME アカウント。設定は管理 DB から再生成できる |
 | 踏み台 | 構築設定、SSH ホスト鍵、照会専用入口の認証情報。借り手の鍵と許可は持たない |
-| 構築設定と秘密情報 | 起動設定、Proxmox の API token、OIDC のクライアント情報、AWS の認証情報 |
+| 構築設定と秘密情報 | 起動設定、Proxmox の API token、OIDC のクライアント情報、Worker の AWS 認証情報 |
 | 借り手の VM | 仮想ディスクのバックアップ。管理 DB とは別に行う（Q-09） |
 
 - SQLite はオンラインバックアップなど、整合性を保てる方法で保存する。保存先・頻度・保存期間は Q-09。
-- IPv6 の到達性は、上流の方式（Q-15）が決まってから設計する。
-- 復旧では、管理 DB を戻してから、Proxmox と Caddy の状態を照合して再照合を始める。
+- 復旧では、管理 DB を戻してから、Proxmox・Caddy・Route 53 の状態を照合して再照合を始める。
 - Caddy は API で反映した設定を保存し、再起動時はそこから起動できる（`--resume`）。[Caddy の起動方式](https://caddyserver.com/docs/running#using-the-api)。
   - 管理 DB から再生成できるので、保存した設定に頼らない構成でもよい。
 
@@ -90,6 +129,7 @@ IX3315（ルータ）
 | 管理ホスト | 管理画面、Web 公開、踏み台経由の SSH が止まる。借り手の VM は動き続ける |
 | 管理 VM だけ | 上に加えて、踏み台は照会できないため新規の SSH 認証を拒否する |
 | 提供ホスト | そのホスト上の VM が止まる |
+| Route 53 の変更 API | 新しい公開と解除が DNS の段階で止まる。既存の名前解決は続く |
 | 自宅回線・IX3315 | すべての外部接続が止まる |
 
 公開 IPv4 が変わると、既存 DDNS が更新して TTL が切れるまで、接続できない時間が生じる。

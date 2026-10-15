@@ -6,7 +6,7 @@
 
 初期は Proxmox VE 上の VM を貸し出す。貸し手が借り手・上限・期限を管理し、借り手は自分の VM を作成・起動・停止できる。
 借り手は踏み台を経由して自分の VM へ SSH 接続し、必要なら VM 内の Web サービスを `<名前>.iaas.tukushityann.net` で HTTPS 公開できる。
-DNS は Route 53 で完結させ、公開・解除は DNS を変更せずに Caddy の経路と VM の Firewall の変更で行う。
+DNS は Route 53 で完結させ、公開・解除では Worker が公開名の CNAME・Caddy の経路・VM の Firewall を変更する。初期版は IPv4 だけで公開する。
 
 利用料金のユーモア要素は「メンバーに昼飯1回おごり」。
 
