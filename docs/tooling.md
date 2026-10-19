@@ -1,6 +1,6 @@
 # 開発ツールのたたき台
 
-更新日: 2026-10-15
+更新日: 2026-10-19
 
 ## lint の方針
 
@@ -19,6 +19,8 @@ D-14（[前提と決定の記録](decisions.md)）に従う。
 - depguard の deny は import path の前方一致で判定される。そのため domain と application で `net` を拒否すると `net/netip` まで、`log` を拒否すると `log/slog` まで拒否される（2026-10-15 に一時ファイルで確認）。
   - IP 割当の Value Object には `net/netip` が必要。拒否する対象は `net/http` など具体的な package に絞る。
   - domain・application での `log/slog` の扱いも合わせて決める。
+- `backend/golangci.yml` で `exclusions.generated: disable` としているが、Ent（D-34）の生成コードは全リンター・フォーマッターの規則を満たさない。
+  - Ent を導入する際、Ent の生成先ディレクトリを lint・format の除外対象にするか、`exclusions.generated` の設定を見直す。合わせて `depguard` で `domain`・`application`・`presentation` から Ent のパッケージを参照できないようにする。
 - Biome の domains で、react・vue・solid・svelte・qwik・next・reactNative・astro などをすべて `all` にしている。
   - UI フレームワーク（Q-08）が決まったら、採用したものと実際に使うものだけに絞る。
   - 複数のフレームワークのルールを同時に有効にしたときの衝突は未検証。
