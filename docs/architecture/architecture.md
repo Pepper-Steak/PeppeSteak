@@ -53,6 +53,7 @@ flowchart LR
     Bastion -->|TCP 22 のみ| VM2
     Caddy -->|登録したポート| VM1
     Caddy -->|登録したポート| VM2
+    Caddy -->|既存のサービスの名前| Existing[既存のサービス / 10.98.38.3]
     VM1 -->|初回起動時の phone_home| HostKey
     VM2 -->|初回起動時の phone_home| HostKey
 
@@ -68,7 +69,7 @@ flowchart LR
 | 管理 DB | 借り手、貸出、割当台帳、提供ホスト、VM、公開名、公開設定、処理履歴 |
 | 照会専用入口 | 踏み台からの鍵の照会に応じ、その時点の貸出状態から許可を返す |
 | ホスト鍵の受付口 | 借り手の VM が初回起動時に送る SSH ホスト公開鍵を受け取る（D-16） |
-| Caddy | 管理 UI と公開サービスの TLS 終端、証明書の取得・更新、転送 |
+| Caddy | 管理 UI・公開サービス・既存のサービス（D-25）の TLS 終端、証明書の取得・更新、転送 |
 | 踏み台 | 借り手の SSH 認証と、自分の VM の 22番への転送だけを許可する。状態を持たない |
 | Proxmox | VM・ディスク・NIC と、VM の NIC ごとの Firewall |
 | Route 53 | `tukushityann.net` の権威 DNS。製品は公開名の CNAME だけを書く |
@@ -132,7 +133,7 @@ xygame.iaas.tukushityann.net. CNAME  iaas.tukushityann.net.     ; 公開名の�
 2. 公開名・Endpoint・Operation を保存する。
 3. Proxmox Firewall で、Caddy から VM の対象ポートへの通信を許可する。
 4. Route 53 に CNAME を作成し、変更が反映済み（`INSYNC`）になるまで待つ。
-5. 全 Endpoint と管理 UI を含む Caddy の設定を生成して反映する。
+5. 全 Endpoint、管理 UI、既存のサービスへの転送を含む Caddy の設定を生成して反映する。
 6. Caddy がその名前の証明書を取得したことを確認してから、利用可能と表示する。
 
 - DNS を Caddy より先に反映する。Caddy は設定の反映直後に ACME の検証を始めるため。
