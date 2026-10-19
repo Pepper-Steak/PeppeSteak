@@ -1,6 +1,27 @@
 # 開発ツールのたたき台
 
-更新日: 2026-10-05
+更新日: 2026-10-15
+
+## lint の方針
+
+D-14（[前提と決定の記録](decisions.md)）に従う。
+
+1. 全ルールを有効にし、違反はコードを直して解消する。ルールの無効化とインライン抑制は原則として使わない。
+2. コードの性質上避けられない箇所に限り、抑制を許す。対象のルールを指定し、理由を書く（`//nolint:<linter> // 理由`、`// biome-ignore <rule>: 理由`）。
+3. 同じルールの抑制が増えた場合は、PR で理由を示したうえで、そのルールを設定で無効化してよい。
+
+現在の設定はたたき台であり、この方針の範囲で変更してよい。変更するときはこの資料も更新する。
+
+## 既知の課題
+
+設定はまだ変更していない。実装を始めるまでに対応する。
+
+- depguard の deny は import path の前方一致で判定される。そのため domain と application で `net` を拒否すると `net/netip` まで、`log` を拒否すると `log/slog` まで拒否される（2026-10-15 に一時ファイルで確認）。
+  - IP 割当の Value Object には `net/netip` が必要。拒否する対象は `net/http` など具体的な package に絞る。
+  - domain・application での `log/slog` の扱いも合わせて決める。
+- Biome の domains で、react・vue・solid・svelte・qwik・next・reactNative・astro などをすべて `all` にしている。
+  - UI フレームワーク（Q-08）が決まったら、採用したものと実際に使うものだけに絞る。
+  - 複数のフレームワークのルールを同時に有効にしたときの衝突は未検証。
 
 ## 設定の役割
 
@@ -55,13 +76,13 @@ SWC parser は dependency-cruiser 18.5.0 で提供されるが非推奨のため
 Biome は8ルール群をそれぞれ `"error"` にする。
 最新スキーマではこの指定だけで各群の全ルールが有効になる。nursery も含める。
 `preset: "all"` だけでは nursery が含まれないため、この指定を使う。
-子設定でルールを上書きしない。
+ルールの上書きは lint の方針に従い、子設定ではなくルートで行う。
 設定済みの全 domain を `all` にして、依存パッケージからの自動推定に頼らず有効化する。
 
 golangci-lint は v2 の `linters.default: all` と `severity.default: error` を使う。
 govet / gocritic / revive / staticcheck / testifylint の全チェック指定と、
 iface / exhaustive / spancheck の利用可能なチェックも明記する。
-廃止済みリンターはツール側の仕様に従う。個別の無効化リストや行単位の抑制は追加しない。
+廃止済みリンターはツール側の仕様に従う。無効化と抑制は上記の lint の方針に従う。
 `exclusions.generated: disable` は生成ファイルの自動除外を止め、生成コードも検査対象にする指定。ルールの無効化ではない。
 新しいコードは有効なルールを満たすように実装する。
 format は書き換え、lint は読み取りと検査を担当する。

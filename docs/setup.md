@@ -1,6 +1,6 @@
 # 開発環境のセットアップ
 
-更新日: 2026-10-05 / 状態: 開発基盤のたたき台
+更新日: 2026-10-15 / 状態: 開発基盤のたたき台
 
 この手順でローカルの依存解決・lint・型検査・Go のビルドを確認する。
 実機の配置は [インフラ構成](architecture/infrastructure.md)、通信経路は [ネットワーク構成](architecture/network.md)を参照する。
@@ -59,13 +59,8 @@ Go 側だけは `make -C backend check`、Frontend 側だけは `pnpm --filter @
 
 ## 実装を始める前の未決事項
 
-- UI framework と開発サーバー、Backend の HTTP routing。
-- 認証方式、Actor と User の対応、公開 API と DTO。
-- 管理 DB の schema、migration、保存先。
-- 開発用の外部 API adapter と実機検証用の接続設定。
-- E2E の接続先・テストアカウント・データ準備と CI 実行環境。
-
-これらが決まった段階で環境変数一覧と `.env.example` を追加する。
+実装に必要な未決事項は [前提と決定の記録](decisions.md) の Q-01（IdP）、Q-05（照会専用入口の認証）、Q-08（UI・ルーティング・DB）、Q-16（E2E・CI・開発用 adapter）など。
+決まった段階で、環境変数の一覧と `.env.example` を追加する。
 本物の token・秘密鍵・認証状態は Git に登録しない。
 起動入口は配置を示す雛形で、現時点では画面・サーバー・外部 API 連携を提供しない。
 

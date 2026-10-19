@@ -3,7 +3,8 @@
 ## このリポジトリ
 
 目的と完成条件は `docs/PRD.md`、設計は `docs/architecture/` を参照する。
-`hoge.md` は選定メモ、`self hosted IaaS.md` は過去の構想。現在の要件の根拠にしない。
+事実・決定・未決事項は `docs/decisions.md` だけで管理し、他の資料に状態を重複して書かない。
+`hoge.md` は不採用になった選定メモ、`self hosted IaaS.md` は過去の構想。現在の要件の根拠にしない。
 既存の未コミット変更を保持し、製品機能や実機構成の未決事項を実装済みと記載しない。
 
 ## コード全体で DDD を徹底する
@@ -35,7 +36,10 @@ Biome はルートの共通設定を子設定で継承し、各子設定は実�
 Go の lint/build/test/format は `backend/makefile` と `backend/golangci.yml` が担当する。
 
 Biome の nursery を含む全ルールを error、golangci-lint は全リンターを有効にする。
-off / disable / nolint / biome-ignore、パス別のルール抑制を追加しない。
+違反はルールの無効化やインライン抑制ではなく、コードを直して解消する。
+コードの性質上避けられない箇所に限り、理由を書いた `//nolint:<linter> // 理由` や `biome-ignore` を許可する。
+同じルールの抑制が多くなった場合は、PR で理由を示してルールごとの無効化を許可する。
+設定は現在たたき台であり、上記の範囲で変更してよい。詳細は `docs/tooling.md`。
 設定更新時は公式の最新安定版・スキーマを確認し、バージョン・lockfile・設計資料を揃える。
 DDD の依存方向は dependency-cruiser と depguard でも検証する。
 これらで表現できない集約境界・認可・不変条件は設計レビューと振る舞いのテストで確認する。
