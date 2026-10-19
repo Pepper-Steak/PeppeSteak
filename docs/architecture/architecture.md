@@ -123,7 +123,7 @@ xygame.iaas.tukushityann.net. CNAME  iaas.tukushityann.net.     ; 公開名の�
 4. Proxmox で VMID を採番し、テンプレートから VM を作る。VM の tags に Operation ID を付ける。
 5. Cloud-Init で SSH 公開鍵と IP を設定する。
 6. VM の NIC の Firewall を設定してから起動する。設定内容は [ネットワーク構成](network.md#proxmox-firewall)。
-7. 起動後、VM が `phone_home` で送るホスト鍵を受け取ったら、踏み台の照会結果にこの VM を含め、接続可能と表示する。受け取れなかったときの扱いは Q-21。
+7. 起動後、VM が `phone_home` で送るホスト鍵を受け取り、借り手に fingerprint を表示する。受け取れなかった場合の接続可否と再送方法は Q-21。
 
 [Proxmox の Cloud-Init](https://pve.proxmox.com/wiki/Cloud-Init_Support)。Web アプリの配置は借り手が行う。
 
@@ -138,7 +138,7 @@ xygame.iaas.tukushityann.net. CNAME  iaas.tukushityann.net.     ; 公開名の�
 
 - DNS を Caddy より先に反映する。Caddy は設定の反映直後に ACME の検証を始めるため。
 - Caddy の設定反映が成功しても、証明書の取得はその後に非同期で進む。反映の成功だけで利用可能とは判定しない。[Caddy の自動 HTTPS](https://caddyserver.com/docs/automatic-https)。
-- 管理 VM の中からの確認は、外部から届くことの確認にならない。外部からの到達は AC-04 の検証手順で確かめる。
+- 管理 VM の中からの確認は、外部から届くことの確認にならない。外部からの到達は [PRD の Web 公開の完成条件](../PRD.md#lending-and-usage) に沿って確かめる。
 - 解除は逆の順で行う。Caddy の経路を外し、CNAME を削除し、Firewall の許可を外す。公開名は保留にする（D-22）。
 
 ### 貸出の終了
@@ -152,7 +152,7 @@ xygame.iaas.tukushityann.net. CNAME  iaas.tukushityann.net.     ; 公開名の�
 5. すべての段階を確認してから、貸出を終了と表示する。
 
 - 確立済みの SSH 接続を閉じる仕組みは [ネットワーク構成](network.md#貸出終了時の既存接続) に書く（D-11）。
-- ディスクは削除まで容量を使用中として数える。削除は貸し手の別の操作とし、保持期間は Q-10。
+- ディスクは削除まで容量を使用中として数える。削除は貸出の終了とは別の操作とし、操作者と保持期間は Q-10。
 
 ## 失敗時の方針
 
