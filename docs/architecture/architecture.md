@@ -1,6 +1,6 @@
 # アーキテクチャ全体
 
-更新日: 2026-10-15 / 状態: 設計たたき台
+更新日: 2026-10-23 / 状態: 設計たたき台
 
 目的と完成条件は [PRD](../PRD.md)、前提・決定・未決事項は [前提と決定の記録](../decisions.md) を参照する。
 ここに書く構成は設計であり、実機には未構築。
@@ -21,7 +21,9 @@
 ## 構成
 
 管理 VM に、管理 UI・Backend・Worker・管理 DB・Caddy をまとめる。踏み台は同じ管理ホスト上の別の VM とする。
-借り手の VM は提供ホスト2台に置く。管理ホストは VM の配置先にしない。
+借り手の VM は提供ホスト3台に置く（D-39）。管理ホストは PeppeSteak 専用とし、VM の配置先にしない（D-38）。
+計画メンテナンス時は、管理用 VM 一式を貸し手の PC の Hyper-V VM `Hyper-Proxmox` 内へ手動で退避する（D-43、D-44）。手順と成立条件は [管理ホストの計画メンテナンス](infrastructure.md#管理ホストの計画メンテナンス) を参照する。
+図では提供ホストを2台だけ描く。
 
 ```mermaid
 flowchart LR
@@ -31,7 +33,7 @@ flowchart LR
     Visitor[公開サービスの利用者] -->|HTTPS| Caddy
     API -->|OIDC| IdP[外部 IdP]
 
-    subgraph ManagementHost[管理ホスト / 既存の Proxmox]
+    subgraph ManagementHost[管理ホスト / PowerEdge T110 II]
         subgraph Management[管理 VM]
             Caddy[Caddy] --> UI[管理 UI]
             Caddy --> API[Backend API]
@@ -42,7 +44,7 @@ flowchart LR
             HostKey[ホスト鍵の受付口] --> DB
         end
         Bastion[踏み台 VM / OpenSSH] -->|鍵の照会| Lookup
-        Personal[既存の個人用 VM / 対象外]
+        Resolver[フルリゾルバの VM]
     end
 
     Worker -->|Proxmox API| PVE1[提供ホスト1 / OptiPlex 9020]
@@ -108,7 +110,7 @@ xygame.iaas.tukushityann.net. CNAME  iaas.tukushityann.net.     ; 公開名の�
 
 - 1台の VM に複数の公開サービスを登録できる。公開を解除しても VM は残る。
 - VM を停止しても公開名は保持し、Caddy は応答を返せない状態になる。
-- IP の状態は、空き・予約・使用中・予備・冷却中。貸出中に削除された VM の IP は、その貸出の予備に戻る（D-15）。借り手による自分の VM の削除は D-34、削除時の資源処理の詳細は Q-18。
+- IP の状態は、空き・予約・使用中・予備・冷却中。貸出中に削除された VM の IP は、その貸出の予備に戻る（D-15）。借り手による自分の VM の削除は D-37、削除時の資源処理の詳細は Q-18。
 - 集約の境界と不変条件は [DDD と依存関係](ddd.md) で定める。
 
 ## 処理の流れ
