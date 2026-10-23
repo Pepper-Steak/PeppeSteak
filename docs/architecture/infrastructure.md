@@ -3,7 +3,7 @@
 更新日: 2026-10-23 / 状態: 設計たたき台
 
 実機の配置、公開入口、HTTPS、Route 53 の設定、保存と復旧、停止の影響を扱う。
-機器の仕様は [前提と決定の記録](../decisions.md) の F-06〜F-08・F-24、通信制御は [ネットワーク構成](network.md) を参照する。
+機器の仕様は [前提と決定の記録](../decisions.md) の F-06〜F-08・F-24・F-30〜F-33、通信制御は [ネットワーク構成](network.md) を参照する。
 
 ## 配置
 
@@ -21,8 +21,8 @@ IX3315（ルータ）
 │  └─ OpenSSH
 └─ フルリゾルバの VM（新設、配置の案は Q-25）
 
-提供ホスト1（OptiPlex 9020 / i7-4770K / 32GB）→ Proxmox VE → 借り手の VM
-提供ホスト2（OptiPlex 3070 / i5-9500T / 32GB / SSD 256GB）→ Proxmox VE → 借り手の VM
+提供ホスト1（OptiPlex 9020 / i7-4790K / 32GB）→ Proxmox VE → 借り手の VM
+提供ホスト2（OptiPlex 3070 / i3-9300T / 32GB / SSD 256GB）→ Proxmox VE → 借り手の VM
 提供ホスト3（i3-8100 / 32GB / SSD 512GB / 個人用 VM の退去後に新規インストール、D-39）→ Proxmox VE → 借り手の VM
 ```
 
@@ -35,6 +35,35 @@ IX3315（ルータ）
 - 自宅の IPv4 の 80/443 は、現在 10.98.38.3 の既存のサービスへ転送している（F-19）。Caddy へ切り替え、既存のサービスは Caddy から転送する（D-25）。踏み台は TCP 187 で公開する（D-28）。
 - 配線と VLAN は [ネットワーク構成](network.md#機器の役割)（D-40、D-41）。
 - 計画メンテナンス時の退避先は、貸し手の PC の Hyper-V VM `Hyper-Proxmox` 内の Proxmox とする（D-43）。通常の配置に加えるのは退避先だけで、借り手の VM の配置対象は提供ホスト3台のまま。
+
+## VM の CPU 機能
+
+D-45 に従い、各用途の全対象で公開できる CPU 機能をすべて有効にする。
+最低限の命令セット水準と、追加機能を含めて照合するモデルを分けて扱う。最終的な CPU 定義と実機での成立確認は Q-29 による。
+
+| 用途 | 共通機能を確認する対象 | 最低命令セット水準 | 照合の起点 |
+| --- | --- | --- | --- |
+| 借り手の VM | i7-4790K・i3-9300T・i3-8100 の提供ホスト3台 | x86-64-v3 | `Haswell-noTSX-IBRS` |
+| 管理 VM・踏み台 VM・フルリゾルバの VM | E3-1270 v2 の T110 II と、Hyper-V 上の `Hyper-Proxmox` 内の Proxmox | x86-64-v2 | `IvyBridge-IBRS` |
+
+世代別モデルに含まれる機能も、実際に公開できるかを照合する。CPU の製品名や命令セット水準だけで適合を判断しない。
+管理用は i5-14600K の物理的な機能ではなく、Hyper-V と KVM を通した管理用 VM から使える機能を比較する。
+
+- 命令・状態管理では `pclmulqdq`・`pcid`・`erms`・`xsaveopt`・`fsgsbase`・`smep`・`rdrand`・`rdtscp`・`x2apic`・`tsc-deadline`・`arat` を照合する。提供用は `invpcid`、管理用は `aes`・`avx`・`xsave`・`f16c` も照合する。この列挙に対象を限定せず、各ホストで公開できる他の機能も比較する。
+- 脆弱性対策の `spec-ctrl`・`ssbd`・`stibp`・`md-clear`・`flush-l1d` なども、全対象で利用できるものを公開する。`arch-capabilities` などの MSR はフラグの有無だけでなく値も照合し、脆弱性がないと伝える機能は全対象の実際の状態と一致させる。対策を無効化して性能を上げる設定は使わない。
+- `pdpe1gb`、VMX による入れ子の仮想化、PMU、TSC 関連の機能も確認対象に含める。依存する機能・ホスト設定・隔離・時刻同期・復元の条件を確かめ、一括でフラグを有効にするだけで成立したとは扱わない。`pdpe1gb` の公開と、ゲストでの 1 GiB ページの利用設定も別々に確認する。
+- ホストによって異なる追加機能をテンプレートに持たせない。必要な追加フラグは `/etc/pve/virtual-guest/cpu-models.conf` のカスタム CPU モデルにまとめ、同じ用途の全ホストに同じ定義を置く。VM の CPU type は `custom-<モデル名>` を参照する。
+
+### CPU 定義の確認手順
+
+1. 各対象で BIOS・マイクロコード・Proxmox/QEMU/KVM の版、CPU フラグと公開可能な機能を採取する。`/proc/cpuinfo` の共通部分だけで決めず、MSR と KVM が公開できる範囲も照合する。
+2. 起点のモデルと実機の差分を調べ、全対象で利用条件を満たす機能を追加する。採用した各機能と、追加できなかった機能の理由を Q-29 の検証結果に残す。CPU モデル・フラグ・物理アドレス幅・machine version を固定し、ホストごとに値が変わる `host` や `phys-bits host` に依存しない。
+3. 専用の検証用 VM に適用し、`qm showcmd <検証用VMID> --pretty` で QEMU への指定を確認する。各対象で未対応機能の警告・エラーがなく起動し、ゲストの CPUID・脆弱性対策の表示・各機能を使う処理・時刻同期が成立することを確認する。
+4. 提供用は同じ検証用 VM の停止後バックアップを3台すべてで相互復元し、管理用は Q-27 の退避・切り戻しで確認する。既存の個人用 VM は対象に含めない。
+5. BIOS・マイクロコード・Proxmox/QEMU/KVM や VM の machine version を更新するときは、公開機能と復元を再確認する。テンプレートだけでなく既存の VM も対象を把握し、CPU 定義の変更は停止・再起動を伴う保守として行う。
+
+機能の意味と公開条件は [QEMU の CPU モデル](https://www.qemu.org/docs/master/system/qemu-cpu-models.html)、
+定義形式と追加フラグの制約は Proxmox の [カスタム CPU モデル](https://github.com/proxmox/pve-docs/blob/master/cpu-models.conf.adoc)・[オプション](https://github.com/proxmox/pve-docs/blob/master/generated/cpu-models.conf.5-opts.adoc)を参照する。
 
 ## 構築先の要件
 
@@ -72,6 +101,7 @@ IX3315（ルータ）
 ## VM の払い出し
 
 - 貸し手は、Cloud-Init に対応した Linux テンプレートと VM サイズを用意する（Q-07）。クラスタ化しないので、テンプレートは提供ホストごとに同じ定義で用意する。
+- テンプレートの CPU type は [VM の CPU 機能](#vm-の-cpu-機能) に従い、提供ホスト3台で同じ定義を参照する（D-45・Q-29）。
 - Backend は、検証済みの Ed25519 公開鍵と静的な IP を Cloud-Init で渡す。
 - IP は借り手用サブネットの専用範囲から割り当て、DHCP の範囲と重ねない。割当・予備・冷却・解放は割当台帳で追跡する（D-15、D-18）。
 - テンプレートの sshd は公開鍵認証だけを受け付け、`PubkeyAcceptedAlgorithms ssh-ed25519` とする。設定はテンプレートの OpenSSH の版で検証する。
@@ -167,7 +197,7 @@ D-25 により、`iaas.tukushityann.net` の配下ではない既存のサービ
 
 D-43、D-44 に従い、貸し手が管理用 VM 一式を停止・バックアップ・復元して手動で切り替える。
 管理ホストと退避先をクラスタ化せず、共有ストレージ、ライブマイグレーション、自動フェイルオーバーは使わない。
-退避先の実機情報は F-27〜F-29、利用開始の成立条件は Q-27・Q-28、必要容量と許容する停止時間は Q-02・Q-09 を参照する。
+退避先の実機情報は F-27〜F-29・F-32、利用開始の成立条件は Q-27・Q-28、必要容量と許容する停止時間は Q-02・Q-09 を参照する。
 
 ```mermaid
 flowchart LR
@@ -192,7 +222,7 @@ flowchart LR
 ### 事前に用意するもの
 
 - `Hyper-Proxmox` に仮想化拡張を公開し、ゲスト内の Proxmox で KVM による専用 VM の起動を確認する。[Hyper-V の入れ子の仮想化](https://learn.microsoft.com/en-us/windows-server/virtualization/hyper-v/enable-nested-virtualization)を参照する。Microsoft は Hyper-V 上の非 Microsoft ハイパーバイザをサポート対象としていないため、組合せの動作は Q-27 の実機検証で判断する（[公式のサポート範囲](https://learn.microsoft.com/en-us/windows-server/virtualization/hyper-v/nested-virtualization#non-microsoft-virtualization-on-hyper-v-virtualization)）。
-- 元と退避先の Proxmox の版、VM の CPU type・machine version、仮想ディスク・NIC、ストレージと bridge の対応を、往復で復元できる形に揃える。管理用 VM の CPU type は両方で使える機能に絞り、`host` のまま異なる CPU へ移せるとは扱わない（Q-20・Q-27）。
+- 元と退避先の Proxmox の版、VM の CPU type・machine version、仮想ディスク・NIC、ストレージと bridge の対応を、往復で復元できる形に揃える。管理用 VM の CPU type は [VM の CPU 機能](#vm-の-cpu-機能) に従い、両方で公開できる共通機能をすべて有効にする。カスタム CPU 定義も復元先に配置する（D-45・Q-20・Q-27・Q-29）。
 - Windows と入れ子の Proxmox 自体の分を含めて容量を確保し、復元するディスクと往復のバックアップの作業領域を見積もる。動的拡張 VHDX の上限と、Windows 側の実際の空き容量を別々に確認する（Q-02・Q-09）。
 - VLAN 11・20・30 を IX から退避先まで通し、管理用 VM の IP と通信制御を維持する。[退避時のネットワーク](network.md#計画メンテナンス時の退避経路)を参照する（Q-28）。退避先 Proxmox の管理 IP は元ホストと分け、製品にその認証情報を渡さない。
 - バックアップは管理ホスト停止中も読み出せる場所に転送し、構成・秘密情報を含めて保護する。PC のスリープ・自動再起動を退避時間に重ねず、PC の停止も管理サービスの停止になる前提で保守時間を確保する。
