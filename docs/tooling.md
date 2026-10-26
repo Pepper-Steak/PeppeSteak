@@ -1,7 +1,5 @@
 # 開発ツールのたたき台
 
-更新日: 2026-10-19
-
 ## lint の方針
 
 D-14（[前提と決定の記録](decisions.md)）に従う。
@@ -16,9 +14,9 @@ D-14（[前提と決定の記録](decisions.md)）に従う。
 
 設定はまだ変更していない。実装を始めるまでに対応する。
 
-- depguard の deny は import path の前方一致で判定される。そのため domain と application で `net` を拒否すると `net/netip` まで、`log` を拒否すると `log/slog` まで拒否される（2026-10-15 に一時ファイルで確認）。
+- depguard の deny は import path の前方一致で判定される。そのため domain と application で `net` を拒否すると `net/netip` まで、`log` を拒否すると `log/slog` まで拒否される（一時ファイルで確認）。
   - IP 割当の Value Object には `net/netip` が必要。拒否する対象は `net/http` など具体的な package に絞る。
-  - domain・application での `log/slog` の扱いも合わせて決める。
+  - domain では `log/slog` を使わず、application では注入した `*slog.Logger` を使う（D-76）。depguard の設定はこれに合わせて変える。
 - `backend/golangci.yml` で `exclusions.generated: disable` としているが、Ent（D-34）の生成コードは全リンター・フォーマッターの規則を満たさない。
   - Ent を導入する際、Ent の生成先ディレクトリを lint・format の除外対象にするか、`exclusions.generated` の設定を見直す。合わせて `depguard` で `domain`・`application`・`presentation` から Ent のパッケージを参照できないようにする。
 - Biome の domains で、react・vue・solid・svelte・qwik・next・reactNative・astro などをすべて `all` にしている。
@@ -55,7 +53,7 @@ Node のツールは workspace で共用し、Go は独立した module とし�
 
 ## バージョンと公式スキーマ
 
-2026-10-05 に公式リリース・npm registry・スキーマを確認した。
+公式リリース・npm registry・スキーマで確認した。
 
 - Biome: 2.5.15。[設定リファレンス](https://biomejs.dev/reference/configuration/)、[固定スキーマ](https://biomejs.dev/schemas/2.5.15/schema.json)。
 - golangci-lint: 2.14.0。[設定リファレンス](https://golangci-lint.run/docs/configuration/file/)、[固定スキーマ](https://raw.githubusercontent.com/golangci/golangci-lint/v2.14.0/jsonschema/golangci.jsonschema.json)。
@@ -63,7 +61,7 @@ Node のツールは workspace で共用し、Go は独立した module とし�
 - Node.js: 26。pnpm: 12.9.1 を packageManager に固定。
 - Go: 1.27 系。`go.mod` は言語要件の 1.27.0 を指定し、開発・CI では最新の 1.27 patch を使う。
 
-Node.js 26 は2026年10月に LTS へ移行する系列として採用する。2026-10-05時点では Current。
+Node.js 26 は2026年10月に LTS へ移行する系列として採用する。
 [Node.js の公式スケジュール](https://github.com/nodejs/Release/blob/main/schedule.json)を参照する。
 型検査には TypeScript 7.0.2 を使い、DDD の依存解析には dependency-cruiser の SWC parser を使う。
 TypeScript 7 の compiler API を依存解析ツールから呼び出さず、型だけの import も解析する。
