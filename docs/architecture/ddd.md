@@ -1,6 +1,6 @@
 # DDD と依存関係
 
-更新日: 2026-10-15 / 状態: 開発の共通方針
+状態: 開発の共通方針
 
 Backend、Worker、Frontend、E2E の全体を DDD に沿って実装する（D-01）。
 [PRD](../PRD.md) の貸出・利用・終了の意味をコードの中心に置き、技術製品の構造から業務モデルを決めない。
@@ -10,7 +10,7 @@ Backend、Worker、Frontend、E2E の全体を DDD に沿って実装する（D-
 
 | コンテキスト | 責任と用語 | 集約の候補 |
 | --- | --- | --- |
-| identity | 貸し手、借り手、IdP の subject との対応、SSH 公開鍵と fingerprint | User |
+| identity | 貸し手、借り手、外部 ID（外部の認証で確かめた発行元と主体）との紐付け、招待、SSH 公開鍵と fingerprint | User、Invitation |
 | lending | 貸出、期限、終了、割当台帳（提供ホストの貸出容量、割当上限、予約、IP の予備と冷却） | Lending、AllocationLedger |
 | compute | 提供ホストへの接続、Instance、テンプレート、ホスト鍵、VM の通信許可 | Host、Instance |
 | publication | 公開名と保留・冷却、予約名、Endpoint、対象ポート、DNS・経路・TLS の状態 | PublicName、Endpoint |
@@ -18,9 +18,10 @@ Backend、Worker、Frontend、E2E の全体を DDD に沿って実装する（D-
 - この表は実装前の境界案で、ユースケースと不変条件を整理した段階で確定する。
 - 同じコンテキストの中でも、同じトランザクションで守る不変条件がなければ別の集約にする。
 - Operation は application が永続化する処理の記録として扱い、業務上の状態とは区別する。
-- IdP の subject、Proxmox の VMID、Caddy の route ID などは adapter の側で対応を保持する。
+- Proxmox の VMID、Caddy の route ID などは adapter の側で対応を保持する。
+- 外部の認証の結果は、adapter が外部 ID の Value Object に変換して渡す。User と外部 ID の紐付けは「登録されたアカウントだけがログインできる」という業務の規則なので、identity の domain で守る（D-59）。
 - 集約どうしは型付きの ID で参照する。別のコンテキストの Entity を埋め込んだり、別のコンテキストの repository を直接操作したりしない。
-- UserID、LendingID、InstanceID、HostID、ReservationID、EndpointID、OperationID は取り違えられない型にする。PublicName は正規化した名前そのものを ID とする。
+- UserID、InvitationID、LendingID、InstanceID、HostID、ReservationID、EndpointID、OperationID は取り違えられない型にする。PublicName は正規化した名前そのものを ID とする。
 - 資源量、割当上限、期限、公開名、ポート、IP アドレスは Value Object とし、単位・範囲・正規化を生成時に検証する。
 
 ## 各層の責任
@@ -60,11 +61,14 @@ e2e/
 | 対象 | 守る不変条件 |
 | --- | --- |
 | Lending | 終了処理中・終了・期限切れの貸出では、新しい作成・起動・公開を受け付けない |
-| AllocationLedger | 作成中の予約を含めて、借り手の上限と提供ホストの容量を超えない。同じ IP の予約・使用が重複しない。予備の IP は持ち主の貸出にだけ割り当て、新しい予約では予備を優先する。予備と使用中の IP の合計は貸出の VM 数の上限を超えない。冷却期間が終わるまで他の貸出へ割り当てない |
-| Instance | 定義した状態遷移だけを許す。操作先は登録された提供ホストに限る。ホスト鍵は初回起動待ちの間に1回だけ記録できる |
+| AllocationLedger | 作成中の予約を含めて、借り手の上限と提供ホストの容量を超えない。同じ IP の予約・使用が重複しない。予備の IP は持ち主の貸出にだけ割り当て、新しい予約では予備を優先する。予備と使用中の IP の合計は貸出の VM 数の上限を超えない。Proxmox 上に残っている VM の IP は、削除の確認まで冷却・空きに移さない（D-46）。冷却期間が終わるまで他の貸出へ割り当てない |
+| Host | 保守中の提供ホストを、新しい VM の配置先の候補に出さない（D-49） |
+| Instance | 定義した状態遷移だけを許す。操作先は登録された提供ホストに限る。ホスト鍵は初回起動待ちの間に1回だけ記録できる。希望する状態は、借り手が最後に選んだ起動・停止を表す（D-47） |
 | PublicName | 予約名を使わない。使用中・保留・冷却中の名前を他の貸出へ渡さない。保留中の名前も貸出の公開名の上限に数える |
 | Endpoint | 自分の Instance と許可したポートだけを公開する。自分の貸出が保持する公開名だけを使う |
 | User の SSH 公開鍵 | Ed25519 に限る。fingerprint はすべての借り手の間で一意 |
+| User の外部 ID | 発行元と主体の組で識別する。すべての User の間で一意。1人の User は複数を持てる（D-59） |
+| Invitation | 一度だけ使え、期限を過ぎたら使えない。招待先の User と役割は発行時に決まる（D-58） |
 
 - 不正な値と遷移は、コンストラクタと業務の振る舞いで拒否する。setter の組み合わせに業務規則を任せない。
 - 対象単位の権限確認は application で行い、貸出の状態などの業務条件は集約が守る。
