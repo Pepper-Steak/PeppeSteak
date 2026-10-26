@@ -155,6 +155,16 @@ Operation はメモリだけに置かない。
 - Route 53 の `CREATE` は既存のレコードがあると失敗し、`DELETE` は名前・型・TTL・値が完全に一致する必要がある。再試行の前に `ListResourceRecordSets` で現状を確認し、期待どおりのレコードがあれば成功として扱う。[ChangeResourceRecordSets](https://docs.aws.amazon.com/Route53/latest/APIReference/API_ChangeResourceRecordSets.html)。
 - 外部製品の型・エラー・状態は infrastructure の adapter の中で変換し、domain と application へ持ち込まない。
 
+## ログと監査の記録
+
+D-73〜D-76。置き場と保存期間は [インフラ構成](infrastructure.md#ログと記録)。
+
+- アプリのログは `log/slog` の JSON を stdout に出す。時刻（UTC）・版・部分・リクエスト ID か Operation ID・利用者の ID・送信元の IP・結果を入れる。
+- 監査の記録は管理 DB に追記だけで残す。ログインの成功と失敗、ログアウト、認可と CSRF の検査での拒否、貸し手の操作、踏み台の照会の結果、ホスト鍵の受け付けと破棄、アプリの起動と停止を記録し、アプリのログにも出す。借り手の VM と公開の操作は Operation を記録とする。
+- セッションの検証子・cookie・招待のトークン・ID Token・秘密情報は記録しない。利用者が入力した値は長さを切り詰めて符号化する。記録に失敗してもアプリは止めない。
+- domain は記録しない。application は注入した `*slog.Logger` を使い、監査の記録は port を通して保存する。
+- 期間を過ぎた監査の記録と割当の履歴は、Worker が消す。
+
 ## 秘密情報
 
 - Proxmox の API token、Route 53 用の AWS のアクセスキー、OIDC のクライアントの認証情報（`private_key_jwt` の秘密鍵かクライアントシークレット）を、systemd の credentials で受け取る（D-54）。
@@ -177,6 +187,7 @@ Operation はメモリだけに置かない。
 | Endpoint | 借り手、公開名、Instance、ポート、DNS・経路・TLS の状態 |
 | Operation | 依頼者、種類、対象、依頼キー、段階、外部タスク ID、試行回数、失敗理由 |
 | Session | 利用者、識別子、検証子の SHA-256、作成時刻、最後に操作した時刻（D-57） |
+| AuditRecord | 時刻、利用者か system、送信元の IP、操作、対象、結果、リクエスト ID（D-73） |
 
 - 管理 DB は SQLite とし、スキーマ定義とクエリには Ent を使う（D-34）。ドライバは pure Go の `modernc.org/sqlite` とし、CGO なしでビルドする（D-53）。具体的な schema は Q-08。
 - Ent の生成型・Client・Tx は `infrastructure` の adapter の中に閉じ込め、`domain` と `application` へ持ち込まない。

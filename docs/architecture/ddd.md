@@ -18,6 +18,7 @@ Backend、Worker、Frontend、E2E の全体を DDD に沿って実装する（D-
 - この表は実装前の境界案で、ユースケースと不変条件を整理した段階で確定する。
 - 同じコンテキストの中でも、同じトランザクションで守る不変条件がなければ別の集約にする。
 - Operation は application が永続化する処理の記録として扱い、業務上の状態とは区別する。
+- domain は記録しない。application は注入した `*slog.Logger` を使い、監査の記録は port を通して保存する（D-76）。
 - Proxmox の VMID、Caddy の route ID などは adapter の側で対応を保持する。
 - 外部の認証の結果は、adapter が外部 ID の Value Object に変換して渡す。User と外部 ID の紐付けは「登録されたアカウントだけがログインできる」という業務の規則なので、identity の domain で守る（D-59）。
 - 集約どうしは型付きの ID で参照する。別のコンテキストの Entity を埋め込んだり、別のコンテキストの repository を直接操作したりしない。

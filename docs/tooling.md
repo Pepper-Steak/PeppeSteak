@@ -16,7 +16,7 @@ D-14（[前提と決定の記録](decisions.md)）に従う。
 
 - depguard の deny は import path の前方一致で判定される。そのため domain と application で `net` を拒否すると `net/netip` まで、`log` を拒否すると `log/slog` まで拒否される（一時ファイルで確認）。
   - IP 割当の Value Object には `net/netip` が必要。拒否する対象は `net/http` など具体的な package に絞る。
-  - domain・application での `log/slog` の扱いも合わせて決める。
+  - domain では `log/slog` を使わず、application では注入した `*slog.Logger` を使う（D-76）。depguard の設定はこれに合わせて変える。
 - `backend/golangci.yml` で `exclusions.generated: disable` としているが、Ent（D-34）の生成コードは全リンター・フォーマッターの規則を満たさない。
   - Ent を導入する際、Ent の生成先ディレクトリを lint・format の除外対象にするか、`exclusions.generated` の設定を見直す。合わせて `depguard` で `domain`・`application`・`presentation` から Ent のパッケージを参照できないようにする。
 - Biome の domains で、react・vue・solid・svelte・qwik・next・reactNative・astro などをすべて `all` にしている。

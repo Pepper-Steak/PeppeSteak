@@ -12,7 +12,7 @@
 | トピック | 正本 |
 | --- | --- |
 | 構成、リソース、処理の流れ、公開名と DNS | この資料 |
-| 実機、配置、提供ホストの準備、HTTPS、Route 53 の設定、管理 VM の配置と更新、秘密情報、悪用への対応、保存と復旧、再起動と停電、停止の影響 | [インフラ構成](infrastructure.md) |
+| 実機、配置、提供ホストの準備、検証環境、HTTPS、Route 53 の設定、管理 VM の配置と更新、秘密情報、ログと記録、悪用への対応、保存と復旧、再起動と停電、停止の影響 | [インフラ構成](infrastructure.md) |
 | VLAN、通信制御、Proxmox Firewall、踏み台 | [ネットワーク構成](network.md) |
 | API、Worker、外部製品との連携 | [バックエンド](backend.md) |
 | 画面と状態表示 | [フロントエンド](frontend.md) |
@@ -45,6 +45,7 @@ flowchart LR
         end
         Bastion[踏み台 VM / OpenSSH] -->|鍵の照会| Lookup
         Resolver[フルリゾルバの VM]
+        Logger[記録用の VM]
     end
 
     Worker -->|Proxmox API| PVE1[提供ホスト1 / OptiPlex 9020]
@@ -92,7 +93,7 @@ xygame.iaas.tukushityann.net. CNAME  iaas.tukushityann.net.     ; 公開名の�
 - 管理 UI は `https://iaas.tukushityann.net` に置き、`/console/` 以下を管理画面とする（D-17）。
 - 公開名の CNAME の参照先を `iaas.tukushityann.net` にまとめ、`edge` のような別の入口名は置かない。
 - 公開名は `iaas.tukushityann.net` の直下の1ラベルとする。英小文字・数字・ハイフンで63文字以内、先頭と末尾のハイフンと `xn--` で始まる名前は不可。
-- 予約名（`jump`、`www`、`mail`、`admin`、`api` など）は Backend で管理し、公開名に使わせない。
+- 予約名（`jump`、`stg`、`www`、`mail`、`admin`、`api` など）は Backend で管理し、公開名に使わせない。`stg` は検証環境に使う（D-72）。
 - 登録していない名前は NXDOMAIN になる。公開前に引かれた名前の否定応答は SOA の値だけキャッシュされる（Q-17）。
 - Route 53 の alias は、同じホストゾーン内にある同じ型のレコードを参照でき、参照先の TTL を使う。[Route 53 の alias](https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/resource-record-sets-choosing-alias-non-alias.html)。
 - ゾーンの変更と Worker の権限は [インフラ構成](infrastructure.md#route-53) に書く。
