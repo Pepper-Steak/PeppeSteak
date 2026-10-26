@@ -81,6 +81,7 @@ SameSite cookie だけでは、借り手のアプリからの CSRF と cookie �
 - 依頼キーで再送を識別し、同じ依頼を二重に実行しない。
 - 一覧・詳細では、希望する状態と、観測した状態・取得時刻を分けて返す。
 - 貸し手には要対応の一覧を返す（対象は D-50）。
+- 貸し手の依頼で、貸出を一時停止・再開する（D-68）。
 - 具体的な API のパスと DTO は、画面設計と合わせて決める。
 
 ## SSH 公開鍵
@@ -127,6 +128,7 @@ SameSite cookie だけでは、借り手のアプリからの CSRF と cookie �
 - 照合では、電源の状態と `onboot` のずれを直す。VM の中からの shutdown は、提供ホストがオンラインのまま続けて停止を確認したときに、希望する状態を停止に合わせる。保守中の提供ホストでは判定しない（D-49）。
 - 処理を回した時刻を一定の間隔で管理 DB に記録する。この時刻が古いと、API は Worker の停止を要対応に出す（D-50）。
 - Caddy が動かしている設定と、管理 DB から生成した設定を30秒ごとに比べ、違っていれば反映し直す（D-51）。
+- 一時停止では、公開を Caddy から外し、踏み台から VM への通信を遮断し、`onboot=0` にして VM を停止する。再開では、借り手が最後に選んだ電源の状態、公開、踏み台からの許可を戻す（D-68）。
 - 停止の指示（SIGTERM）を受けたら新しい段階を始めず、実行中の段階の結果を保存して終える（D-52）。強制終了されても、外部の状態を照合して再開できる。
 
 外部への変更は、初期は単一の Worker で直列に行う。Proxmox のタスクは投入と完了の確認を分け、完了を待つ間に他の処理を止めない。
@@ -138,14 +140,18 @@ Operation はメモリだけに置かない。
 
 | 連携先 | 方針 |
 | --- | --- |
-| Proxmox | 提供ホストごとの API token。VM の作成・起動・停止、`onboot`、Cloud-Init、VM の Firewall と IP set を操作する。TLS を検証し、外部タスクの完了を確認する |
+| Proxmox | 提供ホストごとの API token。VM の作成・起動・停止、`onboot`、Cloud-Init、NIC の `rate` とディスクの上限（D-66）、VM の Firewall と IP set を操作する。TLS はホストごとの CA で検証し（D-61）、外部タスクの完了を確認する |
 | Caddy | 管理 UI と、有効な貸出の全 Endpoint を含む設定を管理 DB から生成し、loopback の Admin API へ反映する。変更は直列化する。保存した設定での起動（`--resume`）は使わず、動いている設定を定期的に照合する（D-48、D-51） |
 | OIDC IdP | ログインと subject の取得だけに使う |
 | Route 53 | 公開名の CNAME の作成・削除と、反映・状態の確認（D-19）。権限は [インフラ構成](infrastructure.md#worker-の権限) |
 
-- Proxmox の API token には、提供ホストの VM と Firewall の操作に必要な権限だけを与える。管理ホストの token は持たない。[Proxmox の API token](https://pve.proxmox.com/wiki/User_Management#pveum_tokens)。
+- Proxmox の API token には、pool `peppesteak` の VM と、その Firewall の操作に必要な権限だけを与える（D-60）。pool の外の VM は API から見えない。管理ホストの token は持たない。[Proxmox の API token](https://pve.proxmox.com/wiki/User_Management#pveum_tokens)。
+- Proxmox の API の TLS は、Host に登録したそのホストの CA だけを信頼の起点にして、標準の検証で確かめる。検証を省く設定は持たない（D-61）。
+- VM の Firewall の規則は、データセンターの security group を参照せず、VM ごとにすべて生成して照合する。各ホストのデータセンターの Firewall が有効かを起動時と定期的に読み、無効なホストは要対応に出して配置先から外す（D-62）。
 - Caddy の `POST /load` は設定全体を置き換えるので、毎回すべてを生成する。反映の成功と、HTTPS が使えることは別に確認する。[Caddy API](https://caddyserver.com/docs/api)。
 - Proxmox の VMID は作成時に採番し、VM の tags に Operation ID を付ける。タイムアウト後の再試行では、まず tags で既存の VM を探す。
+- テンプレートからの複製には `full=1` を渡す。既定の linked clone にしない（D-65）。
+- storage の使用率を定期的に読み、80%を超えたら要対応に出す（D-65）。
 - Route 53 の `CREATE` は既存のレコードがあると失敗し、`DELETE` は名前・型・TTL・値が完全に一致する必要がある。再試行の前に `ListResourceRecordSets` で現状を確認し、期待どおりのレコードがあれば成功として扱う。[ChangeResourceRecordSets](https://docs.aws.amazon.com/Route53/latest/APIReference/API_ChangeResourceRecordSets.html)。
 - 外部製品の型・エラー・状態は infrastructure の adapter の中で変換し、domain と application へ持ち込まない。
 
@@ -163,11 +169,11 @@ Operation はメモリだけに置かない。
 | --- | --- |
 | User | 貸し手・借り手の区別、表示名、外部 ID（発行元と主体）と紐付けたときの IdP の表示名、登録した SSH 公開鍵と fingerprint |
 | Invitation | 招待先の User と役割、トークンのハッシュ、期限、使用済みかどうか（D-58） |
-| Lending | 借り手、期限、状態 |
-| AllocationLedger | 提供ホストごとの貸出容量、貸出ごとの割当上限、予約、IP の状態（空き・予約・使用中・予備・冷却中と終了時刻）、版番号 |
-| Host | 提供ホスト、API の接続先、使ってよい node・storage・bridge、保守中かどうか（D-49） |
+| Lending | 借り手、期限、状態（有効・一時停止・終了処理中・終了、D-68） |
+| AllocationLedger | 提供ホストごとの貸出容量、貸出ごとの割当上限、予約、IP の状態（空き・予約・使用中・予備・冷却中と終了時刻）、IP をいつからいつまでどの VM が使ったかの履歴（D-67）、版番号 |
+| Host | 提供ホスト、API の接続先と CA 証明書（D-61）、使ってよい node・storage・bridge、保守中かどうか（D-49）、データセンターの Firewall を確かめた結果と時刻（D-62） |
 | Instance | 借り手、ホスト、VMID、テンプレート、サイズ、予約の ID、ホスト鍵と fingerprint、希望する状態と観測した状態 |
-| PublicName | 名前、保持する貸出、使用中・保留・冷却中（終了時刻） |
+| PublicName | 名前、保持する貸出、使用中・保留・冷却中（終了時刻）、いつからいつまでどの貸出が持っていたかの履歴（D-67） |
 | Endpoint | 借り手、公開名、Instance、ポート、DNS・経路・TLS の状態 |
 | Operation | 依頼者、種類、対象、依頼キー、段階、外部タスク ID、試行回数、失敗理由 |
 | Session | 利用者、識別子、検証子の SHA-256、作成時刻、最後に操作した時刻（D-57） |

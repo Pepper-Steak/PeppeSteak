@@ -2,7 +2,7 @@
 
 状態: 設計たたき台
 
-実機の配置、公開入口、HTTPS、Route 53 の設定、管理 VM の配置と更新、秘密情報、保存と復旧、再起動と停電、停止の影響を扱う。
+実機の配置、提供ホストの準備、公開入口、HTTPS、Route 53 の設定、管理 VM の配置と更新、秘密情報、悪用への対応、保存と復旧、再起動と停電、停止の影響を扱う。
 機器の仕様は [前提と決定の記録](../decisions.md) の F-06〜F-08・F-24・F-30〜F-33、通信制御は [ネットワーク構成](network.md) を参照する。
 
 ## 配置
@@ -72,7 +72,7 @@ D-45 に従い、各用途の全対象で公開できる CPU 機能をすべて�
 
 | 対象 | 要件 |
 | --- | --- |
-| ルータ | 業務用相当（D-24）。VLAN、VLAN 間のルーティングと通信制御（IPv4）、借り手 VLAN からの IPv4 NAT と宛先ポートでの遮断、公開 IPv4 の TCP 80/443 と踏み台の SSH の転送、外部から内部 VLAN への IPv6 通信の遮断 |
+| ルータ | 業務用相当（D-24）。VLAN、VLAN 間のルーティングと通信制御（IPv4）、借り手 VLAN からの IPv4 NAT と宛先ポートでの遮断、NAPT の変換の記録と syslog での送信（D-67）、公開 IPv4 の TCP 80/443 と踏み台の SSH の転送、外部から内部 VLAN への IPv6 通信の遮断 |
 | スイッチ | 各ホストまで VLAN の trunk を通せること。ルータが直接収容できれば不要 |
 | 回線 | IPv4 のポート転送ができる公開 IPv4。固定でなくてもよく、DDNS で追従する |
 | ホスト | Proxmox VE。管理 VM・踏み台 VM を置くホストと、借り手の VM を置く提供ホスト |
@@ -94,10 +94,36 @@ D-45 に従い、各用途の全対象で公開できる CPU 機能をすべて�
 
 - 提供ホストごとに、貸出に使える CPU・メモリ・ディスクを貸し手が割当台帳に登録する。ホスト OS と運用の余裕を除いた値にする。
 - 配置先は、借り手の上限とホストの空き容量の両方を満たすホストから、説明しやすい規則で選ぶ（例: 空きメモリが多い順）。
-- VM のディスクは各提供ホストのローカルストレージに置く。HDD の用途（VM 用かバックアップ用か）は Q-02・Q-09 で決める。
+- VM のディスクは、各提供ホストの SSD の LVM-thin に置く（D-64）。HDD の用途（VM 用かバックアップ用か）は Q-02・Q-09 で決める。
+- thin pool のゼロ埋めが有効なことを、VM を置く前に確かめる。新しく割り当てるブロックがゼロで埋まるので、削除した借り手の VM のデータが新しい VM から読めない。
+- 割当台帳では VM のディスクを仮想的な大きさで数え、割り当て過ぎをしない。貸出容量は thin pool からテンプレート・metadata・余裕を除いた値にする（D-65）。
+- snapshot は使わない。VM はテンプレートから full clone で作り、テンプレートに依存させない。
+- テンプレートのディスクは `discard=on`・`ssd=1` とし、ゲストの TRIM でブロックを pool に戻す。
+- Worker は storage の使用率を読み、80%を超えたら要対応に出す。
 - 停止した VM や貸出終了後のディスクも、削除するまで容量を使用中として数える。
 - 9020 のストレージは未指定のため、貸出容量はそれを確認してから決める。8100 は個人用 VM の退去後に新規インストールするため、SSD 512GB からホスト OS と運用の余裕を除いた分を貸出に充てられる。
 - 管理ホストのディスク構成は未確認（Q-26）。管理 VM と管理 DB は SSD に置き、空き HDD（F-07）は 3.5 インチベイに積んでバックアップ用に充てる案を Q-09 で決める。
+
+## 提供ホストの準備
+
+構築時に、貸し手が3台それぞれに行う。将来は IaC（D-23）で行う。
+
+1. VM 用の LVM-thin の thin pool で、`lvs -S 'lv_attr =~ ^t' -o lv_name,zero` の結果に `zero` があることを確かめる。なければ VM を置く前に `lvchange --zero y` で有効にする（D-64）。
+2. データセンターの `next-id` に、そのホストの VMID の範囲を設定する（D-63）。
+3. pool `peppesteak` と `peppesteak-templates` を作り、テンプレートを `peppesteak-templates` に入れる。
+4. パスワードを持たない `peppesteak@pve` と、権限を分離した token `peppesteak@pve!worker`（期限は1年、D-55）を作り、両方に D-60 の ACL を付ける。token は管理 VM の credstore に置く（D-54）。
+5. データセンターとホストの Firewall を、[ネットワーク構成](network.md#proxmox-firewall) のとおりに設定する（D-62）。
+6. `/etc/pve/pve-root-ca.pem` を SSH で取り出し、API の接続先（`https://<基盤管理の IP>:8006`）と一緒に、管理画面で Host に登録する（D-61）。接続先の IP が証明書の SAN に入っていることを確かめる。
+
+| ACL のパス | ロール（D-60） |
+| --- | --- |
+| `/pool/peppesteak` | 自作のロール。`VM.Allocate`・`VM.Audit`・`VM.PowerMgmt` と、`VM.Config` の CPU・Memory・Disk・Network・Options・Cloudinit |
+| `/pool/peppesteak-templates` | `PVETemplateUser` |
+| VM 用の storage | `PVEDatastoreUser` |
+| 借り手の VLAN の bridge | `PVESDNUser` |
+| `/`（下位に伝えない） | `Sys.Audit` だけを持つ自作のロール |
+
+権限の名前と bridge の ACL のパスは、採用する Proxmox VE の版（Q-20）で確かめる。[API の権限](https://pve.proxmox.com/pve-docs/api-viewer/)、[利用者と権限](https://pve.proxmox.com/pve-docs/chapter-pveum.html)、[証明書](https://pve.proxmox.com/pve-docs/chapter-sysadmin.html)。
 
 ## VM の払い出し
 
@@ -107,6 +133,7 @@ D-45 に従い、各用途の全対象で公開できる CPU 機能をすべて�
 - IP は借り手用サブネットの専用範囲から割り当て、DHCP の範囲と重ねない。割当・予備・冷却・解放は割当台帳で追跡する（D-15、D-18）。
 - テンプレートの sshd は公開鍵認証だけを受け付け、`PubkeyAcceptedAlgorithms ssh-ed25519` とする。設定はテンプレートの OpenSSH の版で検証する。
 - SSH のホスト鍵は VM ごとに生成し、テンプレートに残さない。
+- VM サイズには NIC の `rate` とディスクの上限を含め、Worker が作成時に設定して照合で直す（D-66）。値は Q-07。
 
 ### ホスト鍵の受け取り
 
@@ -244,6 +271,18 @@ D-54〜D-56 に従う。[OWASP の Secrets Management](https://cheatsheetseries.
 2. 新しいものを発行し、credstore を書き換えて再起動する。
 3. 外部側の記録で使われ方を確かめる。AWS は CloudTrail のイベント履歴、Proxmox は API のアクセスログ。`iaas.tukushityann.net` の配下に、登録していない CNAME が作られていないかも確かめる。
 4. 漏れた値がリポジトリやログに残っていれば消す。
+
+## 悪用への対応
+
+D-66〜D-69 に従う。
+
+- 記録は、IX の NAPT のアクセスログ（借り手の VLAN の送信元だけ）と、製品が残す IP と公開名の割当の履歴。受け手の置き場と保存期間は Q-32。
+- 外向きの接続を記録していることは、利用案内で借り手に知らせる。
+
+1. 苦情に書かれた時刻（時差に注意する）、公開 IP、宛先、送信元のポートか URL を確かめる。
+2. NAPT のアクセスログから内部の IP を引き、製品の IP の割当の履歴で VM と借り手を特定する。URL なら、公開名の履歴で貸出を特定する。
+3. 貸出を一時停止する（D-68）。公開・踏み台からの接続・VM が止まり、ディスクと公開名は残る。
+4. 借り手に連絡し、結果に応じて再開するか、貸出を終了する。
 
 ## 保存と復旧
 

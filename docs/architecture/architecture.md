@@ -12,7 +12,7 @@
 | トピック | 正本 |
 | --- | --- |
 | 構成、リソース、処理の流れ、公開名と DNS | この資料 |
-| 実機、配置、HTTPS、Route 53 の設定、管理 VM の配置と更新、秘密情報、保存と復旧、再起動と停電、停止の影響 | [インフラ構成](infrastructure.md) |
+| 実機、配置、提供ホストの準備、HTTPS、Route 53 の設定、管理 VM の配置と更新、秘密情報、悪用への対応、保存と復旧、再起動と停電、停止の影響 | [インフラ構成](infrastructure.md) |
 | VLAN、通信制御、Proxmox Firewall、踏み台 | [ネットワーク構成](network.md) |
 | API、Worker、外部製品との連携 | [バックエンド](backend.md) |
 | 画面と状態表示 | [フロントエンド](frontend.md) |
@@ -101,7 +101,7 @@ xygame.iaas.tukushityann.net. CNAME  iaas.tukushityann.net.     ; 公開名の�
 
 | リソース | 内容 |
 | --- | --- |
-| 貸出 (Lending) | 借り手と期限。状態は有効・終了処理中・終了 |
+| 貸出 (Lending) | 借り手と期限。状態は有効・一時停止・終了処理中・終了（D-68） |
 | 割当台帳 (AllocationLedger) | 提供ホストごとの貸出容量、貸出ごとの割当上限、予約、IP の状態（D-18） |
 | VM (Instance) | 提供ホスト・VMID・サイズ・使用する予約、ホスト鍵、希望する状態と観測した状態 |
 | 公開名 (PublicName) | 名前と、使用中・保留・冷却中の状態（D-22） |
@@ -124,7 +124,7 @@ xygame.iaas.tukushityann.net. CNAME  iaas.tukushityann.net.     ; 公開名の�
 1. 借り手の権限、貸出が有効で期限内であること、テンプレート、サイズを検証する。
 2. 割当台帳で、借り手の上限・ホストの容量・IP をまとめて検査し、予約する。IP は貸出の予備を優先して使う。
 3. VM と Operation を、予約と同じトランザクションで保存する。
-4. Proxmox で VMID を採番し、テンプレートから VM を作る。VM の tags に Operation ID を付ける。
+4. Proxmox で VMID を採番し、テンプレートから full clone で VM を作る（D-65）。VM の tags に Operation ID を付ける。
 5. Cloud-Init で SSH 公開鍵と IP を設定する。
 6. VM の NIC の Firewall を設定し、`onboot=1` にしてから起動する（D-47）。設定内容は [ネットワーク構成](network.md#proxmox-firewall)。
 7. 起動後、VM が `phone_home` で送るホスト鍵を受け取り、借り手に fingerprint を表示する。受け取れなかった場合の接続可否と再送方法は Q-21。
@@ -157,6 +157,17 @@ xygame.iaas.tukushityann.net. CNAME  iaas.tukushityann.net.     ; 公開名の�
 
 - 確立済みの SSH 接続を閉じる仕組みは [ネットワーク構成](network.md#貸出終了時の既存接続) に書く（D-11）。
 - ディスクは削除まで容量を使用中として数える。削除は貸出の終了とは別の操作とし、操作者と保持期間は Q-10。
+
+### 貸出の一時停止と再開
+
+悪用が分かったときなどに、貸し手が行う（D-68）。
+
+1. 貸出を一時停止にする。この時点から、借り手の新しい操作と踏み台の新規認証は拒否される。
+2. 借り手の全 Endpoint を Caddy から外す。CNAME と公開名は残す。
+3. 踏み台から VM への通信を Firewall で遮断し、`onboot=0` にしてから VM を停止する。
+4. 再開では、借り手が最後に選んだ電源の状態（D-47）、公開、踏み台からの許可を戻す。
+
+- ディスク・IP・公開名・容量の予約は保持する。期限は止まらず、一時停止中に期限が来れば終了する。
 
 ## 失敗時の方針
 
