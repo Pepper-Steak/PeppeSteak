@@ -1,7 +1,147 @@
 // Command PeppeSteak wires the API and worker dependencies.
 package main
 
-// main wires adapters and starts the API and worker.
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"log/slog"
+	"net"
+	"net/http"
+	"net/netip"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/database"
+)
+
+// errDevAuthNotLoopback is returned when the development login would be reachable from other machines.
+var errDevAuthNotLoopback = errors.New(
+	"-dev-auth lets anyone log in as any user, so -listen must be a loopback address",
+)
+
+const (
+	readHeaderTimeout = 10 * time.Second
+	shutdownTimeout   = 10 * time.Second
+)
+
+// main starts the process; all wiring lives in run and newHandler.
 func main() {
-	// Application services and external adapters have not been implemented yet.
+	logger := slog.New(slog.NewTextHandler(os.Stderr, nil))
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+
+	err := run(ctx, os.Args[1:], logger)
+
+	stop()
+
+	if err != nil {
+		logger.Error("exit", slog.Any("error", err))
+		os.Exit(1)
+	}
+}
+
+// config is read once at startup. Nothing below this point reads flags or the environment.
+type config struct {
+	listen        string
+	databasePath  string
+	allowedOrigin string
+	devAuth       bool
+}
+
+func parseConfig(args []string) (config, error) {
+	var cfg config
+
+	flags := flag.NewFlagSet("PeppeSteak", flag.ContinueOnError)
+	flags.StringVar(&cfg.listen, "listen", "127.0.0.1:8080", "address of the management API")
+	flags.StringVar(&cfg.databasePath, "db", "data/peppesteak.db", "path of the SQLite database")
+	flags.StringVar(
+		&cfg.allowedOrigin,
+		"allowed-origin",
+		"https://iaas.tukushityann.net",
+		"exact Origin of the management UI",
+	)
+	flags.BoolVar(
+		&cfg.devAuth,
+		"dev-auth",
+		false,
+		"enable the development login and seed users (loopback only)",
+	)
+
+	err := flags.Parse(args)
+	if err != nil {
+		return config{}, fmt.Errorf("parse flags: %w", err)
+	}
+
+	return cfg, nil
+}
+
+func run(ctx context.Context, args []string, logger *slog.Logger) error {
+	cfg, err := parseConfig(args)
+	if err != nil {
+		return err
+	}
+
+	if cfg.devAuth && !isLoopback(cfg.listen) {
+		return errDevAuthNotLoopback
+	}
+
+	db, err := database.Open(ctx, cfg.databasePath)
+	if err != nil {
+		return fmt.Errorf("open database: %w", err)
+	}
+	defer db.Close() //nolint:errcheck // closing at exit; nothing useful to do on failure
+
+	handler, err := newHandler(ctx, cfg, db, logger)
+	if err != nil {
+		return err
+	}
+
+	server := &http.Server{
+		Addr:              cfg.listen,
+		Handler:           handler,
+		ReadHeaderTimeout: readHeaderTimeout,
+	}
+
+	serveErr := make(chan error, 1)
+
+	go func() {
+		logger.Info("listening", slog.String("addr", cfg.listen), slog.Bool("devAuth", cfg.devAuth))
+
+		serveErr <- server.ListenAndServe()
+	}()
+
+	select {
+	case serveFailure := <-serveErr:
+		return fmt.Errorf("serve: %w", serveFailure)
+	case <-ctx.Done():
+	}
+
+	shutdownCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), shutdownTimeout)
+	defer cancel()
+
+	err = server.Shutdown(shutdownCtx)
+	if err != nil {
+		return fmt.Errorf("shutdown: %w", err)
+	}
+
+	return nil
+}
+
+func isLoopback(listen string) bool {
+	host, _, err := net.SplitHostPort(listen)
+	if err != nil {
+		return false
+	}
+
+	if host == "localhost" {
+		return true
+	}
+
+	addr, err := netip.ParseAddr(host)
+
+	return err == nil && addr.IsLoopback()
 }

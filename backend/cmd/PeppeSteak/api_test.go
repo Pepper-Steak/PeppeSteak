@@ -1,0 +1,591 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"crypto/ed25519"
+	"crypto/rand"
+	"crypto/rsa"
+	"encoding/json"
+	"encoding/pem"
+	"io"
+	"log/slog"
+	"maps"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/database"
+	"golang.org/x/crypto/ssh"
+)
+
+const testOrigin = "https://ui.example.test"
+
+// apiClient talks to the real handler stack (HTTP → use cases → SQLite) over httptest.
+type apiClient struct {
+	t      *testing.T
+	server *httptest.Server
+}
+
+func newAPIClient(t *testing.T) *apiClient {
+	t.Helper()
+
+	ctx := context.Background()
+
+	db, err := database.Open(ctx, filepath.Join(t.TempDir(), "api.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() { _ = db.Close() })
+
+	cfg := config{listen: "127.0.0.1:0", databasePath: "", allowedOrigin: testOrigin, devAuth: true}
+
+	handler, err := newHandler(ctx, cfg, db, slog.New(slog.DiscardHandler))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	server := httptest.NewServer(handler)
+	t.Cleanup(server.Close)
+
+	return &apiClient{t: t, server: server}
+}
+
+type response struct {
+	status int
+	header http.Header
+	body   []byte
+}
+
+func (r response) json(t *testing.T, target any) {
+	t.Helper()
+
+	err := json.Unmarshal(r.body, target)
+	if err != nil {
+		t.Fatalf("decode %q: %v", r.body, err)
+	}
+}
+
+// login returns the session cookie value for a seeded development user.
+func (c *apiClient) login(user string) string {
+	c.t.Helper()
+
+	res := c.raw(http.MethodPost, "/dev/login/"+user, nil, nil)
+	if res.status != http.StatusNoContent {
+		c.t.Fatalf("login %s: status %d", user, res.status)
+	}
+
+	for _, cookie := range (&http.Response{Header: res.header}).Cookies() {
+		if cookie.Name == "__Host-session" {
+			return cookie.Value
+		}
+	}
+
+	c.t.Fatal("login did not set __Host-session")
+
+	return ""
+}
+
+func (c *apiClient) raw(method, path string, body []byte, headers map[string]string) response {
+	c.t.Helper()
+
+	req, err := http.NewRequestWithContext(
+		context.Background(),
+		method,
+		c.server.URL+path,
+		bytes.NewReader(body),
+	)
+	if err != nil {
+		c.t.Fatal(err)
+	}
+
+	for name, value := range headers {
+		req.Header.Set(name, value)
+	}
+
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		c.t.Fatal(err)
+	}
+
+	defer func() { _ = res.Body.Close() }()
+
+	data, err := io.ReadAll(res.Body)
+	if err != nil {
+		c.t.Fatal(err)
+	}
+
+	return response{status: res.StatusCode, header: res.Header, body: data}
+}
+
+// as sends a request like the UI would: with the session cookie and same-origin headers.
+func (c *apiClient) as(session, method, path string, body any) response {
+	c.t.Helper()
+
+	var payload []byte
+
+	if body != nil {
+		var err error
+
+		payload, err = json.Marshal(body)
+		if err != nil {
+			c.t.Fatal(err)
+		}
+	}
+
+	return c.raw(method, "/api/v1"+path, payload, map[string]string{
+		"Cookie":         "__Host-session=" + session,
+		"Origin":         testOrigin,
+		"Sec-Fetch-Site": "same-origin",
+		"Content-Type":   "application/json",
+	})
+}
+
+type problem struct {
+	Code   string         `json:"code"`
+	Status int            `json:"status"`
+	Errors []fieldProblem `json:"errors"`
+}
+
+type fieldProblem struct {
+	Field string `json:"field"`
+	Code  string `json:"code"`
+}
+
+func requireProblem(t *testing.T, res response, status int, code string) problem {
+	t.Helper()
+
+	if res.status != status {
+		t.Fatalf("status = %d, want %d; body %s", res.status, status, res.body)
+	}
+
+	if got := res.header.Get("Content-Type"); got != "application/problem+json" {
+		t.Fatalf("content type = %q, want application/problem+json", got)
+	}
+
+	var prob problem
+
+	res.json(t, &prob)
+
+	if prob.Code != code || prob.Status != status {
+		t.Fatalf("problem = %+v, want code %q status %d", prob, code, status)
+	}
+
+	return prob
+}
+
+func ed25519Line(t *testing.T) testKey {
+	t.Helper()
+
+	pub, _, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	sshKey, err := ssh.NewPublicKey(pub)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return testKey{
+		line:        strings.TrimSpace(string(ssh.MarshalAuthorizedKey(sshKey))),
+		fingerprint: ssh.FingerprintSHA256(sshKey),
+	}
+}
+
+type testKey struct {
+	line        string
+	fingerprint string
+}
+
+type sshKeyBody struct {
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Fingerprint string `json:"fingerprint"`
+}
+
+func TestAuthentication(t *testing.T) {
+	t.Parallel()
+
+	api := newAPIClient(t)
+
+	t.Run("no session", func(t *testing.T) {
+		t.Parallel()
+
+		res := api.raw(http.MethodGet, "/api/v1/ssh-keys", nil, nil)
+		requireProblem(t, res, http.StatusUnauthorized, "auth.unauthenticated")
+	})
+
+	t.Run("unknown session", func(t *testing.T) {
+		t.Parallel()
+
+		requireProblem(
+			t,
+			api.as("forged", http.MethodGet, "/me", nil),
+			http.StatusUnauthorized,
+			"auth.unauthenticated",
+		)
+	})
+
+	t.Run("unknown path also needs a session", func(t *testing.T) {
+		t.Parallel()
+
+		res := api.raw(http.MethodGet, "/api/v1/no-such-route", nil, nil)
+		requireProblem(t, res, http.StatusUnauthorized, "auth.unauthenticated")
+	})
+
+	t.Run("dev login of an unknown user", func(t *testing.T) {
+		t.Parallel()
+
+		res := api.raw(
+			http.MethodPost,
+			"/dev/login/nobody",
+			nil,
+			nil,
+		)
+		if res.status != http.StatusNotFound {
+			t.Fatalf("status = %d, want 404", res.status)
+		}
+	})
+
+	t.Run("me", func(t *testing.T) {
+		t.Parallel()
+
+		res := api.as(api.login("dev-alice"), http.MethodGet, "/me", nil)
+		if res.status != http.StatusOK {
+			t.Fatalf("status = %d; body %s", res.status, res.body)
+		}
+
+		var profile struct {
+			ID   string `json:"id"`
+			Role string `json:"role"`
+		}
+
+		res.json(t, &profile)
+
+		if profile.ID != "dev-alice" || profile.Role != "borrower" {
+			t.Errorf("me = %+v", profile)
+		}
+	})
+}
+
+func TestStateChangingRequestsMustBeSameOrigin(t *testing.T) {
+	t.Parallel()
+
+	api := newAPIClient(t)
+	session := api.login("dev-alice")
+	edKey := ed25519Line(t)
+
+	body, err := json.Marshal(map[string]string{"name": "laptop", "publicKey": edKey.line})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	tests := []struct {
+		name    string
+		headers map[string]string
+	}{
+		{name: "no Origin", headers: map[string]string{"Sec-Fetch-Site": "same-origin"}},
+		{
+			name: "other Origin",
+			headers: map[string]string{
+				"Origin":         "https://evil.example.test",
+				"Sec-Fetch-Site": "same-origin",
+			},
+		},
+		{
+			name:    "sibling subdomain (same-site)",
+			headers: map[string]string{"Origin": testOrigin, "Sec-Fetch-Site": "same-site"},
+		},
+		{name: "no Sec-Fetch-Site", headers: map[string]string{"Origin": testOrigin}},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			headers := map[string]string{
+				"Cookie":       "__Host-session=" + session,
+				"Content-Type": "application/json",
+			}
+			maps.Copy(headers, test.headers)
+
+			res := api.raw(http.MethodPost, "/api/v1/ssh-keys", body, headers)
+			requireProblem(t, res, http.StatusForbidden, "request.cross_origin")
+		})
+	}
+
+	t.Run("nothing was stored", func(t *testing.T) {
+		t.Parallel()
+
+		var list struct {
+			Items []sshKeyBody `json:"items"`
+		}
+
+		api.as(session, http.MethodGet, "/ssh-keys", nil).json(t, &list)
+
+		if len(list.Items) != 0 {
+			t.Errorf("items = %+v", list.Items)
+		}
+	})
+}
+
+//nolint:paralleltest,tparallel // the steps share state and must run in order
+func TestSSHKeyLifecycle(t *testing.T) {
+	t.Parallel()
+
+	api := newAPIClient(t)
+	alice := api.login("dev-alice")
+	bob := api.login("dev-bob")
+	generated := ed25519Line(t)
+	line, fingerprint := generated.line, generated.fingerprint
+
+	res := api.as(
+		alice,
+		http.MethodPost,
+		"/ssh-keys",
+		map[string]string{"name": "laptop", "publicKey": line + " alice@laptop"},
+	)
+	if res.status != http.StatusCreated {
+		t.Fatalf("register: status %d; body %s", res.status, res.body)
+	}
+
+	var created sshKeyBody
+
+	res.json(t, &created)
+
+	if created.Name != "laptop" || created.Fingerprint != fingerprint || created.ID == "" {
+		t.Fatalf("created = %+v, want fingerprint %s", created, fingerprint)
+	}
+
+	t.Run("owner sees it", func(t *testing.T) {
+		var list struct {
+			Items []sshKeyBody `json:"items"`
+		}
+
+		api.as(alice, http.MethodGet, "/ssh-keys", nil).json(t, &list)
+
+		if len(list.Items) != 1 || list.Items[0] != created {
+			t.Fatalf("items = %+v", list.Items)
+		}
+	})
+
+	t.Run("another user does not see it", func(t *testing.T) {
+		var list struct {
+			Items []sshKeyBody `json:"items"`
+		}
+
+		api.as(bob, http.MethodGet, "/ssh-keys", nil).json(t, &list)
+
+		if len(list.Items) != 0 {
+			t.Fatalf("bob sees %+v", list.Items)
+		}
+	})
+
+	t.Run("another user cannot delete it and learns nothing", func(t *testing.T) {
+		missing := api.as(bob, http.MethodDelete, "/ssh-keys/"+created.ID, nil)
+		requireProblem(t, missing, http.StatusNotFound, "ssh_key.not_found")
+
+		unknown := api.as(bob, http.MethodDelete, "/ssh-keys/does-not-exist", nil)
+		requireProblem(t, unknown, http.StatusNotFound, "ssh_key.not_found")
+
+		if !bytes.Equal(missing.body, unknown.body) {
+			t.Errorf(
+				"another user's ID and an unknown ID must look identical:\n%s\n%s",
+				missing.body,
+				unknown.body,
+			)
+		}
+	})
+
+	t.Run("the same key cannot be registered again by anyone", func(t *testing.T) {
+		body := map[string]string{"name": "again", "publicKey": line}
+
+		requireProblem(
+			t,
+			api.as(alice, http.MethodPost, "/ssh-keys", body),
+			http.StatusConflict,
+			"ssh_key.already_registered",
+		)
+		requireProblem(
+			t,
+			api.as(bob, http.MethodPost, "/ssh-keys", body),
+			http.StatusConflict,
+			"ssh_key.already_registered",
+		)
+	})
+
+	t.Run("owner deletes it", func(t *testing.T) {
+		res := api.as(
+			alice,
+			http.MethodDelete,
+			"/ssh-keys/"+created.ID,
+			nil,
+		)
+		if res.status != http.StatusNoContent {
+			t.Fatalf("status = %d; body %s", res.status, res.body)
+		}
+
+		requireProblem(
+			t,
+			api.as(alice, http.MethodDelete, "/ssh-keys/"+created.ID, nil),
+			http.StatusNotFound,
+			"ssh_key.not_found",
+		)
+
+		// Once deleted, the key can be registered by someone else.
+		res = api.as(
+			bob,
+			http.MethodPost,
+			"/ssh-keys",
+			map[string]string{"name": "bobs", "publicKey": line},
+		)
+		if res.status != http.StatusCreated {
+			t.Fatalf("status = %d; body %s", res.status, res.body)
+		}
+	})
+}
+
+func TestRegisterSSHKeyRejectsBadKeys(t *testing.T) {
+	t.Parallel()
+
+	api := newAPIClient(t)
+	session := api.login("dev-alice")
+
+	rsaKey, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	rsaPublic, err := ssh.NewPublicKey(&rsaKey.PublicKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, edPrivate, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	privateBlock, err := ssh.MarshalPrivateKey(edPrivate, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	edLine := ed25519Line(t).line
+
+	tests := []struct {
+		name      string
+		keyName   string
+		publicKey string
+		code      string
+		field     string
+	}{
+		{
+			name:      "rsa",
+			keyName:   "k",
+			publicKey: string(ssh.MarshalAuthorizedKey(rsaPublic)),
+			code:      "ssh_key.unsupported_type",
+			field:     "publicKey",
+		},
+		{
+			name:      "private key",
+			keyName:   "k",
+			publicKey: string(bytes.TrimSpace(pemBytes(privateBlock))),
+			code:      "ssh_key.private_key",
+			field:     "publicKey",
+		},
+		{
+			name:      "garbage",
+			keyName:   "k",
+			publicKey: "not a key",
+			code:      "ssh_key.malformed",
+			field:     "publicKey",
+		},
+		{
+			name:      "type spoofed",
+			keyName:   "k",
+			publicKey: "ssh-ed25519 " + strings.Fields(string(ssh.MarshalAuthorizedKey(rsaPublic)))[1],
+			code:      "ssh_key.malformed",
+			field:     "publicKey",
+		},
+		{
+			name:      "authorized_keys option",
+			keyName:   "k",
+			publicKey: `command="id" ` + edLine,
+			code:      "ssh_key.malformed",
+			field:     "publicKey",
+		},
+		{
+			name:      "empty name",
+			keyName:   "",
+			publicKey: edLine,
+			code:      "ssh_key.invalid_name",
+			field:     "name",
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			res := api.as(
+				session,
+				http.MethodPost,
+				"/ssh-keys",
+				map[string]string{"name": test.keyName, "publicKey": test.publicKey},
+			)
+			prob := requireProblem(t, res, http.StatusUnprocessableEntity, test.code)
+
+			if len(prob.Errors) != 1 || prob.Errors[0].Field != test.field {
+				t.Errorf("errors = %+v, want one error on %q", prob.Errors, test.field)
+			}
+		})
+	}
+
+	t.Run("malformed JSON", func(t *testing.T) {
+		t.Parallel()
+
+		res := api.raw(http.MethodPost, "/api/v1/ssh-keys", []byte("{"), map[string]string{
+			"Cookie":         "__Host-session=" + session,
+			"Origin":         testOrigin,
+			"Sec-Fetch-Site": "same-origin",
+			"Content-Type":   "application/json",
+		})
+		requireProblem(t, res, http.StatusBadRequest, "request.malformed")
+	})
+}
+
+func TestOperationsWithoutHandlersAnswer501(t *testing.T) {
+	t.Parallel()
+
+	api := newAPIClient(t)
+
+	res := api.as(api.login("dev-alice"), http.MethodGet, "/instances", nil)
+	requireProblem(t, res, http.StatusNotImplemented, "api.not_implemented")
+}
+
+func TestIsLoopback(t *testing.T) {
+	t.Parallel()
+
+	for listen, want := range map[string]bool{
+		"127.0.0.1:8080": true,
+		"[::1]:8080":     true,
+		"localhost:8080": true,
+		"0.0.0.0:8080":   false,
+		":8080":          false,
+		"10.0.0.5:8080":  false,
+		"garbage":        false,
+	} {
+		if got := isLoopback(listen); got != want {
+			t.Errorf("isLoopback(%q) = %v, want %v", listen, got, want)
+		}
+	}
+}
+
+func pemBytes(block *pem.Block) []byte {
+	return pem.EncodeToMemory(block)
+}

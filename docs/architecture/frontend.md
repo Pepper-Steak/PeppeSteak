@@ -44,7 +44,7 @@ UI フレームワークは Q-08。層の配置は [DDD と依存関係](ddd.md)
 
 ## API との関係
 
-- Frontend は PeppeSteak の Backend API だけを使う。
+- Frontend は PeppeSteak の Backend API だけを使う。契約は `api/openapi.yaml`、型は `src/infrastructure/api/schema.gen.ts`（生成物）、規約は [管理 UI 向け API](api.md)。
 - 進捗は polling で取得する。必要になれば SSE などを検討する。
 - 権限と上限は画面にも反映するが、最終的な判定は Backend が行う。
 - 公開した Web アプリ自体の認証は、各アプリの責任とする。
