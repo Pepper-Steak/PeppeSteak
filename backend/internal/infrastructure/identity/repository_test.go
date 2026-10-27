@@ -1,0 +1,417 @@
+package identity_test
+
+import (
+	"bytes"
+	"context"
+	"crypto/ed25519"
+	"crypto/rand"
+	"database/sql"
+	"errors"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/identity"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/database"
+	infra "github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/identity"
+)
+
+// openDatabase は本番と同じ手順でマイグレーション済みの SQLite ファイルを開く（D-35）。
+func openDatabase(t *testing.T, path string) *sql.DB {
+	t.Helper()
+
+	ctx := context.Background()
+
+	db, err := database.Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() { _ = db.Close() })
+
+	migrations, err := infra.Migrations()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = database.Migrate(ctx, db, infra.MigrationScope, migrations)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return db
+}
+
+func newRepository(t *testing.T) *infra.Repository {
+	t.Helper()
+
+	return infra.NewRepository(
+		infra.NewClient(openDatabase(t, filepath.Join(t.TempDir(), "test.db"))),
+	)
+}
+
+func newPublicKey(t *testing.T) domain.SSHPublicKey {
+	t.Helper()
+
+	pub, _, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	blob := append([]byte{0, 0, 0, 11}, domain.AlgorithmEd25519...)
+	blob = append(blob, 0, 0, 0, 32)
+	blob = append(blob, pub...)
+
+	key, err := domain.NewSSHPublicKey(domain.AlgorithmEd25519, blob)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return key
+}
+
+func newUser(t *testing.T, id string) domain.User {
+	t.Helper()
+
+	user, err := domain.NewUser(domain.UserID(id), id, domain.RoleBorrower)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return user
+}
+
+func TestRepositoryRoundTrip(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	repo := newRepository(t)
+	now := time.Date(2026, 10, 26, 9, 0, 0, 0, time.UTC)
+	key := newPublicKey(t)
+
+	user := newUser(t, "alice")
+
+	err := user.AddSSHKey("key-1", "laptop", key, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = repo.Add(ctx, user)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := repo.FindByID(ctx, "alice")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	keys := got.SSHKeys()
+	if got.Version() != 1 || got.Role() != domain.RoleBorrower || len(keys) != 1 {
+		t.Fatalf("got version %d role %s keys %d", got.Version(), got.Role(), len(keys))
+	}
+
+	if keys[0].ID() != "key-1" || keys[0].Name() != "laptop" || !keys[0].CreatedAt().Equal(now) {
+		t.Errorf("key = %+v", keys[0])
+	}
+
+	if keys[0].PublicKey().Fingerprint() != key.Fingerprint() ||
+		!bytes.Equal(keys[0].PublicKey().Blob(), key.Blob()) {
+		t.Error("stored key differs from the original")
+	}
+}
+
+func TestRepositoryFindByIDNotFound(t *testing.T) {
+	t.Parallel()
+
+	_, err := newRepository(t).FindByID(context.Background(), "nobody")
+	if !errors.Is(err, domain.ErrUserNotFound) {
+		t.Fatalf("error = %v, want ErrUserNotFound", err)
+	}
+}
+
+func TestRepositorySaveAddsAndRemovesKeys(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	repo := newRepository(t)
+
+	err := repo.Add(ctx, newUser(t, "alice"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	user, err := repo.FindByID(ctx, "alice")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = user.AddSSHKey("key-1", "laptop", newPublicKey(t), time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = user.AddSSHKey("key-2", "desktop", newPublicKey(t), time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = repo.Save(ctx, user)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	user, err = repo.FindByID(ctx, "alice")
+	if err != nil || user.Version() != 2 || len(user.SSHKeys()) != 2 {
+		t.Fatalf("after add: version %d keys %d err %v", user.Version(), len(user.SSHKeys()), err)
+	}
+
+	err = user.RemoveSSHKey("key-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = repo.Save(ctx, user)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	user, err = repo.FindByID(ctx, "alice")
+	if err != nil || len(user.SSHKeys()) != 1 || user.SSHKeys()[0].ID() != "key-2" {
+		t.Fatalf("after remove: keys %+v err %v", user.SSHKeys(), err)
+	}
+}
+
+func TestRepositorySaveDetectsVersionConflict(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	repo := newRepository(t)
+
+	err := repo.Add(ctx, newUser(t, "alice"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	first, err := repo.FindByID(ctx, "alice")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	second, err := repo.FindByID(ctx, "alice")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = first.AddSSHKey("key-1", "a", newPublicKey(t), time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = second.AddSSHKey("key-2", "b", newPublicKey(t), time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = repo.Save(ctx, first)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = repo.Save(ctx, second)
+	if !errors.Is(err, domain.ErrVersionConflict) {
+		t.Fatalf("error = %v, want ErrVersionConflict", err)
+	}
+
+	stored, err := repo.FindByID(ctx, "alice")
+	if err != nil || len(stored.SSHKeys()) != 1 || stored.SSHKeys()[0].ID() != "key-1" {
+		t.Fatalf("the losing writer must not change anything: %+v, err %v", stored.SSHKeys(), err)
+	}
+}
+
+func TestRepositoryFingerprintIsUniqueAcrossUsers(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	repo := newRepository(t)
+	shared := newPublicKey(t)
+
+	for _, id := range []string{"alice", "bob"} {
+		err := repo.Add(ctx, newUser(t, id))
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	alice, err := repo.FindByID(ctx, "alice")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = alice.AddSSHKey("key-a", "a", shared, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = repo.Save(ctx, alice)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	bob, err := repo.FindByID(ctx, "bob")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = bob.AddSSHKey("key-b", "b", shared, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = repo.Save(ctx, bob)
+	if !errors.Is(err, domain.ErrFingerprintTaken) {
+		t.Fatalf("error = %v, want ErrFingerprintTaken", err)
+	}
+
+	stored, err := repo.FindByID(ctx, "bob")
+	if err != nil || stored.Version() != 1 || len(stored.SSHKeys()) != 0 {
+		t.Fatalf(
+			"a failed save must roll back completely: version %d keys %d err %v",
+			stored.Version(),
+			len(stored.SSHKeys()),
+			err,
+		)
+	}
+}
+
+func TestRepositoryConcurrentRegistrationOfTheSameKey(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	repo := newRepository(t)
+	shared := newPublicKey(t)
+
+	users := []string{"alice", "bob", "carol", "dave"}
+	for _, id := range users {
+		err := repo.Add(ctx, newUser(t, id))
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	var (
+		wg      sync.WaitGroup
+		mu      sync.Mutex
+		success int
+	)
+
+	for _, id := range users {
+		wg.Go(func() {
+			user, err := repo.FindByID(ctx, domain.UserID(id))
+			if err != nil {
+				t.Error(err)
+
+				return
+			}
+
+			err = user.AddSSHKey(
+				domain.SSHKeyID("key-"+id),
+				id,
+				shared,
+				time.Now(),
+			)
+			if err != nil {
+				t.Error(err)
+
+				return
+			}
+
+			err = repo.Save(ctx, user)
+
+			mu.Lock()
+			defer mu.Unlock()
+
+			switch {
+			case err == nil:
+				success++
+			case errors.Is(err, domain.ErrFingerprintTaken):
+			default:
+				t.Errorf("unexpected error: %v", err)
+			}
+		})
+	}
+
+	wg.Wait()
+
+	if success != 1 {
+		t.Fatalf("%d users registered the same key, want exactly 1", success)
+	}
+}
+
+func TestRepositorySurvivesReopen(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "reopen.db")
+
+	first := openDatabase(t, path)
+	repo := infra.NewRepository(infra.NewClient(first))
+
+	user := newUser(t, "alice")
+
+	err := user.AddSSHKey("key-1", "laptop", newPublicKey(t), time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = repo.Add(ctx, user)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = first.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// 再度開くとマイグレーションも再実行されるが、失敗や二重適用が起きてはならない。
+	second := infra.NewRepository(infra.NewClient(openDatabase(t, path)))
+
+	got, err := second.FindByID(ctx, "alice")
+	if err != nil || len(got.SSHKeys()) != 1 {
+		t.Fatalf("keys %d err %v", len(got.SSHKeys()), err)
+	}
+}
+
+// TestMigrationsMatchEntSchema はコミット済みの SQL を適用し、Ent に追加変更の有無を確認する。
+// 変更が残っていれば、Ent スキーマの変更に対応するマイグレーションが不足している。
+func TestMigrationsMatchEntSchema(t *testing.T) {
+	t.Parallel()
+
+	db := openDatabase(t, filepath.Join(t.TempDir(), "drift.db"))
+
+	var pending bytes.Buffer
+
+	err := infra.NewClient(db).Schema.WriteTo(context.Background(), &pending)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var statements []string
+
+	for line := range strings.SplitSeq(pending.String(), "\n") {
+		line = strings.TrimSpace(line)
+		if line != "" && !strings.HasPrefix(line, "PRAGMA") {
+			statements = append(statements, line)
+		}
+	}
+
+	if len(statements) > 0 {
+		t.Fatalf(
+			"the Ent schema and migrations/*.sql differ. Add a new numbered migration containing:\n%s",
+			strings.Join(statements, "\n"),
+		)
+	}
+}

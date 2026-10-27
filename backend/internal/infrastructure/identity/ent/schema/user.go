@@ -1,0 +1,64 @@
+// Package schema は identity の Ent テーブルを定義する。変更後は
+// `make -C backend generate` を実行する。集約間は Ent の edge ではなく ID で結ぶ（D-34）。
+package schema
+
+import (
+	"entgo.io/ent"
+	"entgo.io/ent/dialect/entsql"
+	"entgo.io/ent/schema"
+	"entgo.io/ent/schema/field"
+	"entgo.io/ent/schema/index"
+)
+
+// User は User 集約ルートの行を定義する。
+type User struct {
+	ent.Schema
+}
+
+// Fields は User テーブルの列を定義する。
+func (User) Fields() []ent.Field {
+	return []ent.Field{
+		field.String("id").Immutable().NotEmpty(),
+		field.String("display_name").NotEmpty(),
+		field.String("role").NotEmpty(),
+		// version は楽観ロック用。Save が WHERE 句で比較する。
+		field.Int("version").Default(1),
+	}
+}
+
+// Annotations は User テーブルの注釈を定義する。
+func (User) Annotations() []schema.Annotation {
+	return []schema.Annotation{entsql.Annotation{Table: "identity_users"}}
+}
+
+// SSHKey は User 集約が所有する行を定義する。
+type SSHKey struct {
+	ent.Schema
+}
+
+// Fields は SSHKey テーブルの列を定義する。
+func (SSHKey) Fields() []ent.Field {
+	return []ent.Field{
+		field.String("id").Immutable().NotEmpty(),
+		field.String("user_id").Immutable().NotEmpty(),
+		field.String("name").NotEmpty(),
+		field.String("algorithm").NotEmpty(),
+		field.Bytes("key_data").NotEmpty(),
+		field.String("fingerprint").NotEmpty(),
+		field.Time("created_at").Immutable(),
+	}
+}
+
+// Indexes は SSHKey テーブルのインデックスを定義する。
+func (SSHKey) Indexes() []ent.Index {
+	return []ent.Index{
+		// 踏み台が fingerprint で借り手を識別するため、全利用者の間で一意にする。
+		index.Fields("fingerprint").Unique(),
+		index.Fields("user_id"),
+	}
+}
+
+// Annotations は SSHKey テーブルの注釈を定義する。
+func (SSHKey) Annotations() []schema.Annotation {
+	return []schema.Annotation{entsql.Annotation{Table: "identity_ssh_keys"}}
+}
