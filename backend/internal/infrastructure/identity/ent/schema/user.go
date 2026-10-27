@@ -6,6 +6,7 @@ import (
 	"entgo.io/ent"
 	"entgo.io/ent/dialect/entsql"
 	"entgo.io/ent/schema"
+	"entgo.io/ent/schema/edge"
 	"entgo.io/ent/schema/field"
 	"entgo.io/ent/schema/index"
 )
@@ -24,6 +25,11 @@ func (User) Fields() []ent.Field {
 		// version は楽観ロック用。Save が WHERE 句で比較する。
 		field.Int("version").Default(1),
 	}
+}
+
+// Edges は同じ User 集約に属する公開鍵の所有関係を定義する。
+func (User) Edges() []ent.Edge {
+	return []ent.Edge{edge.To("ssh_keys", SSHKey.Type)}
 }
 
 // Annotations は User テーブルの注釈を定義する。
@@ -47,6 +53,11 @@ func (SSHKey) Fields() []ent.Field {
 		field.String("fingerprint").NotEmpty(),
 		field.Time("created_at").Immutable(),
 	}
+}
+
+// Edges は公開鍵の所有者を必須とし、SQLite に外部キーを生成する。
+func (SSHKey) Edges() []ent.Edge {
+	return []ent.Edge{edge.From("user", User.Type).Ref("ssh_keys").Field("user_id").Unique().Required().Immutable()}
 }
 
 // Indexes は SSHKey テーブルのインデックスを定義する。

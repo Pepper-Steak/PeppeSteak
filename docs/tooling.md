@@ -47,7 +47,8 @@ D-14（[前提と決定の記録](decisions.md)）に従う。
 
 | ファイル | 担当 |
 | --- | --- |
-| ルート package.json | 共通の Biome / TypeScript / dependency-cruiser / SWC と全体コマンド。`generate:api`（TS の型生成）と `lint:api`（Redocly）は `pnpm dlx` で固定版を実行する（openapi-typescript は TypeScript 5 の JS API が必要で、TypeScript 7 のワークスペースには入れられない） |
+| ルート package.json | 共通の Biome / TypeScript / dependency-cruiser / SWC と全体コマンド。`lint:api`（Redocly）も lockfile に固定した CLI を実行する |
+| tools/api/package.json | 型生成 CLI を TypeScript 5 とともに独立した workspace に固定する。ルートの TypeScript 7 の型チェックとは依存を分ける |
 | api/openapi.yaml | Frontend と Backend の契約の正本（D-77）。`backend/oapi-codegen.yaml` と `generate:api` が入力にする |
 | .node-version / package.json の engines | Node.js 26 の指定 |
 | pnpm-workspace.yaml / pnpm-lock.yaml | frontend・e2e の依存解決と固定。lockfile はルートの一つだけ |

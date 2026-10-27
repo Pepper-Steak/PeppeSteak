@@ -77,6 +77,9 @@ func (c *apiClient) login(user string) string {
 	if res.status != http.StatusNoContent {
 		c.t.Fatalf("login %s: status %d", user, res.status)
 	}
+	if got := res.header.Get("Cache-Control"); got != "no-store" {
+		c.t.Fatalf("login Cache-Control = %q, want no-store", got)
+	}
 
 	for _, cookie := range (&http.Response{Header: res.header}).Cookies() {
 		if cookie.Name == "__Host-session" {
@@ -237,6 +240,13 @@ func TestAuthentication(t *testing.T) {
 		requireProblem(t, res, http.StatusUnauthorized, "auth.unauthenticated")
 	})
 
+	t.Run("state-changing unknown path also needs a session", func(t *testing.T) {
+		t.Parallel()
+
+		res := api.raw(http.MethodPost, "/api/v1/no-such-route", nil, nil)
+		requireProblem(t, res, http.StatusUnauthorized, "auth.unauthenticated")
+	})
+
 	t.Run("dev login of an unknown user", func(t *testing.T) {
 		t.Parallel()
 
@@ -257,6 +267,9 @@ func TestAuthentication(t *testing.T) {
 		res := api.as(api.login("dev-alice"), http.MethodGet, "/me", nil)
 		if res.status != http.StatusOK {
 			t.Fatalf("status = %d; body %s", res.status, res.body)
+		}
+		if got := res.header.Get("Cache-Control"); got != "no-store" {
+			t.Errorf("Cache-Control = %q, want no-store", got)
 		}
 
 		var profile struct {

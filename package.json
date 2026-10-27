@@ -20,11 +20,12 @@
     "test:backend": "make -C backend test",
     "test:e2e": "pnpm --filter @peppesteak/e2e test",
     "build:backend": "make -C backend build",
-    "generate:api": "pnpm dlx openapi-typescript@7.13.0 api/openapi.yaml -o frontend/src/infrastructure/api/schema.gen.ts",
-    "lint:api": "pnpm dlx --package=@redocly/cli@2.71.0 redocly lint api/openapi.yaml --format=stylish"
+    "generate:api": "pnpm --filter @peppesteak/api-tools exec openapi-typescript ../../api/openapi.yaml -o ../../frontend/src/infrastructure/api/schema.gen.ts",
+    "lint:api": "redocly lint api/openapi.yaml --format=stylish"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.3",
+    "@redocly/cli": "2.71.0",
     "@swc/core": "1.16.20",
     "dependency-cruiser": "18.7.0",
     "typescript": "7.0.2"

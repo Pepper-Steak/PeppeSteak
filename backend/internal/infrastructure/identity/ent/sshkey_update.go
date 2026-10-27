@@ -129,6 +129,9 @@ func (_u *SSHKeyUpdate) check() error {
 			return &ValidationError{Name: "fingerprint", err: fmt.Errorf(`ent: validator failed for field "SSHKey.fingerprint": %w`, err)}
 		}
 	}
+	if _u.mutation.UserCleared() && len(_u.mutation.UserIDs()) > 0 {
+		return errors.New(`ent: clearing a required unique edge "SSHKey.user"`)
+	}
 	return nil
 }
 
@@ -290,6 +293,9 @@ func (_u *SSHKeyUpdateOne) check() error {
 		if err := sshkey.FingerprintValidator(v); err != nil {
 			return &ValidationError{Name: "fingerprint", err: fmt.Errorf(`ent: validator failed for field "SSHKey.fingerprint": %w`, err)}
 		}
+	}
+	if _u.mutation.UserCleared() && len(_u.mutation.UserIDs()) > 0 {
+		return errors.New(`ent: clearing a required unique edge "SSHKey.user"`)
 	}
 	return nil
 }

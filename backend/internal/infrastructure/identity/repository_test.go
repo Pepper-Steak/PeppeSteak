@@ -7,10 +7,12 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"errors"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/identity"
@@ -286,6 +288,34 @@ func TestRepositoryFingerprintIsUniqueAcrossUsers(t *testing.T) {
 	}
 }
 
+func TestSSHKeyOwnerForeignKey(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	db := openDatabase(t, filepath.Join(t.TempDir(), "owner.db"))
+	repo := infra.NewRepository(infra.NewClient(db))
+	user := newUser(t, "alice")
+	err := user.AddSSHKey("key-1", "laptop", newPublicKey(t), time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = repo.Add(ctx, user)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = db.ExecContext(ctx, "DELETE FROM identity_users WHERE id = 'alice'")
+	if err == nil {
+		t.Fatal("user deletion left an orphaned SSH key")
+	}
+	var count int
+	err = db.QueryRowContext(ctx, "SELECT COUNT(*) FROM identity_ssh_keys WHERE user_id = 'alice'").Scan(&count)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if count != 1 {
+		t.Fatalf("key count = %d, want 1", count)
+	}
+}
+
 func TestRepositoryConcurrentRegistrationOfTheSameKey(t *testing.T) {
 	t.Parallel()
 
@@ -382,6 +412,53 @@ func TestRepositorySurvivesReopen(t *testing.T) {
 	got, err := second.FindByID(ctx, "alice")
 	if err != nil || len(got.SSHKeys()) != 1 {
 		t.Fatalf("keys %d err %v", len(got.SSHKeys()), err)
+	}
+}
+
+func TestIdentityMigrationPreservesExistingSSHKeys(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "upgrade.db")
+	db, err := database.Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+
+	initialSQL, err := os.ReadFile("migrations/0001_init.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	initial := fstest.MapFS{"0001_init.sql": &fstest.MapFile{Data: initialSQL}}
+	err = database.Migrate(ctx, db, infra.MigrationScope, initial)
+	if err != nil {
+		t.Fatal(err)
+	}
+	key := newPublicKey(t)
+	_, err = db.ExecContext(ctx,
+		"INSERT INTO identity_users (id, display_name, role, version) VALUES ('alice', 'Alice', 'borrower', 1)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = db.ExecContext(ctx,
+		`INSERT INTO identity_ssh_keys (id, user_id, name, algorithm, key_data, fingerprint, created_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		"key-1", "alice", "laptop", key.Algorithm(), key.Blob(), key.Fingerprint(), time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	migrations, err := infra.Migrations()
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = database.Migrate(ctx, db, infra.MigrationScope, migrations)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stored, err := infra.NewRepository(infra.NewClient(db)).FindByID(ctx, "alice")
+	if err != nil || len(stored.SSHKeys()) != 1 || stored.SSHKeys()[0].PublicKey().Fingerprint() != key.Fingerprint() {
+		t.Fatalf("migrated keys = %+v, err = %v", stored.SSHKeys(), err)
 	}
 }
 

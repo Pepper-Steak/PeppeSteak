@@ -11,6 +11,7 @@ import (
 	"entgo.io/ent/dialect/sql/sqlgraph"
 	"entgo.io/ent/schema/field"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/identity/ent/sshkey"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/identity/ent/user"
 )
 
 // SSHKeyCreate is the builder for creating a SSHKey entity.
@@ -60,6 +61,11 @@ func (_c *SSHKeyCreate) SetCreatedAt(v time.Time) *SSHKeyCreate {
 func (_c *SSHKeyCreate) SetID(v string) *SSHKeyCreate {
 	_c.mutation.SetID(v)
 	return _c
+}
+
+// SetUser sets the "user" edge to the User entity.
+func (_c *SSHKeyCreate) SetUser(v *User) *SSHKeyCreate {
+	return _c.SetUserID(v.ID)
 }
 
 // Mutation returns the SSHKeyMutation object of the builder.
@@ -144,6 +150,9 @@ func (_c *SSHKeyCreate) check() error {
 			return &ValidationError{Name: "id", err: fmt.Errorf(`ent: validator failed for field "SSHKey.id": %w`, err)}
 		}
 	}
+	if len(_c.mutation.UserIDs()) == 0 {
+		return &ValidationError{Name: "user", err: errors.New(`ent: missing required edge "SSHKey.user"`)}
+	}
 	return nil
 }
 
@@ -179,10 +188,6 @@ func (_c *SSHKeyCreate) createSpec() (*SSHKey, *sqlgraph.CreateSpec) {
 		_node.ID = id
 		_spec.ID.Value = id
 	}
-	if value, ok := _c.mutation.UserID(); ok {
-		_spec.SetField(sshkey.FieldUserID, field.TypeString, value)
-		_node.UserID = value
-	}
 	if value, ok := _c.mutation.Name(); ok {
 		_spec.SetField(sshkey.FieldName, field.TypeString, value)
 		_node.Name = value
@@ -202,6 +207,23 @@ func (_c *SSHKeyCreate) createSpec() (*SSHKey, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.CreatedAt(); ok {
 		_spec.SetField(sshkey.FieldCreatedAt, field.TypeTime, value)
 		_node.CreatedAt = value
+	}
+	if nodes := _c.mutation.UserIDs(); len(nodes) > 0 {
+		edge := &sqlgraph.EdgeSpec{
+			Rel:     sqlgraph.M2O,
+			Inverse: true,
+			Table:   sshkey.UserTable,
+			Columns: []string{sshkey.UserColumn},
+			Bidi:    false,
+			Target: &sqlgraph.EdgeTarget{
+				IDSpec: sqlgraph.NewFieldSpec(user.FieldID, field.TypeString),
+			},
+		}
+		for _, k := range nodes {
+			edge.Target.Nodes = append(edge.Target.Nodes, k)
+		}
+		_node.UserID = nodes[0]
+		_spec.Edges = append(_spec.Edges, edge)
 	}
 	return _node, _spec
 }

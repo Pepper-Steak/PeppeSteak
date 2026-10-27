@@ -77,6 +77,7 @@ func (d *DevSessions) LoginHandler() http.Handler {
 			HttpOnly: true,
 			SameSite: http.SameSiteLaxMode,
 		})
+		w.Header().Set("Cache-Control", "no-store")
 		w.WriteHeader(http.StatusNoContent)
 	})
 

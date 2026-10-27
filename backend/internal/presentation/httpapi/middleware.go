@@ -17,6 +17,13 @@ const maxBodyBytes = 1 << 20
 
 type middleware func(http.Handler) http.Handler
 
+func noStore(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		next.ServeHTTP(w, r)
+	})
+}
+
 // chain applies middlewares so that the first one is the outermost.
 func chain(handler http.Handler, middlewares ...middleware) http.Handler {
 	for _, wrap := range slices.Backward(middlewares) {

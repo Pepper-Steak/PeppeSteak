@@ -12,28 +12,36 @@ var (
 	// IdentitySSHKeysColumns holds the columns for the "identity_ssh_keys" table.
 	IdentitySSHKeysColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeString},
-		{Name: "user_id", Type: field.TypeString},
 		{Name: "name", Type: field.TypeString},
 		{Name: "algorithm", Type: field.TypeString},
 		{Name: "key_data", Type: field.TypeBytes},
 		{Name: "fingerprint", Type: field.TypeString},
 		{Name: "created_at", Type: field.TypeTime},
+		{Name: "user_id", Type: field.TypeString},
 	}
 	// IdentitySSHKeysTable holds the schema information for the "identity_ssh_keys" table.
 	IdentitySSHKeysTable = &schema.Table{
 		Name:       "identity_ssh_keys",
 		Columns:    IdentitySSHKeysColumns,
 		PrimaryKey: []*schema.Column{IdentitySSHKeysColumns[0]},
+		ForeignKeys: []*schema.ForeignKey{
+			{
+				Symbol:     "identity_ssh_keys_identity_users_ssh_keys",
+				Columns:    []*schema.Column{IdentitySSHKeysColumns[6]},
+				RefColumns: []*schema.Column{IdentityUsersColumns[0]},
+				OnDelete:   schema.NoAction,
+			},
+		},
 		Indexes: []*schema.Index{
 			{
 				Name:    "sshkey_fingerprint",
 				Unique:  true,
-				Columns: []*schema.Column{IdentitySSHKeysColumns[5]},
+				Columns: []*schema.Column{IdentitySSHKeysColumns[4]},
 			},
 			{
 				Name:    "sshkey_user_id",
 				Unique:  false,
-				Columns: []*schema.Column{IdentitySSHKeysColumns[1]},
+				Columns: []*schema.Column{IdentitySSHKeysColumns[6]},
 			},
 		},
 	}
@@ -58,6 +66,7 @@ var (
 )
 
 func init() {
+	IdentitySSHKeysTable.ForeignKeys[0].RefTable = IdentityUsersTable
 	IdentitySSHKeysTable.Annotation = &entsql.Annotation{
 		Table: "identity_ssh_keys",
 	}

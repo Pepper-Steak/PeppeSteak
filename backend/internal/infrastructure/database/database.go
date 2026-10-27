@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io/fs"
 	"net/url"
+	"os"
 	"slices"
 	"strings"
 
@@ -45,6 +46,28 @@ func Open(ctx context.Context, path string) (*sql.DB, error) {
 // scope はファイルを所有するコンテキストを表し、別のコンテキストで同じファイル名を使えるようにする。
 // 適用済みのファイルは編集せず、スキーマ変更ごとに新しい番号付きファイルを追加する。
 func Migrate(ctx context.Context, db *sql.DB, scope string, migrations fs.FS) error {
+	err := ensureMigrationTables(ctx, db)
+	if err != nil {
+		return err
+	}
+	pending, err := pendingMigrations(ctx, db, scope, migrations)
+	if err != nil || len(pending) == 0 {
+		return err
+	}
+	err = backupBeforeMigration(ctx, db, scope, pending[len(pending)-1])
+	if err != nil {
+		return err
+	}
+	for _, name := range pending {
+		err = applyMarkedMigration(ctx, db, scope, migrations, name)
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func ensureMigrationTables(ctx context.Context, db *sql.DB) error {
 	_, err := db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS schema_migrations (
 		scope TEXT NOT NULL,
 		name TEXT NOT NULL,
@@ -54,21 +77,154 @@ func Migrate(ctx context.Context, db *sql.DB, scope string, migrations fs.FS) er
 	if err != nil {
 		return fmt.Errorf("create schema_migrations: %w", err)
 	}
+	_, err = db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS schema_migration_failures (
+		scope TEXT PRIMARY KEY,
+		name TEXT NOT NULL
+	)`)
+	if err != nil {
+		return fmt.Errorf("create schema_migration_failures: %w", err)
+	}
 
+	return nil
+}
+
+func pendingMigrations(ctx context.Context, db *sql.DB, scope string, migrations fs.FS) ([]string, error) {
+	// 現在の実行入口が組み立てる scope は identity だけ。新しいコンテキストを
+	// 追加するときは全 scope をまとめて検証してから適用するように拡張する。
+	var unknownScope string
+	err := db.QueryRowContext(ctx, `SELECT scope FROM schema_migrations WHERE scope <> ? LIMIT 1`, scope).
+		Scan(&unknownScope)
+	if err == nil {
+		return nil, fmt.Errorf("database has unknown migration scope %s", unknownScope)
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return nil, fmt.Errorf("check migration scopes: %w", err)
+	}
+	err = db.QueryRowContext(ctx, `SELECT scope FROM schema_migration_failures WHERE scope <> ? LIMIT 1`, scope).
+		Scan(&unknownScope)
+	if err == nil {
+		return nil, fmt.Errorf("database has unknown failed migration scope %s", unknownScope)
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return nil, fmt.Errorf("check failed migration scopes: %w", err)
+	}
 	names, err := fs.Glob(migrations, "*.sql")
 	if err != nil {
-		return fmt.Errorf("list migrations: %w", err)
+		return nil, fmt.Errorf("list migrations: %w", err)
+	}
+	slices.Sort(names)
+	known := make(map[string]bool, len(names))
+	for _, name := range names {
+		known[name] = true
 	}
 
-	slices.Sort(names)
-
+	var failedName string
+	err = db.QueryRowContext(ctx, `SELECT name FROM schema_migration_failures WHERE scope = ?`, scope).
+		Scan(&failedName)
+	if err == nil {
+		return nil, fmt.Errorf("migration %s/%s previously failed; restore the pre-migration backup", scope, failedName)
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return nil, fmt.Errorf("check failed migration for %s: %w", scope, err)
+	}
+	appliedNames, err := appliedMigrationNames(ctx, db, scope)
+	if err != nil {
+		return nil, err
+	}
+	applied := make(map[string]bool, len(names))
+	for _, name := range appliedNames {
+		if !known[name] {
+			return nil, fmt.Errorf("database has unknown migration %s/%s", scope, name)
+		}
+		applied[name] = true
+	}
+	var pending []string
 	for _, name := range names {
-		err := applyOne(ctx, db, scope, migrations, name)
-		if err != nil {
-			return err
+		if !applied[name] {
+			pending = append(pending, name)
 		}
 	}
+	return pending, nil
+}
 
+func appliedMigrationNames(ctx context.Context, db *sql.DB, scope string) ([]string, error) {
+	rows, err := db.QueryContext(ctx, `SELECT name FROM schema_migrations WHERE scope = ?`, scope)
+	if err != nil {
+		return nil, fmt.Errorf("list applied migrations for %s: %w", scope, err)
+	}
+	var names []string
+	for rows.Next() {
+		var name string
+		err = rows.Scan(&name)
+		if err != nil {
+			return nil, errors.Join(fmt.Errorf("read applied migration for %s: %w", scope, err), rows.Close())
+		}
+		names = append(names, name)
+	}
+	err = errors.Join(rows.Err(), rows.Close())
+	if err != nil {
+		return nil, fmt.Errorf("close applied migrations for %s: %w", scope, err)
+	}
+	return names, nil
+}
+
+func applyMarkedMigration(ctx context.Context, db *sql.DB, scope string, migrations fs.FS, name string) error {
+	_, err := db.ExecContext(ctx,
+		`INSERT INTO schema_migration_failures (scope, name) VALUES (?, ?)`, scope, name)
+	if err != nil {
+		return fmt.Errorf("mark migration %s/%s pending: %w", scope, name, err)
+	}
+	err = applyOne(ctx, db, scope, migrations, name)
+	if err != nil {
+		return err
+	}
+	_, err = db.ExecContext(ctx, `DELETE FROM schema_migration_failures WHERE scope = ?`, scope)
+	if err != nil {
+		return fmt.Errorf("clear migration marker %s/%s: %w", scope, name, err)
+	}
+	return nil
+}
+
+func backupBeforeMigration(ctx context.Context, db *sql.DB, scope, version string) error {
+	var databasePath string
+	rows, err := db.QueryContext(ctx, `PRAGMA database_list`)
+	if err != nil {
+		return fmt.Errorf("find database path: %w", err)
+	}
+	for rows.Next() {
+		var sequence int
+		var name, path string
+		if err = rows.Scan(&sequence, &name, &path); err != nil {
+			_ = rows.Close()
+			return fmt.Errorf("read database path: %w", err)
+		}
+		if name == "main" {
+			databasePath = path
+		}
+	}
+	if err = rows.Err(); err != nil {
+		_ = rows.Close()
+		return fmt.Errorf("find database path: %w", err)
+	}
+	if err = rows.Close(); err != nil {
+		return fmt.Errorf("close database list: %w", err)
+	}
+	if databasePath == "" {
+		return nil // in-memory test database
+	}
+
+	backupPath := databasePath + ".before-" + scope + "-" + version + ".db"
+	_, err = os.Stat(backupPath)
+	if err == nil {
+		return nil // a restart must preserve the original pre-migration copy
+	}
+	if !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("check migration backup %s: %w", backupPath, err)
+	}
+	_, err = db.ExecContext(ctx, `VACUUM INTO ?`, backupPath)
+	if err != nil {
+		return fmt.Errorf("create migration backup %s: %w", backupPath, err)
+	}
 	return nil
 }
 

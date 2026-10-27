@@ -2,6 +2,7 @@
 packages:
   - frontend
   - e2e
+  - tools/api
 
 sharedWorkspaceLockfile: true
 
