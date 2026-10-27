@@ -1,8 +1,8 @@
 # インフラ構成
 
-更新日: 2026-10-23 / 状態: 設計たたき台
+状態: 設計たたき台
 
-実機の配置、公開入口、HTTPS、Route 53 の設定、保存と復旧、停止の影響を扱う。
+実機の配置、提供ホストの準備、検証環境、公開入口、HTTPS、Route 53 の設定、管理 VM の配置と更新、秘密情報、ログと記録、悪用への対応、保存と復旧、再起動と停電、停止の影響を扱う。
 機器の仕様は [前提と決定の記録](../decisions.md) の F-06〜F-08・F-24・F-30〜F-33、通信制御は [ネットワーク構成](network.md) を参照する。
 
 ## 配置
@@ -19,11 +19,12 @@ IX3315（ルータ）
 │  └─ 管理 DB（SQLite）
 ├─ 踏み台 VM（新設）
 │  └─ OpenSSH
-└─ フルリゾルバの VM（新設、配置の案は Q-25）
+├─ フルリゾルバの VM（新設、配置の案は Q-25）
+└─ 記録用の VM（新設、D-74）
 
 提供ホスト1（OptiPlex 9020 / i7-4790K / 32GB）→ Proxmox VE → 借り手の VM
 提供ホスト2（OptiPlex 3070 / i3-9300T / 32GB / SSD 256GB）→ Proxmox VE → 借り手の VM
-提供ホスト3（i3-8100 / 32GB / SSD 512GB / 個人用 VM の退去後に新規インストール、D-39）→ Proxmox VE → 借り手の VM
+提供ホスト3（i3-8100 / 32GB / SSD 512GB / 個人用 VM の退去後に新規インストール、D-39）→ Proxmox VE → 借り手の VM、検証用の入れ子の Proxmox（D-70）
 ```
 
 - 管理ホストは PeppeSteak 専用とし、借り手の VM を置かない（D-38）。借用機なので、プロジェクトの終了後は「保存と復旧」の手順で別の機器へ移す。
@@ -72,7 +73,7 @@ D-45 に従い、各用途の全対象で公開できる CPU 機能をすべて�
 
 | 対象 | 要件 |
 | --- | --- |
-| ルータ | 業務用相当（D-24）。VLAN、VLAN 間のルーティングと通信制御（IPv4）、借り手 VLAN からの IPv4 NAT と宛先ポートでの遮断、公開 IPv4 の TCP 80/443 と踏み台の SSH の転送、外部から内部 VLAN への IPv6 通信の遮断 |
+| ルータ | 業務用相当（D-24）。VLAN、VLAN 間のルーティングと通信制御（IPv4）、借り手 VLAN からの IPv4 NAT と宛先ポートでの遮断、NAPT の変換の記録と syslog での送信（D-67）、公開 IPv4 の TCP 80/443 と踏み台の SSH の転送、外部から内部 VLAN への IPv6 通信の遮断 |
 | スイッチ | 各ホストまで VLAN の trunk を通せること。ルータが直接収容できれば不要 |
 | 回線 | IPv4 のポート転送ができる公開 IPv4。固定でなくてもよく、DDNS で追従する |
 | ホスト | Proxmox VE。管理 VM・踏み台 VM を置くホストと、借り手の VM を置く提供ホスト |
@@ -80,10 +81,11 @@ D-45 に従い、各用途の全対象で公開できる CPU 機能をすべて�
 | ログイン | OIDC に対応した外部 IdP（D-09） |
 
 自宅の IX3315 の設定は、この要件を満たす参考例として扱う。
+管理ホストの外からの死活監視と通知は要件に含めない（D-50）。環境側で置く場合の候補は Q-30。
 初期版では、将来の自動化を妨げないよう次の形にする（設計の提案）。
 
 - 環境ごとに異なる値は、コードに書かず、起動設定か管理 DB に置く。
-  - 起動設定: ドメイン、借り手用サブネットと IP の範囲、ホスト鍵の受付口の URL、踏み台の公開名とポート、IdP、既存のサービスへの転送（名前と転送先）。
+  - 起動設定: ドメイン、公開の URL のポート、ACME の発行元、借り手用サブネットと IP の範囲、ホスト鍵の受付口の URL、踏み台の公開名とポート、IdP、既存のサービスへの転送（名前と転送先）。
   - 管理 DB: 提供ホストの接続先と貸出容量、テンプレート（貸し手が画面で登録する）。
 - 構築の道具（将来の IaC）が扱うのは、動かない基盤だけにする。
   - 道具が扱うもの: ゾーンの固定のレコード、IAM、Proxmox の bridge と API token、テンプレート、管理 VM・踏み台 VM。
@@ -93,10 +95,55 @@ D-45 に従い、各用途の全対象で公開できる CPU 機能をすべて�
 
 - 提供ホストごとに、貸出に使える CPU・メモリ・ディスクを貸し手が割当台帳に登録する。ホスト OS と運用の余裕を除いた値にする。
 - 配置先は、借り手の上限とホストの空き容量の両方を満たすホストから、説明しやすい規則で選ぶ（例: 空きメモリが多い順）。
-- VM のディスクは各提供ホストのローカルストレージに置く。HDD の用途（VM 用かバックアップ用か）は Q-02・Q-09 で決める。
+- VM のディスクは、各提供ホストの SSD の LVM-thin に置く（D-64）。HDD の用途（VM 用かバックアップ用か）は Q-02・Q-09 で決める。
+- thin pool のゼロ埋めが有効なことを、VM を置く前に確かめる。新しく割り当てるブロックがゼロで埋まるので、削除した借り手の VM のデータが新しい VM から読めない。
+- 割当台帳では VM のディスクを仮想的な大きさで数え、割り当て過ぎをしない。貸出容量は thin pool からテンプレート・metadata・余裕を除いた値にする（D-65）。
+- snapshot は使わない。VM はテンプレートから full clone で作り、テンプレートに依存させない。
+- テンプレートのディスクは `discard=on`・`ssd=1` とし、ゲストの TRIM でブロックを pool に戻す。
+- Worker は storage の使用率を読み、80%を超えたら要対応に出す。
 - 停止した VM や貸出終了後のディスクも、削除するまで容量を使用中として数える。
-- 9020 のストレージは未指定のため、貸出容量はそれを確認してから決める。8100 は個人用 VM の退去後に新規インストールするため、SSD 512GB からホスト OS と運用の余裕を除いた分を貸出に充てられる。
+- 9020 のストレージは未指定のため、貸出容量はそれを確認してから決める。8100 は個人用 VM の退去後に新規インストールするため、SSD 512GB からホスト OS・運用の余裕・検証用の入れ子の Proxmox（D-70）を除いた分を貸出に充てられる。
 - 管理ホストのディスク構成は未確認（Q-26）。管理 VM と管理 DB は SSD に置き、空き HDD（F-07）は 3.5 インチベイに積んでバックアップ用に充てる案を Q-09 で決める。
+
+## 検証環境
+
+D-70〜D-72 に従う。開発中にチームが更新し、本番とは名前・証明書・認証情報・データを分ける。
+
+```text
+提供ホスト3（8100）
+└─ 検証用の入れ子の Proxmox（pool peppesteak の外、VLAN 120）
+   ├─ 検証用の管理 VM（Caddy・管理アプリ・管理 DB）  ← TCP 8443（HTTPS）、TCP 2222（更新用の SSH）
+   ├─ 検証用の踏み台                              ← TCP 188
+   └─ 試験用の VM
+```
+
+- 入れ子の Proxmox は貸し手が作り、チームに root を渡す。本番の Worker の token からは見えない（D-60）。入れ子の分は 8100 の貸出容量から除く。
+- 入れ子の Proxmox の NIC は、中の VM の MAC を通せるよう、提供ホストの側で MAC の制限を掛けない。
+- 管理 UI は `https://stg.iaas.tukushityann.net:8443`、試験用の公開名は `*.stg.iaas.tukushityann.net`。証明書は Caddy の内部 CA で発行する。
+- Route 53 の IAM ユーザー（`*.stg.iaas.tukushityann.net` の CNAME だけ）、IdP のクライアント、Proxmox の token は検証用に別に発行する。管理 DB には試験用のデータだけを置く。
+- チームは TCP 2222 から、[更新の手順](#更新の手順)と同じ手順で更新する。入れ子の Proxmox の管理画面へは、検証用の管理 VM を経由した SSH の転送で入る。
+- 実機との違い（CPU のモデルなど）と ACME の実際の発行は、公開前に本番で専用の貸出・VM・公開名を使って確かめる。公開と解除を繰り返すときは Let's Encrypt の staging を使う。
+
+## 提供ホストの準備
+
+構築時に、貸し手が3台それぞれに行う。将来は IaC（D-23）で行う。
+
+1. VM 用の LVM-thin の thin pool で、`lvs -S 'lv_attr =~ ^t' -o lv_name,zero` の結果に `zero` があることを確かめる。なければ VM を置く前に `lvchange --zero y` で有効にする（D-64）。
+2. データセンターの `next-id` に、そのホストの VMID の範囲を設定する（D-63）。
+3. pool `peppesteak` と `peppesteak-templates` を作り、テンプレートを `peppesteak-templates` に入れる。
+4. パスワードを持たない `peppesteak@pve` と、権限を分離した token `peppesteak@pve!worker`（期限は1年、D-55）を作り、両方に D-60 の ACL を付ける。token は管理 VM の credstore に置く（D-54）。
+5. データセンターとホストの Firewall を、[ネットワーク構成](network.md#proxmox-firewall) のとおりに設定する（D-62）。
+6. `/etc/pve/pve-root-ca.pem` を SSH で取り出し、API の接続先（`https://<基盤管理の IP>:8006`）と一緒に、管理画面で Host に登録する（D-61）。接続先の IP が証明書の SAN に入っていることを確かめる。
+
+| ACL のパス | ロール（D-60） |
+| --- | --- |
+| `/pool/peppesteak` | 自作のロール。`VM.Allocate`・`VM.Audit`・`VM.PowerMgmt` と、`VM.Config` の CPU・Memory・Disk・Network・Options・Cloudinit |
+| `/pool/peppesteak-templates` | `PVETemplateUser` |
+| VM 用の storage | `PVEDatastoreUser` |
+| 借り手の VLAN の bridge | `PVESDNUser` |
+| `/`（下位に伝えない） | `Sys.Audit` だけを持つ自作のロール |
+
+権限の名前と bridge の ACL のパスは、採用する Proxmox VE の版（Q-20）で確かめる。[API の権限](https://pve.proxmox.com/pve-docs/api-viewer/)、[利用者と権限](https://pve.proxmox.com/pve-docs/chapter-pveum.html)、[証明書](https://pve.proxmox.com/pve-docs/chapter-sysadmin.html)。
 
 ## VM の払い出し
 
@@ -106,6 +153,7 @@ D-45 に従い、各用途の全対象で公開できる CPU 機能をすべて�
 - IP は借り手用サブネットの専用範囲から割り当て、DHCP の範囲と重ねない。割当・予備・冷却・解放は割当台帳で追跡する（D-15、D-18）。
 - テンプレートの sshd は公開鍵認証だけを受け付け、`PubkeyAcceptedAlgorithms ssh-ed25519` とする。設定はテンプレートの OpenSSH の版で検証する。
 - SSH のホスト鍵は VM ごとに生成し、テンプレートに残さない。
+- VM サイズには NIC の `rate` とディスクの上限を含め、Worker が作成時に設定して照合で直す（D-66）。値は Q-07。
 
 ### ホスト鍵の受け取り
 
@@ -153,7 +201,7 @@ D-25 により、`iaas.tukushityann.net` の配下ではない既存のサービ
 
 ### Worker の権限
 
-- Worker 専用の IAM の主体を作り、認証情報は管理 VM の Worker だけが持つ。
+- Worker 専用の IAM ユーザーを作り、アクセスキーは管理 VM の systemd の credentials で渡す（D-54、D-56）。
 - `route53:ChangeResourceRecordSets` は、次の3つの条件キーを `ForAllValues:StringLike` などで組み合わせて絞る。[Route 53 の IAM 条件](https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/specifying-rrset-conditions.html)。
   - `route53:ChangeResourceRecordSetsNormalizedRecordNames`: `*.iaas.tukushityann.net`
   - `route53:ChangeResourceRecordSetsRecordTypes`: `CNAME`
@@ -178,6 +226,102 @@ D-25 により、`iaas.tukushityann.net` の配下ではない既存のサービ
 }
 ```
 
+## 管理 VM の配置と更新
+
+D-52・D-53 に従う。本番の管理 VM は、貸し手が自宅 LAN から手で更新する。開発中にチームが更新するのは別の検証環境とする（D-70）。
+
+```text
+/opt/peppesteak/releases/<版>/peppesteak   # UI とマイグレーションの SQL を埋め込んだバイナリ
+/opt/peppesteak/current -> releases/<版>
+/etc/peppesteak/                           # 起動設定
+/etc/credstore/peppesteak.*                # 秘密情報（D-54）
+/var/lib/peppesteak/                       # 管理 DB と、マイグレーションの前の複製
+```
+
+- 専用のシステムユーザーで動かす。systemd の `ProtectSystem=strict`・`NoNewPrivileges` などの制限で、書き込める場所を `/var/lib/peppesteak/` に絞る。
+- unit は `Type=notify` とする。管理 DB を開き、スキーマの版を確かめ、listener を開き、起動時のローカルの処理（D-48）を終えてから `READY=1` を送る。落ちたときは `Restart=on-failure` で再起動する。
+- watchdog と `/healthz` は置かない。Worker だけの停止は要対応で示す（D-50）。[systemd.service](https://www.freedesktop.org/software/systemd/man/latest/systemd.service.html)。
+- Caddy は loopback の Admin API だけを持つ基本の設定で起動し、経路は Worker が反映する（D-48、D-51）。
+
+### 更新の手順
+
+1. 自宅 LAN の PC で、版のタグからバイナリをビルドする。
+2. SSH で管理 VM の `releases/<版>/` へ送る（D-42）。管理 VM からは取りに行かない。
+3. サービスを止め、`current` を新しい版へ切り替えて起動する。`systemctl start` は `READY=1` を待つので、マイグレーションや起動の失敗はここで分かる。
+4. 管理 UI を開き、要対応（D-50）が出ていないことを確かめる。
+
+直前の版は `releases/` に残す。
+
+### マイグレーション
+
+Ent のスキーマから golang-migrate の形式で SQL を生成し、バイナリに埋め込む。起動時、受け付けを始める前に次の順で進める。
+
+1. DB がバイナリの知らない版のときと、適用に失敗した印が残っているときは、何もせずに起動を止める。
+2. 未適用のものがあり、その更新の前の複製がまだないときだけ、[`VACUUM INTO`](https://www.sqlite.org/lang_vacuum.html#vacuuminto) で管理 DB を `/var/lib/peppesteak/` に複製する。既にある複製は上書きしない。`Restart=on-failure` で起動が繰り返されても、途中まで適用した状態で複製を置き換えないため。
+3. ファイルごとにトランザクションで適用する（[golang-migrate の SQLite ドライバ](https://github.com/golang-migrate/migrate/tree/master/database/sqlite)の既定）。
+
+- 前に進めるだけにし、down は書かない。
+- 戻すのは更新の直後だけとし、前の版のバイナリと適用前の複製を組にして戻す。更新の後に行った変更は失われる。それ以降は修正版を出して前に進める。
+
+## 秘密情報
+
+D-54〜D-56 に従う。[OWASP の Secrets Management](https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html) を基準にする。
+
+| 秘密情報 | 使う部分 | 期限 |
+| --- | --- | --- |
+| Proxmox の API token（提供ホストごと） | Worker | 1年 |
+| Route 53 用の AWS のアクセスキー | Worker | なし。年に1回入れ替える |
+| OIDC のクライアントの認証情報（`private_key_jwt` の秘密鍵かクライアントシークレット、D-09） | API | IdP による（Q-01） |
+| 照会専用入口の認証情報 | 照会専用入口と踏み台 | 方式と置き場は Q-05 |
+
+- `/etc/credstore/` に root だけが読めるファイルとして置き、unit の `LoadCredential=` で渡す。credentials は子プロセスに引き継がれず、他のサービスから見えない。[systemd の credentials](https://systemd.io/CREDENTIALS/)。
+- 環境変数・起動設定のファイル・管理 DB・リポジトリには置かない。Vault などの secrets manager と `LoadCredentialEncrypted=` は使わない。
+- ACME アカウントの鍵と証明書の秘密鍵は Caddy が自分のデータの置き場で管理する。
+- 検証環境（D-72）には本番と別の秘密情報を発行する。
+
+### 入れ替え
+
+- 各秘密情報の期限か次の入れ替え日を起動設定に書く。30日前から要対応に出る（D-55）。
+- 入れ替えるのは、年に1回、運用に関わる人が代わったとき、漏えいの疑いがあるとき。
+- 手順は、新しいものを発行し、credstore を書き換えて再起動し、古いものを無効にする。credentials は実行中に変わらないので再起動が要り、影響は管理アプリの更新と同じ。
+
+### 漏えいしたとき
+
+1. 漏れたものを、発行元（Proxmox・AWS・IdP）で無効にする。
+2. 新しいものを発行し、credstore を書き換えて再起動する。
+3. 外部側の記録で使われ方を確かめる。AWS は CloudTrail のイベント履歴、Proxmox は API のアクセスログ。`iaas.tukushityann.net` の配下に、登録していない CNAME が作られていないかも確かめる。
+4. 漏れた値がリポジトリやログに残っていれば消す。
+
+## ログと記録
+
+D-73〜D-76 に従う。[OWASP の Logging Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html) を基準にする。
+
+| 記録 | 置き場 | 期間 |
+| --- | --- | --- |
+| アプリのログ（`log/slog` の JSON） | 管理 VM の journald。記録用の VM にも送る | 90日 |
+| 監査の記録 | 管理 DB（追記だけ）。アプリのログにも出す | 1年 |
+| IP と公開名の割当の履歴（D-67） | 管理 DB | 1年 |
+| NAPT のアクセスログ（借り手の VLAN だけ） | 記録用の VM | 90日 |
+| 踏み台の sshd のログ | 踏み台の journald。記録用の VM にも送る | 90日 |
+
+- 記録用の VM（10.187.20.40）はインターネットに公開せず、IX・管理 VM・踏み台からの syslog だけを受ける。管理 VM や踏み台が乗っ取られても写しが残る。
+- 期間を過ぎたものは消す。管理 DB の記録は Worker が、ファイルは journald と logrotate の設定で消す。何を記録して何日残すかは、利用案内で借り手に知らせる。
+- 時刻（UTC）はすべての機器で同期させる。苦情の時刻と照らすときは時差に注意する。
+- セッションの検証子・cookie・招待のトークン・ID Token・秘密情報は記録しない（D-73）。
+- 既知の制約: IX からの syslog は UDP で、PeppeSteak の VLAN の中の送信は暗号化しない。記録用の VM は計画メンテナンスの退避に含めないので、退避中の NAPT のログは IX のメモリにしか残らない。管理 VM の root を取られると、管理 DB の監査の記録は書き換えられる。
+
+## 悪用への対応
+
+D-66〜D-69 に従う。
+
+- 記録は、IX の NAPT のアクセスログ（借り手の VLAN の送信元だけ）と、製品が残す IP と公開名の割当の履歴。NAPT のアクセスログは記録用の VM に90日、割当の履歴は管理 DB に1年残す（[ログと記録](#ログと記録)）。
+- 外向きの接続を記録していることは、利用案内で借り手に知らせる。
+
+1. 苦情に書かれた時刻（時差に注意する）、公開 IP、宛先、送信元のポートか URL を確かめる。
+2. NAPT のアクセスログから内部の IP を引き、製品の IP の割当の履歴で VM と借り手を特定する。URL なら、公開名の履歴で貸出を特定する。
+3. 貸出を一時停止する（D-68）。公開・踏み台からの接続・VM が止まり、ディスクと公開名は残る。
+4. 借り手に連絡し、結果に応じて再開するか、貸出を終了する。
+
 ## 保存と復旧
 
 | 対象 | 保持するもの |
@@ -189,9 +333,27 @@ D-25 により、`iaas.tukushityann.net` の配下ではない既存のサービ
 | 借り手の VM | 仮想ディスクのバックアップ。管理 DB とは別に行う（Q-09） |
 
 - SQLite はオンラインバックアップなど、整合性を保てる方法で保存する。保存先・頻度・保存期間は Q-09。
+- 管理 VM と管理 DB のバックアップには秘密情報とセッションの検証子のハッシュが含まれるので、暗号化して読める人を絞る（D-54、方法は Q-09）。
 - 復旧では、管理 DB を戻してから、Proxmox・Caddy・Route 53 の状態を照合して再照合を始める。
-- Caddy は API で反映した設定を保存し、再起動時はそこから起動できる（`--resume`）。[Caddy の起動方式](https://caddyserver.com/docs/running#using-the-api)。
-  - 管理 DB から再生成できるので、保存した設定に頼らない構成でもよい。
+- 借り手の VM をバックアップから復元するときは、先に割当台帳で IP を予約する。台帳を通さずに復元しない（D-46）。
+- Caddy は保存した設定での起動（`--resume`）を使わない。起動時は Worker が期限切れの貸出を終了処理中にしてから、有効な貸出の公開だけから設定を生成して反映する（D-48）。[Caddy の起動方式](https://caddyserver.com/docs/running#using-the-api)。
+- Caddy だけが再起動して基本の設定に戻ったときは、Worker が30秒以内に反映し直す（D-51）。
+
+## 再起動と停電
+
+UPS はなく（F-34）、停電は全機器の突然の電源断として扱う（D-48）。
+
+- 管理ホストと提供ホスト3台の BIOS で、AC 電源の復帰時に電源を入れる設定にする。
+- 管理ホストでは管理用 VM だけを `onboot=1` にし、`startup` の order でフルリゾルバ → 管理 VM → 踏み台の順に起動する。起動順は同じホストの中でしか効かない（[Proxmox の自動起動](https://pve.proxmox.com/pve-docs/chapter-qm.html)）。時刻源の置き場所は Q-24。
+- 借り手の VM は、Worker が希望する状態を写した `onboot` で起動する（D-47）。提供ホストは管理 VM より先に起動してよい。
+- 管理 VM が起動すると、Worker は期限切れの貸出を管理 DB で終了処理中にし、Caddy の設定を反映してから、外部での終了処理と Proxmox・Route 53・Caddy の照合を続ける。提供ホストや回線が遅れて戻っても、管理 UI は先に使える（D-48）。
+- 管理 DB の SQLite は WAL と `synchronous=FULL` を使う。`NORMAL` では電源断で直前のコミットを失いうる（[SQLite の synchronous](https://www.sqlite.org/pragma.html#pragma_synchronous)）。VM のディスクのキャッシュは既定の `No cache` から変えない。
+
+### 提供ホストの保守
+
+- 貸し手は、保守する提供ホストを製品で「保守中」にする（D-49）。保守中のホストは新しい VM の配置先にならず、Worker は VM の中からの shutdown を判定しない。
+- 共有ストレージがないため、ライブマイグレーションはしない。保守の時間と VM の停止を借り手へ知らせる（Q-10）。
+- ホストを正常に再起動すると、Proxmox が VM を停止順に止める。`onboot` は変わらないので、ホストが戻ると希望する状態が起動の VM は起動する（D-47）。
 
 ## 管理ホストの計画メンテナンス
 
@@ -214,7 +376,7 @@ flowchart LR
 
 ### 退避に含める範囲
 
-- 管理 VM・踏み台 VM・フルリゾルバの VM を一式で移す。DNS だけを停止する管理ホストに残さない。時刻源（Q-24）も管理ホストの停止に依存しない形で確保する。
+- 管理 VM・踏み台 VM・フルリゾルバの VM を一式で移す。記録用の VM は移さない（D-74）。DNS だけを停止する管理ホストに残さない。時刻源（Q-24）も管理ホストの停止に依存しない形で確保する。
 - 管理 DB、Caddy の証明書・秘密鍵・ACME アカウント、踏み台の SSH ホスト鍵、構築設定と認証情報を、上の「保存と復旧」の範囲で引き継ぐ。SQLite のファイルだけを稼働中にコピーしない。
 - 管理 VM は 10.187.20.10、踏み台は 10.187.30.22、フルリゾルバは採用した固定 IP（Q-25）を維持する。公開 DNS、IX のポート転送先、テンプレートの `phone_home` URL は切替のために変更しない。
 - 借り手の VM とそのディスクは提供ホストに残す。管理ホスト上の借り手 VM 用バックアップ領域（Q-09）は、退避中のサービス提供に必須の保存先にしない。
@@ -254,9 +416,14 @@ flowchart LR
 | 管理ホスト（退避完了後） | 退避先で管理サービスを継続する。退避と切り戻しの切替中は管理サービスが止まり、既存接続は切れる |
 | 退避中の PC・Hyper-V・Hyper-Proxmox | 退避した管理サービスが止まる。借り手の VM は提供ホストで動き続ける |
 | 管理 VM だけ | 管理画面、Web 公開、既存のサービスへの転送が止まる。踏み台は照会できないため新規の SSH 認証を拒否する |
-| 提供ホスト | そのホスト上の VM が止まる |
+| 管理アプリの更新・再起動 | 管理画面と踏み台の新規の SSH 認証が止まる。Web 公開、既存のサービスへの転送、借り手の VM、確立済みの SSH は続く（D-52） |
+| Caddy だけの再起動 | Worker が設定を反映し直すまで（最大30秒）、管理画面、Web 公開、既存のサービスへの転送が止まる（D-51） |
+| 提供ホスト | そのホスト上の VM が止まる。ホストが戻ると、希望する状態が起動の VM は `onboot` で起動する（D-47） |
+| 停電 | すべてが止まる。電源の復帰後に各ホストと管理用 VM が起動し、借り手の VM は `onboot` で戻る。停電中に期限が切れた貸出は、Worker が Caddy の設定を反映する前に終了処理中にし、その公開を設定に含めない（D-48） |
+| 記録用の VM | NAPT のアクセスログと、管理 VM・踏み台のログの写しが届かない。製品のサービスは続く |
 | Route 53 の変更 API | 新しい公開と解除が DNS の段階で止まる。既存の名前解決は続く |
 | 自宅回線・IX3315 | すべての外部接続が止まる |
 
 公開 IPv4 が変わると、既存 DDNS が更新して TTL が切れるまで、接続できない時間が生じる。
+管理ホスト・管理 VM・自宅の回線が止まっても、製品から誰にも知らされない。貸し手が画面を開くか、借り手からの連絡で気づく（D-50）。
 初期版は計画メンテナンスの手動退避を用意する（D-43、D-44）。予期しない停止からの自動切替は行わない。
