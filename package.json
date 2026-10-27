@@ -10,7 +10,7 @@
   },
   "scripts": {
     "check": "pnpm run lint && pnpm run typecheck && pnpm run test:backend",
-    "lint": "pnpm run lint:typescript && pnpm run lint:architecture && pnpm run lint:backend",
+    "lint": "pnpm run lint:typescript && pnpm run lint:architecture && pnpm run lint:api && pnpm run lint:backend",
     "lint:typescript": "biome ci . --error-on-warnings",
     "lint:architecture": "SWC_NATIVE_BINDING_CACHE=\"${SWC_NATIVE_BINDING_CACHE:-${USERPROFILE:-$HOME}/.peppesteak-swc-cache}\" node --import @swc/core ./node_modules/dependency-cruiser/bin/dependency-cruiser.mjs frontend/main.ts frontend/src e2e --config .dependency-cruiser.json --output-type err-long",
     "lint:backend": "make -C backend lint",
@@ -19,7 +19,9 @@
     "test": "pnpm run test:backend && pnpm run test:e2e",
     "test:backend": "make -C backend test",
     "test:e2e": "pnpm --filter @peppesteak/e2e test",
-    "build:backend": "make -C backend build"
+    "build:backend": "make -C backend build",
+    "generate:api": "pnpm dlx openapi-typescript@7.13.0 api/openapi.yaml -o frontend/src/infrastructure/api/schema.gen.ts",
+    "lint:api": "pnpm dlx --package=@redocly/cli@2.71.0 redocly lint api/openapi.yaml --format=stylish"
   },
   "devDependencies": {
     "@biomejs/biome": "2.5.15",

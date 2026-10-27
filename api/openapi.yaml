@@ -1,0 +1,1010 @@
+openapi: 3.0.3
+info:
+  title: PeppeSteak 管理 UI API
+  version: 0.1.0
+  license:
+    name: UNLICENSED
+    url: https://github.com/Pepper-Steak/PeppeSteak
+  description: |
+    管理 UI（Frontend）と Backend の契約の正本。規約と理由は docs/architecture/api.md。
+    `x-open-question` は decisions.md の未決事項に依存する項目で、確定するまで変わりうる。
+    このファイルを変えたら `make -C backend generate` と `pnpm run generate:api` を実行する。
+servers:
+  - url: /api/v1
+tags:
+  - name: auth
+    description: ログインしている利用者
+  - name: identity
+    description: 利用者と SSH 公開鍵
+  - name: lending
+    description: 貸出（上限・期限・終了）
+  - name: compute
+    description: VM とそのカタログ
+  - name: publication
+    description: Web 公開と公開名
+  - name: operation
+    description: 非同期操作の進み具合
+security:
+  - sessionCookie: []
+paths:
+  /me:
+    get:
+      tags: [auth]
+      operationId: getMe
+      summary: ログイン中の利用者
+      responses:
+        "200":
+          description: ログイン中の利用者
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Me"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /auth/logout:
+    post:
+      tags: [auth]
+      operationId: logout
+      summary: ログアウト
+      responses:
+        "204":
+          description: ログアウトした
+        "403":
+          $ref: "#/components/responses/Forbidden"
+  /ssh-keys:
+    get:
+      tags: [identity]
+      operationId: listSSHKeys
+      summary: 自分の SSH 公開鍵の一覧
+      responses:
+        "200":
+          description: 公開鍵の一覧
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SSHKeyList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    post:
+      tags: [identity]
+      operationId: registerSSHKey
+      summary: SSH 公開鍵を登録する（ssh-ed25519 のみ）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RegisterSSHKeyRequest"
+      responses:
+        "201":
+          description: 登録した
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SSHKey"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+  /ssh-keys/{sshKeyId}:
+    parameters:
+      - $ref: "#/components/parameters/SSHKeyId"
+    delete:
+      tags: [identity]
+      operationId: deleteSSHKey
+      summary: 自分の SSH 公開鍵を削除する
+      responses:
+        "204":
+          description: 削除した
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /me/lending:
+    get:
+      tags: [lending]
+      operationId: getMyLending
+      summary: 自分の貸出（上限・使用量・期限）
+      responses:
+        "200":
+          description: 貸出
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Lending"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /catalog/templates:
+    get:
+      tags: [compute]
+      operationId: listTemplates
+      summary: 作成できる Linux の種類
+      x-open-question: Q-07
+      responses:
+        "200":
+          description: テンプレートの一覧
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TemplateList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /catalog/sizes:
+    get:
+      tags: [compute]
+      operationId: listSizes
+      summary: 作成できる VM のサイズ
+      x-open-question: Q-07
+      responses:
+        "200":
+          description: サイズの一覧
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SizeList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /instances:
+    get:
+      tags: [compute]
+      operationId: listInstances
+      summary: 自分の VM の一覧
+      responses:
+        "200":
+          description: VM の一覧
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InstanceList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    post:
+      tags: [compute]
+      operationId: createInstance
+      summary: VM を作成する（非同期）
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateInstanceRequest"
+      responses:
+        "202":
+          $ref: "#/components/responses/Accepted"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+  /instances/{instanceId}:
+    parameters:
+      - $ref: "#/components/parameters/InstanceId"
+    get:
+      tags: [compute]
+      operationId: getInstance
+      summary: VM の詳細
+      responses:
+        "200":
+          description: VM
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Instance"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    delete:
+      tags: [compute]
+      operationId: deleteInstance
+      summary: VM を削除する（非同期）
+      x-open-question: Q-18
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "202":
+          $ref: "#/components/responses/Accepted"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /instances/{instanceId}/start:
+    parameters:
+      - $ref: "#/components/parameters/InstanceId"
+    post:
+      tags: [compute]
+      operationId: startInstance
+      summary: VM を起動する（非同期）
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "202":
+          $ref: "#/components/responses/Accepted"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /instances/{instanceId}/stop:
+    parameters:
+      - $ref: "#/components/parameters/InstanceId"
+    post:
+      tags: [compute]
+      operationId: stopInstance
+      summary: VM を停止する（非同期）
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "202":
+          $ref: "#/components/responses/Accepted"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /instances/{instanceId}/connection:
+    parameters:
+      - $ref: "#/components/parameters/InstanceId"
+    get:
+      tags: [compute]
+      operationId: getInstanceConnection
+      summary: 接続案内
+      x-open-question: Q-21
+      responses:
+        "200":
+          description: 接続案内
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Connection"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /public-names:
+    get:
+      tags: [publication]
+      operationId: listPublicNames
+      summary: 自分の公開名（使用中・保留）
+      responses:
+        "200":
+          description: 公開名の一覧
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicNameList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /endpoints:
+    get:
+      tags: [publication]
+      operationId: listEndpoints
+      summary: 自分の公開サービスの一覧
+      responses:
+        "200":
+          description: 公開サービスの一覧
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EndpointList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    post:
+      tags: [publication]
+      operationId: createEndpoint
+      summary: Web 公開を登録する（非同期）
+      x-open-question: Q-19
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateEndpointRequest"
+      responses:
+        "202":
+          $ref: "#/components/responses/Accepted"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+  /endpoints/{endpointId}:
+    parameters:
+      - $ref: "#/components/parameters/EndpointId"
+    get:
+      tags: [publication]
+      operationId: getEndpoint
+      summary: 公開サービスの詳細
+      responses:
+        "200":
+          description: 公開サービス
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Endpoint"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    delete:
+      tags: [publication]
+      operationId: deleteEndpoint
+      summary: Web 公開を解除する（非同期）
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "202":
+          $ref: "#/components/responses/Accepted"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /operations:
+    get:
+      tags: [operation]
+      operationId: listOperations
+      summary: 自分の操作履歴
+      responses:
+        "200":
+          description: 操作の一覧
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OperationList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /operations/{operationId}:
+    parameters:
+      - $ref: "#/components/parameters/OperationId"
+    get:
+      tags: [operation]
+      operationId: getOperation
+      summary: 操作の進み具合
+      responses:
+        "200":
+          description: 操作
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Operation"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /operations/{operationId}/retry:
+    parameters:
+      - $ref: "#/components/parameters/OperationId"
+    post:
+      tags: [operation]
+      operationId: retryOperation
+      summary: 失敗した操作を再試行する（非同期）
+      responses:
+        "202":
+          $ref: "#/components/responses/Accepted"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /admin/users:
+    get:
+      tags: [identity]
+      operationId: adminListUsers
+      summary: 利用者の一覧（貸し手のみ）
+      responses:
+        "200":
+          description: 利用者の一覧
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    post:
+      tags: [identity]
+      operationId: adminRegisterUser
+      summary: 借り手を登録する（貸し手のみ）
+      x-open-question: Q-01
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RegisterUserRequest"
+      responses:
+        "201":
+          description: 登録した
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+  /admin/lendings:
+    get:
+      tags: [lending]
+      operationId: adminListLendings
+      summary: 貸出の一覧（貸し手のみ）
+      responses:
+        "200":
+          description: 貸出の一覧
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LendingList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    post:
+      tags: [lending]
+      operationId: adminCreateLending
+      summary: 借り手に上限と期限を設定して貸し出す（貸し手のみ）
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateLendingRequest"
+      responses:
+        "201":
+          description: 作成した
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Lending"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+  /admin/lendings/{lendingId}:
+    parameters:
+      - $ref: "#/components/parameters/LendingId"
+    get:
+      tags: [lending]
+      operationId: adminGetLending
+      summary: 貸出の詳細（貸し手のみ）
+      responses:
+        "200":
+          description: 貸出
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Lending"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /admin/lendings/{lendingId}/terminate:
+    parameters:
+      - $ref: "#/components/parameters/LendingId"
+    post:
+      tags: [lending]
+      operationId: adminTerminateLending
+      summary: 貸出を終了する（非同期、貸し手のみ）
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "202":
+          $ref: "#/components/responses/Accepted"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: __Host-session
+      description: ログイン後に発行する `__Host-` 付きのセッション cookie（D-17）。
+  parameters:
+    SSHKeyId:
+      name: sshKeyId
+      in: path
+      required: true
+      schema:
+        type: string
+    InstanceId:
+      name: instanceId
+      in: path
+      required: true
+      schema:
+        type: string
+    EndpointId:
+      name: endpointId
+      in: path
+      required: true
+      schema:
+        type: string
+    OperationId:
+      name: operationId
+      in: path
+      required: true
+      schema:
+        type: string
+    LendingId:
+      name: lendingId
+      in: path
+      required: true
+      schema:
+        type: string
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: 再送を識別するキー。同じキーと同じ内容なら同じ応答を返し、内容が違えば 422。
+      schema:
+        type: string
+        minLength: 8
+        maxLength: 128
+  responses:
+    Accepted:
+      description: 受け付けた。進み具合は Location の Operation で確認する。
+      headers:
+        Location:
+          schema:
+            type: string
+          description: /api/v1/operations/{operationId}
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Operation"
+    Unauthorized:
+      description: 未ログイン
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    Forbidden:
+      description: 要求を拒否した（Origin 不一致、権限なし）
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    NotFound:
+      description: 存在しない、または他の利用者の資源
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    Conflict:
+      description: 現在の状態では実行できない（重複、貸出が有効でない、上限超過）
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    Unprocessable:
+      description: 値の検証に失敗
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+  schemas:
+    Problem:
+      type: object
+      description: RFC 9457 の problem details。Frontend は `code` で表示を決める。
+      required: [type, title, status, code]
+      properties:
+        type:
+          type: string
+          example: about:blank
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        code:
+          type: string
+          example: ssh_key.unsupported_type
+        errors:
+          type: array
+          items:
+            $ref: "#/components/schemas/FieldError"
+    FieldError:
+      type: object
+      required: [field, code]
+      properties:
+        field:
+          type: string
+          example: publicKey
+        code:
+          type: string
+        message:
+          type: string
+    Role:
+      type: string
+      enum: [owner, borrower]
+    Me:
+      type: object
+      required: [id, displayName, role]
+      properties:
+        id:
+          type: string
+        displayName:
+          type: string
+        role:
+          $ref: "#/components/schemas/Role"
+    User:
+      type: object
+      required: [id, displayName, role]
+      properties:
+        id:
+          type: string
+        displayName:
+          type: string
+        role:
+          $ref: "#/components/schemas/Role"
+    UserList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/User"
+    RegisterUserRequest:
+      type: object
+      required: [displayName, idpSubject]
+      properties:
+        displayName:
+          type: string
+          minLength: 1
+          maxLength: 64
+        idpSubject:
+          type: string
+          description: IdP の subject。IdP が決まるまで形式は固定しない（Q-01）。
+    SSHKey:
+      type: object
+      required: [id, name, fingerprint, createdAt]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        fingerprint:
+          type: string
+          example: SHA256:abcdef...
+        createdAt:
+          type: string
+          format: date-time
+    SSHKeyList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/SSHKey"
+    RegisterSSHKeyRequest:
+      type: object
+      required: [name, publicKey]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 64
+        publicKey:
+          type: string
+          maxLength: 2048
+          description: ".pub ファイルの内容（`ssh-ed25519 AAAA... comment`）"
+    LendingStatus:
+      type: string
+      enum: [active, terminating, terminated]
+    Quota:
+      type: object
+      required: [cpuCores, memoryMiB, storageGiB, instanceCount]
+      properties:
+        cpuCores:
+          type: integer
+          minimum: 1
+        memoryMiB:
+          type: integer
+          minimum: 1
+        storageGiB:
+          type: integer
+          minimum: 1
+        instanceCount:
+          type: integer
+          minimum: 1
+    Lending:
+      type: object
+      required: [id, borrowerId, status, expiresAt, limits, usage]
+      properties:
+        id:
+          type: string
+        borrowerId:
+          type: string
+        status:
+          $ref: "#/components/schemas/LendingStatus"
+        expiresAt:
+          type: string
+          format: date-time
+        limits:
+          $ref: "#/components/schemas/Quota"
+        usage:
+          $ref: "#/components/schemas/Quota"
+    LendingList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Lending"
+    CreateLendingRequest:
+      type: object
+      required: [borrowerId, expiresAt, limits]
+      properties:
+        borrowerId:
+          type: string
+        expiresAt:
+          type: string
+          format: date-time
+        limits:
+          $ref: "#/components/schemas/Quota"
+    Template:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+    TemplateList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Template"
+    Size:
+      type: object
+      required: [id, name, cpuCores, memoryMiB, storageGiB]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        cpuCores:
+          type: integer
+        memoryMiB:
+          type: integer
+        storageGiB:
+          type: integer
+    SizeList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Size"
+    PowerState:
+      type: string
+      enum: [running, stopped, unknown]
+    Instance:
+      type: object
+      required: [id, name, templateId, sizeId, desiredState, observedState, observedAt]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        templateId:
+          type: string
+        sizeId:
+          type: string
+        ipAddress:
+          type: string
+        desiredState:
+          $ref: "#/components/schemas/PowerState"
+        observedState:
+          $ref: "#/components/schemas/PowerState"
+        observedAt:
+          type: string
+          format: date-time
+          nullable: true
+        activeOperationId:
+          type: string
+          nullable: true
+    InstanceList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Instance"
+    CreateInstanceRequest:
+      type: object
+      required: [name, templateId, sizeId, sshKeyIds]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 63
+        templateId:
+          type: string
+        sizeId:
+          type: string
+        sshKeyIds:
+          type: array
+          minItems: 1
+          items:
+            type: string
+    Connection:
+      type: object
+      required: [bastionHost, bastionPort, bastionUser, instanceAddress, instanceUser, status]
+      properties:
+        bastionHost:
+          type: string
+        bastionPort:
+          type: integer
+        bastionUser:
+          type: string
+        instanceAddress:
+          type: string
+        instanceUser:
+          type: string
+        hostKeyFingerprint:
+          type: string
+          nullable: true
+        status:
+          type: string
+          enum: [preparing, ready, host_key_unknown]
+    EndpointStatus:
+      type: string
+      description: 名前の登録中 → 経路設定中 → 証明書の準備中 → 利用可能
+      enum: [registering_name, configuring_route, preparing_certificate, available, failed]
+    Endpoint:
+      type: object
+      required: [id, publicName, instanceId, port, status]
+      properties:
+        id:
+          type: string
+        publicName:
+          type: string
+        instanceId:
+          type: string
+        port:
+          type: integer
+          minimum: 1
+          maximum: 65535
+        status:
+          $ref: "#/components/schemas/EndpointStatus"
+    EndpointList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Endpoint"
+    CreateEndpointRequest:
+      type: object
+      required: [publicName, instanceId, port]
+      properties:
+        publicName:
+          type: string
+        instanceId:
+          type: string
+        port:
+          type: integer
+          minimum: 1
+          maximum: 65535
+    PublicName:
+      type: object
+      required: [name, status]
+      properties:
+        name:
+          type: string
+        status:
+          type: string
+          enum: [in_use, held]
+    PublicNameList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/PublicName"
+    OperationStatus:
+      type: string
+      enum: [pending, running, succeeded, failed]
+    Operation:
+      type: object
+      required: [id, kind, status, steps, createdAt]
+      properties:
+        id:
+          type: string
+        kind:
+          type: string
+          enum: [create_instance, start_instance, stop_instance, delete_instance, create_endpoint, delete_endpoint, terminate_lending]
+        targetId:
+          type: string
+        status:
+          $ref: "#/components/schemas/OperationStatus"
+        steps:
+          type: array
+          items:
+            $ref: "#/components/schemas/OperationStep"
+        failureReason:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+    OperationStep:
+      type: object
+      required: [name, status]
+      properties:
+        name:
+          type: string
+        status:
+          type: string
+          enum: [pending, running, succeeded, failed]
+    OperationList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Operation"

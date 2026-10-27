@@ -19,17 +19,38 @@ D-14（[前提と決定の記録](decisions.md)）に従う。
 - depguard の deny は import path の前方一致で判定される。そのため domain と application で `net` を拒否すると `net/netip` まで、`log` を拒否すると `log/slog` まで拒否される（2026-10-15 に一時ファイルで確認）。
   - IP 割当の Value Object には `net/netip` が必要。拒否する対象は `net/http` など具体的な package に絞る。
   - domain・application での `log/slog` の扱いも合わせて決める。
-- `backend/golangci.yml` で `exclusions.generated: disable` としているが、Ent（D-34）の生成コードは全リンター・フォーマッターの規則を満たさない。
-  - Ent を導入する際、Ent の生成先ディレクトリを lint・format の除外対象にするか、`exclusions.generated` の設定を見直す。合わせて `depguard` で `domain`・`application`・`presentation` から Ent のパッケージを参照できないようにする。
+- 生成コード（oapi-codegen と Ent）は標準ヘッダー（`Code generated ... DO NOT EDIT.`）で lint・整形の対象から外している（`exclusions.generated: strict`、2026-10-26）。
+  - 手書きの Ent schema と `scripts/` の出力は検査される。生成スクリプトの出力には標準ヘッダーを付ける。
+  - `domain`・`application`・`presentation` が Ent を import できないことは depguard の許可リストで担保している。
 - Biome の domains で、react・vue・solid・svelte・qwik・next・reactNative・astro などをすべて `all` にしている。
   - UI フレームワーク（Q-08）が決まったら、採用したものと実際に使うものだけに絞る。
   - 複数のフレームワークのルールを同時に有効にしたときの衝突は未検証。
+
+## 2026-10-26 に変更した golangci-lint のルール
+
+最初の API 実装で多数の指摘が出たものだけを、理由を付けて調整した（D-14）。
+
+| 変更 | 理由 |
+| --- | --- |
+| revive `line-length-limit`・`add-constant` を無効化 | 80 桁は golines（100 桁）と矛盾し、数値は mnd・文字列は goconst と重複する（約 380 件） |
+| revive `cognitive-complexity` 15、`cyclomatic` 15、`function-length` 50/80、cyclop 15、funlen 80/50 | 既定値は入力検証や HTTP の変換には厳しい。複雑なものは分割する |
+| テストで cyclop・funlen・goconst・exhaustruct_v5 と、revive の複雑度系を除外 | 表形式のテストは長く、同じ文字列を繰り返す |
+| govet `fieldalignment` を無効化 | 意味のまとまりでフィールドを並べる |
+| gocritic `hugeParam` を 128 byte に | 不変の集約・Value Object は値渡しにする |
+| iface `unused`・`unusedmethod` を無効化 | 別 package が使う port を未使用と誤判定する |
+| ireturn に `ResponseObject$` を許可 | oapi-codegen の応答 interface を返す必要がある |
+| wrapcheck で同一 module の package を除外 | 自分たちのエラーは文脈を持つので重ねてラップしない |
+| 非推奨の `exhaustruct`・`wsl` を無効化 | 後継の `*_v5` と二重に報告される |
+| varnamelen の許可名（`db`・`tx`・`id`・`w`・`r` など） | Go で慣用の短い名前 |
+
+`noinlineerr` は無効化せずコードを直した。`err` は宣言して使い回し、shadow しない。
 
 ## 設定の役割
 
 | ファイル | 担当 |
 | --- | --- |
-| ルート package.json | 共通の Biome / TypeScript / dependency-cruiser / SWC と全体コマンド |
+| ルート package.json | 共通の Biome / TypeScript / dependency-cruiser / SWC と全体コマンド。`generate:api`（TS の型生成）と `lint:api`（Redocly）は `pnpm dlx` で固定版を実行する（openapi-typescript は TypeScript 5 の JS API が必要で、TypeScript 7 のワークスペースには入れられない） |
+| api/openapi.yaml | Frontend と Backend の契約の正本（D-46）。`backend/oapi-codegen.yaml` と `generate:api` が入力にする |
 | .node-version / package.json の engines | Node.js 26 の指定 |
 | pnpm-workspace.yaml / pnpm-lock.yaml | frontend・e2e の依存解決と固定。lockfile はルートの一つだけ |
 | frontend/package.json | ブラウザ側固有の依存と lint / format / typecheck |

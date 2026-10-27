@@ -14,7 +14,8 @@
 | 構成、リソース、処理の流れ、公開名と DNS | この資料 |
 | 実機、配置、HTTPS、Route 53 の設定、保存と復旧、停止の影響 | [インフラ構成](infrastructure.md) |
 | VLAN、通信制御、Proxmox Firewall、踏み台 | [ネットワーク構成](network.md) |
-| API、Worker、外部製品との連携 | [バックエンド](backend.md) |
+| 管理 UI 向け API の契約と規約 | [管理 UI 向け API](api.md) |
+| Worker、外部製品との連携 | [バックエンド](backend.md) |
 | 画面と状態表示 | [フロントエンド](frontend.md) |
 | コンテキスト、集約、層の依存 | [DDD と依存関係](ddd.md) |
 

@@ -11,6 +11,10 @@ run:
 
 linters:
   default: all
+  disable:
+    # 非推奨。後継の exhaustruct_v5 と wsl_v5 が同じ指摘を二重に出すため外す。
+    - exhaustruct
+    - wsl
   settings:
     depguard:
       rules:
@@ -65,6 +69,7 @@ linters:
           allow:
             - $gostd
             - github.com/Pepper-Steak/PeppeSteak/backend/internal/application
+            - github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation
         identity-domain:
           files:
             - "**/internal/domain/identity/**"
@@ -121,24 +126,79 @@ linters:
               desc: Use the other context's public application contract.
             - pkg: github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/compute
               desc: Use the other context's public application contract.
+    exhaustruct_v5:
+      ignore-patterns:
+        # 外部 package の構造体は、必要な項目だけ指定する。
+        - 'net/http\..*'
+        - 'entgo\.io/.*'
     exhaustive:
       check:
         - switch
         - map
+    cyclop:
+      max-complexity: 15
+    funlen:
+      lines: 80
+      statements: 50
     gocritic:
       enable-all: true
+      settings:
+        hugeParam:
+          sizeThreshold: 128
     govet:
       enable-all: true
+      disable:
+        # フィールドは意味のまとまりで並べる。数 byte の節約のために順序を変えない。
+        - fieldalignment
     iface:
+      # unused / unusedmethod は、別 package が使う port（Repository など）を未使用と誤判定する。
       enable:
         - identical
-        - unused
         - opaque
         - unexported
-        - unusedmethod
+    ireturn:
+      allow:
+        - anon
+        - error
+        - empty
+        - stdlib
+        - generic
+        # oapi-codegen が生成する応答の interface。handler はこれを返す必要がある。
+        - "ResponseObject$"
+    varnamelen:
+      # Go で慣用の短い名前。
+      ignore-names:
+        - db
+        - fn
+        - id
+        - mu
+        - ok
+        - tx
+        - wg
+        - r
+        - w
+    wrapcheck:
+      # 同じ module の中のエラーは、すでに文脈を持つので重ねてラップしない。
+      ignore-package-globs:
+        - github.com/Pepper-Steak/PeppeSteak/backend/*
     revive:
       enable-all-rules: true
       severity: error
+      rules:
+        # 80 桁は formatter の golines（100 桁）と矛盾し、lll も同じ検査をする。
+        - name: line-length-limit
+          disabled: true
+        # 数値は mnd、文字列は goconst が検査する。revive の add-constant は両者と重複し、
+        # テストの表の値にまで定数化を求める。
+        - name: add-constant
+          disabled: true
+        # 既定の 7 / 10 / 75 行は、入力検証や HTTP の変換には厳しい。複雑なものは分割する。
+        - name: cognitive-complexity
+          arguments: [15]
+        - name: cyclomatic
+          arguments: [15]
+        - name: function-length
+          arguments: [50, 80]
     staticcheck:
       checks:
         - all
@@ -150,8 +210,18 @@ linters:
         - record-error
         - set-status
   exclusions:
-    # 生成コードも検査するため、生成ファイルの自動除外を止める。
-    generated: disable
+    rules:
+      - path: _test\.go
+        linters:
+          - cyclop
+          - exhaustruct_v5
+          - funlen
+          - goconst
+      - path: _test\.go
+        linters:
+          - revive
+        text: "^(cognitive-complexity|cyclomatic|function-length):"
+    generated: strict
 
 formatters:
   enable:
@@ -162,8 +232,7 @@ formatters:
     - golines
     - swaggo
   exclusions:
-    # 全 Go ソースを同じ整形規則で確認する。
-    generated: disable
+    generated: strict
 
 issues:
   max-issues-per-linter: 0
