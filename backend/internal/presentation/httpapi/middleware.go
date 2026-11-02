@@ -1,6 +1,10 @@
 package httpapi
 
 import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"io"
 	"log/slog"
 	"net/http"
 	"slices"
@@ -33,11 +37,84 @@ func chain(handler http.Handler, middlewares ...middleware) http.Handler {
 	return handler
 }
 
-func limitBody(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		r.Body = http.MaxBytesReader(w, r.Body, maxBodyBytes)
-		next.ServeHTTP(w, r)
-	})
+func limitBody(logger *slog.Logger) middleware {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			body := http.MaxBytesReader(w, r.Body, maxBodyBytes)
+			defer body.Close()
+
+			contents, err := io.ReadAll(body)
+			if err != nil {
+				var tooLarge *http.MaxBytesError
+				if errors.As(err, &tooLarge) {
+					writeProblem(
+						w,
+						logger,
+						http.StatusRequestEntityTooLarge,
+						"request.body_too_large",
+						"request body exceeds the 1 MiB limit",
+						nil,
+					)
+
+					return
+				}
+
+				handleRequestError(logger)(w, r, err)
+
+				return
+			}
+
+			r.Body = io.NopCloser(bytes.NewReader(contents))
+			next.ServeHTTP(w, r)
+		})
+	}
+}
+
+func validateJSONBody(logger *slog.Logger) middleware {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			contents, err := io.ReadAll(r.Body)
+			if err != nil {
+				handleRequestError(logger)(w, r, err)
+
+				return
+			}
+
+			r.Body = io.NopCloser(bytes.NewReader(contents))
+			if len(contents) == 0 {
+				next.ServeHTTP(w, r)
+
+				return
+			}
+
+			if err = validateJSONDocument(contents); err != nil {
+				handleRequestError(logger)(w, r, err)
+
+				return
+			}
+
+			next.ServeHTTP(w, r)
+		})
+	}
+}
+
+func validateJSONDocument(contents []byte) error {
+	decoder := json.NewDecoder(bytes.NewReader(contents))
+	var document json.RawMessage
+	if err := decoder.Decode(&document); err != nil {
+		return err
+	}
+
+	var trailing json.RawMessage
+	err := decoder.Decode(&trailing)
+	if errors.Is(err, io.EOF) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+
+	return errors.New("request body contains multiple JSON values")
 }
 
 // requireSameOrigin rejects state-changing requests that do not come from our own page (D-17).

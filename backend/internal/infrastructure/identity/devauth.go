@@ -15,20 +15,22 @@ import (
 // Anyone who can reach POST /dev/login/{userID} becomes that user, so main mounts it only
 // when explicitly enabled and bound to a loopback address. Sessions live in memory.
 type DevSessions struct {
-	users      domain.Repository
-	cookieName string
+	users         domain.Repository
+	cookieName    string
+	allowedOrigin string
 
 	mu       sync.Mutex
 	sessions map[string]app.Principal
 }
 
 // NewDevSessions creates an empty session store.
-func NewDevSessions(users domain.Repository, cookieName string) *DevSessions {
+func NewDevSessions(users domain.Repository, cookieName, allowedOrigin string) *DevSessions {
 	return &DevSessions{
-		users:      users,
-		cookieName: cookieName,
-		mu:         sync.Mutex{},
-		sessions:   map[string]app.Principal{},
+		users:         users,
+		cookieName:    cookieName,
+		allowedOrigin: allowedOrigin,
+		mu:            sync.Mutex{},
+		sessions:      map[string]app.Principal{},
 	}
 }
 
@@ -50,6 +52,13 @@ func (d *DevSessions) LoginHandler() http.Handler {
 	mux := http.NewServeMux()
 
 	mux.HandleFunc("POST /dev/login/{userID}", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		if r.Header.Get("Origin") != d.allowedOrigin || r.Header.Get("Sec-Fetch-Site") != "same-origin" {
+			http.Error(w, "cross-origin requests are not allowed", http.StatusForbidden)
+
+			return
+		}
+
 		user, err := d.users.FindByID(r.Context(), domain.UserID(r.PathValue("userID")))
 		if errors.Is(err, domain.ErrUserNotFound) {
 			http.NotFound(w, r)
@@ -77,7 +86,6 @@ func (d *DevSessions) LoginHandler() http.Handler {
 			HttpOnly: true,
 			SameSite: http.SameSiteLaxMode,
 		})
-		w.Header().Set("Cache-Control", "no-store")
 		w.WriteHeader(http.StatusNoContent)
 	})
 

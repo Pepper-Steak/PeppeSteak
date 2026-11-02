@@ -43,7 +43,7 @@ func newHandler(
 	)
 
 	// Until the IdP is chosen (Q-01), only the development login can authenticate.
-	sessions := infraidentity.NewDevSessions(users, httpapi.SessionCookieName)
+	sessions := infraidentity.NewDevSessions(users, httpapi.SessionCookieName, cfg.allowedOrigin)
 
 	root := http.NewServeMux()
 	root.Handle("/api/v1/", httpapi.NewHandler(httpapi.Config{

@@ -73,7 +73,10 @@ func (r response) json(t *testing.T, target any) {
 func (c *apiClient) login(user string) string {
 	c.t.Helper()
 
-	res := c.raw(http.MethodPost, "/dev/login/"+user, nil, nil)
+	res := c.raw(http.MethodPost, "/dev/login/"+user, nil, map[string]string{
+		"Origin":         testOrigin,
+		"Sec-Fetch-Site": "same-origin",
+	})
 	if res.status != http.StatusNoContent {
 		c.t.Fatalf("login %s: status %d", user, res.status)
 	}
@@ -254,10 +257,33 @@ func TestAuthentication(t *testing.T) {
 			http.MethodPost,
 			"/dev/login/nobody",
 			nil,
-			nil,
+			map[string]string{
+				"Origin":         testOrigin,
+				"Sec-Fetch-Site": "same-origin",
+			},
 		)
 		if res.status != http.StatusNotFound {
 			t.Fatalf("status = %d, want 404", res.status)
+		}
+	})
+
+	t.Run("dev login rejects a cross-origin request", func(t *testing.T) {
+		t.Parallel()
+
+		res := api.raw(
+			http.MethodPost,
+			"/dev/login/dev-owner",
+			nil,
+			map[string]string{
+				"Origin":         "https://foreign.example",
+				"Sec-Fetch-Site": "cross-site",
+			},
+		)
+		if res.status != http.StatusForbidden {
+			t.Fatalf("status = %d, want 403", res.status)
+		}
+		if got := res.header.Get("Set-Cookie"); got != "" {
+			t.Fatalf("cross-origin login set a cookie: %q", got)
 		}
 	})
 

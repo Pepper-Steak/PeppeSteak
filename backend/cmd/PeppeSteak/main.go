@@ -25,6 +25,7 @@ var errDevAuthNotLoopback = errors.New(
 
 const (
 	readHeaderTimeout = 10 * time.Second
+	readTimeout       = 30 * time.Second
 	shutdownTimeout   = 10 * time.Second
 )
 
@@ -104,6 +105,7 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 		Addr:              cfg.listen,
 		Handler:           handler,
 		ReadHeaderTimeout: readHeaderTimeout,
+		ReadTimeout:       readTimeout,
 	}
 
 	serveErr := make(chan error, 1)

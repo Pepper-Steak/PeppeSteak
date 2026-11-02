@@ -34,13 +34,14 @@ func NewHandler(cfg Config) http.Handler {
 		ErrorHandlerFunc: handleRequestError(cfg.Logger),
 	})
 
-	// Checks run in this order: cache policy, body size, login, CSRF. Unknown paths under /api/v1/ also
-	// need a session, so unauthenticated callers learn nothing about the routes.
+	// Checks run in this order: cache policy, login, CSRF, body size and JSON. Unknown paths under
+	// /api/v1/ also need a session, so unauthenticated callers learn nothing about the routes.
 	protected := chain(routes,
 		noStore,
-		limitBody,
 		authenticate(cfg.Authenticator, cfg.Logger),
 		requireSameOrigin(cfg.AllowedOrigin, cfg.Logger),
+		limitBody(cfg.Logger),
+		validateJSONBody(cfg.Logger),
 	)
 
 	root := http.NewServeMux()
