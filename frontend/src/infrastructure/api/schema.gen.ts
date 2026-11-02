@@ -470,6 +470,12 @@ export interface components {
             storageGiB: number;
             instanceCount: number;
         };
+        ResourceUsage: {
+            cpuCores: number;
+            memoryMiB: number;
+            storageGiB: number;
+            instanceCount: number;
+        };
         Lending: {
             id: string;
             borrowerId: string;
@@ -477,7 +483,7 @@ export interface components {
             /** Format: date-time */
             expiresAt: string;
             limits: components["schemas"]["Quota"];
-            usage: components["schemas"]["Quota"];
+            usage: components["schemas"]["ResourceUsage"];
         };
         LendingList: {
             items: components["schemas"]["Lending"][];

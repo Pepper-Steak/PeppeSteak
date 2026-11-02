@@ -312,7 +312,7 @@ type Lending struct {
 	Id         string        `json:"id"`
 	Limits     Quota         `json:"limits"`
 	Status     LendingStatus `json:"status"`
-	Usage      Quota         `json:"usage"`
+	Usage      ResourceUsage `json:"usage"`
 }
 
 // LendingList defines model for LendingList.
@@ -413,6 +413,14 @@ type RegisterUserRequest struct {
 
 	// IdpSubject IdP の subject。IdP が決まるまで形式は固定しない（Q-01）。
 	IdpSubject string `json:"idpSubject"`
+}
+
+// ResourceUsage defines model for ResourceUsage.
+type ResourceUsage struct {
+	CpuCores      int `json:"cpuCores"`
+	InstanceCount int `json:"instanceCount"`
+	MemoryMiB     int `json:"memoryMiB"`
+	StorageGiB    int `json:"storageGiB"`
 }
 
 // Role defines model for Role.

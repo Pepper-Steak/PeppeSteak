@@ -761,6 +761,22 @@ components:
         instanceCount:
           type: integer
           minimum: 1
+    ResourceUsage:
+      type: object
+      required: [cpuCores, memoryMiB, storageGiB, instanceCount]
+      properties:
+        cpuCores:
+          type: integer
+          minimum: 0
+        memoryMiB:
+          type: integer
+          minimum: 0
+        storageGiB:
+          type: integer
+          minimum: 0
+        instanceCount:
+          type: integer
+          minimum: 0
     Lending:
       type: object
       required: [id, borrowerId, status, expiresAt, limits, usage]
@@ -777,7 +793,7 @@ components:
         limits:
           $ref: "#/components/schemas/Quota"
         usage:
-          $ref: "#/components/schemas/Quota"
+          $ref: "#/components/schemas/ResourceUsage"
     LendingList:
       type: object
       required: [items]
