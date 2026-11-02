@@ -15,6 +15,11 @@ type Unimplemented struct{}
 
 var _ StrictServerInterface = Unimplemented{}
 
+// AdminListActionRequired is not implemented yet.
+func (Unimplemented) AdminListActionRequired(context.Context, AdminListActionRequiredRequestObject) (AdminListActionRequiredResponseObject, error) {
+	return nil, ErrNotImplemented
+}
+
 // AdminListLendings is not implemented yet.
 func (Unimplemented) AdminListLendings(context.Context, AdminListLendingsRequestObject) (AdminListLendingsResponseObject, error) {
 	return nil, ErrNotImplemented
@@ -30,6 +35,16 @@ func (Unimplemented) AdminGetLending(context.Context, AdminGetLendingRequestObje
 	return nil, ErrNotImplemented
 }
 
+// AdminPauseLending is not implemented yet.
+func (Unimplemented) AdminPauseLending(context.Context, AdminPauseLendingRequestObject) (AdminPauseLendingResponseObject, error) {
+	return nil, ErrNotImplemented
+}
+
+// AdminResumeLending is not implemented yet.
+func (Unimplemented) AdminResumeLending(context.Context, AdminResumeLendingRequestObject) (AdminResumeLendingResponseObject, error) {
+	return nil, ErrNotImplemented
+}
+
 // AdminTerminateLending is not implemented yet.
 func (Unimplemented) AdminTerminateLending(context.Context, AdminTerminateLendingRequestObject) (AdminTerminateLendingResponseObject, error) {
 	return nil, ErrNotImplemented
@@ -40,8 +55,18 @@ func (Unimplemented) AdminListUsers(context.Context, AdminListUsersRequestObject
 	return nil, ErrNotImplemented
 }
 
-// AdminRegisterUser is not implemented yet.
-func (Unimplemented) AdminRegisterUser(context.Context, AdminRegisterUserRequestObject) (AdminRegisterUserResponseObject, error) {
+// AdminCreateUserInvitation is not implemented yet.
+func (Unimplemented) AdminCreateUserInvitation(context.Context, AdminCreateUserInvitationRequestObject) (AdminCreateUserInvitationResponseObject, error) {
+	return nil, ErrNotImplemented
+}
+
+// AdminUnlinkExternalIdentity is not implemented yet.
+func (Unimplemented) AdminUnlinkExternalIdentity(context.Context, AdminUnlinkExternalIdentityRequestObject) (AdminUnlinkExternalIdentityResponseObject, error) {
+	return nil, ErrNotImplemented
+}
+
+// AdminCreateUserInvitationForExistingUser is not implemented yet.
+func (Unimplemented) AdminCreateUserInvitationForExistingUser(context.Context, AdminCreateUserInvitationForExistingUserRequestObject) (AdminCreateUserInvitationForExistingUserResponseObject, error) {
 	return nil, ErrNotImplemented
 }
 
@@ -112,6 +137,11 @@ func (Unimplemented) StartInstance(context.Context, StartInstanceRequestObject) 
 
 // StopInstance is not implemented yet.
 func (Unimplemented) StopInstance(context.Context, StopInstanceRequestObject) (StopInstanceResponseObject, error) {
+	return nil, ErrNotImplemented
+}
+
+// AcceptInvitation is not implemented yet.
+func (Unimplemented) AcceptInvitation(context.Context, AcceptInvitationRequestObject) (AcceptInvitationResponseObject, error) {
 	return nil, ErrNotImplemented
 }
 

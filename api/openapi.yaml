@@ -33,6 +33,8 @@ paths:
       operationId: getMe
       summary: ログイン中の利用者
       responses:
+        default:
+          $ref: "#/components/responses/DefaultProblem"
         "200":
           description: ログイン中の利用者
           content:
@@ -47,16 +49,48 @@ paths:
       operationId: logout
       summary: ログアウト
       responses:
+        default:
+          $ref: "#/components/responses/DefaultProblem"
         "204":
           description: ログアウトした
         "403":
           $ref: "#/components/responses/Forbidden"
+  /invitations/accept:
+    post:
+      tags: [identity]
+      operationId: acceptInvitation
+      summary: 招待を受け入れてログイン中の外部 ID を紐付ける
+      description: |
+        招待リンクを開いた利用者が IdP でログインした後に呼び出す。
+        発行元（iss）と主体（sub）、表示名は、認証済みセッションの検証結果からサーバーが取得する。
+        リクエストで外部 ID を指定しない。招待トークンは一度だけ使え、発行から72時間で失効する。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AcceptInvitationRequest"
+      responses:
+        default:
+          $ref: "#/components/responses/DefaultProblem"
+        "204":
+          description: 外部 ID を招待先の利用者に紐付けた
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "410":
+          $ref: "#/components/responses/Gone"
   /ssh-keys:
     get:
       tags: [identity]
       operationId: listSSHKeys
       summary: 自分の SSH 公開鍵の一覧
       responses:
+        default:
+          $ref: "#/components/responses/DefaultProblem"
         "200":
           description: 公開鍵の一覧
           content:
@@ -76,18 +110,24 @@ paths:
             schema:
               $ref: "#/components/schemas/RegisterSSHKeyRequest"
       responses:
+        default:
+          $ref: "#/components/responses/DefaultProblem"
         "201":
           description: 登録した
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/SSHKey"
+        "400":
+          $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
         "409":
           $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
         "422":
           $ref: "#/components/responses/Unprocessable"
   /ssh-keys/{sshKeyId}:
@@ -98,6 +138,8 @@ paths:
       operationId: deleteSSHKey
       summary: 自分の SSH 公開鍵を削除する
       responses:
+        default:
+          $ref: "#/components/responses/DefaultProblem"
         "204":
           description: 削除した
         "401":
@@ -106,12 +148,16 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
   /me/lending:
     get:
       tags: [lending]
       operationId: getMyLending
       summary: 自分の貸出（上限・使用量・期限）
       responses:
+        default:
+          $ref: "#/components/responses/DefaultProblem"
         "200":
           description: 貸出
           content:
@@ -129,6 +175,8 @@ paths:
       summary: 作成できる Linux の種類
       x-open-question: Q-07
       responses:
+        default:
+          $ref: "#/components/responses/DefaultProblem"
         "200":
           description: テンプレートの一覧
           content:
@@ -144,6 +192,8 @@ paths:
       summary: 作成できる VM のサイズ
       x-open-question: Q-07
       responses:
+        default:
+          $ref: "#/components/responses/DefaultProblem"
         "200":
           description: サイズの一覧
           content:
@@ -158,6 +208,8 @@ paths:
       operationId: listInstances
       summary: 自分の VM の一覧
       responses:
+        default:
+          $ref: "#/components/responses/DefaultProblem"
         "200":
           description: VM の一覧
           content:
@@ -179,6 +231,8 @@ paths:
             schema:
               $ref: "#/components/schemas/CreateInstanceRequest"
       responses:
+        default:
+          $ref: "#/components/responses/DefaultProblem"
         "202":
           $ref: "#/components/responses/Accepted"
         "401":
@@ -197,6 +251,8 @@ paths:
       operationId: getInstance
       summary: VM の詳細
       responses:
+        default:
+          $ref: "#/components/responses/DefaultProblem"
         "200":
           description: VM
           content:
@@ -215,6 +271,8 @@ paths:
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
       responses:
+        default:
+          $ref: "#/components/responses/DefaultProblem"
         "202":
           $ref: "#/components/responses/Accepted"
         "401":
@@ -235,6 +293,8 @@ paths:
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
       responses:
+        default:
+          $ref: "#/components/responses/DefaultProblem"
         "202":
           $ref: "#/components/responses/Accepted"
         "401":
@@ -255,6 +315,8 @@ paths:
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
       responses:
+        default:
+          $ref: "#/components/responses/DefaultProblem"
         "202":
           $ref: "#/components/responses/Accepted"
         "401":
@@ -274,6 +336,8 @@ paths:
       summary: 接続案内
       x-open-question: Q-21
       responses:
+        default:
+          $ref: "#/components/responses/DefaultProblem"
         "200":
           description: 接続案内
           content:
@@ -290,6 +354,8 @@ paths:
       operationId: listPublicNames
       summary: 自分の公開名（使用中・保留）
       responses:
+        default:
+          $ref: "#/components/responses/DefaultProblem"
         "200":
           description: 公開名の一覧
           content:
@@ -304,6 +370,8 @@ paths:
       operationId: listEndpoints
       summary: 自分の公開サービスの一覧
       responses:
+        default:
+          $ref: "#/components/responses/DefaultProblem"
         "200":
           description: 公開サービスの一覧
           content:
@@ -326,6 +394,8 @@ paths:
             schema:
               $ref: "#/components/schemas/CreateEndpointRequest"
       responses:
+        default:
+          $ref: "#/components/responses/DefaultProblem"
         "202":
           $ref: "#/components/responses/Accepted"
         "401":
@@ -344,6 +414,8 @@ paths:
       operationId: getEndpoint
       summary: 公開サービスの詳細
       responses:
+        default:
+          $ref: "#/components/responses/DefaultProblem"
         "200":
           description: 公開サービス
           content:
@@ -361,6 +433,8 @@ paths:
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
       responses:
+        default:
+          $ref: "#/components/responses/DefaultProblem"
         "202":
           $ref: "#/components/responses/Accepted"
         "401":
@@ -375,6 +449,8 @@ paths:
       operationId: listOperations
       summary: 自分の操作履歴
       responses:
+        default:
+          $ref: "#/components/responses/DefaultProblem"
         "200":
           description: 操作の一覧
           content:
@@ -391,6 +467,8 @@ paths:
       operationId: getOperation
       summary: 操作の進み具合
       responses:
+        default:
+          $ref: "#/components/responses/DefaultProblem"
         "200":
           description: 操作
           content:
@@ -408,7 +486,11 @@ paths:
       tags: [operation]
       operationId: retryOperation
       summary: 失敗した操作を再試行する（非同期）
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
       responses:
+        default:
+          $ref: "#/components/responses/DefaultProblem"
         "202":
           $ref: "#/components/responses/Accepted"
         "401":
@@ -419,12 +501,16 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
   /admin/users:
     get:
       tags: [identity]
       operationId: adminListUsers
       summary: 利用者の一覧（貸し手のみ）
       responses:
+        default:
+          $ref: "#/components/responses/DefaultProblem"
         "200":
           description: 利用者の一覧
           content:
@@ -437,22 +523,23 @@ paths:
           $ref: "#/components/responses/NotFound"
     post:
       tags: [identity]
-      operationId: adminRegisterUser
-      summary: 借り手を登録する（貸し手のみ）
-      x-open-question: Q-01
+      operationId: adminCreateUserInvitation
+      summary: 借り手を登録して招待リンクを発行する（貸し手のみ）
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/RegisterUserRequest"
+              $ref: "#/components/schemas/CreateUserInvitationRequest"
       responses:
+        default:
+          $ref: "#/components/responses/DefaultProblem"
         "201":
-          description: 登録した
+          description: 利用者を登録し、招待リンクを発行した
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/User"
+                $ref: "#/components/schemas/UserInvitation"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
@@ -463,12 +550,56 @@ paths:
           $ref: "#/components/responses/Conflict"
         "422":
           $ref: "#/components/responses/Unprocessable"
+  /admin/users/{userId}/invitations:
+    parameters:
+      - $ref: "#/components/parameters/UserId"
+    post:
+      tags: [identity]
+      operationId: adminCreateUserInvitationForExistingUser
+      summary: 利用者に外部 ID を追加する招待リンクを発行する（貸し手のみ）
+      description: 既存の利用者に別の外部 ID を追加する。招待先と役割は利用者 ID から決まり、リクエストに subject は含めない。
+      responses:
+        default:
+          $ref: "#/components/responses/DefaultProblem"
+        "201":
+          description: 招待リンクを発行した
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InvitationLink"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /admin/users/{userId}/external-identities/{externalIdentityId}:
+    parameters:
+      - $ref: "#/components/parameters/UserId"
+      - $ref: "#/components/parameters/ExternalIdentityId"
+    delete:
+      tags: [identity]
+      operationId: adminUnlinkExternalIdentity
+      summary: 利用者から外部 ID の紐付けを解除する（貸し手のみ）
+      responses:
+        default:
+          $ref: "#/components/responses/DefaultProblem"
+        "204":
+          description: 紐付けを解除した
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
   /admin/lendings:
     get:
       tags: [lending]
       operationId: adminListLendings
       summary: 貸出の一覧（貸し手のみ）
       responses:
+        default:
+          $ref: "#/components/responses/DefaultProblem"
         "200":
           description: 貸出の一覧
           content:
@@ -490,6 +621,8 @@ paths:
             schema:
               $ref: "#/components/schemas/CreateLendingRequest"
       responses:
+        default:
+          $ref: "#/components/responses/DefaultProblem"
         "201":
           description: 作成した
           content:
@@ -514,6 +647,8 @@ paths:
       operationId: adminGetLending
       summary: 貸出の詳細（貸し手のみ）
       responses:
+        default:
+          $ref: "#/components/responses/DefaultProblem"
         "200":
           description: 貸出
           content:
@@ -524,16 +659,18 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           $ref: "#/components/responses/NotFound"
-  /admin/lendings/{lendingId}/terminate:
+  /admin/lendings/{lendingId}/pause:
     parameters:
       - $ref: "#/components/parameters/LendingId"
     post:
       tags: [lending]
-      operationId: adminTerminateLending
-      summary: 貸出を終了する（非同期、貸し手のみ）
+      operationId: adminPauseLending
+      summary: 貸出を一時停止する（非同期、貸し手のみ）
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
       responses:
+        default:
+          $ref: "#/components/responses/DefaultProblem"
         "202":
           $ref: "#/components/responses/Accepted"
         "401":
@@ -544,6 +681,69 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/Conflict"
+  /admin/lendings/{lendingId}/resume:
+    parameters:
+      - $ref: "#/components/parameters/LendingId"
+    post:
+      tags: [lending]
+      operationId: adminResumeLending
+      summary: 貸出を再開する（非同期、貸し手のみ）
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        default:
+          $ref: "#/components/responses/DefaultProblem"
+        "202":
+          $ref: "#/components/responses/Accepted"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /admin/lendings/{lendingId}/terminate:
+    parameters:
+      - $ref: "#/components/parameters/LendingId"
+    post:
+      tags: [lending]
+      operationId: adminTerminateLending
+      summary: 貸出を終了する（非同期、貸し手のみ）
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        default:
+          $ref: "#/components/responses/DefaultProblem"
+        "202":
+          $ref: "#/components/responses/Accepted"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /admin/action-required:
+    get:
+      tags: [operation]
+      operationId: adminListActionRequired
+      summary: 要対応の一覧（貸し手のみ）
+      description: D-50 に定める Operation、公開、状態のずれ、提供ホスト、Worker、秘密情報、Firewall、ストレージの要対応を返す。
+      responses:
+        default:
+          $ref: "#/components/responses/DefaultProblem"
+        "200":
+          description: 要対応の一覧
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ActionRequiredList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
 components:
   securitySchemes:
     sessionCookie:
@@ -582,6 +782,18 @@ components:
       required: true
       schema:
         type: string
+    UserId:
+      name: userId
+      in: path
+      required: true
+      schema:
+        type: string
+    ExternalIdentityId:
+      name: externalIdentityId
+      in: path
+      required: true
+      schema:
+        type: string
     IdempotencyKey:
       name: Idempotency-Key
       in: header
@@ -592,6 +804,24 @@ components:
         minLength: 8
         maxLength: 128
   responses:
+    BadRequest:
+      description: JSON が壊れている、または要求を解釈できない
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    PayloadTooLarge:
+      description: 要求本文が 1 MiB の上限を超えた
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    DefaultProblem:
+      description: 個別に定義していない共通エラー
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
     Accepted:
       description: 受け付けた。進み具合は Location の Operation で確認する。
       headers:
@@ -617,6 +847,12 @@ components:
             $ref: "#/components/schemas/Problem"
     NotFound:
       description: 存在しない、または他の利用者の資源
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    Gone:
+      description: 招待リンクの期限が切れたか、使用済み
       content:
         application/problem+json:
           schema:
@@ -681,7 +917,7 @@ components:
           $ref: "#/components/schemas/Role"
     User:
       type: object
-      required: [id, displayName, role]
+      required: [id, displayName, role, externalIdentities]
       properties:
         id:
           type: string
@@ -689,6 +925,11 @@ components:
           type: string
         role:
           $ref: "#/components/schemas/Role"
+        externalIdentities:
+          type: array
+          description: 紐付いた外部 ID。subject は返さず、発行元と IdP の表示名を示す。
+          items:
+            $ref: "#/components/schemas/ExternalIdentity"
     UserList:
       type: object
       required: [items]
@@ -697,17 +938,56 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/User"
-    RegisterUserRequest:
+    ExternalIdentity:
       type: object
-      required: [displayName, idpSubject]
+      required: [id, issuer, displayName, linkedAt]
+      properties:
+        id:
+          type: string
+        issuer:
+          type: string
+          format: uri
+          description: 検証済みの外部 ID の発行元（iss）。
+        displayName:
+          type: string
+          description: 紐付け時に認証手段から取得した表示名。
+        linkedAt:
+          type: string
+          format: date-time
+    CreateUserInvitationRequest:
+      type: object
+      required: [displayName]
       properties:
         displayName:
           type: string
           minLength: 1
           maxLength: 64
-        idpSubject:
+    AcceptInvitationRequest:
+      type: object
+      required: [token]
+      properties:
+        token:
           type: string
-          description: IdP の subject。IdP が決まるまで形式は固定しない（Q-01）。
+          minLength: 32
+          description: 招待リンクに含まれる一度だけ使えるトークン。
+    InvitationLink:
+      type: object
+      required: [token, expiresAt]
+      properties:
+        token:
+          type: string
+          description: 招待リンクに含める秘密のトークン。発行時に一度だけ返す。
+        expiresAt:
+          type: string
+          format: date-time
+    UserInvitation:
+      type: object
+      required: [user, invitation]
+      properties:
+        user:
+          $ref: "#/components/schemas/User"
+        invitation:
+          $ref: "#/components/schemas/InvitationLink"
     SSHKey:
       type: object
       required: [id, name, fingerprint, createdAt]
@@ -744,10 +1024,10 @@ components:
           description: ".pub ファイルの内容（`ssh-ed25519 AAAA... comment`）"
     LendingStatus:
       type: string
-      enum: [active, terminating, terminated]
+      enum: [active, paused, terminating, terminated]
     Quota:
       type: object
-      required: [cpuCores, memoryMiB, storageGiB, instanceCount]
+      required: [cpuCores, memoryMiB, storageGiB, instanceCount, publicNameCount]
       properties:
         cpuCores:
           type: integer
@@ -761,9 +1041,13 @@ components:
         instanceCount:
           type: integer
           minimum: 1
+        publicNameCount:
+          type: integer
+          minimum: 0
+          description: 貸出で使える公開名の上限。
     ResourceUsage:
       type: object
-      required: [cpuCores, memoryMiB, storageGiB, instanceCount]
+      required: [cpuCores, memoryMiB, storageGiB, instanceCount, publicNameCount]
       properties:
         cpuCores:
           type: integer
@@ -777,6 +1061,10 @@ components:
         instanceCount:
           type: integer
           minimum: 0
+        publicNameCount:
+          type: integer
+          minimum: 0
+          description: この貸出の使用中と保留中の公開名数の合計。保留中の名前も上限に数える（D-22）。
     Lending:
       type: object
       required: [id, borrowerId, status, expiresAt, limits, usage]
@@ -906,7 +1194,8 @@ components:
             type: string
     Connection:
       type: object
-      required: [bastionHost, bastionPort, bastionUser, instanceAddress, instanceUser, status]
+      required:
+        [bastionHost, bastionPort, bastionUser, bastionHostKeyFingerprint, instanceAddress, instanceUser, instanceHostKeyFingerprint, status]
       properties:
         bastionHost:
           type: string
@@ -914,15 +1203,20 @@ components:
           type: integer
         bastionUser:
           type: string
+        bastionHostKeyFingerprint:
+          type: string
+          description: 踏み台のホスト鍵 fingerprint。初回接続時に照合する。
         instanceAddress:
           type: string
         instanceUser:
           type: string
-        hostKeyFingerprint:
+        instanceHostKeyFingerprint:
           type: string
           nullable: true
+          description: VM のホスト鍵 fingerprint。VM から未受信の場合は null。
         status:
           type: string
+          description: preparing は接続情報の準備中。ready は踏み台と VM の fingerprint が両方取得済み。host_key_unknown は VM の接続情報が利用可能だが VM fingerprint を未受信で instanceHostKeyFingerprint が null の状態。未受信時の接続可否は Q-21 に従う。
           enum: [preparing, ready, host_key_unknown]
     EndpointStatus:
       type: string
@@ -992,7 +1286,7 @@ components:
           type: string
         kind:
           type: string
-          enum: [create_instance, start_instance, stop_instance, delete_instance, create_endpoint, delete_endpoint, terminate_lending]
+          enum: [create_instance, start_instance, stop_instance, delete_instance, create_endpoint, delete_endpoint, pause_lending, resume_lending, terminate_lending]
         targetId:
           type: string
         status:
@@ -1024,3 +1318,43 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/Operation"
+    ActionRequiredList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ActionRequiredItem"
+    ActionRequiredItem:
+      type: object
+      required: [id, reason, summary, target, detectedAt]
+      properties:
+        id:
+          type: string
+        reason:
+          type: string
+          enum: [operation_retry_limit_reached, operation_waiting_for_input, publication_certificate_unavailable, state_drift_unrecoverable, compute_host_unreachable, worker_stopped, secret_expiring, datacenter_firewall_disabled, storage_usage_high]
+        summary:
+          type: string
+        details:
+          type: string
+          description: 表示に必要な補足。秘密情報そのものは含めない。
+        target:
+          $ref: "#/components/schemas/ActionRequiredTarget"
+        detectedAt:
+          type: string
+          format: date-time
+    ActionRequiredTarget:
+      type: object
+      required: [type]
+      properties:
+        type:
+          type: string
+          enum: [operation, endpoint, resource, compute_host, worker, secret, storage]
+        id:
+          type: string
+          nullable: true
+        name:
+          type: string
+          nullable: true

@@ -38,6 +38,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/invitations/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 招待を受け入れてログイン中の外部 ID を紐付ける
+         * @description 招待リンクを開いた利用者が IdP でログインした後に呼び出す。
+         *     発行元（iss）と主体（sub）、表示名は、認証済みセッションの検証結果からサーバーが取得する。
+         *     リクエストで外部 ID を指定しない。招待トークンは一度だけ使え、発行から72時間で失効する。
+         */
+        post: operations["acceptInvitation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/ssh-keys": {
         parameters: {
             query?: never;
@@ -341,9 +363,51 @@ export interface paths {
         /** 利用者の一覧（貸し手のみ） */
         get: operations["adminListUsers"];
         put?: never;
-        /** 借り手を登録する（貸し手のみ） */
-        post: operations["adminRegisterUser"];
+        /** 借り手を登録して招待リンクを発行する（貸し手のみ） */
+        post: operations["adminCreateUserInvitation"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/users/{userId}/invitations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: components["parameters"]["UserId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 利用者に外部 ID を追加する招待リンクを発行する（貸し手のみ）
+         * @description 既存の利用者に別の外部 ID を追加する。招待先と役割は利用者 ID から決まり、リクエストに subject は含めない。
+         */
+        post: operations["adminCreateUserInvitationForExistingUser"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/users/{userId}/external-identities/{externalIdentityId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: components["parameters"]["UserId"];
+                externalIdentityId: components["parameters"]["ExternalIdentityId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** 利用者から外部 ID の紐付けを解除する（貸し手のみ） */
+        delete: operations["adminUnlinkExternalIdentity"];
         options?: never;
         head?: never;
         patch?: never;
@@ -386,6 +450,44 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/lendings/{lendingId}/pause": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lendingId: components["parameters"]["LendingId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 貸出を一時停止する（非同期、貸し手のみ） */
+        post: operations["adminPauseLending"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/lendings/{lendingId}/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lendingId: components["parameters"]["LendingId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 貸出を再開する（非同期、貸し手のみ） */
+        post: operations["adminResumeLending"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/lendings/{lendingId}/terminate": {
         parameters: {
             query?: never;
@@ -399,6 +501,26 @@ export interface paths {
         put?: never;
         /** 貸出を終了する（非同期、貸し手のみ） */
         post: operations["adminTerminateLending"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/action-required": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 要対応の一覧（貸し手のみ）
+         * @description D-50 に定める Operation、公開、状態のずれ、提供ホスト、Worker、秘密情報、Firewall、ストレージの要対応を返す。
+         */
+        get: operations["adminListActionRequired"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -437,14 +559,40 @@ export interface components {
             id: string;
             displayName: string;
             role: components["schemas"]["Role"];
+            /** @description 紐付いた外部 ID。subject は返さず、発行元と IdP の表示名を示す。 */
+            externalIdentities: components["schemas"]["ExternalIdentity"][];
         };
         UserList: {
             items: components["schemas"]["User"][];
         };
-        RegisterUserRequest: {
+        ExternalIdentity: {
+            id: string;
+            /**
+             * Format: uri
+             * @description 検証済みの外部 ID の発行元（iss）。
+             */
+            issuer: string;
+            /** @description 紐付け時に認証手段から取得した表示名。 */
             displayName: string;
-            /** @description IdP の subject。IdP が決まるまで形式は固定しない（Q-01）。 */
-            idpSubject: string;
+            /** Format: date-time */
+            linkedAt: string;
+        };
+        CreateUserInvitationRequest: {
+            displayName: string;
+        };
+        AcceptInvitationRequest: {
+            /** @description 招待リンクに含まれる一度だけ使えるトークン。 */
+            token: string;
+        };
+        InvitationLink: {
+            /** @description 招待リンクに含める秘密のトークン。発行時に一度だけ返す。 */
+            token: string;
+            /** Format: date-time */
+            expiresAt: string;
+        };
+        UserInvitation: {
+            user: components["schemas"]["User"];
+            invitation: components["schemas"]["InvitationLink"];
         };
         SSHKey: {
             id: string;
@@ -463,18 +611,22 @@ export interface components {
             publicKey: string;
         };
         /** @enum {string} */
-        LendingStatus: "active" | "terminating" | "terminated";
+        LendingStatus: "active" | "paused" | "terminating" | "terminated";
         Quota: {
             cpuCores: number;
             memoryMiB: number;
             storageGiB: number;
             instanceCount: number;
+            /** @description 貸出で使える公開名の上限。 */
+            publicNameCount: number;
         };
         ResourceUsage: {
             cpuCores: number;
             memoryMiB: number;
             storageGiB: number;
             instanceCount: number;
+            /** @description この貸出の使用中と保留中の公開名数の合計。保留中の名前も上限に数える（D-22）。 */
+            publicNameCount: number;
         };
         Lending: {
             id: string;
@@ -538,10 +690,16 @@ export interface components {
             bastionHost: string;
             bastionPort: number;
             bastionUser: string;
+            /** @description 踏み台のホスト鍵 fingerprint。初回接続時に照合する。 */
+            bastionHostKeyFingerprint: string;
             instanceAddress: string;
             instanceUser: string;
-            hostKeyFingerprint?: string | null;
-            /** @enum {string} */
+            /** @description VM のホスト鍵 fingerprint。VM から未受信の場合は null。 */
+            instanceHostKeyFingerprint: string | null;
+            /**
+             * @description preparing は接続情報の準備中。ready は踏み台と VM の fingerprint が両方取得済み。host_key_unknown は VM の接続情報が利用可能だが VM fingerprint を未受信で instanceHostKeyFingerprint が null の状態。未受信時の接続可否は Q-21 に従う。
+             * @enum {string}
+             */
             status: "preparing" | "ready" | "host_key_unknown";
         };
         /**
@@ -577,7 +735,7 @@ export interface components {
         Operation: {
             id: string;
             /** @enum {string} */
-            kind: "create_instance" | "start_instance" | "stop_instance" | "delete_instance" | "create_endpoint" | "delete_endpoint" | "terminate_lending";
+            kind: "create_instance" | "start_instance" | "stop_instance" | "delete_instance" | "create_endpoint" | "delete_endpoint" | "pause_lending" | "resume_lending" | "terminate_lending";
             targetId?: string;
             status: components["schemas"]["OperationStatus"];
             steps: components["schemas"]["OperationStep"][];
@@ -593,8 +751,55 @@ export interface components {
         OperationList: {
             items: components["schemas"]["Operation"][];
         };
+        ActionRequiredList: {
+            items: components["schemas"]["ActionRequiredItem"][];
+        };
+        ActionRequiredItem: {
+            id: string;
+            /** @enum {string} */
+            reason: "operation_retry_limit_reached" | "operation_waiting_for_input" | "publication_certificate_unavailable" | "state_drift_unrecoverable" | "compute_host_unreachable" | "worker_stopped" | "secret_expiring" | "datacenter_firewall_disabled" | "storage_usage_high";
+            summary: string;
+            /** @description 表示に必要な補足。秘密情報そのものは含めない。 */
+            details?: string;
+            target: components["schemas"]["ActionRequiredTarget"];
+            /** Format: date-time */
+            detectedAt: string;
+        };
+        ActionRequiredTarget: {
+            /** @enum {string} */
+            type: "operation" | "endpoint" | "resource" | "compute_host" | "worker" | "secret" | "storage";
+            id?: string | null;
+            name?: string | null;
+        };
     };
     responses: {
+        /** @description JSON が壊れている、または要求を解釈できない */
+        BadRequest: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /** @description 要求本文が 1 MiB の上限を超えた */
+        PayloadTooLarge: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /** @description 個別に定義していない共通エラー */
+        DefaultProblem: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
         /** @description 受け付けた。進み具合は Location の Operation で確認する。 */
         Accepted: {
             headers: {
@@ -633,6 +838,15 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
+        /** @description 招待リンクの期限が切れたか、使用済み */
+        Gone: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
         /** @description 現在の状態では実行できない（重複、貸出が有効でない、上限超過） */
         Conflict: {
             headers: {
@@ -658,6 +872,8 @@ export interface components {
         EndpointId: string;
         OperationId: string;
         LendingId: string;
+        UserId: string;
+        ExternalIdentityId: string;
         /** @description 再送を識別するキー。同じキーと同じ内容なら同じ応答を返し、内容が違えば 422。 */
         IdempotencyKey: string;
     };
@@ -686,6 +902,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            default: components["responses"]["DefaultProblem"];
         };
     };
     logout: {
@@ -705,6 +922,34 @@ export interface operations {
                 content?: never;
             };
             403: components["responses"]["Forbidden"];
+            default: components["responses"]["DefaultProblem"];
+        };
+    };
+    acceptInvitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AcceptInvitationRequest"];
+            };
+        };
+        responses: {
+            /** @description 外部 ID を招待先の利用者に紐付けた */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            410: components["responses"]["Gone"];
+            default: components["responses"]["DefaultProblem"];
         };
     };
     listSSHKeys: {
@@ -726,6 +971,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            default: components["responses"]["DefaultProblem"];
         };
     };
     registerSSHKey: {
@@ -750,10 +996,13 @@ export interface operations {
                     "application/json": components["schemas"]["SSHKey"];
                 };
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
             422: components["responses"]["Unprocessable"];
+            default: components["responses"]["DefaultProblem"];
         };
     };
     deleteSSHKey: {
@@ -777,6 +1026,8 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            default: components["responses"]["DefaultProblem"];
         };
     };
     getMyLending: {
@@ -799,6 +1050,7 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
+            default: components["responses"]["DefaultProblem"];
         };
     };
     listTemplates: {
@@ -820,6 +1072,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            default: components["responses"]["DefaultProblem"];
         };
     };
     listSizes: {
@@ -841,6 +1094,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            default: components["responses"]["DefaultProblem"];
         };
     };
     listInstances: {
@@ -862,6 +1116,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            default: components["responses"]["DefaultProblem"];
         };
     };
     createInstance: {
@@ -885,6 +1140,7 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             409: components["responses"]["Conflict"];
             422: components["responses"]["Unprocessable"];
+            default: components["responses"]["DefaultProblem"];
         };
     };
     getInstance: {
@@ -909,6 +1165,7 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
+            default: components["responses"]["DefaultProblem"];
         };
     };
     deleteInstance: {
@@ -930,6 +1187,7 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+            default: components["responses"]["DefaultProblem"];
         };
     };
     startInstance: {
@@ -951,6 +1209,7 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+            default: components["responses"]["DefaultProblem"];
         };
     };
     stopInstance: {
@@ -972,6 +1231,7 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+            default: components["responses"]["DefaultProblem"];
         };
     };
     getInstanceConnection: {
@@ -996,6 +1256,7 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
+            default: components["responses"]["DefaultProblem"];
         };
     };
     listPublicNames: {
@@ -1017,6 +1278,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            default: components["responses"]["DefaultProblem"];
         };
     };
     listEndpoints: {
@@ -1038,6 +1300,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            default: components["responses"]["DefaultProblem"];
         };
     };
     createEndpoint: {
@@ -1061,6 +1324,7 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             409: components["responses"]["Conflict"];
             422: components["responses"]["Unprocessable"];
+            default: components["responses"]["DefaultProblem"];
         };
     };
     getEndpoint: {
@@ -1085,6 +1349,7 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
+            default: components["responses"]["DefaultProblem"];
         };
     };
     deleteEndpoint: {
@@ -1105,6 +1370,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            default: components["responses"]["DefaultProblem"];
         };
     };
     listOperations: {
@@ -1126,6 +1392,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            default: components["responses"]["DefaultProblem"];
         };
     };
     getOperation: {
@@ -1150,12 +1417,16 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
+            default: components["responses"]["DefaultProblem"];
         };
     };
     retryOperation: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description 再送を識別するキー。同じキーと同じ内容なら同じ応答を返し、内容が違えば 422。 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
             path: {
                 operationId: components["parameters"]["OperationId"];
             };
@@ -1168,6 +1439,8 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+            default: components["responses"]["DefaultProblem"];
         };
     };
     adminListUsers: {
@@ -1190,9 +1463,10 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
+            default: components["responses"]["DefaultProblem"];
         };
     };
-    adminRegisterUser: {
+    adminCreateUserInvitation: {
         parameters: {
             query?: never;
             header?: never;
@@ -1201,17 +1475,17 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["RegisterUserRequest"];
+                "application/json": components["schemas"]["CreateUserInvitationRequest"];
             };
         };
         responses: {
-            /** @description 登録した */
+            /** @description 利用者を登録し、招待リンクを発行した */
             201: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["User"];
+                    "application/json": components["schemas"]["UserInvitation"];
                 };
             };
             401: components["responses"]["Unauthorized"];
@@ -1219,6 +1493,58 @@ export interface operations {
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             422: components["responses"]["Unprocessable"];
+            default: components["responses"]["DefaultProblem"];
+        };
+    };
+    adminCreateUserInvitationForExistingUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: components["parameters"]["UserId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 招待リンクを発行した */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvitationLink"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["DefaultProblem"];
+        };
+    };
+    adminUnlinkExternalIdentity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: components["parameters"]["UserId"];
+                externalIdentityId: components["parameters"]["ExternalIdentityId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 紐付けを解除した */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["DefaultProblem"];
         };
     };
     adminListLendings: {
@@ -1241,6 +1567,7 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
+            default: components["responses"]["DefaultProblem"];
         };
     };
     adminCreateLending: {
@@ -1270,6 +1597,7 @@ export interface operations {
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             422: components["responses"]["Unprocessable"];
+            default: components["responses"]["DefaultProblem"];
         };
     };
     adminGetLending: {
@@ -1294,6 +1622,51 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
+            default: components["responses"]["DefaultProblem"];
+        };
+    };
+    adminPauseLending: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description 再送を識別するキー。同じキーと同じ内容なら同じ応答を返し、内容が違えば 422。 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                lendingId: components["parameters"]["LendingId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            202: components["responses"]["Accepted"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            default: components["responses"]["DefaultProblem"];
+        };
+    };
+    adminResumeLending: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description 再送を識別するキー。同じキーと同じ内容なら同じ応答を返し、内容が違えば 422。 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                lendingId: components["parameters"]["LendingId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            202: components["responses"]["Accepted"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            default: components["responses"]["DefaultProblem"];
         };
     };
     adminTerminateLending: {
@@ -1315,6 +1688,30 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+            default: components["responses"]["DefaultProblem"];
+        };
+    };
+    adminListActionRequired: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 要対応の一覧 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActionRequiredList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            default: components["responses"]["DefaultProblem"];
         };
     };
 }

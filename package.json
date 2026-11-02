@@ -9,7 +9,8 @@
     "pnpm": ">=12.9.1 <13"
   },
   "scripts": {
-    "check": "pnpm run lint && pnpm run typecheck && pnpm run test:backend",
+    "check": "pnpm run check:generated && pnpm run lint && pnpm run typecheck && pnpm run test:backend",
+    "check:generated": "make -C backend check-generated && sh scripts/check-api-types.sh",
     "lint": "pnpm run lint:typescript && pnpm run lint:architecture && pnpm run lint:api && pnpm run lint:backend",
     "lint:typescript": "biome ci . --error-on-warnings",
     "lint:architecture": "SWC_NATIVE_BINDING_CACHE=\"${SWC_NATIVE_BINDING_CACHE:-${USERPROFILE:-$HOME}/.peppesteak-swc-cache}\" node --import @swc/core ./node_modules/dependency-cruiser/bin/dependency-cruiser.mjs frontend/main.ts frontend/src e2e --config .dependency-cruiser.json --output-type err-long",

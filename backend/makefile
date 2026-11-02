@@ -26,9 +26,17 @@ generate:
 
 # 生成し直しても差分が出ないこと（契約を変えて generate を忘れていない）を確かめる。
 check-generated:
-	@$(MAKE) generate
-	@git diff --exit-code --stat -- internal/presentation/openapi internal/infrastructure/identity/ent \
-		|| (echo "generated code is stale: run 'make -C backend generate' and commit"; exit 1)
+	@set -eu; \
+	before=$$(mktemp -d); \
+	trap 'rm -rf "$$before"' EXIT; \
+	cp -R internal/presentation/openapi "$$before/openapi"; \
+	cp -R internal/infrastructure/identity/ent "$$before/ent"; \
+	$(MAKE) generate; \
+	if ! diff -qr "$$before/openapi" internal/presentation/openapi || \
+		! diff -qr "$$before/ent" internal/infrastructure/identity/ent; then \
+		echo "generated code changed: run 'make -C backend generate' and review the diff"; \
+		exit 1; \
+	fi
 
 lint: lint-config lint-format
 	$(GOLANGCI_LINT) run --config golangci.yml ./...
