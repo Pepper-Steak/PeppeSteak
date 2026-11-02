@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"net/url"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -22,12 +23,32 @@ import (
 // トランザクションを短く保つ（D-36）。busy_timeout により、他のプロセスは
 // すぐ失敗せずに書き込み可能になるまで待つ。
 func Open(ctx context.Context, path string) (*sql.DB, error) {
+	databaseURI := "file::memory:?"
+	if path != ":memory:" {
+		absolutePath, err := filepath.Abs(path)
+		if err != nil {
+			return nil, fmt.Errorf("resolve sqlite path %q: %w", path, err)
+		}
+
+		directory := filepath.Dir(absolutePath)
+		err = os.MkdirAll(directory, 0o755)
+		if err != nil {
+			return nil, fmt.Errorf("create sqlite directory %q: %w", directory, err)
+		}
+
+		databaseURL := url.URL{
+			Scheme: "file",
+			Path:   absolutePath,
+		}
+		databaseURI = databaseURL.String() + "?"
+	}
+
 	query := url.Values{}
 	query.Add("_pragma", "busy_timeout(5000)")
 	query.Add("_pragma", "foreign_keys(1)")
 	query.Add("_pragma", "journal_mode(WAL)")
 
-	db, err := sql.Open("sqlite", "file:"+path+"?"+query.Encode())
+	db, err := sql.Open("sqlite", databaseURI+query.Encode())
 	if err != nil {
 		return nil, fmt.Errorf("open sqlite %q: %w", path, err)
 	}
@@ -214,16 +235,32 @@ func backupBeforeMigration(ctx context.Context, db *sql.DB, scope, version strin
 	}
 
 	backupPath := databasePath + ".before-" + scope + "-" + version + ".db"
-	_, err = os.Stat(backupPath)
-	if err == nil {
-		return nil // a restart must preserve the original pre-migration copy
+	// The database may have been restored since this migration was first attempted.
+	// Refresh the atomic backup from the current pre-migration state before applying it.
+	return createMigrationBackup(ctx, db, backupPath)
+}
+
+func createMigrationBackup(ctx context.Context, db *sql.DB, backupPath string) error {
+	temporary, err := os.CreateTemp(
+		filepath.Dir(backupPath),
+		"."+filepath.Base(backupPath)+".tmp-*",
+	)
+	if err != nil {
+		return fmt.Errorf("create temporary migration backup for %s: %w", backupPath, err)
 	}
-	if !errors.Is(err, os.ErrNotExist) {
-		return fmt.Errorf("check migration backup %s: %w", backupPath, err)
+	temporaryPath := temporary.Name()
+	if err = temporary.Close(); err != nil {
+		_ = os.Remove(temporaryPath)
+		return fmt.Errorf("close temporary migration backup %s: %w", temporaryPath, err)
 	}
-	_, err = db.ExecContext(ctx, `VACUUM INTO ?`, backupPath)
+	defer func() { _ = os.Remove(temporaryPath) }()
+
+	_, err = db.ExecContext(ctx, `VACUUM INTO ?`, temporaryPath)
 	if err != nil {
 		return fmt.Errorf("create migration backup %s: %w", backupPath, err)
+	}
+	if err = os.Rename(temporaryPath, backupPath); err != nil {
+		return fmt.Errorf("publish migration backup %s: %w", backupPath, err)
 	}
 	return nil
 }
