@@ -6,6 +6,9 @@ import (
 	"entgo.io/ent/dialect/sql"
 )
 
+// AuditRecord is the predicate function for auditrecord builders.
+type AuditRecord func(*sql.Selector)
+
 // SSHKey is the predicate function for sshkey builders.
 type SSHKey func(*sql.Selector)
 

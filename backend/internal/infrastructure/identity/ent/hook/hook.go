@@ -9,6 +9,18 @@ import (
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/identity/ent"
 )
 
+// The AuditRecordFunc type is an adapter to allow the use of ordinary
+// function as AuditRecord mutator.
+type AuditRecordFunc func(context.Context, *ent.AuditRecordMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f AuditRecordFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.AuditRecordMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.AuditRecordMutation", m)
+}
+
 // The SSHKeyFunc type is an adapter to allow the use of ordinary
 // function as SSHKey mutator.
 type SSHKeyFunc func(context.Context, *ent.SSHKeyMutation) (ent.Value, error)

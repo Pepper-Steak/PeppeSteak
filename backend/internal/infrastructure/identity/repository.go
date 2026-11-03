@@ -5,11 +5,14 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/identity"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/identity/ent"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/identity/ent/sshkey"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/identity/ent/user"
+	"modernc.org/sqlite"
+	sqlite3 "modernc.org/sqlite/lib"
 )
 
 // Repository は Ent を使って User 集約を SQLite に保存する。
@@ -143,7 +146,7 @@ func insertKeys(ctx context.Context, tx *ent.Tx, owner domain.UserID, keys []dom
 			SetFingerprint(key.PublicKey().Fingerprint()).
 			SetCreatedAt(key.CreatedAt()).
 			Save(ctx)
-		if ent.IsConstraintError(err) {
+		if isFingerprintUniqueConstraint(err) {
 			return domain.ErrFingerprintTaken
 		}
 
@@ -153,6 +156,19 @@ func insertKeys(ctx context.Context, tx *ent.Tx, owner domain.UserID, keys []dom
 	}
 
 	return nil
+}
+
+func isFingerprintUniqueConstraint(err error) bool {
+	if !ent.IsConstraintError(err) {
+		return false
+	}
+
+	var sqliteError *sqlite.Error
+	if !errors.As(err, &sqliteError) || sqliteError.Code() != sqlite3.SQLITE_CONSTRAINT_UNIQUE {
+		return false
+	}
+
+	return strings.Contains(sqliteError.Error(), "identity_ssh_keys.fingerprint")
 }
 
 // inTx は fn をトランザクション内で実行し、成功した場合だけコミットする。

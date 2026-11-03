@@ -12,6 +12,7 @@ import (
 	"net/netip"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -24,14 +25,15 @@ var errDevAuthNotLoopback = errors.New(
 )
 
 const (
-	readHeaderTimeout = 10 * time.Second
-	readTimeout       = 30 * time.Second
-	shutdownTimeout   = 10 * time.Second
+	readHeaderTimeout        = 10 * time.Second
+	readTimeout              = 30 * time.Second
+	shutdownTimeout          = 10 * time.Second
+	defaultTrustedProxyCIDRs = "127.0.0.1/32,::1/128"
 )
 
 // main starts the process; all wiring lives in run and newHandler.
 func main() {
-	logger := slog.New(slog.NewTextHandler(os.Stderr, nil))
+	logger := newLogger(os.Stdout)
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 
@@ -40,25 +42,40 @@ func main() {
 	stop()
 
 	if err != nil {
-		logger.Error("exit", slog.Any("error", err))
+		logger.Error(
+			"application exit",
+			slog.String("request_id", ""),
+			slog.String("user_id", ""),
+			slog.String("source_ip", ""),
+			slog.String("result", "error"),
+			slog.Any("error", err),
+		)
 		os.Exit(1)
 	}
 }
 
 // config is read once at startup. Nothing below this point reads flags or the environment.
 type config struct {
-	listen        string
-	databasePath  string
-	allowedOrigin string
-	devAuth       bool
+	listen         string
+	databasePath   string
+	trustedProxies []netip.Prefix
+	allowedOrigin  string
+	devAuth        bool
 }
 
 func parseConfig(args []string) (config, error) {
 	var cfg config
+	var trustedProxyCIDRs string
 
 	flags := flag.NewFlagSet("PeppeSteak", flag.ContinueOnError)
 	flags.StringVar(&cfg.listen, "listen", "127.0.0.1:8080", "address of the management API")
 	flags.StringVar(&cfg.databasePath, "db", "data/peppesteak.db", "path of the SQLite database")
+	flags.StringVar(
+		&trustedProxyCIDRs,
+		"trusted-proxies",
+		defaultTrustedProxyCIDRs,
+		"comma-separated CIDRs allowed to set X-Forwarded-For",
+	)
 	flags.StringVar(
 		&cfg.allowedOrigin,
 		"allowed-origin",
@@ -76,8 +93,29 @@ func parseConfig(args []string) (config, error) {
 	if err != nil {
 		return config{}, fmt.Errorf("parse flags: %w", err)
 	}
+	cfg.trustedProxies, err = parseTrustedProxies(trustedProxyCIDRs)
+	if err != nil {
+		return config{}, err
+	}
 
 	return cfg, nil
+}
+
+func parseTrustedProxies(cidrList string) ([]netip.Prefix, error) {
+	if strings.TrimSpace(cidrList) == "" {
+		return nil, nil
+	}
+
+	var prefixes []netip.Prefix
+	for _, cidr := range strings.Split(cidrList, ",") {
+		prefix, err := netip.ParsePrefix(strings.TrimSpace(cidr))
+		if err != nil {
+			return nil, fmt.Errorf("parse trusted proxy CIDR %q: %w", cidr, err)
+		}
+		prefixes = append(prefixes, prefix.Masked())
+	}
+
+	return prefixes, nil
 }
 
 func run(ctx context.Context, args []string, logger *slog.Logger) error {
@@ -107,14 +145,27 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 		ReadHeaderTimeout: readHeaderTimeout,
 		ReadTimeout:       readTimeout,
 	}
+	listener, err := net.Listen("tcp", cfg.listen)
+	if err != nil {
+		return fmt.Errorf("listen: %w", err)
+	}
+	defer listener.Close() //nolint:errcheck // server shutdown closes the listener; nothing useful to do on failure
 
 	serveErr := make(chan error, 1)
 
 	go func() {
-		logger.Info("listening", slog.String("addr", cfg.listen), slog.Bool("devAuth", cfg.devAuth))
-
-		serveErr <- server.ListenAndServe()
+		serveErr <- server.Serve(listener)
 	}()
+
+	logger.Info(
+		"application started",
+		slog.String("request_id", ""),
+		slog.String("user_id", ""),
+		slog.String("source_ip", ""),
+		slog.String("result", "success"),
+		slog.String("addr", cfg.listen),
+		slog.Bool("devAuth", cfg.devAuth),
+	)
 
 	select {
 	case serveFailure := <-serveErr:
@@ -129,6 +180,13 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 	if err != nil {
 		return fmt.Errorf("shutdown: %w", err)
 	}
+	logger.Info(
+		"application stopped",
+		slog.String("request_id", ""),
+		slog.String("user_id", ""),
+		slog.String("source_ip", ""),
+		slog.String("result", "success"),
+	)
 
 	return nil
 }

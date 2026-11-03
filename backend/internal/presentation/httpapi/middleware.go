@@ -2,12 +2,14 @@ package httpapi
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
 	"net/http"
 	"slices"
+	"time"
 
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
@@ -120,7 +122,11 @@ func validateJSONDocument(contents []byte) error {
 // requireSameOrigin rejects state-changing requests that do not come from our own page (D-17).
 // Origin must equal the UI origin exactly and Sec-Fetch-Site must be same-origin;
 // same-site is refused because tenant apps on sibling subdomains are same-site.
-func requireSameOrigin(allowedOrigin string, logger *slog.Logger) middleware {
+func requireSameOrigin(
+	allowedOrigin string,
+	auditRecorder identity.AuditRecorder,
+	logger *slog.Logger,
+) middleware {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			switch r.Method {
@@ -131,8 +137,15 @@ func requireSameOrigin(allowedOrigin string, logger *slog.Logger) middleware {
 			default:
 			}
 
-			if r.Header.Get("Origin") != allowedOrigin ||
-				r.Header.Get("Sec-Fetch-Site") != "same-origin" {
+			reason := ""
+			if r.Header.Get("Origin") != allowedOrigin {
+				reason = "csrf.origin_mismatch"
+			} else if r.Header.Get("Sec-Fetch-Site") != "same-origin" {
+				reason = "csrf.fetch_site_mismatch"
+			}
+
+			if reason != "" {
+				recordSecurityDecision(r, auditRecorder, logger, "csrf.denied", "denied", reason)
 				writeProblem(
 					w,
 					logger,
@@ -151,11 +164,23 @@ func requireSameOrigin(allowedOrigin string, logger *slog.Logger) middleware {
 }
 
 // authenticate resolves the session cookie and puts the caller into the request context.
-func authenticate(authenticator identity.SessionAuthenticator, logger *slog.Logger) middleware {
+func authenticate(
+	authenticator identity.SessionAuthenticator,
+	auditRecorder identity.AuditRecorder,
+	logger *slog.Logger,
+) middleware {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			cookie, err := r.Cookie(SessionCookieName)
 			if err != nil || cookie.Value == "" {
+				recordSecurityDecision(
+					r,
+					auditRecorder,
+					logger,
+					"auth.denied",
+					"denied",
+					"auth.session_missing",
+				)
 				handleResponseError(logger)(w, r, apperror.Unauthenticated())
 
 				return
@@ -163,6 +188,8 @@ func authenticate(authenticator identity.SessionAuthenticator, logger *slog.Logg
 
 			principal, err := authenticator.Authenticate(r.Context(), cookie.Value)
 			if err != nil {
+				action, result, reason := authenticationFailure(err)
+				recordSecurityDecision(r, auditRecorder, logger, action, result, reason)
 				handleResponseError(logger)(w, r, err)
 
 				return
@@ -171,4 +198,64 @@ func authenticate(authenticator identity.SessionAuthenticator, logger *slog.Logg
 			next.ServeHTTP(w, r.WithContext(identity.WithPrincipal(r.Context(), principal)))
 		})
 	}
+}
+
+func authenticationFailure(err error) (action, result, reason string) {
+	if appErr, ok := apperror.As(err); ok && appErr.Kind == apperror.KindUnauthenticated {
+		return "auth.denied", "denied", "auth.invalid_session"
+	}
+
+	return "auth.failure", "error", "auth.verification_failed"
+}
+
+func recordSecurityDecision(
+	r *http.Request,
+	recorder identity.AuditRecorder,
+	logger *slog.Logger,
+	action, result, reason string,
+) {
+	principal, _ := identity.PrincipalFromContext(r.Context())
+	event := identity.AuditEvent{
+		OccurredAt: time.Now().UTC(),
+		RequestID:  requestIDFromContext(r.Context()),
+		ActorID:    principal.UserID,
+		SourceIP:   sourceIPFromContext(r.Context()),
+		Action:     action,
+		Target:     safeAuditTarget(r.URL.Path),
+		Result:     result,
+		Reason:     reason,
+	}
+
+	if recorder != nil {
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 2*time.Second)
+		defer cancel()
+
+		err := recorder.Record(ctx, event)
+		if err != nil {
+			logger.ErrorContext(
+				r.Context(),
+				"persist audit record",
+				slog.String("request_id", event.RequestID),
+				slog.String("user_id", event.ActorID),
+				slog.String("source_ip", event.SourceIP),
+				slog.String("action", event.Action),
+				slog.String("result", event.Result),
+				slog.Any("error", err),
+			)
+		}
+	}
+
+	logger.InfoContext(
+		r.Context(),
+		"security decision",
+		slog.Time("occurred_at", event.OccurredAt),
+		slog.String("request_id", event.RequestID),
+		slog.String("user_id", event.ActorID),
+		slog.String("source_ip", event.SourceIP),
+		slog.String("action", event.Action),
+		slog.String("target", event.Target),
+		slog.String("method", r.Method),
+		slog.String("result", event.Result),
+		slog.String("reason", event.Reason),
+	)
 }

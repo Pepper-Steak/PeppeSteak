@@ -3,6 +3,8 @@
 package schema
 
 import (
+	"time"
+
 	"entgo.io/ent"
 	"entgo.io/ent/dialect/entsql"
 	"entgo.io/ent/schema"
@@ -72,4 +74,28 @@ func (SSHKey) Indexes() []ent.Index {
 // Annotations は SSHKey テーブルの注釈を定義する。
 func (SSHKey) Annotations() []schema.Annotation {
 	return []schema.Annotation{entsql.Annotation{Table: "identity_ssh_keys"}}
+}
+
+// AuditRecord is an append-only record of a security relevant decision.
+type AuditRecord struct {
+	ent.Schema
+}
+
+// Fields defines the data kept for an audit event. Credentials and request bodies are excluded.
+func (AuditRecord) Fields() []ent.Field {
+	return []ent.Field{
+		field.Time("occurred_at").Immutable().Default(time.Now),
+		field.String("request_id").Immutable().NotEmpty(),
+		field.String("actor_id").Immutable().Default(""),
+		field.String("source_ip").Immutable().Default(""),
+		field.String("action").Immutable().NotEmpty(),
+		field.String("target").Immutable().Default(""),
+		field.String("result").Immutable().NotEmpty(),
+		field.String("reason").Immutable().NotEmpty(),
+	}
+}
+
+// Annotations names the audit table within the identity context.
+func (AuditRecord) Annotations() []schema.Annotation {
+	return []schema.Annotation{entsql.Annotation{Table: "identity_audit_records"}}
 }

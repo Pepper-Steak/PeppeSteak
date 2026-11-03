@@ -2,13 +2,17 @@ package httpapi
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"strings"
 	"testing"
 
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/openapi"
 )
@@ -17,6 +21,23 @@ type testAuthenticator struct{}
 
 func (testAuthenticator) Authenticate(context.Context, string) (identity.Principal, error) {
 	return identity.Principal{UserID: "user-1", Role: "owner"}, nil
+}
+
+type recordingAuditRecorder struct {
+	events []identity.AuditEvent
+	err    error
+}
+
+func (r *recordingAuditRecorder) Record(_ context.Context, event identity.AuditEvent) error {
+	r.events = append(r.events, event)
+
+	return r.err
+}
+
+type rejectingAuthenticator struct{}
+
+func (rejectingAuthenticator) Authenticate(context.Context, string) (identity.Principal, error) {
+	return identity.Principal{}, apperror.Unauthenticated()
 }
 
 type readTrackingBody struct{ reads int }
@@ -105,6 +126,75 @@ func TestHandlerValidatesJSONBodies(t *testing.T) {
 	}
 }
 
+func TestHandlerUsesProblemResponsesForUnknownRoutesAndMethods(t *testing.T) {
+	t.Parallel()
+
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	handler := NewHandler(Config{
+		Server:        openapi.Unimplemented{},
+		Authenticator: testAuthenticator{},
+		AllowedOrigin: "https://ui.example.test",
+		Logger:        logger,
+	})
+	tests := []struct {
+		name       string
+		method     string
+		path       string
+		wantStatus int
+		wantCode   string
+	}{
+		{
+			name:       "unknown path",
+			method:     http.MethodGet,
+			path:       "/api/v1/missing",
+			wantStatus: http.StatusNotFound,
+			wantCode:   "route.not_found",
+		},
+		{
+			name:       "unsupported method",
+			method:     http.MethodPut,
+			path:       "/api/v1/ssh-keys",
+			wantStatus: http.StatusMethodNotAllowed,
+			wantCode:   "route.method_not_allowed",
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			request := httptest.NewRequest(test.method, test.path, nil)
+			request.AddCookie(&http.Cookie{Name: SessionCookieName, Value: "session"})
+			if test.method != http.MethodGet {
+				request.Header.Set("Origin", "https://ui.example.test")
+				request.Header.Set("Sec-Fetch-Site", "same-origin")
+			}
+			response := httptest.NewRecorder()
+			handler.ServeHTTP(response, request)
+
+			if response.Code != test.wantStatus {
+				t.Fatalf("status = %d, want %d; body = %s", response.Code, test.wantStatus, response.Body)
+			}
+			if contentType := response.Header().Get("Content-Type"); contentType != problemContentType {
+				t.Fatalf("content type = %q, want %q", contentType, problemContentType)
+			}
+			var problem struct {
+				Status int    `json:"status"`
+				Code   string `json:"code"`
+			}
+			if err := json.Unmarshal(response.Body.Bytes(), &problem); err != nil {
+				t.Fatalf("decode problem response: %v; body = %s", err, response.Body)
+			}
+			if problem.Status != test.wantStatus || problem.Code != test.wantCode {
+				t.Fatalf("problem = %+v, want status %d and code %q", problem, test.wantStatus, test.wantCode)
+			}
+			if test.wantStatus == http.StatusMethodNotAllowed && response.Header().Get("Allow") == "" {
+				t.Fatal("405 response lost the Allow header")
+			}
+		})
+	}
+}
+
 func TestHandlerAuthenticatesBeforeReadingBody(t *testing.T) {
 	t.Parallel()
 
@@ -127,5 +217,196 @@ func TestHandlerAuthenticatesBeforeReadingBody(t *testing.T) {
 	}
 	if body.reads != 0 {
 		t.Fatalf("unauthenticated request body was read %d times", body.reads)
+	}
+}
+
+func TestHandlerAuditsMissingSession(t *testing.T) {
+	t.Parallel()
+
+	recorder := &recordingAuditRecorder{}
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	handler := NewHandler(Config{
+		Server:        openapi.Unimplemented{},
+		Authenticator: testAuthenticator{},
+		AuditRecorder: recorder,
+		AllowedOrigin: "https://ui.example.test",
+		Logger:        logger,
+	})
+	request := httptest.NewRequest(http.MethodPost, "/api/v1/ssh-keys?secret=ignored", nil)
+	response := httptest.NewRecorder()
+
+	handler.ServeHTTP(response, request)
+
+	if response.Code != http.StatusUnauthorized {
+		t.Fatalf("status = %d, want %d", response.Code, http.StatusUnauthorized)
+	}
+	if len(recorder.events) != 1 {
+		t.Fatalf("audit events = %d, want 1", len(recorder.events))
+	}
+	event := recorder.events[0]
+	if event.Action != "auth.denied" || event.Result != "denied" || event.Reason != "auth.session_missing" {
+		t.Fatalf("audit event = %+v", event)
+	}
+	if event.RequestID == "" || event.RequestID != response.Header().Get(requestIDHeader) {
+		t.Fatalf("request ID = %q, response header = %q", event.RequestID, response.Header().Get(requestIDHeader))
+	}
+	if event.SourceIP != "192.0.2.1" || event.Target != "/api/v1/ssh-keys" || event.ActorID != "" {
+		t.Fatalf("audit event contains unexpected request details: %+v", event)
+	}
+}
+
+func TestHandlerUsesForwardedIPOnlyFromTrustedProxy(t *testing.T) {
+	t.Parallel()
+
+	trustedProxies := []netip.Prefix{netip.MustParsePrefix("127.0.0.1/32")}
+	tests := []struct {
+		name         string
+		remoteAddr   string
+		forwardedFor string
+		wantIP       string
+	}{
+		{
+			name:         "trusted proxy uses the rightmost forwarded address",
+			remoteAddr:   "127.0.0.1:8080",
+			forwardedFor: "203.0.113.9, 198.51.100.7",
+			wantIP:       "198.51.100.7",
+		},
+		{
+			name:         "untrusted peer cannot override its address",
+			remoteAddr:   "192.0.2.8:8080",
+			forwardedFor: "198.51.100.7",
+			wantIP:       "192.0.2.8",
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			recorder := &recordingAuditRecorder{}
+			logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+			handler := NewHandler(Config{
+				Server:         openapi.Unimplemented{},
+				Authenticator:  testAuthenticator{},
+				AuditRecorder:  recorder,
+				AllowedOrigin:  "https://ui.example.test",
+				TrustedProxies: trustedProxies,
+				Logger:         logger,
+			})
+			request := httptest.NewRequest(http.MethodPost, "/api/v1/ssh-keys", nil)
+			request.RemoteAddr = test.remoteAddr
+			request.Header.Set("X-Forwarded-For", test.forwardedFor)
+			response := httptest.NewRecorder()
+
+			handler.ServeHTTP(response, request)
+
+			if response.Code != http.StatusUnauthorized {
+				t.Fatalf("status = %d, want %d", response.Code, http.StatusUnauthorized)
+			}
+			if len(recorder.events) != 1 || recorder.events[0].SourceIP != test.wantIP {
+				t.Fatalf("audit event = %+v, want source IP %q", recorder.events, test.wantIP)
+			}
+		})
+	}
+}
+
+func TestHandlerAuditsCSRFRefusalAndIgnoresAuditFailure(t *testing.T) {
+	t.Parallel()
+
+	recorder := &recordingAuditRecorder{err: errors.New("audit database unavailable")}
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	handler := NewHandler(Config{
+		Server:        openapi.Unimplemented{},
+		Authenticator: testAuthenticator{},
+		AuditRecorder: recorder,
+		AllowedOrigin: "https://ui.example.test",
+		Logger:        logger,
+	})
+	request := httptest.NewRequest(http.MethodPost, "/api/v1/ssh-keys", nil)
+	request.Header.Set("Origin", "https://foreign.example")
+	request.Header.Set("Sec-Fetch-Site", "cross-site")
+	request.AddCookie(&http.Cookie{Name: SessionCookieName, Value: "must-not-be-recorded"})
+	response := httptest.NewRecorder()
+
+	handler.ServeHTTP(response, request)
+
+	if response.Code != http.StatusForbidden {
+		t.Fatalf("status = %d, want %d", response.Code, http.StatusForbidden)
+	}
+	if len(recorder.events) != 1 {
+		t.Fatalf("audit events = %d, want 1", len(recorder.events))
+	}
+	event := recorder.events[0]
+	if event.Action != "csrf.denied" || event.Result != "denied" || event.Reason != "csrf.origin_mismatch" {
+		t.Fatalf("audit event = %+v", event)
+	}
+	if event.ActorID != "user-1" || event.RequestID == "" {
+		t.Fatalf("audit event lacks actor or request ID: %+v", event)
+	}
+}
+
+func TestHandlerAuditsInvalidSessionWithoutRecordingCookie(t *testing.T) {
+	t.Parallel()
+
+	recorder := &recordingAuditRecorder{}
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	handler := NewHandler(Config{
+		Server:        openapi.Unimplemented{},
+		Authenticator: rejectingAuthenticator{},
+		AuditRecorder: recorder,
+		AllowedOrigin: "https://ui.example.test",
+		Logger:        logger,
+	})
+	request := httptest.NewRequest(http.MethodGet, "/api/v1/ssh-keys", nil)
+	request.AddCookie(&http.Cookie{Name: SessionCookieName, Value: "secret-session-validator"})
+	response := httptest.NewRecorder()
+
+	handler.ServeHTTP(response, request)
+
+	if response.Code != http.StatusUnauthorized {
+		t.Fatalf("status = %d, want %d", response.Code, http.StatusUnauthorized)
+	}
+	if len(recorder.events) != 1 || recorder.events[0].Reason != "auth.invalid_session" {
+		t.Fatalf("audit events = %+v", recorder.events)
+	}
+	if strings.Contains(response.Body.String(), "secret-session-validator") {
+		t.Fatal("response contains the session validator")
+	}
+}
+
+func TestHandlerLogsRequestAndErrorWithCorrelationFields(t *testing.T) {
+	t.Parallel()
+
+	var output strings.Builder
+	logger := slog.New(slog.NewJSONHandler(&output, nil))
+	handler := NewHandler(Config{
+		Server:        openapi.Unimplemented{},
+		Authenticator: testAuthenticator{},
+		AllowedOrigin: "https://ui.example.test",
+		Logger:        logger,
+	})
+	request := httptest.NewRequest(http.MethodGet, "/api/v1/ssh-keys", nil)
+	request.AddCookie(&http.Cookie{Name: SessionCookieName, Value: "session"})
+	response := httptest.NewRecorder()
+
+	handler.ServeHTTP(response, request)
+
+	if response.Code != http.StatusNotImplemented {
+		t.Fatalf("status = %d, want %d", response.Code, http.StatusNotImplemented)
+	}
+	lines := strings.Split(strings.TrimSpace(output.String()), "\n")
+	if len(lines) != 2 {
+		t.Fatalf("log lines = %d, want error and request records: %s", len(lines), output.String())
+	}
+	for _, line := range lines {
+		var record map[string]any
+		if err := json.Unmarshal([]byte(line), &record); err != nil {
+			t.Fatalf("invalid JSON log %q: %v", line, err)
+		}
+		if record["request_id"] != response.Header().Get(requestIDHeader) ||
+			record["user_id"] != "user-1" || record["source_ip"] != "192.0.2.1" ||
+			record["result"] != "error" {
+			t.Fatalf("request correlation fields missing: %+v", record)
+		}
 	}
 }

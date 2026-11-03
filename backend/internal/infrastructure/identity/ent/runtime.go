@@ -3,6 +3,9 @@
 package ent
 
 import (
+	"time"
+
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/identity/ent/auditrecord"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/identity/ent/schema"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/identity/ent/sshkey"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/identity/ent/user"
@@ -12,6 +15,40 @@ import (
 // (default values, validators, hooks and policies) and stitches it
 // to their package variables.
 func init() {
+	auditrecordFields := schema.AuditRecord{}.Fields()
+	_ = auditrecordFields
+	// auditrecordDescOccurredAt is the schema descriptor for occurred_at field.
+	auditrecordDescOccurredAt := auditrecordFields[0].Descriptor()
+	// auditrecord.DefaultOccurredAt holds the default value on creation for the occurred_at field.
+	auditrecord.DefaultOccurredAt = auditrecordDescOccurredAt.Default.(func() time.Time)
+	// auditrecordDescRequestID is the schema descriptor for request_id field.
+	auditrecordDescRequestID := auditrecordFields[1].Descriptor()
+	// auditrecord.RequestIDValidator is a validator for the "request_id" field. It is called by the builders before save.
+	auditrecord.RequestIDValidator = auditrecordDescRequestID.Validators[0].(func(string) error)
+	// auditrecordDescActorID is the schema descriptor for actor_id field.
+	auditrecordDescActorID := auditrecordFields[2].Descriptor()
+	// auditrecord.DefaultActorID holds the default value on creation for the actor_id field.
+	auditrecord.DefaultActorID = auditrecordDescActorID.Default.(string)
+	// auditrecordDescSourceIP is the schema descriptor for source_ip field.
+	auditrecordDescSourceIP := auditrecordFields[3].Descriptor()
+	// auditrecord.DefaultSourceIP holds the default value on creation for the source_ip field.
+	auditrecord.DefaultSourceIP = auditrecordDescSourceIP.Default.(string)
+	// auditrecordDescAction is the schema descriptor for action field.
+	auditrecordDescAction := auditrecordFields[4].Descriptor()
+	// auditrecord.ActionValidator is a validator for the "action" field. It is called by the builders before save.
+	auditrecord.ActionValidator = auditrecordDescAction.Validators[0].(func(string) error)
+	// auditrecordDescTarget is the schema descriptor for target field.
+	auditrecordDescTarget := auditrecordFields[5].Descriptor()
+	// auditrecord.DefaultTarget holds the default value on creation for the target field.
+	auditrecord.DefaultTarget = auditrecordDescTarget.Default.(string)
+	// auditrecordDescResult is the schema descriptor for result field.
+	auditrecordDescResult := auditrecordFields[6].Descriptor()
+	// auditrecord.ResultValidator is a validator for the "result" field. It is called by the builders before save.
+	auditrecord.ResultValidator = auditrecordDescResult.Validators[0].(func(string) error)
+	// auditrecordDescReason is the schema descriptor for reason field.
+	auditrecordDescReason := auditrecordFields[7].Descriptor()
+	// auditrecord.ReasonValidator is a validator for the "reason" field. It is called by the builders before save.
+	auditrecord.ReasonValidator = auditrecordDescReason.Validators[0].(func(string) error)
 	sshkeyFields := schema.SSHKey{}.Fields()
 	_ = sshkeyFields
 	// sshkeyDescUserID is the schema descriptor for user_id field.

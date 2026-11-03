@@ -1,6 +1,7 @@
 package identity
 
 import (
+	"context"
 	"time"
 
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/identity"
@@ -20,4 +21,21 @@ type Clock interface {
 // IDGenerator は新しいエンティティの ID を生成する。
 type IDGenerator interface {
 	NewSSHKeyID() domain.SSHKeyID
+}
+
+// AuditEvent records a security decision without carrying credentials or request bodies.
+type AuditEvent struct {
+	OccurredAt time.Time
+	RequestID  string
+	ActorID    string
+	SourceIP   string
+	Action     string
+	Target     string
+	Result     string
+	Reason     string
+}
+
+// AuditRecorder appends security events to the audit store.
+type AuditRecorder interface {
+	Record(ctx context.Context, event AuditEvent) error
 }

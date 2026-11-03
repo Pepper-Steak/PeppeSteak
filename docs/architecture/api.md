@@ -43,7 +43,8 @@ api/openapi.yaml ──┬─ oapi-codegen ─→ backend/internal/presentation/
 | 400 | JSON が壊れている、パラメーターが読めない | `request.malformed` |
 | 401 | ログインしていない、セッションが無効 | `auth.unauthenticated` |
 | 403 | 呼び出し元や対象に関係なく拒否する（Origin 不一致、権限なし） | `request.cross_origin` |
-| 404 | 対象がない、または他の利用者の資源 | `ssh_key.not_found` |
+| 404 | 対象がない、他の利用者の資源、API パスがない | `ssh_key.not_found`、`route.not_found` |
+| 405 | パスはあるがメソッドに対応する操作がない | `route.method_not_allowed` |
 | 409 | 今の状態では実行できない（重複、貸出が有効でない、上限超過、同時更新） | `ssh_key.already_registered`、`request.concurrent_update` |
 | 422 | 値の検証に失敗した | `ssh_key.unsupported_type`、`ssh_key.malformed`、`ssh_key.private_key`、`ssh_key.invalid_name` |
 | 501 | 契約にあるが未実装 | `api.not_implemented` |

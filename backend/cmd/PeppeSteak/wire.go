@@ -34,7 +34,9 @@ func newHandler(
 		return nil, fmt.Errorf("migrate identity: %w", err)
 	}
 
-	users := infraidentity.NewRepository(infraidentity.NewClient(db))
+	client := infraidentity.NewClient(db)
+	users := infraidentity.NewRepository(client)
+	auditRecorder := infraidentity.NewAuditRecorder(client)
 	identityService := appidentity.NewService(
 		users,
 		infraidentity.SSHKeyParser{},
@@ -47,10 +49,12 @@ func newHandler(
 
 	root := http.NewServeMux()
 	root.Handle("/api/v1/", httpapi.NewHandler(httpapi.Config{
-		Server:        httpapi.NewServer(presidentity.NewHandler(identityService)),
-		Authenticator: sessions,
-		AllowedOrigin: cfg.allowedOrigin,
-		Logger:        logger,
+		Server:         httpapi.NewServer(presidentity.NewHandler(identityService)),
+		Authenticator:  sessions,
+		AuditRecorder:  auditRecorder,
+		TrustedProxies: cfg.trustedProxies,
+		AllowedOrigin:  cfg.allowedOrigin,
+		Logger:         logger,
 	}))
 
 	if cfg.devAuth {

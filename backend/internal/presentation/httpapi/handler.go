@@ -5,6 +5,7 @@ package httpapi
 import (
 	"log/slog"
 	"net/http"
+	"net/netip"
 
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/openapi"
@@ -14,6 +15,9 @@ import (
 type Config struct {
 	Server        openapi.StrictServerInterface
 	Authenticator identity.SessionAuthenticator
+	AuditRecorder identity.AuditRecorder
+	// TrustedProxies identifies reverse proxies allowed to set X-Forwarded-For.
+	TrustedProxies []netip.Prefix
 	// AllowedOrigin is the exact Origin of the management UI, e.g. https://iaas.tukushityann.net.
 	AllowedOrigin string
 	Logger        *slog.Logger
@@ -33,13 +37,17 @@ func NewHandler(cfg Config) http.Handler {
 		Middlewares:      nil,
 		ErrorHandlerFunc: handleRequestError(cfg.Logger),
 	})
+	routeHandler := withRouteProblemErrors(routes, cfg.Logger)
 
 	// Checks run in this order: cache policy, login, CSRF, body size and JSON. Unknown paths under
 	// /api/v1/ also need a session, so unauthenticated callers learn nothing about the routes.
-	protected := chain(routes,
+	protected := chain(routeHandler,
+		withRequestID(cfg.Logger),
+		withSourceIP(cfg.TrustedProxies),
 		noStore,
-		authenticate(cfg.Authenticator, cfg.Logger),
-		requireSameOrigin(cfg.AllowedOrigin, cfg.Logger),
+		authenticate(cfg.Authenticator, cfg.AuditRecorder, cfg.Logger),
+		logRequest(cfg.Logger),
+		requireSameOrigin(cfg.AllowedOrigin, cfg.AuditRecorder, cfg.Logger),
 		limitBody(cfg.Logger),
 		validateJSONBody(cfg.Logger),
 	)

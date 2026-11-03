@@ -9,6 +9,24 @@ import (
 )
 
 var (
+	// IdentityAuditRecordsColumns holds the columns for the "identity_audit_records" table.
+	IdentityAuditRecordsColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeInt, Increment: true},
+		{Name: "occurred_at", Type: field.TypeTime},
+		{Name: "request_id", Type: field.TypeString},
+		{Name: "actor_id", Type: field.TypeString, Default: ""},
+		{Name: "source_ip", Type: field.TypeString, Default: ""},
+		{Name: "action", Type: field.TypeString},
+		{Name: "target", Type: field.TypeString, Default: ""},
+		{Name: "result", Type: field.TypeString},
+		{Name: "reason", Type: field.TypeString},
+	}
+	// IdentityAuditRecordsTable holds the schema information for the "identity_audit_records" table.
+	IdentityAuditRecordsTable = &schema.Table{
+		Name:       "identity_audit_records",
+		Columns:    IdentityAuditRecordsColumns,
+		PrimaryKey: []*schema.Column{IdentityAuditRecordsColumns[0]},
+	}
 	// IdentitySSHKeysColumns holds the columns for the "identity_ssh_keys" table.
 	IdentitySSHKeysColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeString},
@@ -60,12 +78,16 @@ var (
 	}
 	// Tables holds all the tables in the schema.
 	Tables = []*schema.Table{
+		IdentityAuditRecordsTable,
 		IdentitySSHKeysTable,
 		IdentityUsersTable,
 	}
 )
 
 func init() {
+	IdentityAuditRecordsTable.Annotation = &entsql.Annotation{
+		Table: "identity_audit_records",
+	}
 	IdentitySSHKeysTable.ForeignKeys[0].RefTable = IdentityUsersTable
 	IdentitySSHKeysTable.Annotation = &entsql.Annotation{
 		Table: "identity_ssh_keys",

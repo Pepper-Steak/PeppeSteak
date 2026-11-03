@@ -15,6 +15,7 @@ import (
 	"testing/fstest"
 	"time"
 
+	appidentity "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/identity"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/database"
 	infra "github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/identity"
@@ -122,6 +123,56 @@ func TestRepositoryRoundTrip(t *testing.T) {
 	if keys[0].PublicKey().Fingerprint() != key.Fingerprint() ||
 		!bytes.Equal(keys[0].PublicKey().Blob(), key.Blob()) {
 		t.Error("stored key differs from the original")
+	}
+}
+
+func TestAuditRecorderPersistsAppendOnlyRecords(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	db := openDatabase(t, filepath.Join(t.TempDir(), "audit.db"))
+	client := infra.NewClient(db)
+	recorder := infra.NewAuditRecorder(client)
+	occurredAt := time.Date(2026, 11, 2, 10, 30, 0, 0, time.UTC)
+	event := appidentity.AuditEvent{
+		OccurredAt: occurredAt,
+		RequestID:  "request-123",
+		ActorID:    "alice",
+		SourceIP:   "192.0.2.5",
+		Action:     "csrf.denied",
+		Target:     "/api/v1/ssh-keys",
+		Result:     "denied",
+		Reason:     "csrf.origin_mismatch",
+	}
+
+	err := recorder.Record(ctx, event)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var (
+		storedAt               time.Time
+		requestID, actorID, ip string
+		action, target, result string
+		reason                 string
+	)
+	err = db.QueryRowContext(ctx, `SELECT occurred_at, request_id, actor_id, source_ip, action, target, result, reason FROM identity_audit_records`).
+		Scan(&storedAt, &requestID, &actorID, &ip, &action, &target, &result, &reason)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !storedAt.Equal(occurredAt) || requestID != event.RequestID || actorID != event.ActorID || ip != event.SourceIP ||
+		action != event.Action || target != event.Target || result != event.Result || reason != event.Reason {
+		t.Fatalf("stored audit event differs: %s %s %s %s %s %s %s %s", storedAt, requestID, actorID, ip, action, target, result, reason)
+	}
+
+	_, err = db.ExecContext(ctx, `UPDATE identity_audit_records SET reason = 'changed' WHERE request_id = ?`, event.RequestID)
+	if err == nil {
+		t.Fatal("audit record update succeeded")
+	}
+	_, err = db.ExecContext(ctx, `DELETE FROM identity_audit_records WHERE request_id = ?`, event.RequestID)
+	if err == nil {
+		t.Fatal("audit record deletion succeeded")
 	}
 }
 
@@ -285,6 +336,51 @@ func TestRepositoryFingerprintIsUniqueAcrossUsers(t *testing.T) {
 			len(stored.SSHKeys()),
 			err,
 		)
+	}
+}
+
+func TestRepositoryPreservesSSHKeyIDConstraintError(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	repo := newRepository(t)
+	for _, id := range []string{"alice", "bob"} {
+		err := repo.Add(ctx, newUser(t, id))
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	alice, err := repo.FindByID(ctx, "alice")
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = alice.AddSSHKey("key-shared-id", "alice key", newPublicKey(t), time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = repo.Save(ctx, alice)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	bob, err := repo.FindByID(ctx, "bob")
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = bob.AddSSHKey("key-shared-id", "bob key", newPublicKey(t), time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = repo.Save(ctx, bob)
+	if err == nil {
+		t.Fatal("duplicate SSH key ID succeeded")
+	}
+	if errors.Is(err, domain.ErrFingerprintTaken) {
+		t.Fatalf("SSH key ID constraint was mapped to fingerprint conflict: %v", err)
+	}
+	if !strings.Contains(err.Error(), "identity_ssh_keys.id") {
+		t.Fatalf("error = %v, want the original identity_ssh_keys.id constraint", err)
 	}
 }
 
