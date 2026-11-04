@@ -2,16 +2,15 @@
 
 `tests/` に `*.spec.ts`、共通のログイン・データ準備は `fixtures/` に置く。
 シナリオ名と期待値は [PRD](../docs/PRD.md)・[DDD 方針](../docs/architecture/ddd.md)の用語に揃える。
-テストは管理 UI と公開 API を操作し、Frontend/Backend の内部コードを import しない。
+テストは実行入口が起動したプロセスの公開 API を操作し、Frontend/Backend の内部コードを import しない。
 
-`pnpm --filter @peppesteak/e2e install:browsers` で Chromium を用意する。
-アプリケーションと専用のテストデータを用意した後、ルートで `pnpm run test:e2e` を実行する。
-接続先・テスト用アカウントは、契約の確定後に環境変数と fixture で受け取る。
-認証状態は `playwright/.auth/` に保存し、Git に登録しない。
+ルートで `pnpm run test:e2e` を実行すると、Backend をビルドして一時 DB・空きポートで起動し、終了後にプロセスとデータを片付ける。
+開発ログインは loopback のテストプロセスだけで有効にし、ログイン後は公開 API に送る Cookie をテスト内で保持する。
+Playwright の API クライアントを使うため、ブラウザーのインストールは不要。
 
-現時点では実行可能な spec はない。テストコマンドは spec がない場合に失敗する。
-`pnpm run check` は E2E の型・lint・依存方向まで確認し、製品の受入検証は含めない。
-最初の spec と同時に CI に実行環境を追加し、`pnpm run test:e2e` を必須にする。
+実装済みの SSH 鍵操作では、開発ユーザーのログイン、登録、一覧、他ユーザーからの不可視・削除拒否、所有者による削除までを確認する。
+VM・公開・Operation など未実装の操作はこの E2E の対象に含めない。
+`pnpm run check` は E2E の型・lint・依存方向まで確認し、実プロセスでの受入検証は `pnpm run test:e2e` で行う。
 
 初期に検証する流れ（括弧内は [PRD](../docs/PRD.md) の完成条件）:
 

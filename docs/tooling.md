@@ -77,7 +77,7 @@ Node のツールは workspace で共用し、Go は独立した module とし�
 
 公式リリース・npm registry・スキーマで確認した。
 
-- Biome: 2.5.15。[設定リファレンス](https://biomejs.dev/reference/configuration/)、[固定スキーマ](https://biomejs.dev/schemas/2.5.15/schema.json)。
+- Biome: 2.6.3。[設定リファレンス](https://biomejs.dev/reference/configuration/)、スキーマはインストール済み CLI の `node_modules/@biomejs/biome/configuration_schema.json` を参照する。
 - golangci-lint: 2.14.0。[設定リファレンス](https://golangci-lint.run/docs/configuration/file/)、[固定スキーマ](https://raw.githubusercontent.com/golangci/golangci-lint/v2.14.0/jsonschema/golangci.jsonschema.json)。
 - TypeScript: 7.0.2。Playwright: 1.63.0。dependency-cruiser: 18.5.0。SWC: 1.16.13。
 - Node.js: 26。pnpm: 12.9.1 を packageManager に固定。
@@ -98,6 +98,8 @@ SWC parser は dependency-cruiser 18.5.0 で提供されるが非推奨のため
 Biome は8ルール群をそれぞれ `"error"` にする。
 最新スキーマではこの指定だけで各群の全ルールが有効になる。nursery も含める。
 `preset: "all"` だけでは nursery が含まれないため、この指定を使う。
+E2E は Node.js 上で実行するため、`e2e/biome.json` では Node.js 組み込みモジュール禁止と Qwik の
+lexical-scope ルールだけを対象外にし、Playwright とテストのルールを有効にする。
 ルールの上書きは lint の方針に従い、子設定ではなくルートで行う。
 設定済みの全 domain を `all` にして、依存パッケージからの自動推定に頼らず有効化する。
 

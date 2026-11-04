@@ -3,6 +3,7 @@ package identity_test
 import (
 	"crypto/ed25519"
 	"crypto/rand"
+	"encoding/binary"
 	"errors"
 	"strings"
 	"testing"
@@ -30,6 +31,9 @@ func TestNewSSHPublicKey(t *testing.T) {
 	t.Parallel()
 
 	valid := ed25519Blob(t)
+	invalidKeyLength := append([]byte(nil), valid...)
+	keyLengthOffset := 4 + len(identity.AlgorithmEd25519)
+	binary.BigEndian.PutUint32(invalidKeyLength[keyLengthOffset:keyLengthOffset+4], 0)
 
 	tests := []struct {
 		name      string
@@ -66,6 +70,12 @@ func TestNewSSHPublicKey(t *testing.T) {
 			name:      "declared ed25519 but truncated",
 			algorithm: identity.AlgorithmEd25519,
 			blob:      valid[:20],
+			wantErr:   identity.ErrMalformedKey,
+		},
+		{
+			name:      "declared key data length is invalid",
+			algorithm: identity.AlgorithmEd25519,
+			blob:      invalidKeyLength,
 			wantErr:   identity.ErrMalformedKey,
 		},
 		{

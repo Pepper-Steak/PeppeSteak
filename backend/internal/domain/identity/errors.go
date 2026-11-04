@@ -10,6 +10,12 @@ var (
 	ErrSSHKeyNotFound = errors.New("identity: ssh key not found")
 	// ErrDuplicateSSHKey は利用者が同じ公開鍵を登録済みであることを示す。
 	ErrDuplicateSSHKey = errors.New("identity: ssh key already registered")
+	// ErrInvalidSSHKeyID は公開鍵 ID が空であることを示す。
+	ErrInvalidSSHKeyID = errors.New("identity: invalid ssh key id")
+	// ErrDuplicateSSHKeyID は利用者が同じ公開鍵 ID を登録済みであることを示す。
+	ErrDuplicateSSHKeyID = errors.New("identity: ssh key id already registered")
+	// ErrInvalidSSHPublicKey は公開鍵が未設定または不正であることを示す。
+	ErrInvalidSSHPublicKey = errors.New("identity: invalid ssh public key")
 	// ErrFingerprintTaken は他の利用者が同じ公開鍵を登録済みであることを示す。
 	ErrFingerprintTaken = errors.New("identity: ssh key fingerprint already taken")
 	// ErrInvalidSSHKeyName は公開鍵の名前が空か長すぎることを示す。

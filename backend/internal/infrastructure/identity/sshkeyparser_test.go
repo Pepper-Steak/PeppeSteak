@@ -10,6 +10,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/identity"
 	infra "github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/identity"
@@ -47,6 +48,11 @@ func TestSSHKeyParser(t *testing.T) {
 
 	edLine := authorizedKey(t, edPub)
 	edFields := strings.Fields(edLine)
+	const contractKeyLimit = 2048
+	japaneseCommentLine := edLine + " " + strings.Repeat("あ", 781-utf8.RuneCountInString(edLine)-1)
+	if len(japaneseCommentLine) <= 2048 {
+		t.Fatalf("Japanese comment test input is only %d bytes", len(japaneseCommentLine))
+	}
 
 	privateBlock, err := ssh.MarshalPrivateKey(edPriv, "")
 	if err != nil {
@@ -62,6 +68,11 @@ func TestSSHKeyParser(t *testing.T) {
 		{
 			name:    "ed25519 with comment and spaces",
 			input:   "  " + edLine + " me@laptop \n",
+			wantErr: nil,
+		},
+		{
+			name:    "comment containing private key wording",
+			input:   edLine + " PRIVATE KEY backup",
 			wantErr: nil,
 		},
 		{
@@ -111,6 +122,16 @@ func TestSSHKeyParser(t *testing.T) {
 			name:    "too long",
 			input:   edLine + " " + strings.Repeat("a", 3000),
 			wantErr: domain.ErrMalformedKey,
+		},
+		{
+			name:    "too long with trailing whitespace",
+			input:   edLine + strings.Repeat(" ", contractKeyLimit+1-utf8.RuneCountInString(edLine)),
+			wantErr: domain.ErrMalformedKey,
+		},
+		{
+			name:    "japanese comment at character limit",
+			input:   japaneseCommentLine,
+			wantErr: nil,
 		},
 	}
 

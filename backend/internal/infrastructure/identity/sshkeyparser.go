@@ -5,13 +5,14 @@ package identity
 import (
 	"encoding/base64"
 	"strings"
+	"unicode/utf8"
 
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/identity"
 	"golang.org/x/crypto/ssh"
 )
 
-// maxAuthorizedKeyLength は入力の長さを制限する。Ed25519 の1行は約100バイトである。
-const maxAuthorizedKeyLength = 2048
+// maxAuthorizedKeyCharacters は OpenAPI の maxLength と同じく Unicode 文字数で入力長を制限する。
+const maxAuthorizedKeyCharacters = 2048
 
 // SSHKeyParser は golang.org/x/crypto/ssh を使い、.pub ファイルの1行を解析する。
 type SSHKeyParser struct{}
@@ -20,14 +21,18 @@ type SSHKeyParser struct{}
 // 宣言された種別と鍵データを照合し、ssh-ed25519 と宣言しながら
 // 別の種別の鍵データを含む行は拒否する。
 func (SSHKeyParser) Parse(authorizedKey string) (domain.SSHPublicKey, error) {
+	if utf8.RuneCountInString(authorizedKey) > maxAuthorizedKeyCharacters {
+		return domain.SSHPublicKey{}, domain.ErrMalformedKey
+	}
+
 	text := strings.TrimSpace(authorizedKey)
 
-	if strings.Contains(text, "PRIVATE KEY") {
+	if isPrivateKeyPEM(text) {
 		return domain.SSHPublicKey{}, domain.ErrPrivateKey
 	}
 
 	// 1行だけを受け付け、command="..." などの authorized_keys オプションは拒否する。
-	if text == "" || len(text) > maxAuthorizedKeyLength || strings.ContainsAny(text, "\r\n") {
+	if text == "" || strings.ContainsAny(text, "\r\n") {
 		return domain.SSHPublicKey{}, domain.ErrMalformedKey
 	}
 
@@ -53,4 +58,10 @@ func (SSHKeyParser) Parse(authorizedKey string) (domain.SSHPublicKey, error) {
 	}
 
 	return domain.NewSSHPublicKey(parsed.Type(), parsed.Marshal())
+}
+
+func isPrivateKeyPEM(text string) bool {
+	firstLine, _, _ := strings.Cut(text, "\n")
+
+	return strings.HasPrefix(firstLine, "-----BEGIN ") && strings.HasSuffix(firstLine, "PRIVATE KEY-----")
 }

@@ -83,27 +83,28 @@ func (s *Service) RegisterSSHKey(
 	}
 
 	keyID := s.ids.NewSSHKeyID()
+	var registeredKey SSHKeyView
 
 	err = s.update(ctx, caller, func(user *domain.User) error {
-		return user.AddSSHKey(keyID, name, publicKey, s.clock.Now())
+		err := user.AddSSHKey(keyID, name, publicKey, s.clock.Now())
+		if err != nil {
+			return err
+		}
+
+		for _, key := range user.SSHKeys() {
+			if key.ID() == keyID {
+				registeredKey = toView(key)
+				return nil
+			}
+		}
+
+		return errors.New("added ssh key was not found in user")
 	})
 	if err != nil {
 		return SSHKeyView{}, err
 	}
 
-	// 保存された内容を応答に反映するため、読み直す。
-	user, err := s.findUser(ctx, caller)
-	if err != nil {
-		return SSHKeyView{}, err
-	}
-
-	for _, key := range user.SSHKeys() {
-		if key.ID() == keyID {
-			return toView(key), nil
-		}
-	}
-
-	return SSHKeyView{}, apperror.NotFound("ssh_key.not_found")
+	return registeredKey, nil
 }
 
 // DeleteSSHKey は呼び出し元の公開鍵を削除する。他の利用者の鍵 ID は、

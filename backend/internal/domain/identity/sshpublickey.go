@@ -4,15 +4,19 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/base64"
+	"encoding/binary"
 )
 
 // AlgorithmEd25519 は受け付ける唯一の SSH 鍵アルゴリズムを表す（F-13）。
 const AlgorithmEd25519 = "ssh-ed25519"
 
 const (
-	// SSH のバイナリ形式は文字列 "ssh-ed25519"（4+11バイト）と鍵（4+32バイト）。
-	ed25519BlobLength = 51
-	fingerprintPrefix = "SHA256:"
+	sshLengthPrefixSize    = 4
+	ed25519PublicKeyLength = 32
+	ed25519KeyLengthOffset = sshLengthPrefixSize + len(AlgorithmEd25519)
+	ed25519KeyDataOffset   = ed25519KeyLengthOffset + sshLengthPrefixSize
+	ed25519BlobLength      = ed25519KeyDataOffset + ed25519PublicKeyLength
+	fingerprintPrefix      = "SHA256:"
 )
 
 // ed25519BlobPrefix は Ed25519 鍵データの先頭にあるアルゴリズム名のバイナリ表現を返す。
@@ -34,7 +38,8 @@ func NewSSHPublicKey(algorithm string, blob []byte) (SSHPublicKey, error) {
 		return SSHPublicKey{}, ErrUnsupportedKeyType
 	}
 
-	if len(blob) != ed25519BlobLength || !bytes.HasPrefix(blob, ed25519BlobPrefix()) {
+	if len(blob) != ed25519BlobLength || !bytes.HasPrefix(blob, ed25519BlobPrefix()) ||
+		binary.BigEndian.Uint32(blob[ed25519KeyLengthOffset:ed25519KeyDataOffset]) != ed25519PublicKeyLength {
 		return SSHPublicKey{}, ErrMalformedKey
 	}
 

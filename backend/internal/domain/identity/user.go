@@ -91,17 +91,30 @@ func (u User) SSHKeys() []SSHKey { return slices.Clone(u.keys) }
 
 // AddSSHKey は公開鍵を登録する。同じ利用者に同じ鍵を重複登録できない。
 func (u *User) AddSSHKey(id SSHKeyID, name string, key SSHPublicKey, now time.Time) error {
+	if id == "" {
+		return ErrInvalidSSHKeyID
+	}
+
+	if key.Fingerprint() == "" {
+		return ErrInvalidSSHPublicKey
+	}
+
 	if n := utf8.RuneCountInString(name); n == 0 || n > maxSSHKeyNameRunes {
 		return ErrInvalidSSHKeyName
 	}
 
 	for _, existing := range u.keys {
+		if existing.ID() == id {
+			return ErrDuplicateSSHKeyID
+		}
+
 		if existing.key.Fingerprint() == key.Fingerprint() {
 			return ErrDuplicateSSHKey
 		}
 	}
 
-	u.keys = append(u.keys, SSHKey{id: id, name: name, key: key, createdAt: now})
+	keys := slices.Clone(u.keys)
+	u.keys = append(keys, SSHKey{id: id, name: name, key: key, createdAt: now})
 
 	return nil
 }
@@ -113,7 +126,7 @@ func (u *User) RemoveSSHKey(id SSHKeyID) error {
 		return ErrSSHKeyNotFound
 	}
 
-	u.keys = slices.Delete(u.keys, index, index+1)
+	u.keys = slices.Delete(slices.Clone(u.keys), index, index+1)
 
 	return nil
 }

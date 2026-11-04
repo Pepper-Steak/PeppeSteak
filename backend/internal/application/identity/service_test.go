@@ -92,6 +92,38 @@ func (r *memoryRepository) Save(_ context.Context, user domain.User) error {
 	return nil
 }
 
+type deleteKeyAfterSaveRepository struct {
+	domain.Repository
+	keyID domain.SSHKeyID
+}
+
+func (r deleteKeyAfterSaveRepository) Save(ctx context.Context, user domain.User) error {
+	err := r.Repository.Save(ctx, user)
+	if err != nil {
+		return err
+	}
+
+	for _, key := range user.SSHKeys() {
+		if key.ID() != r.keyID {
+			continue
+		}
+
+		persisted, err := r.Repository.FindByID(ctx, user.ID())
+		if err != nil {
+			return err
+		}
+
+		err = persisted.RemoveSSHKey(r.keyID)
+		if err != nil {
+			return err
+		}
+
+		return r.Repository.Save(ctx, persisted)
+	}
+
+	return nil
+}
+
 // fakeParser は登録済みの文字列だけを受け付け、それ以外は失敗させる。
 type fakeParser struct {
 	keys map[string]domain.SSHPublicKey
@@ -114,9 +146,15 @@ type fixedClock struct{ now time.Time }
 
 func (c fixedClock) Now() time.Time { return c.now }
 
-type sequentialIDs struct{ next int }
+type sequentialIDs struct {
+	mu   sync.Mutex
+	next int
+}
 
 func (g *sequentialIDs) NewSSHKeyID() domain.SSHKeyID {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+
 	g.next++
 
 	return domain.SSHKeyID(fmt.Sprintf("key-%d", g.next))
@@ -221,6 +259,40 @@ func TestRegisterAndListSSHKeys(t *testing.T) {
 	others, err := env.service.ListSSHKeys(context.Background(), env.bob)
 	if err != nil || len(others) != 0 {
 		t.Fatalf("bob must not see alice's keys: %+v, err = %v", others, err)
+	}
+}
+
+func TestRegisterSSHKeyReturnsSavedKeyAfterConcurrentDeletion(t *testing.T) {
+	t.Parallel()
+
+	key := newPublicKey(t)
+	parser := fakeParser{keys: map[string]domain.SSHPublicKey{"k": key}, errs: nil}
+	env := newFixture(t, parser)
+	service := app.NewService(
+		deleteKeyAfterSaveRepository{Repository: env.repo, keyID: "key-1"},
+		parser,
+		fixedClock{now: time.Date(2026, 10, 26, 9, 0, 0, 0, time.UTC)},
+		&sequentialIDs{},
+	)
+
+	view, err := service.RegisterSSHKey(context.Background(), env.alice, "laptop", "k")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	wantCreatedAt := time.Date(2026, 10, 26, 9, 0, 0, 0, time.UTC)
+	if view.ID != "key-1" || view.Name != "laptop" || view.Fingerprint != key.Fingerprint() ||
+		!view.CreatedAt.Equal(wantCreatedAt) {
+		t.Fatalf("view = %+v", view)
+	}
+
+	user, err := env.repo.FindByID(context.Background(), domain.UserID(env.alice.UserID))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if len(user.SSHKeys()) != 0 {
+		t.Fatal("the test repository should remove the key after the successful save")
 	}
 }
 
@@ -350,6 +422,30 @@ func TestDeleteSSHKeyByOwner(t *testing.T) {
 	listed, err := env.service.ListSSHKeys(context.Background(), env.alice)
 	if err != nil || len(listed) != 0 {
 		t.Fatalf("listed = %+v, err = %v", listed, err)
+	}
+}
+
+func TestDeleteSSHKeyWithRepeatedConflictsPreservesStoredKey(t *testing.T) {
+	t.Parallel()
+
+	parser := fakeParser{keys: map[string]domain.SSHPublicKey{"k": newPublicKey(t)}, errs: nil}
+	env := newFixture(t, parser)
+
+	view, err := env.service.RegisterSSHKey(context.Background(), env.alice, "laptop", "k")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	env.repo.conflictsLeft = 100
+	err = env.service.DeleteSSHKey(context.Background(), env.alice, view.ID)
+	requireKind(t, err, apperror.KindConflict, "request.concurrent_update")
+
+	listed, err := env.service.ListSSHKeys(context.Background(), env.alice)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(listed) != 1 || listed[0].ID != view.ID {
+		t.Fatalf("stored keys after failed delete = %+v, want key %q", listed, view.ID)
 	}
 }
 
