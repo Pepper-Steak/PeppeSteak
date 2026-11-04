@@ -15,7 +15,7 @@ IX3315（ルータ）
 管理ホスト（PowerEdge T110 II / E3-1270 v2 / 32GB / 借用、D-38）
 ├─ 管理 VM（新設）
 │  ├─ Caddy
-│  ├─ 管理 UI + Backend API + Worker + 照会専用入口 + ホスト鍵の受付口
+│  ├─ 管理 UI + Backend API + Worker + 照会専用入口 + VM 向けの受付口
 │  └─ 管理 DB（SQLite）
 ├─ 踏み台 VM（新設）
 │  └─ OpenSSH
@@ -78,14 +78,14 @@ D-45 に従い、各用途の全対象で公開できる CPU 機能をすべて�
 | 回線 | IPv4 のポート転送ができる公開 IPv4。固定でなくてもよく、DDNS で追従する |
 | ホスト | Proxmox VE。管理 VM・踏み台 VM を置くホストと、借り手の VM を置く提供ホスト |
 | DNS | Route 53 で管理するドメイン（D-03） |
-| ログイン | OIDC に対応した外部 IdP（D-09） |
+| ログイン | 外部 IdP。初期版は Google（OIDC）と GitHub（GitHub App）（D-09、D-77） |
 
 自宅の IX3315 の設定は、この要件を満たす参考例として扱う。
 管理ホストの外からの死活監視と通知は要件に含めない（D-50）。環境側で置く場合の候補は Q-30。
 初期版では、将来の自動化を妨げないよう次の形にする（設計の提案）。
 
 - 環境ごとに異なる値は、コードに書かず、起動設定か管理 DB に置く。
-  - 起動設定: ドメイン、公開の URL のポート、ACME の発行元、借り手用サブネットと IP の範囲、ホスト鍵の受付口の URL、踏み台の公開名とポート、IdP、既存のサービスへの転送（名前と転送先）。
+  - 起動設定: ドメイン、公開の URL のポート、ACME の発行元、借り手用サブネットと IP の範囲、VM 向けの受付口の URL、踏み台の公開名とポート、IdP（クライアント ID・コールバック URL・GitHub App の ID、D-77）、既存のサービスへの転送（名前と転送先）。
   - 管理 DB: 提供ホストの接続先と貸出容量、テンプレート（貸し手が画面で登録する）。
 - 構築の道具（将来の IaC）が扱うのは、動かない基盤だけにする。
   - 道具が扱うもの: ゾーンの固定のレコード、IAM、Proxmox の bridge と API token、テンプレート、管理 VM・踏み台 VM。
@@ -120,7 +120,7 @@ D-70〜D-72 に従う。開発中にチームが更新し、本番とは名前�
 - 入れ子の Proxmox は貸し手が作り、チームに root を渡す。本番の Worker の token からは見えない（D-60）。入れ子の分は 8100 の貸出容量から除く。
 - 入れ子の Proxmox の NIC は、中の VM の MAC を通せるよう、提供ホストの側で MAC の制限を掛けない。
 - 管理 UI は `https://stg.iaas.tukushityann.net:8443`、試験用の公開名は `*.stg.iaas.tukushityann.net`。証明書は Caddy の内部 CA で発行する。
-- Route 53 の IAM ユーザー（`*.stg.iaas.tukushityann.net` の CNAME だけ）、IdP のクライアント、Proxmox の token は検証用に別に発行する。管理 DB には試験用のデータだけを置く。
+- Route 53 の IAM ユーザー（`*.stg.iaas.tukushityann.net` の CNAME だけ）、IdP のクライアント、Proxmox の token は検証用に別に発行する。検証用の Google Cloud のプロジェクトと GitHub App は開発チームで持ち、GitHub App は Pepper-Steak の GitHub の Org に置く（D-77）。管理 DB には試験用のデータだけを置く。
 - チームは TCP 2222 から、[更新の手順](#更新の手順)と同じ手順で更新する。入れ子の Proxmox の管理画面へは、検証用の管理 VM を経由した SSH の転送で入る。
 - 実機との違い（CPU のモデルなど）と ACME の実際の発行は、公開前に本番で専用の貸出・VM・公開名を使って確かめる。公開と解除を繰り返すときは Let's Encrypt の staging を使う。
 
@@ -149,9 +149,10 @@ D-70〜D-72 に従う。開発中にチームが更新し、本番とは名前�
 
 - 貸し手は、Cloud-Init に対応した Linux テンプレートと VM サイズを用意する（Q-07）。クラスタ化しないので、テンプレートは提供ホストごとに同じ定義で用意する。
 - テンプレートの CPU type は [VM の CPU 機能](#vm-の-cpu-機能) に従い、提供ホスト3台で同じ定義を参照する（D-45・Q-29）。
-- Backend は、検証済みの Ed25519 公開鍵と静的な IP を Cloud-Init で渡す。
+- Backend は、検証済みの Ed25519 公開鍵（個人の貸出なら本人、組織なら作成時に所属の有効なメンバー全員のもの）と静的な IP を、Cloud-Init で渡す（D-81）。OS アカウントは全員で1つを共有する。
 - IP は借り手用サブネットの専用範囲から割り当て、DHCP の範囲と重ねない。割当・予備・冷却・解放は割当台帳で追跡する（D-15、D-18）。
 - テンプレートの sshd は公開鍵認証だけを受け付け、`PubkeyAcceptedAlgorithms ssh-ed25519` とする。設定はテンプレートの OpenSSH の版で検証する。
+- テンプレートには鍵の照会（D-81）を入れておく。手順は [鍵の照会](#鍵の照会)。
 - SSH のホスト鍵は VM ごとに生成し、テンプレートに残さない。
 - VM サイズには NIC の `rate` とディスクの上限を含め、Worker が作成時に設定して照合で直す（D-66）。値は Q-07。
 
@@ -159,9 +160,19 @@ D-70〜D-72 に従う。開発中にチームが更新し、本番とは名前�
 
 - テンプレートの `/etc/cloud/cloud.cfg.d/` に、受付口の URL を固定した `phone_home` の設定を置き、`post` は `pub_key_ed25519` と `instance_id` に絞る（D-16）。
 - URL は公開名ではなく、管理 VM の管理サービス VLAN の IP を使う。IX の NAT を通ると送信元 IP が変わり、VM を特定できなくなるため。VLAN 間は NAT せずにルーティングする。
-- 受付口は、送信元 IP が「初回起動待ち」の VM に割り当てた IP のときだけ、1回だけ受け付ける。送信元 IP は Proxmox Firewall の `ipfilter` で詐称できない。
+- VM 向けの受付口は、送信元 IP が「初回起動待ち」の VM に割り当てた IP のときだけ、1回だけ受け付ける。送信元 IP は Proxmox Firewall の `ipfilter` で詐称できない。
 - 受け取れなかった VM の扱い（接続を止めるか、警告付きで許すか）と再送の手段は Q-21。
 - [cloud-init の Phone Home](https://docs.cloud-init.io/en/latest/reference/modules.html)。Proxmox の upload API は `iso`・`vztmpl`・`import` だけを受け付け、VM ごとの snippet は置けない。
+
+### 鍵の照会
+
+D-81 に従い、テンプレートに次を入れる。照会がオフの VM には受付口が何も返さないので、テンプレートは1種類でよい。
+
+- sshd の設定: `AuthorizedKeysCommand <照会のスクリプト> %u %f` と、`AuthorizedKeysCommandUser <照会だけに使う権限のないユーザー>`。
+- 照会のスクリプト: VM 向けの受付口へ fingerprint を送り、返った行をそのまま出す。5秒で打ち切り、失敗したら何も出さない。sshd はそのとき VM の中の `authorized_keys` だけで判断する。
+- 受付口の URL は、ホスト鍵の受け取りと同じく管理 VM の管理サービス VLAN の IP とする。
+- sshd は、スクリプトとその親ディレクトリが root の所有で、他から書き込めないことを求める。テンプレートの OS ごとに実機で確かめる（Q-07）。
+- [sshd_config の AuthorizedKeysCommand](https://man.openbsd.org/sshd_config#AuthorizedKeysCommand)。
 
 ## 公開入口と HTTPS
 
@@ -226,6 +237,22 @@ D-25 により、`iaas.tukushityann.net` の配下ではない既存のサービ
 }
 ```
 
+## IdP の登録
+
+D-77・D-80 に従い、構築時に貸し手が自分の個人アカウントで登録する。検証環境の分は開発チームで別に登録し、GitHub App は Pepper-Steak の GitHub の Org に置く。
+
+| IdP | 登録するもの | 設定 |
+| --- | --- | --- |
+| Google | Google Cloud のプロジェクトと、種類が「ウェブ アプリケーション」の OAuth クライアント | 承認済みのリダイレクト URI は Google 用のコールバック URL だけ。スコープは `openid` と `profile`。同意画面は外部向け・本番の公開ステータス |
+| GitHub | public（Any account）の GitHub App | Callback URL は GitHub 用のコールバック URL だけ。権限は Organization の Members の読み取りだけ。Webhook の Active・device flow・インストール時の利用者の認可は無効、Expire user authorization tokens は有効のまま。GitHub の Org の同期（D-80）のため、App の秘密鍵を作る |
+
+- 作成したら、次を確かめる。
+  - App の利用者のトークンで `GET /user` が読めること。
+  - GitHub App で2つのクライアントシークレットと2つの秘密鍵を同時に有効にできること（[入れ替え](#入れ替え)の前提）。
+  - installation token の `GET /orgs/{org}/members` が、Org で公開していないメンバーも返すこと。
+- GitHub の Org 連携の組織を作る前に、その Org の owner が App をインストールし、Members の読み取りを承認する。App の権限を後から足したときも、インストール先で承認し直す必要がある。
+- クライアントシークレットと App の秘密鍵は [秘密情報](#秘密情報)の手順で credstore に置く。
+
 ## 管理 VM の配置と更新
 
 D-52・D-53 に従う。本番の管理 VM は、貸し手が自宅 LAN から手で更新する。開発中にチームが更新するのは別の検証環境とする（D-70）。
@@ -271,7 +298,9 @@ D-54〜D-56 に従う。[OWASP の Secrets Management](https://cheatsheetseries.
 | --- | --- | --- |
 | Proxmox の API token（提供ホストごと） | Worker | 1年 |
 | Route 53 用の AWS のアクセスキー | Worker | なし。年に1回入れ替える |
-| OIDC のクライアントの認証情報（`private_key_jwt` の秘密鍵かクライアントシークレット、D-09） | API | IdP による（Q-01） |
+| Google の OAuth クライアントのシークレット（D-77） | API | なし。年に1回入れ替える |
+| GitHub App のクライアントシークレット（D-77） | API | なし。年に1回入れ替える |
+| GitHub App の秘密鍵（D-80） | Worker・API | なし。年に1回入れ替える |
 | 照会専用入口の認証情報 | 照会専用入口と踏み台 | 方式と置き場は Q-05 |
 
 - `/etc/credstore/` に root だけが読めるファイルとして置き、unit の `LoadCredential=` で渡す。credentials は子プロセスに引き継がれず、他のサービスから見えない。[systemd の credentials](https://systemd.io/CREDENTIALS/)。
@@ -298,7 +327,7 @@ D-73〜D-76 に従う。[OWASP の Logging Cheat Sheet](https://cheatsheetseries
 
 | 記録 | 置き場 | 期間 |
 | --- | --- | --- |
-| アプリのログ（`log/slog` の JSON） | 管理 VM の journald。記録用の VM にも送る | 90日 |
+| アプリのログ（`log/slog` の JSON。VM の鍵の照会の記録を含む、D-81） | 管理 VM の journald。記録用の VM にも送る | 90日 |
 | 監査の記録 | 管理 DB（追記だけ）。アプリのログにも出す | 1年 |
 | IP と公開名の割当の履歴（D-67） | 管理 DB | 1年 |
 | NAPT のアクセスログ（借り手の VLAN だけ） | 記録用の VM | 90日 |
@@ -314,11 +343,11 @@ D-73〜D-76 に従う。[OWASP の Logging Cheat Sheet](https://cheatsheetseries
 
 D-66〜D-69 に従う。
 
-- 記録は、IX の NAPT のアクセスログ（借り手の VLAN の送信元だけ）と、製品が残す IP と公開名の割当の履歴。NAPT のアクセスログは記録用の VM に90日、割当の履歴は管理 DB に1年残す（[ログと記録](#ログと記録)）。
+- 記録は、IX の NAPT のアクセスログ（借り手の VLAN の送信元だけ）、製品が残す IP と公開名の割当の履歴、VM の鍵の照会の記録。NAPT のアクセスログと鍵の照会の記録は90日、割当の履歴は管理 DB に1年残す（[ログと記録](#ログと記録)）。
 - 外向きの接続を記録していることは、利用案内で借り手に知らせる。
 
 1. 苦情に書かれた時刻（時差に注意する）、公開 IP、宛先、送信元のポートか URL を確かめる。
-2. NAPT のアクセスログから内部の IP を引き、製品の IP の割当の履歴で VM と借り手を特定する。URL なら、公開名の履歴で貸出を特定する。
+2. NAPT のアクセスログから内部の IP を引き、製品の IP の割当の履歴で VM と借り手を特定する。URL なら、公開名の履歴で貸出を特定する。組織の VM なら、アプリのログにある鍵の照会の記録（D-81）で、その時刻の前後にどのメンバーの鍵が使われたかを確かめる。
 3. 貸出を一時停止する（D-68）。公開・踏み台からの接続・VM が止まり、ディスクと公開名は残る。
 4. 借り手に連絡し、結果に応じて再開するか、貸出を終了する。
 
@@ -329,7 +358,7 @@ D-66〜D-69 に従う。
 | 管理 DB | 借り手、貸出、割当台帳、SSH 公開鍵、提供ホスト、VM とホスト鍵、公開名、公開設定、処理履歴 |
 | Caddy | 証明書・秘密鍵・ACME アカウント。設定は管理 DB から再生成できる |
 | 踏み台 | 構築設定、SSH ホスト鍵、照会専用入口の認証情報。借り手の鍵と許可は持たない |
-| 構築設定と秘密情報 | 起動設定、Proxmox の API token、OIDC のクライアント情報、Worker の AWS 認証情報 |
+| 構築設定と秘密情報 | 起動設定、Proxmox の API token、IdP のクライアント情報、Worker の AWS 認証情報 |
 | 借り手の VM | 仮想ディスクのバックアップ。管理 DB とは別に行う（Q-09） |
 
 - SQLite はオンラインバックアップなど、整合性を保てる方法で保存する。保存先・頻度・保存期間は Q-09。
