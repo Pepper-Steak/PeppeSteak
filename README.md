@@ -19,7 +19,7 @@ DNS は Route 53 で完結させ、公開・解除では Worker が公開名の 
 | [構想・初期スコープ](docs/PRD.md) | 誰に何を提供するか、初期機能、完成条件 |
 | [前提と決定の記録](docs/decisions.md) | 事実・決定・不採用案・未決事項。状態の正本 |
 | [アーキテクチャ全体](docs/architecture/architecture.md) | 構成、リソース、処理の流れ、公開名と DNS |
-| [インフラ構成](docs/architecture/infrastructure.md) | 配置、貸出容量、提供ホストの準備、検証環境、HTTPS、管理 VM の配置と更新、秘密情報、ログと記録、悪用への対応、保存・復旧、再起動と停電、停止の影響 |
+| [インフラ構成](docs/architecture/infrastructure.md) | 配置、貸出容量、提供ホストの準備、検証環境、HTTPS、IdP の登録、管理 VM の配置と更新、秘密情報、ログと記録、悪用への対応、保存・復旧、再起動と停電、停止の影響 |
 | [ネットワーク構成](docs/architecture/network.md) | VLAN、通信制御、Proxmox Firewall、踏み台 |
 | [バックエンド](docs/architecture/backend.md) | API、Worker、照会専用入口、外部製品との連携 |
 | [フロントエンド](docs/architecture/frontend.md) | 画面、接続案内、状態の表示 |
