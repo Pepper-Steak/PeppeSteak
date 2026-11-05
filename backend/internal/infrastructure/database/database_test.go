@@ -32,17 +32,17 @@ func TestMigrateBacksUpBeforeChangingExistingData(t *testing.T) {
 		"0001_init.sql":   first["0001_init.sql"],
 		"0002_change.sql": &fstest.MapFile{Data: []byte("ALTER TABLE entries ADD COLUMN note TEXT;")},
 	}
-	backupPath := path + ".before-test-0002_change.sql.db"
-	partialBackupPath := filepath.Join(
-		filepath.Dir(backupPath),
-		"."+filepath.Base(backupPath)+".tmp-interrupted",
-	)
-	if err = os.WriteFile(partialBackupPath, []byte("partial"), 0o600); err != nil {
-		t.Fatal(err)
-	}
 	if err = database.Migrate(ctx, db, "test", second); err != nil {
 		t.Fatal(err)
 	}
+	backups, err := filepath.Glob(path + ".before-test-0002_change.sql-*.db")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(backups) != 1 {
+		t.Fatalf("migration backups = %v, want one backup", backups)
+	}
+	backupPath := backups[0]
 
 	backup, err := database.Open(ctx, backupPath)
 	if err != nil {
@@ -173,6 +173,16 @@ func TestMigrateRejectsUnknownAndFailedVersions(t *testing.T) {
 		t.Fatal("older binary accepted an unknown failed migration scope")
 	}
 	if _, err = db.ExecContext(ctx, "DELETE FROM schema_migration_failures WHERE scope = 'future'"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = db.ExecContext(ctx, `INSERT INTO schema_migration_attempts (scope, name, generation)
+		VALUES ('future', '0001_init.sql', 'generation')`); err != nil {
+		t.Fatal(err)
+	}
+	if err = database.Migrate(ctx, db, "test", first); err == nil {
+		t.Fatal("older binary accepted an unknown migration attempt scope")
+	}
+	if _, err = db.ExecContext(ctx, "DELETE FROM schema_migration_attempts WHERE scope = 'future'"); err != nil {
 		t.Fatal(err)
 	}
 

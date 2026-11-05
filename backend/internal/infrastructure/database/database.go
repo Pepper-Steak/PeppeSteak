@@ -3,7 +3,9 @@ package database
 
 import (
 	"context"
+	"crypto/rand"
 	"database/sql"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -72,10 +74,13 @@ func Migrate(ctx context.Context, db *sql.DB, scope string, migrations fs.FS) er
 		return err
 	}
 	pending, err := pendingMigrations(ctx, db, scope, migrations)
-	if err != nil || len(pending) == 0 {
+	if err != nil {
 		return err
 	}
-	err = backupBeforeMigration(ctx, db, scope, pending[len(pending)-1])
+	if len(pending) == 0 {
+		return finishMigrationAttempt(ctx, db, scope)
+	}
+	_, err = beginMigrationAttempt(ctx, db, scope, pending[0])
 	if err != nil {
 		return err
 	}
@@ -85,7 +90,7 @@ func Migrate(ctx context.Context, db *sql.DB, scope string, migrations fs.FS) er
 			return err
 		}
 	}
-	return nil
+	return finishMigrationAttempt(ctx, db, scope)
 }
 
 func ensureMigrationTables(ctx context.Context, db *sql.DB) error {
@@ -104,6 +109,14 @@ func ensureMigrationTables(ctx context.Context, db *sql.DB) error {
 	)`)
 	if err != nil {
 		return fmt.Errorf("create schema_migration_failures: %w", err)
+	}
+	_, err = db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS schema_migration_attempts (
+		scope TEXT PRIMARY KEY,
+		name TEXT NOT NULL,
+		generation TEXT NOT NULL
+	)`)
+	if err != nil {
+		return fmt.Errorf("create schema_migration_attempts: %w", err)
 	}
 
 	return nil
@@ -128,6 +141,14 @@ func pendingMigrations(ctx context.Context, db *sql.DB, scope string, migrations
 	}
 	if !errors.Is(err, sql.ErrNoRows) {
 		return nil, fmt.Errorf("check failed migration scopes: %w", err)
+	}
+	err = db.QueryRowContext(ctx, `SELECT scope FROM schema_migration_attempts WHERE scope <> ? LIMIT 1`, scope).
+		Scan(&unknownScope)
+	if err == nil {
+		return nil, fmt.Errorf("database has unknown migration attempt scope %s", unknownScope)
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return nil, fmt.Errorf("check migration attempt scopes: %w", err)
 	}
 	names, err := fs.Glob(migrations, "*.sql")
 	if err != nil {
@@ -206,18 +227,96 @@ func applyMarkedMigration(ctx context.Context, db *sql.DB, scope string, migrati
 	return nil
 }
 
-func backupBeforeMigration(ctx context.Context, db *sql.DB, scope, version string) error {
+func beginMigrationAttempt(ctx context.Context, db *sql.DB, scope, name string) (string, error) {
+	var generation string
+	var attemptName string
+	err := db.QueryRowContext(ctx,
+		`SELECT name, generation FROM schema_migration_attempts WHERE scope = ?`, scope,
+	).Scan(&attemptName, &generation)
+	if err == nil {
+		databasePath, pathErr := mainDatabasePath(ctx, db)
+		if pathErr != nil {
+			return "", pathErr
+		}
+		if databasePath == "" {
+			return "", nil // in-memory test database
+		}
+
+		backupPath := migrationBackupPath(databasePath, scope, attemptName, generation)
+		if _, err = os.Stat(backupPath); err != nil {
+			return "", fmt.Errorf("find migration backup %s: %w", backupPath, err)
+		}
+
+		return backupPath, nil
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return "", fmt.Errorf("find migration attempt for %s: %w", scope, err)
+	}
+
+	databasePath, err := mainDatabasePath(ctx, db)
+	if err != nil {
+		return "", err
+	}
+	generation, err = newMigrationGeneration()
+	if err != nil {
+		return "", fmt.Errorf("create migration generation for %s: %w", scope, err)
+	}
+	backupPath := ""
+	if databasePath != "" {
+		backupPath = migrationBackupPath(databasePath, scope, name, generation)
+		err = createMigrationBackup(ctx, db, backupPath)
+		if err != nil {
+			return "", err
+		}
+	}
+	_, err = db.ExecContext(ctx,
+		`INSERT INTO schema_migration_attempts (scope, name, generation) VALUES (?, ?, ?)`,
+		scope,
+		name,
+		generation,
+	)
+	if err != nil {
+		return "", fmt.Errorf("record migration attempt for %s: %w", scope, err)
+	}
+
+	return backupPath, nil
+}
+
+func finishMigrationAttempt(ctx context.Context, db *sql.DB, scope string) error {
+	_, err := db.ExecContext(ctx, `DELETE FROM schema_migration_attempts WHERE scope = ?`, scope)
+	if err != nil {
+		return fmt.Errorf("finish migration attempt for %s: %w", scope, err)
+	}
+
+	return nil
+}
+
+func newMigrationGeneration() (string, error) {
+	var value [16]byte
+	_, err := rand.Read(value[:])
+	if err != nil {
+		return "", fmt.Errorf("read random generation: %w", err)
+	}
+
+	return hex.EncodeToString(value[:]), nil
+}
+
+func migrationBackupPath(databasePath, scope, name, generation string) string {
+	return databasePath + ".before-" + scope + "-" + name + "-" + generation + ".db"
+}
+
+func mainDatabasePath(ctx context.Context, db *sql.DB) (string, error) {
 	var databasePath string
 	rows, err := db.QueryContext(ctx, `PRAGMA database_list`)
 	if err != nil {
-		return fmt.Errorf("find database path: %w", err)
+		return "", fmt.Errorf("find database path: %w", err)
 	}
 	for rows.Next() {
 		var sequence int
 		var name, path string
 		if err = rows.Scan(&sequence, &name, &path); err != nil {
 			_ = rows.Close()
-			return fmt.Errorf("read database path: %w", err)
+			return "", fmt.Errorf("read database path: %w", err)
 		}
 		if name == "main" {
 			databasePath = path
@@ -225,19 +324,12 @@ func backupBeforeMigration(ctx context.Context, db *sql.DB, scope, version strin
 	}
 	if err = rows.Err(); err != nil {
 		_ = rows.Close()
-		return fmt.Errorf("find database path: %w", err)
+		return "", fmt.Errorf("find database path: %w", err)
 	}
 	if err = rows.Close(); err != nil {
-		return fmt.Errorf("close database list: %w", err)
+		return "", fmt.Errorf("close database list: %w", err)
 	}
-	if databasePath == "" {
-		return nil // in-memory test database
-	}
-
-	backupPath := databasePath + ".before-" + scope + "-" + version + ".db"
-	// The database may have been restored since this migration was first attempted.
-	// Refresh the atomic backup from the current pre-migration state before applying it.
-	return createMigrationBackup(ctx, db, backupPath)
+	return databasePath, nil
 }
 
 func createMigrationBackup(ctx context.Context, db *sql.DB, backupPath string) error {
@@ -259,7 +351,7 @@ func createMigrationBackup(ctx context.Context, db *sql.DB, backupPath string) e
 	if err != nil {
 		return fmt.Errorf("create migration backup %s: %w", backupPath, err)
 	}
-	if err = os.Rename(temporaryPath, backupPath); err != nil {
+	if err = os.Link(temporaryPath, backupPath); err != nil {
 		return fmt.Errorf("publish migration backup %s: %w", backupPath, err)
 	}
 	return nil
