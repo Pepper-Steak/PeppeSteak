@@ -1,0 +1,16 @@
+{
+  "name": "@peppesteak/github-scripts",
+  "private": true,
+  "type": "module",
+  "description": "GitHub Actions scripts for Peppesteak",
+  "scripts": {
+    "lint": "biome check . --error-on-warnings",
+    "format": "biome format --write .",
+    "typecheck": "tsc --project tsconfig.json"
+  },
+  "devDependencies": {
+    "@actions/github": "9.1.1",
+    "@octokit/openapi-webhooks-types": "12.2.0",
+    "@types/node": "26.6.6"
+  }
+}

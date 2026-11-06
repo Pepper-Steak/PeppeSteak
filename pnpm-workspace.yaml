@@ -1,7 +1,8 @@
-# frontend/e2e を同じ依存グラフとルートの lockfile で管理する。
+# frontend/e2e と GitHub Actions のスクリプトを同じ依存グラフとルートの lockfile で管理する。
 packages:
   - frontend
   - e2e
+  - .github/scripts
 
 sharedWorkspaceLockfile: true
 
