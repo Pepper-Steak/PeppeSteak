@@ -29,15 +29,17 @@ D-14（[前提と決定の記録](decisions.md)）に従う。
 | --- | --- |
 | ルート package.json | 共通の Biome / TypeScript / dependency-cruiser / SWC と全体コマンド |
 | .node-version / package.json の engines | Node.js 26 の指定 |
-| pnpm-workspace.yaml / pnpm-lock.yaml | frontend・e2e の依存解決と固定。lockfile はルートの一つだけ |
+| pnpm-workspace.yaml / pnpm-lock.yaml | frontend・e2e・.github/scripts の依存解決と固定。lockfile はルートの一つだけ |
 | frontend/package.json | ブラウザ側固有の依存と lint / format / typecheck |
 | e2e/package.json | Playwright と Node の型、受入シナリオの実行 |
+| .github/scripts/package.json | GitHub Actions から読み込むスクリプトの型の依存と lint / format / typecheck |
 | ルート biome.json | 全ルールの error 化、formatter、Git ignore の利用 |
 | frontend/biome.json | ルートを継承し、ブラウザの global を指定 |
 | e2e/biome.json | ルートを継承し、受入検証向け domain を明記 |
 | tsconfig.base.json | TypeScript の strict な共通設定 |
 | frontend/tsconfig.json | DOM の型と Frontend の対象ファイル |
 | e2e/tsconfig.json | Node の型と E2E の対象ファイル |
+| .github/scripts/tsconfig.json | Node の型除去で実行できる構文への制限と、スクリプトの対象ファイル |
 | .dependency-cruiser.json | Frontend と E2E の依存境界 |
 | ルート makefile | ワークスペース共通コマンドと Backend への委譲 |
 | backend/makefile | Go の lint / format / test / build / run |
@@ -60,6 +62,12 @@ Node のツールは workspace で共用し、Go は独立した module とし�
 - TypeScript: 7.0.2。Playwright: 1.63.0。dependency-cruiser: 18.5.0。SWC: 1.16.13。
 - Node.js: 26。pnpm: 12.9.1 を packageManager に固定。
 - Go: 1.27 系。`go.mod` は言語要件の 1.27.0 を指定し、開発・CI では最新の 1.27 patch を使う。
+- GitHub Actions のスクリプト: `actions/github-script` v9（Node 24）。型の依存は `@actions/github` 9.1.0、`@types/node` 24.19.2、`@octokit/openapi-webhooks-types` 12.2.0。
+
+`.github/scripts` の `.ts` は、`actions/github-script` が Node 24 の型除去でそのまま読み込む。ビルドと依存のインストールは行わない。
+スクリプトごとにディレクトリを分け（例: `discord-notifications/`）、workflow はその `main.ts` を読み込む。`package.json` と `tsconfig.json` は全スクリプトで共有する。
+そのため `erasableSyntaxOnly` で enum など変換が要る構文を禁じ、パッケージからは型だけを `import type` で読み込む。
+型の依存は v9 が同梱する `@actions/github` と、実行する Node の系列に合わせる。
 
 Node.js 26 は2026年10月に LTS へ移行する系列として採用する。
 [Node.js の公式スケジュール](https://github.com/nodejs/Release/blob/main/schedule.json)を参照する。

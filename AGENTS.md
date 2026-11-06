@@ -30,7 +30,7 @@
 ## 開発ツール
 
 ルート `package.json` は共通ツールと全体コマンド。
-`frontend/package.json` はブラウザ側、`e2e/package.json` は受入検証側の依存とコマンド。
+`frontend/package.json` はブラウザ側、`e2e/package.json` は受入検証側、`.github/scripts/package.json` は GitHub Actions から読み込むスクリプトの依存とコマンド。
 pnpm workspace の依存解決と lockfile はルートに一本化する。
 Biome はルートの共通設定を子設定で継承し、各子設定は実行環境の違いだけを扱う。
 Go の lint/build/test/format は `backend/makefile` と `backend/golangci.yml` が担当する。
