@@ -32,7 +32,8 @@ flowchart LR
     Borrower[借り手] -->|HTTPS| Caddy
     Borrower -->|SSH / ProxyJump| Bastion
     Visitor[公開サービスの利用者] -->|HTTPS| Caddy
-    API -->|OIDC| IdP[外部 IdP]
+    API -->|OIDC・OAuth 2.0| IdP[外部 IdP（Google・GitHub）]
+    Worker -->|GitHub の Org の同期| IdP
 
     subgraph ManagementHost[管理ホスト / PowerEdge T110 II]
         subgraph Management[管理 VM]
@@ -42,7 +43,7 @@ flowchart LR
             Worker[Worker] <--> DB
             Worker -->|Admin API / loopback| Caddy
             Lookup[照会専用入口] --> DB
-            HostKey[ホスト鍵の受付口] --> DB
+            VMGate[VM 向けの受付口] --> DB
         end
         Bastion[踏み台 VM / OpenSSH] -->|鍵の照会| Lookup
         Resolver[フルリゾルバの VM]
@@ -58,8 +59,8 @@ flowchart LR
     Caddy -->|登録したポート| VM1
     Caddy -->|登録したポート| VM2
     Caddy -->|既存のサービスの名前| Existing[既存のサービス / 10.98.38.3]
-    VM1 -->|初回起動時の phone_home| HostKey
-    VM2 -->|初回起動時の phone_home| HostKey
+    VM1 -->|phone_home・鍵の照会| VMGate
+    VM2 -->|phone_home・鍵の照会| VMGate
 
     DDNS[既存 DDNS] -->|頂点の A| R53[Route 53 / tukushityann.net]
     Worker -->|公開名の CNAME| R53
@@ -67,12 +68,12 @@ flowchart LR
 
 | 部分 | 責任 |
 | --- | --- |
-| 管理 UI | 紹介ページ、貸し手の登録・割当・終了、借り手の VM・公開の操作、状態と進捗の表示、貸し手への要対応の表示 |
+| 管理 UI | 紹介ページ、貸し手の登録・割当・終了、組織の申請と管理、借り手の VM・公開の操作、状態と進捗の表示、貸し手への要対応の表示 |
 | Backend API | ログイン、対象単位の認可、上限・期限・入力の検証、依頼の永続化 |
-| Worker | Proxmox・Caddy・Route 53 への反映、結果の確認、再試行、期限の検出 |
-| 管理 DB | 借り手、貸出、割当台帳、提供ホスト、VM、公開名、公開設定、処理履歴 |
-| 照会専用入口 | 踏み台からの鍵の照会に応じ、その時点の貸出状態から許可を返す |
-| ホスト鍵の受付口 | 借り手の VM が初回起動時に送る SSH ホスト公開鍵を受け取る（D-16） |
+| Worker | Proxmox・Caddy・Route 53 への反映、結果の確認、再試行、期限の検出、GitHub の Org の同期（D-80） |
+| 管理 DB | 利用者、組織、貸出、割当台帳、提供ホスト、VM、公開名、公開設定、処理履歴 |
+| 照会専用入口 | 踏み台からの鍵の照会に応じ、その時点の貸出と組織の所属から許可を返す |
+| VM 向けの受付口 | 借り手の VM が初回起動時に送る SSH ホスト公開鍵を受け取り（D-16）、VM の sshd からのログインのたびの鍵の照会に答える（D-81） |
 | Caddy | 管理 UI・公開サービス・既存のサービス（D-25）の TLS 終端、証明書の取得・更新、転送 |
 | 踏み台 | 借り手の SSH 認証と、自分の VM の 22番への転送だけを許可する。状態を持たない |
 | Proxmox | VM・ディスク・NIC と、VM の NIC ごとの Firewall |
@@ -103,7 +104,8 @@ xygame.iaas.tukushityann.net. CNAME  iaas.tukushityann.net.     ; 公開名の�
 
 | リソース | 内容 |
 | --- | --- |
-| 貸出 (Lending) | 借り手と期限。状態は有効・一時停止・終了処理中・終了（D-68） |
+| 組織 (Organization) | 借り手になる利用者のまとまり。招待制の組織と GitHub の Org 連携の組織、組織の管理者、メンバーと所属の経路（D-79〜D-82） |
+| 貸出 (Lending) | 借り手（個人か組織）と期限。状態は有効・一時停止・終了処理中・終了（D-68） |
 | 割当台帳 (AllocationLedger) | 提供ホストごとの貸出容量、貸出ごとの割当上限、予約、IP の状態（D-18） |
 | VM (Instance) | 提供ホスト・VMID・サイズ・使用する予約、ホスト鍵、希望する状態と観測した状態 |
 | 公開名 (PublicName) | 名前と、使用中・保留・冷却中の状態（D-22） |
@@ -123,11 +125,11 @@ xygame.iaas.tukushityann.net. CNAME  iaas.tukushityann.net.     ; 公開名の�
 
 ### VM 作成
 
-1. 借り手の権限、貸出が有効で期限内であること、テンプレート、サイズを検証する。
+1. 依頼者が個人の貸出の本人か組織の所属の有効なメンバーであること、貸出が有効で期限内であること、テンプレート、サイズを検証する。
 2. 割当台帳で、借り手の上限・ホストの容量・IP をまとめて検査し、予約する。IP は貸出の予備を優先して使う。
 3. VM と Operation を、予約と同じトランザクションで保存する。
 4. Proxmox で VMID を採番し、テンプレートから full clone で VM を作る（D-65）。VM の tags に Operation ID を付ける。
-5. Cloud-Init で SSH 公開鍵と IP を設定する。
+5. Cloud-Init で、SSH 公開鍵（個人の貸出なら本人、組織ならその時点で所属の有効なメンバー全員のもの）と IP を設定する。後から入ったメンバーの鍵は、ログインのたびの鍵の照会で届ける（D-81）。
 6. VM の NIC の Firewall を設定し、`onboot=1` にしてから起動する（D-47）。設定内容は [ネットワーク構成](network.md#proxmox-firewall)。
 7. 起動後、VM が `phone_home` で送るホスト鍵を受け取り、借り手に fingerprint を表示する。受け取れなかった場合の接続可否と再送方法は Q-21。
 

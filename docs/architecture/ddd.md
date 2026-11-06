@@ -10,19 +10,33 @@ Backend、Worker、Frontend、E2E の全体を DDD に沿って実装する（D-
 
 | コンテキスト | 責任と用語 | 集約の候補 |
 | --- | --- | --- |
-| identity | 貸し手、借り手、外部 ID（外部の認証で確かめた発行元と主体）との紐付け、招待、SSH 公開鍵と fingerprint | User、Invitation |
+| identity | 貸し手、利用者、外部 ID（外部の認証で確かめた発行元と主体）との紐付け、招待、組織（種類・申請・組織の管理者・メンバーと所属の経路）、外部のグループ（Workspace のドメイン・GitHub の Org）との連携、SSH 公開鍵と fingerprint | User、Invitation、Organization |
 | lending | 貸出、期限、終了、割当台帳（提供ホストの貸出容量、割当上限、予約、IP の予備と冷却） | Lending、AllocationLedger |
 | compute | 提供ホストへの接続、Instance、テンプレート、ホスト鍵、VM の通信許可 | Host、Instance |
 | publication | 公開名と保留・冷却、予約名、Endpoint、対象ポート、DNS・経路・TLS の状態 | PublicName、Endpoint |
 
+用語は次のように使い分ける。
+
+| 用語 | 意味 |
+| --- | --- |
+| 利用者 | 外部 ID でログインする人（User）。貸し手も利用者 |
+| 借り手 | 貸出を持つ者。個人（1人の利用者）か組織（D-10） |
+| 組織 | PeppeSteak の中で貸し手が承認・作成する借り手。招待制の組織と GitHub の Org 連携の組織がある（D-79、D-80） |
+| メンバー | 組織に属する利用者。所属の経路は招待・GitHub の Org・Workspace のドメインのいずれか |
+| 組織の管理者 | 招待制の組織のメンバーを管理するメンバー。GitHub の Org 連携の組織では、GitHub の Org の owner がこの役割を外で担う（D-82） |
+| 外部のグループ | 組織に連携する、IdP の側のまとまり。Workspace のドメインと GitHub の Org（D-78、D-80） |
+
+- 「組織」は PeppeSteak の概念だけに使い、GitHub の側は「GitHub の Org」、開発チームの Org は「Pepper-Steak の GitHub の Org」と書く。
+- 「組織の管理者」は「管理 UI」「管理 VM」と紛れないよう、「管理者」と略さない。
 - この表は実装前の境界案で、ユースケースと不変条件を整理した段階で確定する。
 - 同じコンテキストの中でも、同じトランザクションで守る不変条件がなければ別の集約にする。
 - Operation は application が永続化する処理の記録として扱い、業務上の状態とは区別する。
 - domain は記録しない。application は注入した `*slog.Logger` を使い、監査の記録は port を通して保存する（D-76）。
 - Proxmox の VMID、Caddy の route ID などは adapter の側で対応を保持する。
-- 外部の認証の結果は、adapter が外部 ID の Value Object に変換して渡す。User と外部 ID の紐付けは「登録されたアカウントだけがログインできる」という業務の規則なので、identity の domain で守る（D-59）。
+- 外部の認証の結果は、adapter が外部 ID の Value Object に変換して渡す。User と外部 ID の紐付けは「登録されたアカウントだけがログインできる」という業務の規則なので、identity の domain で守る（D-59）。Workspace のドメインと GitHub の Org の確かめ方は IdP に固有なので、adapter が外部のグループの Value Object と所属を確かめた時刻に変換して渡す。domain は組織と外部のグループの対応と、所属の経路ごとの有効性を守り、IdP を知らない（D-78、D-80）。組織の承認で付ける貸出は、identity から lending の公開した契約を process manager 経由で呼んで作る。
 - 集約どうしは型付きの ID で参照する。別のコンテキストの Entity を埋め込んだり、別のコンテキストの repository を直接操作したりしない。
-- UserID、InvitationID、LendingID、InstanceID、HostID、ReservationID、EndpointID、OperationID は取り違えられない型にする。PublicName は正規化した名前そのものを ID とする。
+- UserID、InvitationID、OrganizationID、LendingID、InstanceID、HostID、ReservationID、EndpointID、OperationID は取り違えられない型にする。PublicName は正規化した名前そのものを ID とする。
+- 借り手は、UserID か OrganizationID のどちらか一方を持つ型で表し、貸出・割当台帳・Instance はこの型で借り手を参照する。
 - 資源量、割当上限、期限、公開名、ポート、IP アドレスは Value Object とし、単位・範囲・正規化を生成時に検証する。
 
 ## 各層の責任
@@ -61,15 +75,17 @@ e2e/
 
 | 対象 | 守る不変条件 |
 | --- | --- |
-| Lending | 一時停止・終了処理中・終了・期限切れの貸出では、新しい作成・起動・公開を受け付けない。一時停止と再開は貸し手だけが行える（D-68） |
+| Lending | 一時停止・終了処理中・終了・期限切れの貸出では、新しい作成・起動・公開を受け付けない。一時停止と再開は貸し手だけが行える（D-68）。借り手ごとに同時に有効な貸出は1つ（D-10） |
 | AllocationLedger | 作成中の予約を含めて、借り手の上限と提供ホストの容量を超えない。同じ IP の予約・使用が重複しない。予備の IP は持ち主の貸出にだけ割り当て、新しい予約では予備を優先する。予備と使用中の IP の合計は貸出の VM 数の上限を超えない。Proxmox 上に残っている VM の IP は、削除の確認まで冷却・空きに移さない（D-46）。冷却期間が終わるまで他の貸出へ割り当てない |
 | Host | 保守中の提供ホストと、データセンターの Firewall が有効と確かめられていない提供ホストを、新しい VM の配置先の候補に出さない（D-49、D-62） |
 | Instance | 定義した状態遷移だけを許す。操作先は登録された提供ホストに限る。ホスト鍵は初回起動待ちの間に1回だけ記録できる。希望する状態は、借り手が最後に選んだ起動・停止を表す（D-47） |
 | PublicName | 予約名を使わない。使用中・保留・冷却中の名前を他の貸出へ渡さない。保留中の名前も貸出の公開名の上限に数える |
 | Endpoint | 自分の Instance と許可したポートだけを公開する。自分の貸出が保持する公開名だけを使う |
-| User の SSH 公開鍵 | Ed25519 に限る。fingerprint はすべての借り手の間で一意 |
+| User の SSH 公開鍵 | Ed25519 に限る。fingerprint はすべての利用者の間で一意 |
 | User の外部 ID | 発行元と主体の組で識別する。すべての User の間で一意。1人の User は複数を持てる（D-59） |
 | Invitation | 一度だけ使え、期限を過ぎたら使えない。招待先の User と役割は発行時に決まる（D-58） |
+| Organization | 招待制の組織は、承認されるまで貸出と招待を持たない。申請は30日で取り下げになる。組織の管理者は1人以上で、組織を作れるメンバーに限り、最後の組織の管理者は抜けられない。GitHub の Org 連携の組織は組織の管理者を持たず、新しい招待を受け付けず、招待制の組織に戻らない。所属の有効性は経路ごとに、確かめた時刻と現在時刻から判定する（招待は外されるまで、GitHub の Org は確かめてから24時間、Workspace のドメインは最後のログインから7日）。除外した人を Workspace のドメインの経路で加えない（D-78〜D-80、D-82） |
+| 組織と外部のグループの対応 | 1つの GitHub の Org と、「Workspace 全体」にした1つのドメインは、それぞれ1つの組織にだけ連携する。集約をまたぐので、管理 DB の一意制約で守る |
 
 - 不正な値と遷移は、コンストラクタと業務の振る舞いで拒否する。setter の組み合わせに業務規則を任せない。
 - 対象単位の権限確認は application で行い、貸出の状態などの業務条件は集約が守る。
