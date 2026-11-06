@@ -59,7 +59,7 @@ Go 側だけは `make -C backend check`、Frontend 側だけは `pnpm --filter @
 
 ## 実装を始める前の未決事項
 
-実装に必要な未決事項は [前提と決定の記録](decisions.md) の Q-05（照会専用入口の認証）、Q-08（UI・ルーティング・DB）、Q-16（E2E・CI・開発用 adapter）など。
+実装に必要な未決事項は [前提と決定の記録](decisions.md) の Q-08（UI・ルーティング・DB）、Q-16（E2E・CI・開発用 adapter）など。
 決まった段階で、環境変数の一覧と `.env.example` を追加する。
 本物の token・秘密鍵・認証状態は Git に登録しない。
 起動入口は配置を示す雛形で、現時点では画面・サーバー・外部 API 連携を提供しない。

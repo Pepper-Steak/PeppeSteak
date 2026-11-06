@@ -199,6 +199,9 @@ VM の規則はデータセンターの security group や alias を参照せず
 
 - 踏み台の OS アカウントは利用者共通の1つとする。利用者は、提示された Ed25519 公開鍵の fingerprint で識別する。
 - sshd は `AuthorizedKeysCommand <照会コマンド> %u %f` で、提示された鍵の fingerprint を照会コマンドへ渡す。照会コマンドは、専用の権限なしユーザーで実行する。
+  - 照会コマンドは、VM の照会のスクリプト（D-81）と同じ形にする。照会専用入口へ fingerprint を HTTP で送り、返った行をそのまま出す。
+  - sshd は `AuthorizedKeysCommand` の実行に上限時間を設けないので、照会コマンドが5秒で打ち切り、失敗したら何も出さない（D-83）。
+  - `AuthorizedKeysCommand` と `AuthorizedKeysCommandUser` は共通アカウントの `Match` ブロックの中だけに置き、照会コマンドも `%u` が共通アカウントでなければ何も出さない。`PermitRootLogin no` とする。応答の `restrict` はコマンドの実行を止めないので、貸し手の管理用のアカウントなど他のアカウントで照会の結果が使われると、そのアカウントでコマンドを実行できてしまう。
 - 照会専用入口は、登録済みの fingerprint の利用者について、個人の貸出と所属の有効な組織の貸出のうち、有効な貸出の VM をまとめた次の1行を返す。組織の所属は照会のたびに確かめる（D-78、D-80）。
 
   ```text
@@ -216,7 +219,9 @@ VM の規則はデータセンターの security group や alias を参照せず
   - `AuthenticationMethods publickey`
 - `MaxSessions 0` で、シェル・コマンド実行・SFTP を禁止したまま転送だけを許可する。
 - 照会できないとき（管理 VM の停止中など）は、何も返らないので新規の認証は失敗する。
-- 照会専用入口の認証方式と、照会の上限時間は Q-05。
+- 照会専用入口は、送信元の IP で踏み台 VM を確かめる（D-83）。IX と管理 VM の Firewall が踏み台の IP からの通信だけを通し、アプリも接続元が起動設定の踏み台の IP であることを確かめる。踏み台には照会のための秘密情報を置かない。
+- 照会の通信は暗号化しない。応答は公開鍵と VM の IP で、書き換えられるのは IX か管理ホストを乗っ取った者だけになる。
+- インターネットの誰でも、秘密鍵なしで公開鍵を出すだけで照会を起こせる。相手ごとの抑制は sshd の `MaxStartups`・`MaxAuthTries` と、OpenSSH 9.8 以降の `PerSourcePenalties` で行う（版は Q-02）。
 - 照会の正本は管理 DB だけにする。借り手の追加・VM の増減・貸出終了のたびに、踏み台の設定を書き換えたり sshd を再読み込みしたりしない。
 
 [sshd_config](https://man.openbsd.org/sshd_config#AuthorizedKeysCommand)、[authorized_keys の鍵オプション](https://man.openbsd.org/sshd#AUTHORIZED_KEYS_FILE_FORMAT)。
