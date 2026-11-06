@@ -35,6 +35,26 @@ type AuditEvent struct {
 	Reason     string
 }
 
+// AuditMetadata carries request details that are safe to include in an audit event.
+type AuditMetadata struct {
+	RequestID string
+	SourceIP  string
+}
+
+type auditMetadataKey struct{}
+
+// WithAuditMetadata stores request details for application use cases that record security events.
+func WithAuditMetadata(ctx context.Context, metadata AuditMetadata) context.Context {
+	return context.WithValue(ctx, auditMetadataKey{}, metadata)
+}
+
+// AuditMetadataFromContext returns request details set by the presentation layer.
+func AuditMetadataFromContext(ctx context.Context) AuditMetadata {
+	metadata, _ := ctx.Value(auditMetadataKey{}).(AuditMetadata)
+
+	return metadata
+}
+
 // AuditRecorder appends security events to the audit store.
 type AuditRecorder interface {
 	Record(ctx context.Context, event AuditEvent) error

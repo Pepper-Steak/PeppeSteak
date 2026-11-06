@@ -43,7 +43,7 @@ func newAPIClient(t *testing.T) *apiClient {
 
 	cfg := config{listen: "127.0.0.1:0", databasePath: "", allowedOrigin: testOrigin, devAuth: true}
 
-	handler, err := newHandler(ctx, cfg, db, slog.New(slog.DiscardHandler))
+	handler, _, err := newHandler(ctx, cfg, db, slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatal(err)
 	}

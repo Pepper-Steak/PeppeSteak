@@ -126,14 +126,14 @@ func TestRepositoryRoundTrip(t *testing.T) {
 	}
 }
 
-func TestAuditRecorderPersistsAppendOnlyRecords(t *testing.T) {
+func TestAuditRecorderPersistsRecordsAndEnforcesRetention(t *testing.T) {
 	t.Parallel()
 
 	ctx := context.Background()
 	db := openDatabase(t, filepath.Join(t.TempDir(), "audit.db"))
 	client := infra.NewClient(db)
 	recorder := infra.NewAuditRecorder(client)
-	occurredAt := time.Date(2026, 11, 2, 10, 30, 0, 0, time.UTC)
+	occurredAt := time.Now().UTC()
 	event := appidentity.AuditEvent{
 		OccurredAt: occurredAt,
 		RequestID:  "request-123",
@@ -172,7 +172,19 @@ func TestAuditRecorderPersistsAppendOnlyRecords(t *testing.T) {
 	}
 	_, err = db.ExecContext(ctx, `DELETE FROM identity_audit_records WHERE request_id = ?`, event.RequestID)
 	if err == nil {
-		t.Fatal("audit record deletion succeeded")
+		t.Fatal("recent audit record deletion succeeded")
+	}
+
+	expiredEvent := event
+	expiredEvent.OccurredAt = occurredAt.AddDate(-1, -1, 0)
+	expiredEvent.RequestID = "expired-request"
+	err = recorder.Record(ctx, expiredEvent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = db.ExecContext(ctx, `DELETE FROM identity_audit_records WHERE request_id = ?`, expiredEvent.RequestID)
+	if err != nil {
+		t.Fatalf("expired audit record deletion failed: %v", err)
 	}
 }
 

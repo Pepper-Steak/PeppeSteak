@@ -23,15 +23,15 @@ func newHandler(
 	cfg config,
 	db *sql.DB,
 	logger *slog.Logger,
-) (http.Handler, error) {
+) (http.Handler, appidentity.AuditRecorder, error) {
 	migrations, err := infraidentity.Migrations()
 	if err != nil {
-		return nil, fmt.Errorf("load identity migrations: %w", err)
+		return nil, nil, fmt.Errorf("load identity migrations: %w", err)
 	}
 
 	err = database.Migrate(ctx, db, infraidentity.MigrationScope, migrations)
 	if err != nil {
-		return nil, fmt.Errorf("migrate identity: %w", err)
+		return nil, nil, fmt.Errorf("migrate identity: %w", err)
 	}
 
 	client := infraidentity.NewClient(db)
@@ -42,6 +42,8 @@ func newHandler(
 		infraidentity.SSHKeyParser{},
 		infraidentity.SystemClock{},
 		infraidentity.RandomIDs{},
+		auditRecorder,
+		logger,
 	)
 
 	// Until the IdP is chosen (Q-01), only the development login can authenticate.
@@ -60,13 +62,13 @@ func newHandler(
 	if cfg.devAuth {
 		err := seedDevUsers(ctx, users)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 
 		root.Handle("/dev/", sessions.LoginHandler())
 	}
 
-	return root, nil
+	return root, auditRecorder, nil
 }
 
 // seedDevUsers creates fixed users for local development if they do not exist yet.

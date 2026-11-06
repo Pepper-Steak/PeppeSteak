@@ -33,6 +33,7 @@ func withRequestID(logger *slog.Logger) middleware {
 
 			w.Header().Set(requestIDHeader, requestID)
 			ctx := context.WithValue(r.Context(), requestIDContextKey{}, requestID)
+			ctx = identity.WithAuditMetadata(ctx, identity.AuditMetadata{RequestID: requestID})
 			next.ServeHTTP(w, r.WithContext(ctx))
 		})
 	}
@@ -49,6 +50,9 @@ func withSourceIP(trustedProxies []netip.Prefix) middleware {
 				proxies,
 			)
 			ctx := context.WithValue(r.Context(), sourceIPContextKey{}, clientIP)
+			metadata := identity.AuditMetadataFromContext(ctx)
+			metadata.SourceIP = clientIP
+			ctx = identity.WithAuditMetadata(ctx, metadata)
 			next.ServeHTTP(w, r.WithContext(ctx))
 		})
 	}

@@ -4,7 +4,10 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
+	"errors"
 	"fmt"
+	"io"
+	"log/slog"
 	"sync"
 	"testing"
 	"time"
@@ -151,6 +154,28 @@ type sequentialIDs struct {
 	next int
 }
 
+type recordingAuditRecorder struct {
+	mu     sync.Mutex
+	events []app.AuditEvent
+	err    error
+}
+
+func (r *recordingAuditRecorder) Record(_ context.Context, event app.AuditEvent) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	r.events = append(r.events, event)
+
+	return r.err
+}
+
+func (r *recordingAuditRecorder) recordedEvents() []app.AuditEvent {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	return append([]app.AuditEvent(nil), r.events...)
+}
+
 func (g *sequentialIDs) NewSSHKeyID() domain.SSHKeyID {
 	g.mu.Lock()
 	defer g.mu.Unlock()
@@ -183,6 +208,7 @@ func newPublicKey(t *testing.T) domain.SSHPublicKey {
 type fixture struct {
 	service *app.Service
 	repo    *memoryRepository
+	audit   *recordingAuditRecorder
 	alice   app.Principal
 	bob     app.Principal
 }
@@ -205,10 +231,13 @@ func newFixture(t *testing.T, parser fakeParser) fixture {
 	}
 
 	clock := fixedClock{now: time.Date(2026, 10, 26, 9, 0, 0, 0, time.UTC)}
+	audit := &recordingAuditRecorder{}
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 
 	return fixture{
-		service: app.NewService(repo, parser, clock, &sequentialIDs{next: 0}),
+		service: app.NewService(repo, parser, clock, &sequentialIDs{next: 0}, audit, logger),
 		repo:    repo,
+		audit:   audit,
 		alice:   app.Principal{UserID: "alice", Role: "borrower"},
 		bob:     app.Principal{UserID: "bob", Role: "borrower"},
 	}
@@ -273,6 +302,8 @@ func TestRegisterSSHKeyReturnsSavedKeyAfterConcurrentDeletion(t *testing.T) {
 		parser,
 		fixedClock{now: time.Date(2026, 10, 26, 9, 0, 0, 0, time.UTC)},
 		&sequentialIDs{},
+		env.audit,
+		slog.New(slog.NewTextHandler(io.Discard, nil)),
 	)
 
 	view, err := service.RegisterSSHKey(context.Background(), env.alice, "laptop", "k")
@@ -401,6 +432,43 @@ func TestDeleteSSHKey(t *testing.T) {
 			t.Fatalf("listed = %+v, err = %v", listed, err)
 		}
 	})
+}
+
+func TestDeleteSSHKeyByAnotherUserRecordsDenialAndKeepsNotFound(t *testing.T) {
+	t.Parallel()
+
+	parser := fakeParser{keys: map[string]domain.SSHPublicKey{"k": newPublicKey(t)}, errs: nil}
+	env := newFixture(t, parser)
+	view, err := env.service.RegisterSSHKey(context.Background(), env.alice, "laptop", "k")
+	if err != nil {
+		t.Fatal(err)
+	}
+	env.audit.err = errors.New("audit database unavailable")
+	ctx := app.WithAuditMetadata(context.Background(), app.AuditMetadata{
+		RequestID: "request-123",
+		SourceIP:  "192.0.2.5",
+	})
+
+	err = env.service.DeleteSSHKey(ctx, env.bob, view.ID)
+	requireKind(t, err, apperror.KindNotFound, "ssh_key.not_found")
+
+	events := env.audit.recordedEvents()
+	if len(events) != 1 {
+		t.Fatalf("audit events = %d, want 1", len(events))
+	}
+	want := app.AuditEvent{
+		OccurredAt: time.Date(2026, 10, 26, 9, 0, 0, 0, time.UTC),
+		RequestID:  "request-123",
+		ActorID:    "bob",
+		SourceIP:   "192.0.2.5",
+		Action:     "ssh_key.delete",
+		Target:     "ssh_key/" + view.ID,
+		Result:     "denied",
+		Reason:     "ssh_key.not_found",
+	}
+	if events[0] != want {
+		t.Fatalf("audit event = %+v, want %+v", events[0], want)
+	}
 }
 
 func TestDeleteSSHKeyByOwner(t *testing.T) {

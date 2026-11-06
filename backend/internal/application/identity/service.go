@@ -4,6 +4,7 @@ package identity
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"time"
 
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
@@ -20,11 +21,20 @@ type Service struct {
 	parser KeyParser
 	clock  Clock
 	ids    IDGenerator
+	audit  AuditRecorder
+	logger *slog.Logger
 }
 
 // NewService はユースケースに必要な port を渡して Service を作る。
-func NewService(users domain.Repository, parser KeyParser, clock Clock, ids IDGenerator) *Service {
-	return &Service{users: users, parser: parser, clock: clock, ids: ids}
+func NewService(
+	users domain.Repository,
+	parser KeyParser,
+	clock Clock,
+	ids IDGenerator,
+	audit AuditRecorder,
+	logger *slog.Logger,
+) *Service {
+	return &Service{users: users, parser: parser, clock: clock, ids: ids, audit: audit, logger: logger}
 }
 
 // MeView は Frontend に表示するログイン中の利用者を表す。
@@ -110,9 +120,76 @@ func (s *Service) RegisterSSHKey(
 // DeleteSSHKey は呼び出し元の公開鍵を削除する。他の利用者の鍵 ID は、
 // 存在しない ID と同じく対象なしとして扱う。
 func (s *Service) DeleteSSHKey(ctx context.Context, caller Principal, keyID string) error {
-	return s.update(ctx, caller, func(user *domain.User) error {
+	err := s.update(ctx, caller, func(user *domain.User) error {
 		return user.RemoveSSHKey(domain.SSHKeyID(keyID))
 	})
+	if !isNotFoundError(err) {
+		return err
+	}
+
+	s.recordDeleteDenied(ctx, caller, keyID)
+
+	return err
+}
+
+func (s *Service) recordDeleteDenied(ctx context.Context, caller Principal, keyID string) {
+	metadata := AuditMetadataFromContext(ctx)
+	event := AuditEvent{
+		OccurredAt: s.clock.Now().UTC(),
+		RequestID:  metadata.RequestID,
+		ActorID:    caller.UserID,
+		SourceIP:   metadata.SourceIP,
+		Action:     "ssh_key.delete",
+		Target:     truncateAuditTarget("ssh_key/" + keyID),
+		Result:     "denied",
+		Reason:     "ssh_key.not_found",
+	}
+
+	auditCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+	defer cancel()
+
+	if err := s.audit.Record(auditCtx, event); err != nil {
+		s.logger.ErrorContext(
+			ctx,
+			"persist audit record",
+			slog.String("request_id", event.RequestID),
+			slog.String("user_id", event.ActorID),
+			slog.String("source_ip", event.SourceIP),
+			slog.String("action", event.Action),
+			slog.String("result", event.Result),
+			slog.Any("error", err),
+		)
+	}
+
+	s.logger.InfoContext(
+		ctx,
+		"security decision",
+		slog.Time("occurred_at", event.OccurredAt),
+		slog.String("request_id", event.RequestID),
+		slog.String("user_id", event.ActorID),
+		slog.String("source_ip", event.SourceIP),
+		slog.String("action", event.Action),
+		slog.String("target", event.Target),
+		slog.String("result", event.Result),
+		slog.String("reason", event.Reason),
+	)
+}
+
+func isNotFoundError(err error) bool {
+	appErr, ok := apperror.As(err)
+
+	return ok && appErr.Kind == apperror.KindNotFound && appErr.Code == "ssh_key.not_found"
+}
+
+func truncateAuditTarget(target string) string {
+	const maxAuditTargetRunes = 512
+
+	runes := []rune(target)
+	if len(runes) > maxAuditTargetRunes {
+		return string(runes[:maxAuditTargetRunes])
+	}
+
+	return target
 }
 
 func (s *Service) findUser(ctx context.Context, caller Principal) (domain.User, error) {
