@@ -199,7 +199,7 @@ Operation はメモリだけに置かない。
 | Proxmox | 提供ホストごとの API token。VM の作成・起動・停止、`onboot`、Cloud-Init、NIC の `rate` とディスクの上限（D-66）、VM の Firewall と IP set を操作する。TLS はホストごとの CA で検証し（D-61）、外部タスクの完了を確認する |
 | Caddy | 管理 UI と、有効な貸出の全 Endpoint を含む設定を管理 DB から生成し、loopback の Admin API へ反映する。変更は直列化する。保存した設定での起動（`--resume`）は使わず、動いている設定を定期的に照合する（D-48、D-51） |
 | IdP（Google・GitHub） | ログインと外部 ID の取得、外部のグループ（Workspace のドメイン・GitHub の Org のメンバー）の確認だけに使う。GitHub の Org のメンバーは、App の秘密鍵から作る installation token で読む。トークンは保存しない（D-77、D-78、D-80） |
-| Route 53 | 公開名の CNAME の作成・削除と、反映・状態の確認（D-19）。権限は [インフラ構成](infrastructure.md#worker-の権限) |
+| Route 53 | 公開名の CNAME の作成・削除と、反映・状態の確認（D-19）。CNAME の TTL は、頂点の A に揃えた起動設定の値（300、D-84）を使う。権限は [インフラ構成](infrastructure.md#worker-の権限) |
 
 - Proxmox の API token には、pool `peppesteak` の VM と、その Firewall の操作に必要な権限だけを与える（D-60）。pool の外の VM は API から見えない。管理ホストの token は持たない。[Proxmox の API token](https://pve.proxmox.com/wiki/User_Management#pveum_tokens)。
 - Proxmox の API の TLS は、Host に登録したそのホストの CA だけを信頼の起点にして、標準の検証で確かめる。検証を省く設定は持たない（D-61）。
