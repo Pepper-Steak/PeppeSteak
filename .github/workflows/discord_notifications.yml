@@ -1,0 +1,149 @@
+name: Discord Notifications
+
+on:
+  pull_request:
+    types: [opened, ready_for_review, review_requested, reopened, closed]
+  pull_request_review:
+    types: [submitted]
+  issues:
+    types: [opened, assigned]
+
+permissions:
+  contents: read
+  pull-requests: read
+  issues: read
+
+jobs:
+  notify:
+    # Fork pull_request events do not receive repository secrets.
+    if: github.event.pull_request.head.repo.fork != true
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Notify Discord
+        uses: actions/github-script@v7
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+        with:
+          script: |
+            const fs = require('fs');
+            const map = JSON.parse(fs.readFileSync('.github/discord-map.json', 'utf8'));
+            const unique = values => [...new Set(values)].filter(Boolean);
+            const mentionOf = login => map[login] ? `<@${map[login]}>` : `@${login}`;
+            const isCopilot = login =>
+              ['github-copilot', 'github-copilot[bot]', 'copilot', 'copilot[bot]'].includes(
+                (login || '').toLowerCase()
+              );
+
+            const post = async (content, intendedMentions = []) => {
+              const url = process.env.DISCORD_WEBHOOK_URL;
+              if (!url) throw new Error('DISCORD_WEBHOOK_URL が未設定です');
+
+              const allowedUsers = unique(intendedMentions.map(login => map[login]).filter(Boolean));
+              const response = await fetch(url, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  content,
+                  allowed_mentions: { parse: [], users: allowedUsers },
+                }),
+              });
+              if (!response.ok) {
+                core.setFailed(`Discord送信失敗: ${response.status} ${await response.text()}`);
+              }
+            };
+
+            const batchMentions = (addedUser, allUsers, filterBots = false) => {
+              const users = filterBots ? allUsers.filter(login => !isCopilot(login)) : allUsers;
+              if (!addedUser || users.length === 0 || addedUser !== users[0]) {
+                return { shouldNotify: false, mentions: '' };
+              }
+              return {
+                shouldNotify: true,
+                mentions: unique(users).map(mentionOf).join(' '),
+              };
+            };
+
+            const { eventName, payload } = context;
+            const { action } = payload;
+
+            if (eventName === 'issues' && ['opened', 'assigned'].includes(action)) {
+              const issue = payload.issue;
+              if (!issue) return;
+
+              const addedAssignee = payload.assignee?.login;
+              const assignees = (issue.assignees || []).map(user => user.login);
+              const result = batchMentions(addedAssignee, assignees);
+              if (!result.shouldNotify) return;
+
+              const assigner = payload.sender?.login || '(unknown)';
+              const message = [
+                `📌 ${mentionOf(assigner)}が${result.mentions}にIssueをアサインしました！`,
+                `[**${issue.title}**](${issue.html_url})`,
+              ].join('\n');
+              await post(message, [assigner, ...assignees]);
+              return;
+            }
+
+            if (eventName === 'pull_request') {
+              const pr = payload.pull_request;
+              if (!pr) return;
+
+              if (action === 'review_requested') {
+                const requestedReviewer = payload.requested_reviewer?.login;
+                const reviewers = (pr.requested_reviewers || []).map(user => user.login);
+                const result = batchMentions(requestedReviewer, reviewers, true);
+                if (!result.shouldNotify) return;
+
+                const requester = payload.sender?.login || pr.user.login;
+                const message = [
+                  `${mentionOf(requester)}が${result.mentions}にレビューを依頼しました！`,
+                  `[**${pr.title}**](${pr.html_url})`,
+                ].join('\n');
+                await post(message, [requester, ...reviewers]);
+              } else if (['opened', 'ready_for_review', 'reopened'].includes(action)) {
+                const reviewers = (pr.requested_reviewers || [])
+                  .map(user => user.login)
+                  .filter(login => !isCopilot(login));
+                if (reviewers.length === 0) return;
+
+                const message = [
+                  `🆕 ${mentionOf(pr.user.login)}がプルリクを作成しました！ ${unique(reviewers)
+                    .map(mentionOf)
+                    .join(' ')}`,
+                  `[**${pr.title}**](${pr.html_url})`,
+                ].join('\n');
+                await post(message, [pr.user.login, ...reviewers]);
+              } else if (action === 'closed' && pr.merged) {
+                const merger = pr.merged_by?.login || payload.sender?.login || '(unknown)';
+                const author = pr.user?.login || '(unknown)';
+                const message = [
+                  `✅ ${mentionOf(merger)}が${mentionOf(author)}のプルリクをマージしました！`,
+                  `[**${pr.title}**](${pr.html_url})`,
+                ].join('\n');
+                await post(message, [merger, author]);
+              }
+              return;
+            }
+
+            if (eventName === 'pull_request_review' && action === 'submitted') {
+              const pr = payload.pull_request;
+              const review = payload.review;
+              if (!pr || !review) return;
+
+              const reviewer = review.user?.login || '(unknown)';
+              const author = pr.user?.login || '(unknown)';
+              if (author !== '(unknown)' && reviewer !== '(unknown)' && author === reviewer) return;
+
+              const state = (review.state || '').toUpperCase();
+              const body = (review.body || '').trim();
+              const snippet = body ? `${body.slice(0, 200)}${body.length > 200 ? '…' : ''}` : '';
+              const lines = [
+                `💬 ${mentionOf(author)} ${reviewer}がプルリクをレビューしました！ (${state})`,
+                `[**${pr.title}**](${pr.html_url}#pullrequestreview-${review.id})`,
+              ];
+              if (snippet) lines.push(`\n> ${snippet.replace(/\n/g, '\n> ')}`);
+              await post(lines.join('\n'), [author]);
+            }
