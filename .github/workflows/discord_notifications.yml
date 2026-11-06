@@ -5,6 +5,10 @@ on:
     types: [opened, ready_for_review, review_requested, reopened, closed]
   pull_request_review:
     types: [submitted]
+  pull_request_review_comment:
+    types: [created]
+  issue_comment:
+    types: [created]
   issues:
     types: [opened, assigned]
 
@@ -29,9 +33,33 @@ jobs:
         with:
           script: |
             const fs = require('fs');
-            const map = JSON.parse(fs.readFileSync('.github/discord-map.json', 'utf8'));
+            const map = Object.fromEntries(
+              Object.entries(JSON.parse(fs.readFileSync('.github/discord-map.json', 'utf8')))
+                .map(([login, id]) => [login.toLowerCase(), id])
+            );
             const unique = values => [...new Set(values)].filter(Boolean);
-            const mentionOf = login => map[login] ? `<@${map[login]}>` : `@${login}`;
+            const mentionOf = login => {
+              const id = map[(login || '').toLowerCase()];
+              return id ? `<@${id}>` : `@${login}`;
+            };
+            const mentionedLogins = body =>
+              unique(
+                [...(body || '').matchAll(/(?<![a-z\d_@])@([a-z\d](?:[a-z\d-]{0,37}[a-z\d])?)/gi)]
+                  .map(([, login]) => login)
+                  .filter(login => map[login.toLowerCase()])
+              );
+            const discordMentionLine = logins => {
+              const mentions = unique(
+                logins.map(login => map[login.toLowerCase()]).filter(Boolean)
+              ).map(id => `<@${id}>`);
+              return mentions.length > 0 ? `👥 ${mentions.join(' ')}` : '';
+            };
+            const quotedPreview = body => {
+              const preview = (body || '').trim().slice(0, 800);
+              if (!preview) return '';
+              const suffix = (body || '').trim().length > 800 ? '…' : '';
+              return `${preview}${suffix}`.split('\n').map(line => `> ${line}`).join('\n');
+            };
             const isCopilot = login =>
               ['github-copilot', 'github-copilot[bot]', 'copilot', 'copilot[bot]'].includes(
                 (login || '').toLowerCase()
@@ -41,7 +69,9 @@ jobs:
               const url = process.env.DISCORD_WEBHOOK_URL;
               if (!url) throw new Error('DISCORD_WEBHOOK_URL が未設定です');
 
-              const allowedUsers = unique(intendedMentions.map(login => map[login]).filter(Boolean));
+              const allowedUsers = unique(
+                intendedMentions.map(login => map[(login || '').toLowerCase()]).filter(Boolean)
+              );
               const response = await fetch(url, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
@@ -139,11 +169,63 @@ jobs:
 
               const state = (review.state || '').toUpperCase();
               const body = (review.body || '').trim();
+              const mentioned = mentionedLogins(body);
               const snippet = body ? `${body.slice(0, 200)}${body.length > 200 ? '…' : ''}` : '';
               const lines = [
                 `💬 ${mentionOf(author)} ${reviewer}がプルリクをレビューしました！ (${state})`,
                 `[**${pr.title}**](${pr.html_url}#pullrequestreview-${review.id})`,
               ];
               if (snippet) lines.push(`\n> ${snippet.replace(/\n/g, '\n> ')}`);
-              await post(lines.join('\n'), [author]);
+              const mentionLine = discordMentionLine(mentioned);
+              if (mentionLine) lines.push(mentionLine);
+              await post(lines.join('\n'), [author, ...mentioned]);
+              return;
+            }
+
+            if (
+              eventName === 'pull_request_review_comment' &&
+              action === 'created'
+            ) {
+              const pr = payload.pull_request;
+              const comment = payload.comment;
+              if (!pr || !comment) return;
+
+              const body = comment.body || '';
+              const mentioned = mentionedLogins(body);
+              const mentionLine = discordMentionLine(mentioned);
+              const message = [
+                `💬 ${comment.user?.login || '(unknown)'}がプルリクの差分にコメントしました`,
+                `[**${pr.title}**](${comment.html_url})`,
+                quotedPreview(body),
+                mentionLine,
+              ].filter(Boolean).join('\n');
+              await post(message, mentioned);
+              return;
+            }
+
+            if (eventName === 'issue_comment' && action === 'created') {
+              const issue = payload.issue;
+              const comment = payload.comment;
+              if (!issue || !comment) return;
+
+              if (issue.pull_request) {
+                const pullRequest = await github.rest.pulls.get({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  pull_number: issue.number,
+                });
+                if (pullRequest.data.head.repo?.fork) return;
+              }
+
+              const body = comment.body || '';
+              const mentioned = mentionedLogins(body);
+              const mentionLine = discordMentionLine(mentioned);
+              const subject = issue.pull_request ? 'プルリク' : 'Issue';
+              const message = [
+                `💬 ${comment.user?.login || '(unknown)'}が${subject}にコメントしました`,
+                `[**${issue.title}**](${comment.html_url})`,
+                quotedPreview(body),
+                mentionLine,
+              ].filter(Boolean).join('\n');
+              await post(message, mentioned);
             }
