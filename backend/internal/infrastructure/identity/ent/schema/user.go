@@ -59,7 +59,14 @@ func (SSHKey) Fields() []ent.Field {
 
 // Edges は公開鍵の所有者を必須とし、SQLite に外部キーを生成する。
 func (SSHKey) Edges() []ent.Edge {
-	return []ent.Edge{edge.From("user", User.Type).Ref("ssh_keys").Field("user_id").Unique().Required().Immutable()}
+	return []ent.Edge{
+		edge.From("user", User.Type).
+			Ref("ssh_keys").
+			Field("user_id").
+			Unique().
+			Required().
+			Immutable(),
+	}
 }
 
 // Indexes は SSHKey テーブルのインデックスを定義する。

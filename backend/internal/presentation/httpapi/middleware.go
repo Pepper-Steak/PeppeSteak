@@ -2,7 +2,6 @@ package httpapi
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -20,6 +19,8 @@ import (
 const SessionCookieName = "__Host-session"
 
 const maxBodyBytes = 1 << 20
+
+var errInvalidJSONDocument = errors.New("request body is not one valid JSON value")
 
 type middleware func(http.Handler) http.Handler
 
@@ -39,11 +40,11 @@ func chain(handler http.Handler, middlewares ...middleware) http.Handler {
 	return handler
 }
 
-func limitBody(logger *slog.Logger) middleware {
+func limitAndValidateJSONBody(logger *slog.Logger) middleware {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			body := http.MaxBytesReader(w, r.Body, maxBodyBytes)
-			defer body.Close()
+			defer func() { _ = body.Close() }()
 
 			contents, err := io.ReadAll(body)
 			if err != nil {
@@ -67,30 +68,15 @@ func limitBody(logger *slog.Logger) middleware {
 			}
 
 			r.Body = io.NopCloser(bytes.NewReader(contents))
-			next.ServeHTTP(w, r)
-		})
-	}
-}
-
-func validateJSONBody(logger *slog.Logger) middleware {
-	return func(next http.Handler) http.Handler {
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			contents, err := io.ReadAll(r.Body)
-			if err != nil {
-				handleRequestError(logger)(w, r, err)
-
-				return
-			}
-
-			r.Body = io.NopCloser(bytes.NewReader(contents))
 			if len(contents) == 0 {
 				next.ServeHTTP(w, r)
 
 				return
 			}
 
-			if err = validateJSONDocument(contents); err != nil {
-				handleRequestError(logger)(w, r, err)
+			validationErr := validateSingleJSONValue(contents)
+			if validationErr != nil {
+				handleRequestError(logger)(w, r, validationErr)
 
 				return
 			}
@@ -100,23 +86,12 @@ func validateJSONBody(logger *slog.Logger) middleware {
 	}
 }
 
-func validateJSONDocument(contents []byte) error {
-	decoder := json.NewDecoder(bytes.NewReader(contents))
-	var document json.RawMessage
-	if err := decoder.Decode(&document); err != nil {
-		return err
+func validateSingleJSONValue(contents []byte) error {
+	if !json.Valid(contents) {
+		return errInvalidJSONDocument
 	}
 
-	var trailing json.RawMessage
-	err := decoder.Decode(&trailing)
-	if errors.Is(err, io.EOF) {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-
-	return errors.New("request body contains multiple JSON values")
+	return nil
 }
 
 // requireSameOrigin rejects state-changing requests that do not come from our own page (D-17).
@@ -124,7 +99,7 @@ func validateJSONDocument(contents []byte) error {
 // same-site is refused because tenant apps on sibling subdomains are same-site.
 func requireSameOrigin(
 	allowedOrigin string,
-	auditRecorder identity.AuditRecorder,
+	auditLogger identity.AuditLogger,
 	logger *slog.Logger,
 ) middleware {
 	return func(next http.Handler) http.Handler {
@@ -145,7 +120,7 @@ func requireSameOrigin(
 			}
 
 			if reason != "" {
-				recordSecurityDecision(r, auditRecorder, logger, "csrf.denied", "denied", reason)
+				recordSecurityDecision(r, auditLogger, "csrf.denied", "denied", reason)
 				writeProblem(
 					w,
 					logger,
@@ -166,21 +141,13 @@ func requireSameOrigin(
 // authenticate resolves the session cookie and puts the caller into the request context.
 func authenticate(
 	authenticator identity.SessionAuthenticator,
-	auditRecorder identity.AuditRecorder,
+	auditLogger identity.AuditLogger,
 	logger *slog.Logger,
 ) middleware {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			cookie, err := r.Cookie(SessionCookieName)
 			if err != nil || cookie.Value == "" {
-				recordSecurityDecision(
-					r,
-					auditRecorder,
-					logger,
-					"auth.denied",
-					"denied",
-					"auth.session_missing",
-				)
 				handleResponseError(logger)(w, r, apperror.Unauthenticated())
 
 				return
@@ -189,7 +156,7 @@ func authenticate(
 			principal, err := authenticator.Authenticate(r.Context(), cookie.Value)
 			if err != nil {
 				action, result, reason := authenticationFailure(err)
-				recordSecurityDecision(r, auditRecorder, logger, action, result, reason)
+				recordSecurityDecision(r, auditLogger, action, result, reason)
 				handleResponseError(logger)(w, r, err)
 
 				return
@@ -210,8 +177,7 @@ func authenticationFailure(err error) (action, result, reason string) {
 
 func recordSecurityDecision(
 	r *http.Request,
-	recorder identity.AuditRecorder,
-	logger *slog.Logger,
+	auditLogger identity.AuditLogger,
 	action, result, reason string,
 ) {
 	principal, _ := identity.PrincipalFromContext(r.Context())
@@ -220,42 +186,14 @@ func recordSecurityDecision(
 		RequestID:  requestIDFromContext(r.Context()),
 		ActorID:    principal.UserID,
 		SourceIP:   sourceIPFromContext(r.Context()),
+		Method:     r.Method,
 		Action:     action,
-		Target:     safeAuditTarget(r.URL.Path),
+		Target:     identity.TruncateAuditTarget(r.URL.Path),
 		Result:     result,
 		Reason:     reason,
 	}
 
-	if recorder != nil {
-		ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 2*time.Second)
-		defer cancel()
-
-		err := recorder.Record(ctx, event)
-		if err != nil {
-			logger.ErrorContext(
-				r.Context(),
-				"persist audit record",
-				slog.String("request_id", event.RequestID),
-				slog.String("user_id", event.ActorID),
-				slog.String("source_ip", event.SourceIP),
-				slog.String("action", event.Action),
-				slog.String("result", event.Result),
-				slog.Any("error", err),
-			)
-		}
+	if auditLogger != nil {
+		auditLogger.Record(r.Context(), event)
 	}
-
-	logger.InfoContext(
-		r.Context(),
-		"security decision",
-		slog.Time("occurred_at", event.OccurredAt),
-		slog.String("request_id", event.RequestID),
-		slog.String("user_id", event.ActorID),
-		slog.String("source_ip", event.SourceIP),
-		slog.String("action", event.Action),
-		slog.String("target", event.Target),
-		slog.String("method", r.Method),
-		slog.String("result", event.Result),
-		slog.String("reason", event.Reason),
-	)
 }

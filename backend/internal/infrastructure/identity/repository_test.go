@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -161,16 +162,40 @@ func TestAuditRecorderPersistsRecordsAndEnforcesRetention(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !storedAt.Equal(occurredAt) || requestID != event.RequestID || actorID != event.ActorID || ip != event.SourceIP ||
-		action != event.Action || target != event.Target || result != event.Result || reason != event.Reason {
-		t.Fatalf("stored audit event differs: %s %s %s %s %s %s %s %s", storedAt, requestID, actorID, ip, action, target, result, reason)
+	if !storedAt.Equal(occurredAt) ||
+		requestID != event.RequestID ||
+		actorID != event.ActorID ||
+		ip != event.SourceIP ||
+		action != event.Action ||
+		target != event.Target ||
+		result != event.Result ||
+		reason != event.Reason {
+		t.Fatalf(
+			"stored audit event differs: %s %s %s %s %s %s %s %s",
+			storedAt,
+			requestID,
+			actorID,
+			ip,
+			action,
+			target,
+			result,
+			reason,
+		)
 	}
 
-	_, err = db.ExecContext(ctx, `UPDATE identity_audit_records SET reason = 'changed' WHERE request_id = ?`, event.RequestID)
+	_, err = db.ExecContext(
+		ctx,
+		`UPDATE identity_audit_records SET reason = 'changed' WHERE request_id = ?`,
+		event.RequestID,
+	)
 	if err == nil {
 		t.Fatal("audit record update succeeded")
 	}
-	_, err = db.ExecContext(ctx, `DELETE FROM identity_audit_records WHERE request_id = ?`, event.RequestID)
+	_, err = db.ExecContext(
+		ctx,
+		`DELETE FROM identity_audit_records WHERE request_id = ?`,
+		event.RequestID,
+	)
 	if err == nil {
 		t.Fatal("recent audit record deletion succeeded")
 	}
@@ -182,10 +207,132 @@ func TestAuditRecorderPersistsRecordsAndEnforcesRetention(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = db.ExecContext(ctx, `DELETE FROM identity_audit_records WHERE request_id = ?`, expiredEvent.RequestID)
+	_, err = db.ExecContext(
+		ctx,
+		`DELETE FROM identity_audit_records WHERE request_id = ?`,
+		expiredEvent.RequestID,
+	)
 	if err != nil {
 		t.Fatalf("expired audit record deletion failed: %v", err)
 	}
+
+	retentionBoundary := time.Now().UTC().AddDate(-1, 0, 0)
+	justExpired := event
+	justExpired.OccurredAt = retentionBoundary.Add(-2 * time.Minute).Truncate(time.Second)
+	justExpired.RequestID = "just-expired-request"
+	err = recorder.Record(ctx, justExpired)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = db.ExecContext(
+		ctx,
+		`DELETE FROM identity_audit_records WHERE request_id = ?`,
+		justExpired.RequestID,
+	)
+	if err != nil {
+		t.Fatalf("record two minutes older than the retention boundary was not deletable: %v", err)
+	}
+
+	stillRetained := event
+	stillRetained.OccurredAt = retentionBoundary.Add(2 * time.Minute).Truncate(time.Second)
+	stillRetained.RequestID = "still-retained-request"
+	err = recorder.Record(ctx, stillRetained)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = db.ExecContext(
+		ctx,
+		`DELETE FROM identity_audit_records WHERE request_id = ?`,
+		stillRetained.RequestID,
+	)
+	if err == nil {
+		t.Fatal("record two minutes newer than the retention boundary was deleted")
+	}
+}
+
+func TestAuditRetentionMigrationNormalizesLegacyTimeStrings(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	db := openDatabaseBeforeRetentionMigration(t)
+	legacyTime := time.Now().UTC().AddDate(-1, 0, 0).Add(-2 * time.Minute).Truncate(time.Second)
+	legacyValue := legacyTime.Format("2006-01-02 15:04:05 -0700 MST")
+	_, err := db.ExecContext(ctx, `INSERT INTO identity_audit_records
+		(occurred_at, request_id, action, result, reason) VALUES (?, ?, ?, ?, ?)`,
+		legacyValue, "legacy-time", "auth.denied", "denied", "auth.invalid_session")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	migrations, err := infra.Migrations()
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = database.Migrate(ctx, db, infra.MigrationScope, migrations)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var normalized string
+	err = db.QueryRowContext(
+		ctx,
+		`SELECT occurred_at FROM identity_audit_records WHERE request_id = ?`,
+		"legacy-time",
+	).Scan(&normalized)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := legacyTime.Format("2006-01-02T15:04:05Z"); normalized != want {
+		t.Fatalf("normalized timestamp = %q, want %q", normalized, want)
+	}
+	_, err = db.ExecContext(
+		ctx,
+		`DELETE FROM identity_audit_records WHERE request_id = ?`,
+		"legacy-time",
+	)
+	if err != nil {
+		t.Fatalf("expired legacy timestamp was not deletable: %v", err)
+	}
+}
+
+func openDatabaseBeforeRetentionMigration(t *testing.T) *sql.DB {
+	t.Helper()
+
+	db, err := database.Open(context.Background(), filepath.Join(t.TempDir(), "legacy-audit.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+
+	allMigrations, err := infra.Migrations()
+	if err != nil {
+		t.Fatal(err)
+	}
+	legacyMigrations := fstest.MapFS{}
+	for _, name := range []string{
+		"0001_init.sql",
+		"0002_ssh_key_owner.sql",
+		"0003_identity_audit_records.sql",
+		"0004_identity_audit_record_retention.sql",
+	} {
+		contents, readErr := fs.ReadFile(allMigrations, name)
+		if readErr != nil {
+			t.Fatal(readErr)
+		}
+		legacyMigrations[name] = &fstest.MapFile{Data: contents}
+	}
+
+	err = database.Migrate(
+		context.Background(),
+		db,
+		infra.MigrationScope,
+		legacyMigrations,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return db
 }
 
 func TestRepositoryFindByIDNotFound(t *testing.T) {
@@ -415,7 +562,8 @@ func TestSSHKeyOwnerForeignKey(t *testing.T) {
 		t.Fatal("user deletion left an orphaned SSH key")
 	}
 	var count int
-	err = db.QueryRowContext(ctx, "SELECT COUNT(*) FROM identity_ssh_keys WHERE user_id = 'alice'").Scan(&count)
+	err = db.QueryRowContext(ctx, "SELECT COUNT(*) FROM identity_ssh_keys WHERE user_id = 'alice'").
+		Scan(&count)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -543,15 +691,25 @@ func TestIdentityMigrationPreservesExistingSSHKeys(t *testing.T) {
 		t.Fatal(err)
 	}
 	key := newPublicKey(t)
-	_, err = db.ExecContext(ctx,
-		"INSERT INTO identity_users (id, display_name, role, version) VALUES ('alice', 'Alice', 'borrower', 1)")
+	_, err = db.ExecContext(
+		ctx,
+		"INSERT INTO identity_users (id, display_name, role, version) VALUES ('alice', 'Alice', 'borrower', 1)",
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = db.ExecContext(ctx,
+	_, err = db.ExecContext(
+		ctx,
 		`INSERT INTO identity_ssh_keys (id, user_id, name, algorithm, key_data, fingerprint, created_at)
 		 VALUES (?, ?, ?, ?, ?, ?, ?)`,
-		"key-1", "alice", "laptop", key.Algorithm(), key.Blob(), key.Fingerprint(), time.Now())
+		"key-1",
+		"alice",
+		"laptop",
+		key.Algorithm(),
+		key.Blob(),
+		key.Fingerprint(),
+		time.Now(),
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -565,7 +723,8 @@ func TestIdentityMigrationPreservesExistingSSHKeys(t *testing.T) {
 		t.Fatal(err)
 	}
 	stored, err := infra.NewRepository(infra.NewClient(db)).FindByID(ctx, "alice")
-	if err != nil || len(stored.SSHKeys()) != 1 || stored.SSHKeys()[0].PublicKey().Fingerprint() != key.Fingerprint() {
+	if err != nil || len(stored.SSHKeys()) != 1 ||
+		stored.SSHKeys()[0].PublicKey().Fingerprint() != key.Fingerprint() {
 		t.Fatalf("migrated keys = %+v, err = %v", stored.SSHKeys(), err)
 	}
 }

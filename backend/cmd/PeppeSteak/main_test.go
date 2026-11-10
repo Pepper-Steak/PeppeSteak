@@ -10,13 +10,14 @@ import (
 	"net/netip"
 	"path/filepath"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 
 	appidentity "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/database"
 )
+
+var errAuditDatabaseUnavailable = errors.New("audit database unavailable")
 
 func TestParseTrustedProxyConfiguration(t *testing.T) {
 	t.Parallel()
@@ -62,8 +63,9 @@ func TestRunDoesNotLogStartedWhenListenFails(t *testing.T) {
 		"-listen", occupied.Addr().String(),
 		"-db", filepath.Join(t.TempDir(), "startup.db"),
 	}, logger)
-	if !errors.Is(err, syscall.EADDRINUSE) {
-		t.Fatalf("run error = %v, want address already in use", err)
+	var listenError *net.OpError
+	if !errors.As(err, &listenError) || listenError.Op != "listen" {
+		t.Fatalf("run error = %v, want a listen error", err)
 	}
 	if strings.Contains(logs.String(), "application started") {
 		t.Fatalf("startup success was logged after listen failed: %s", logs.String())
@@ -169,20 +171,37 @@ func TestRunPersistsStartupAndShutdownAuditEvents(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer rows.Close()
+	defer func() {
+		closeErr := rows.Close()
+		if closeErr != nil {
+			t.Errorf("close lifecycle audit rows: %v", closeErr)
+		}
+	}()
 	var events []appidentity.AuditEvent
 	for rows.Next() {
 		var event appidentity.AuditEvent
-		if err = rows.Scan(&event.RequestID, &event.Action, &event.ActorID, &event.Target, &event.Result); err != nil {
-			t.Fatal(err)
+		scanErr := rows.Scan(
+			&event.RequestID,
+			&event.Action,
+			&event.ActorID,
+			&event.Target,
+			&event.Result,
+		)
+		if scanErr != nil {
+			t.Fatal(scanErr)
 		}
 		events = append(events, event)
 	}
-	if err = rows.Err(); err != nil {
-		t.Fatal(err)
+	rowsErr := rows.Err()
+	if rowsErr != nil {
+		t.Fatal(rowsErr)
 	}
 	if len(events) != 2 {
-		t.Fatalf("lifecycle audit events = %+v, want startup and shutdown; logs = %s", events, logs.String())
+		t.Fatalf(
+			"lifecycle audit events = %+v, want startup and shutdown; logs = %s",
+			events,
+			logs.String(),
+		)
 	}
 	for i, action := range []string{"application.started", "application.stopped"} {
 		event := events[i]
@@ -192,7 +211,12 @@ func TestRunPersistsStartupAndShutdownAuditEvents(t *testing.T) {
 		}
 		if !strings.Contains(logs.String(), `"action":"`+action+`"`) ||
 			!strings.Contains(logs.String(), `"request_id":"`+event.RequestID+`"`) {
-			t.Fatalf("application log is missing audit action %q and request ID %q: %s", action, event.RequestID, logs.String())
+			t.Fatalf(
+				"application log is missing audit action %q and request ID %q: %s",
+				action,
+				event.RequestID,
+				logs.String(),
+			)
 		}
 	}
 }
@@ -243,7 +267,20 @@ func TestShutdownTimeoutStillPersistsFailureAuditEvent(t *testing.T) {
 
 	requestDone := make(chan error, 1)
 	go func() {
-		response, requestErr := (&http.Client{Timeout: 5 * time.Second}).Get("http://" + listener.Addr().String())
+		client := &http.Client{Timeout: 5 * time.Second}
+		request, requestErr := http.NewRequestWithContext(
+			context.Background(),
+			http.MethodGet,
+			"http://"+listener.Addr().String(),
+			http.NoBody,
+		)
+		if requestErr != nil {
+			requestDone <- requestErr
+
+			return
+		}
+
+		response, requestErr := client.Do(request)
 		if response != nil {
 			_ = response.Body.Close()
 		}
@@ -297,13 +334,13 @@ func TestShutdownTimeoutStillPersistsFailureAuditEvent(t *testing.T) {
 func TestLifecycleAuditFailureIsLoggedAndDoesNotStopCaller(t *testing.T) {
 	t.Parallel()
 
-	recorder := &auditRecorderStub{err: errors.New("audit database unavailable")}
+	recorder := &auditRecorderStub{err: errAuditDatabaseUnavailable}
 	var logs bytes.Buffer
 	logger := slog.New(slog.NewJSONHandler(&logs, nil))
 
 	recordLifecycleAudit(
 		context.Background(),
-		recorder,
+		appidentity.NewAuditService(recorder, logger),
 		logger,
 		"application.started",
 		"success",
@@ -312,10 +349,11 @@ func TestLifecycleAuditFailureIsLoggedAndDoesNotStopCaller(t *testing.T) {
 	if len(recorder.events) != 1 {
 		t.Fatalf("audit calls = %d, want 1", len(recorder.events))
 	}
-	if recorder.events[0].OccurredAt.IsZero() || recorder.events[0].OccurredAt.Location() != time.UTC {
+	if recorder.events[0].OccurredAt.IsZero() ||
+		recorder.events[0].OccurredAt.Location() != time.UTC {
 		t.Fatalf("audit time = %v, want a UTC timestamp", recorder.events[0].OccurredAt)
 	}
-	if !strings.Contains(logs.String(), "application lifecycle audit failed") ||
+	if !strings.Contains(logs.String(), "persist audit record") ||
 		!strings.Contains(logs.String(), "audit database unavailable") {
 		t.Fatalf("audit failure was not logged: %s", logs.String())
 	}

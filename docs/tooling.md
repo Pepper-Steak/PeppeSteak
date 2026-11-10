@@ -28,50 +28,50 @@ D-14（[前提と決定の記録](decisions.md)）に従う。
 
 最初の API 実装で多数の指摘が出たものだけを、理由を付けて調整した（D-14）。
 
-| 変更 | 理由 |
-| --- | --- |
-| revive `line-length-limit`・`add-constant` を無効化 | 80 桁は golines（100 桁）と矛盾し、数値は mnd・文字列は goconst と重複する（約 380 件） |
-| revive `cognitive-complexity` 15、`cyclomatic` 15、`function-length` 50/80、cyclop 15、funlen 80/50 | 既定値は入力検証や HTTP の変換には厳しい。複雑なものは分割する |
-| テストで cyclop・funlen・goconst・exhaustruct_v5 と、revive の複雑度系を除外 | 表形式のテストは長く、同じ文字列を繰り返す |
-| govet `fieldalignment` を無効化 | 意味のまとまりでフィールドを並べる |
-| gocritic `hugeParam` を 128 byte に | 不変の集約・Value Object は値渡しにする |
-| iface `unused`・`unusedmethod` を無効化 | 別 package が使う port を未使用と誤判定する |
-| ireturn に `ResponseObject$` を許可 | oapi-codegen の応答 interface を返す必要がある |
-| wrapcheck で同一 module の package を除外 | 自分たちのエラーは文脈を持つので重ねてラップしない |
-| 非推奨の `exhaustruct`・`wsl` を無効化 | 後継の `*_v5` と二重に報告される |
-| varnamelen の許可名（`db`・`tx`・`id`・`w`・`r` など） | Go で慣用の短い名前 |
+| 変更                                                                                                | 理由                                                                                    |
+| --------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| revive `line-length-limit`・`add-constant` を無効化                                                 | 80 桁は golines（100 桁）と矛盾し、数値は mnd・文字列は goconst と重複する（約 380 件） |
+| revive `cognitive-complexity` 15、`cyclomatic` 15、`function-length` 50/80、cyclop 15、funlen 80/50 | 既定値は入力検証や HTTP の変換には厳しい。複雑なものは分割する                          |
+| テストで cyclop・funlen・goconst・exhaustruct_v5 と、revive の複雑度系を除外                        | 表形式のテストは長く、同じ文字列を繰り返す                                              |
+| govet `fieldalignment` を無効化                                                                     | 意味のまとまりでフィールドを並べる                                                      |
+| gocritic `hugeParam` を 128 byte に                                                                 | 不変の集約・Value Object は値渡しにする                                                 |
+| iface `unused`・`unusedmethod` を無効化                                                             | 別 package が使う port を未使用と誤判定する                                             |
+| ireturn に `ResponseObject$` を許可                                                                 | oapi-codegen の応答 interface を返す必要がある                                          |
+| wrapcheck で同一 module の package を除外                                                           | 自分たちのエラーは文脈を持つので重ねてラップしない                                      |
+| 非推奨の `exhaustruct`・`wsl` を無効化                                                              | 後継の `*_v5` と二重に報告される                                                        |
+| varnamelen の許可名（`db`・`tx`・`id`・`w`・`r` など）                                              | Go で慣用の短い名前                                                                     |
 
 `noinlineerr` は無効化せずコードを直した。`err` は宣言して使い回し、shadow しない。
 
 ## 設定の役割
 
-| ファイル | 担当 |
-| --- | --- |
-| ルート package.json | 共通の Biome / TypeScript / dependency-cruiser / SWC と全体コマンド。`lint:api`（Redocly）も lockfile に固定した CLI を実行する |
-| tools/api/package.json | 型生成 CLI を TypeScript 5 とともに独立した workspace に固定する。ルートの TypeScript 7 の型チェックとは依存を分ける |
-| api/openapi.yaml | Frontend と Backend の契約の正本（D-83）。`backend/oapi-codegen.yaml` と `generate:api` が入力にする |
-| .node-version / package.json の engines | Node.js 26 の指定 |
-| pnpm-workspace.yaml / pnpm-lock.yaml | frontend・e2e の依存解決と固定。lockfile はルートの一つだけ |
-| frontend/package.json | ブラウザ側固有の依存と lint / format / typecheck |
-| e2e/package.json | Playwright と Node の型、受入シナリオの実行 |
-| ルート biome.json | 全ルールの error 化、formatter、Git ignore の利用 |
-| frontend/biome.json | ルートを継承し、ブラウザの global を指定 |
-| e2e/biome.json | ルートを継承し、受入検証向け domain を明記 |
-| tsconfig.base.json | TypeScript の strict な共通設定 |
-| frontend/tsconfig.json | DOM の型と Frontend の対象ファイル |
-| e2e/tsconfig.json | Node の型と E2E の対象ファイル |
-| .dependency-cruiser.json | Frontend と E2E の依存境界 |
-| ルート makefile | ワークスペース共通コマンドと Backend への委譲 |
-| backend/makefile | Go の lint / format / test / build / run |
-| backend/golangci.yml | Go の全リンター、error 出力、DDD の import 制約 |
-| ルート .gitignore | 環境・秘密情報・依存キャッシュ |
-| 各 .gitignore | Frontend の build、Go の binary/DB、E2E の結果と認証状態 |
-| .vscode/settings.json | 保存時の整形と正しい lint 設定の参照 |
-| AGENTS.md / PR template | DDD の実装・レビュー基準 |
+| ファイル                                | 担当                                                                                                                            |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| ルート package.json                     | 共通の Biome / TypeScript / dependency-cruiser / SWC と全体コマンド。`lint:api`（Redocly）も lockfile に固定した CLI を実行する |
+| tools/api/package.json                  | 型生成 CLI を TypeScript 5 とともに独立した workspace に固定する。ルートの TypeScript 7 の型チェックとは依存を分ける            |
+| api/openapi.yaml                        | Frontend と Backend の契約の正本（D-83）。`backend/oapi-codegen.yaml` と `generate:api` が入力にする                            |
+| .node-version / package.json の engines | Node.js 26 の指定                                                                                                               |
+| pnpm-workspace.yaml / pnpm-lock.yaml    | frontend・e2e の依存解決と固定。lockfile はルートの一つだけ                                                                     |
+| frontend/package.json                   | ブラウザ側固有の依存と lint / format / typecheck                                                                                |
+| e2e/package.json                        | Playwright と Node の型、受入シナリオの実行                                                                                     |
+| ルート biome.json                       | 全ルールの error 化、formatter、Git ignore の利用                                                                               |
+| frontend/biome.json                     | ルートを継承し、ブラウザの global を指定                                                                                        |
+| e2e/biome.json                          | ルートを継承し、受入検証向け domain を明記                                                                                      |
+| tsconfig.base.json                      | TypeScript の strict な共通設定                                                                                                 |
+| frontend/tsconfig.json                  | DOM の型と Frontend の対象ファイル                                                                                              |
+| e2e/tsconfig.json                       | Node の型と E2E の対象ファイル                                                                                                  |
+| .dependency-cruiser.json                | Frontend と E2E の依存境界                                                                                                      |
+| ルート makefile                         | ワークスペース共通コマンドと Backend への委譲                                                                                   |
+| backend/makefile                        | Go の lint / format / test / build / run                                                                                        |
+| backend/golangci.yml                    | Go の全リンター、error 出力、DDD の import 制約                                                                                 |
+| ルート .gitignore                       | 環境・秘密情報・依存キャッシュ                                                                                                  |
+| 各 .gitignore                           | Frontend の build、Go の binary/DB、E2E の結果と認証状態                                                                        |
+| .vscode/settings.json                   | 保存時の整形と正しい lint 設定の参照                                                                                            |
+| AGENTS.md / PR template                 | DDD の実装・レビュー基準                                                                                                        |
 
 `.gitkeep` は空ディレクトリを保持するための印。内容を書き込まない。
 Node のツールは workspace で共用し、Go は独立した module として管理する。
-アプリケーションは未実装。起動入口は composition root の配置を示すだけで、サーバーや画面は起動しない。
+Backend の実行入口は `backend/cmd/PeppeSteak` に置き、composition root で依存を組み立てる。Frontend と E2E はそれぞれ `frontend/` と `e2e/` に置く。
 
 ## バージョンと公式スキーマ
 

@@ -17,8 +17,10 @@ import (
 
 const requestIDHeader = "X-Request-ID"
 
-type requestIDContextKey struct{}
-type sourceIPContextKey struct{}
+type (
+	requestIDContextKey struct{}
+	sourceIPContextKey  struct{}
+)
 
 func withRequestID(logger *slog.Logger) middleware {
 	return func(next http.Handler) http.Handler {
@@ -28,12 +30,20 @@ func withRequestID(logger *slog.Logger) middleware {
 			requestID, err := newRequestID()
 			if err != nil {
 				logger.ErrorContext(r.Context(), "generate request ID", slog.Any("error", err))
-				requestID = fmt.Sprintf("fallback-%d-%d", time.Now().UTC().UnixNano(), fallbackRequestID.Add(1))
+				requestID = fmt.Sprintf(
+					"fallback-%d-%d",
+					time.Now().UTC().UnixNano(),
+					fallbackRequestID.Add(1),
+				)
 			}
 
 			w.Header().Set(requestIDHeader, requestID)
 			ctx := context.WithValue(r.Context(), requestIDContextKey{}, requestID)
-			ctx = identity.WithAuditMetadata(ctx, identity.AuditMetadata{RequestID: requestID})
+			ctx = identity.WithAuditMetadata(ctx, identity.AuditMetadata{
+				RequestID: requestID,
+				SourceIP:  "",
+				Method:    r.Method,
+			})
 			next.ServeHTTP(w, r.WithContext(ctx))
 		})
 	}
@@ -84,7 +94,7 @@ func logRequest(logger *slog.Logger) middleware {
 				slog.String("user_id", principal.UserID),
 				slog.String("source_ip", sourceIPFromContext(r.Context())),
 				slog.String("method", r.Method),
-				slog.String("path", safeAuditTarget(r.URL.Path)),
+				slog.String("path", identity.TruncateAuditTarget(r.URL.Path)),
 				slog.Int("status", status),
 				slog.String("result", result),
 			)
@@ -185,15 +195,4 @@ func sourceIPFromContext(ctx context.Context) string {
 	address, _ := ctx.Value(sourceIPContextKey{}).(string)
 
 	return address
-}
-
-func safeAuditTarget(path string) string {
-	const maxRunes = 512
-
-	runes := []rune(path)
-	if len(runes) > maxRunes {
-		runes = runes[:maxRunes]
-	}
-
-	return string(runes)
 }

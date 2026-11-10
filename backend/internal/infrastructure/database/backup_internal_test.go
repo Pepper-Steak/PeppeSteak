@@ -53,7 +53,9 @@ func TestCreateMigrationBackupPublishesOnlyAfterVacuumSucceeds(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = backup.Close() })
 	var count int
-	if err = backup.QueryRowContext(ctx, "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'entries'").Scan(&count); err != nil {
+	err = backup.QueryRowContext(ctx, "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'entries'").
+		Scan(&count)
+	if err != nil {
 		t.Fatal(err)
 	}
 	if count != 1 {
@@ -128,18 +130,26 @@ func TestMigrateResumeKeepsOriginalBackupAcrossMigrations(t *testing.T) {
 	}
 
 	first := fstest.MapFS{
-		"0001_init.sql": &fstest.MapFile{Data: []byte("CREATE TABLE entries (id INTEGER PRIMARY KEY, label TEXT NOT NULL);")},
+		"0001_init.sql": &fstest.MapFile{
+			Data: []byte("CREATE TABLE entries (id INTEGER PRIMARY KEY, label TEXT NOT NULL);"),
+		},
 	}
 	if err = Migrate(ctx, db, "test", first); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = db.ExecContext(ctx, "INSERT INTO entries (id, label) VALUES (1, 'original')"); err != nil {
+	_, err = db.ExecContext(
+		ctx,
+		"INSERT INTO entries (id, label) VALUES (1, 'original')",
+	)
+	if err != nil {
 		t.Fatal(err)
 	}
 
 	migrations := fstest.MapFS{
-		"0001_init.sql":   first["0001_init.sql"],
-		"0002_change.sql": &fstest.MapFile{Data: []byte("ALTER TABLE entries ADD COLUMN note TEXT;")},
+		"0001_init.sql": first["0001_init.sql"],
+		"0002_change.sql": &fstest.MapFile{
+			Data: []byte("ALTER TABLE entries ADD COLUMN note TEXT;"),
+		},
 		"0003_broken.sql": &fstest.MapFile{Data: []byte("THIS IS NOT SQL;")},
 	}
 	pending, err := pendingMigrations(ctx, db, "test", migrations)
@@ -182,11 +192,19 @@ func TestMigrateResumeKeepsOriginalBackupAcrossMigrations(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(backups) != len(backupsBeforeRestart) {
-		t.Fatalf("migration backups after restart = %v, want unchanged list %v", backups, backupsBeforeRestart)
+		t.Fatalf(
+			"migration backups after restart = %v, want unchanged list %v",
+			backups,
+			backupsBeforeRestart,
+		)
 	}
 	for i := range backups {
 		if filepath.Base(backups[i]) != filepath.Base(backupsBeforeRestart[i]) {
-			t.Fatalf("migration backups after restart = %v, want unchanged list %v", backups, backupsBeforeRestart)
+			t.Fatalf(
+				"migration backups after restart = %v, want unchanged list %v",
+				backups,
+				backupsBeforeRestart,
+			)
 		}
 	}
 	if !slices.ContainsFunc(backups, func(candidate string) bool {
@@ -200,14 +218,18 @@ func TestMigrateResumeKeepsOriginalBackupAcrossMigrations(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = backup.Close() })
 	var label string
-	if err = backup.QueryRowContext(ctx, "SELECT label FROM entries WHERE id = 1").Scan(&label); err != nil {
+	err = backup.QueryRowContext(ctx, "SELECT label FROM entries WHERE id = 1").
+		Scan(&label)
+	if err != nil {
 		t.Fatal(err)
 	}
 	if label != "original" {
 		t.Fatalf("backup label = %q, want original pre-migration value", label)
 	}
 	var noteColumns int
-	if err = backup.QueryRowContext(ctx, "SELECT COUNT(*) FROM pragma_table_info('entries') WHERE name = 'note'").Scan(&noteColumns); err != nil {
+	err = backup.QueryRowContext(ctx, "SELECT COUNT(*) FROM pragma_table_info('entries') WHERE name = 'note'").
+		Scan(&noteColumns)
+	if err != nil {
 		t.Fatal(err)
 	}
 	if noteColumns != 0 {

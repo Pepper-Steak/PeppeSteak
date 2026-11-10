@@ -28,11 +28,16 @@ func TestInternalErrorLogKeepsCauseAndStageButHidesDetailsFromResponse(t *testin
 	if response.Code != http.StatusInternalServerError {
 		t.Fatalf("status = %d, want %d", response.Code, http.StatusInternalServerError)
 	}
-	if strings.Contains(response.Body.String(), "malformed") || strings.Contains(response.Body.String(), "secret-validator") {
+	if strings.Contains(response.Body.String(), "malformed") ||
+		strings.Contains(response.Body.String(), "secret-validator") {
 		t.Fatalf("response exposed internal error details: %s", response.Body.String())
 	}
 	var record map[string]any
-	if decodeErr := json.Unmarshal([]byte(strings.TrimSpace(output.String())), &record); decodeErr != nil {
+	decodeErr := json.Unmarshal(
+		[]byte(strings.TrimSpace(output.String())),
+		&record,
+	)
+	if decodeErr != nil {
 		t.Fatalf("invalid JSON log: %v", decodeErr)
 	}
 	if record["error_stage"] != "load SSH key record" ||

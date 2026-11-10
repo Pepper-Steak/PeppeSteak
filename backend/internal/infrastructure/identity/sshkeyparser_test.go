@@ -90,6 +90,11 @@ func TestSSHKeyParser(t *testing.T) {
 			input:   string(pem.EncodeToMemory(privateBlock)),
 			wantErr: domain.ErrPrivateKey,
 		},
+		{
+			name:    "private key with CRLF line endings",
+			input:   strings.ReplaceAll(string(pem.EncodeToMemory(privateBlock)), "\n", "\r\n"),
+			wantErr: domain.ErrPrivateKey,
+		},
 		{name: "empty", input: "", wantErr: domain.ErrMalformedKey},
 		{name: "type only", input: "ssh-ed25519", wantErr: domain.ErrMalformedKey},
 		{
@@ -124,8 +129,11 @@ func TestSSHKeyParser(t *testing.T) {
 			wantErr: domain.ErrMalformedKey,
 		},
 		{
-			name:    "too long with trailing whitespace",
-			input:   edLine + strings.Repeat(" ", contractKeyLimit+1-utf8.RuneCountInString(edLine)),
+			name: "too long with trailing whitespace",
+			input: edLine + strings.Repeat(
+				" ",
+				contractKeyLimit+1-utf8.RuneCountInString(edLine),
+			),
 			wantErr: domain.ErrMalformedKey,
 		},
 		{

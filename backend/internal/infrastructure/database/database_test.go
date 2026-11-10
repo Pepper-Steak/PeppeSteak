@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"testing/fstest"
 
@@ -20,17 +21,27 @@ func TestMigrateBacksUpBeforeChangingExistingData(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = db.Close() })
 
-	first := fstest.MapFS{"0001_init.sql": &fstest.MapFile{Data: []byte("CREATE TABLE entries (id INTEGER PRIMARY KEY, label TEXT NOT NULL);")}}
+	first := fstest.MapFS{
+		"0001_init.sql": &fstest.MapFile{
+			Data: []byte("CREATE TABLE entries (id INTEGER PRIMARY KEY, label TEXT NOT NULL);"),
+		},
+	}
 	if err = database.Migrate(ctx, db, "test", first); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = db.ExecContext(ctx, "INSERT INTO entries (id, label) VALUES (1, 'before')"); err != nil {
+	_, err = db.ExecContext(
+		ctx,
+		"INSERT INTO entries (id, label) VALUES (1, 'before')",
+	)
+	if err != nil {
 		t.Fatal(err)
 	}
 
 	second := fstest.MapFS{
-		"0001_init.sql":   first["0001_init.sql"],
-		"0002_change.sql": &fstest.MapFile{Data: []byte("ALTER TABLE entries ADD COLUMN note TEXT;")},
+		"0001_init.sql": first["0001_init.sql"],
+		"0002_change.sql": &fstest.MapFile{
+			Data: []byte("ALTER TABLE entries ADD COLUMN note TEXT;"),
+		},
 	}
 	if err = database.Migrate(ctx, db, "test", second); err != nil {
 		t.Fatal(err)
@@ -50,14 +61,18 @@ func TestMigrateBacksUpBeforeChangingExistingData(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = backup.Close() })
 	var label string
-	if err = backup.QueryRowContext(ctx, "SELECT label FROM entries WHERE id = 1").Scan(&label); err != nil {
+	err = backup.QueryRowContext(ctx, "SELECT label FROM entries WHERE id = 1").
+		Scan(&label)
+	if err != nil {
 		t.Fatal(err)
 	}
 	if label != "before" {
 		t.Fatalf("backup label = %q", label)
 	}
 	var count int
-	if err = backup.QueryRowContext(ctx, "SELECT COUNT(*) FROM pragma_table_info('entries') WHERE name = 'note'").Scan(&count); err != nil {
+	err = backup.QueryRowContext(ctx, "SELECT COUNT(*) FROM pragma_table_info('entries') WHERE name = 'note'").
+		Scan(&count)
+	if err != nil {
 		t.Fatal(err)
 	}
 	if count != 0 {
@@ -134,6 +149,38 @@ func TestOpenSupportsMemoryDatabase(t *testing.T) {
 	}
 }
 
+func TestOpenCreatesPrivateDatabaseFile(t *testing.T) {
+	t.Parallel()
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows uses ACLs rather than Unix permission bits")
+	}
+
+	ctx := context.Background()
+	directory := filepath.Join(t.TempDir(), "private-data")
+	databasePath := filepath.Join(directory, "management.db")
+	db, err := database.Open(ctx, databasePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+
+	directoryInfo, err := os.Stat(directory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if mode := directoryInfo.Mode().Perm(); mode != 0o700 {
+		t.Fatalf("database directory permissions = %04o, want 0700", mode)
+	}
+
+	fileInfo, err := os.Stat(databasePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if mode := fileInfo.Mode().Perm(); mode != 0o600 {
+		t.Fatalf("database file permissions = %04o, want 0600", mode)
+	}
+}
+
 func TestMigrateRejectsUnknownAndFailedVersions(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -144,45 +191,78 @@ func TestMigrateRejectsUnknownAndFailedVersions(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = db.Close() })
 
-	first := fstest.MapFS{"0001_init.sql": &fstest.MapFile{Data: []byte("CREATE TABLE entries (id INTEGER PRIMARY KEY);")}}
+	first := fstest.MapFS{
+		"0001_init.sql": &fstest.MapFile{
+			Data: []byte("CREATE TABLE entries (id INTEGER PRIMARY KEY);"),
+		},
+	}
 	if err = database.Migrate(ctx, db, "test", first); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = db.ExecContext(ctx, "INSERT INTO schema_migrations (scope, name) VALUES ('test', '0003_future.sql')"); err != nil {
+	_, err = db.ExecContext(
+		ctx,
+		"INSERT INTO schema_migrations (scope, name) VALUES ('test', '0003_future.sql')",
+	)
+	if err != nil {
 		t.Fatal(err)
 	}
 	if err = database.Migrate(ctx, db, "test", first); err == nil {
 		t.Fatal("older binary accepted a newer database version")
 	}
-	if _, err = db.ExecContext(ctx, "DELETE FROM schema_migrations WHERE name = '0003_future.sql'"); err != nil {
+	_, err = db.ExecContext(
+		ctx,
+		"DELETE FROM schema_migrations WHERE name = '0003_future.sql'",
+	)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = db.ExecContext(ctx, "INSERT INTO schema_migrations (scope, name) VALUES ('future', '0001_init.sql')"); err != nil {
+	_, err = db.ExecContext(
+		ctx,
+		"INSERT INTO schema_migrations (scope, name) VALUES ('future', '0001_init.sql')",
+	)
+	if err != nil {
 		t.Fatal(err)
 	}
 	if err = database.Migrate(ctx, db, "test", first); err == nil {
 		t.Fatal("older binary accepted an unknown migration scope")
 	}
-	if _, err = db.ExecContext(ctx, "DELETE FROM schema_migrations WHERE scope = 'future'"); err != nil {
+	_, err = db.ExecContext(
+		ctx,
+		"DELETE FROM schema_migrations WHERE scope = 'future'",
+	)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = db.ExecContext(ctx, "INSERT INTO schema_migration_failures (scope, name) VALUES ('future', '0001_init.sql')"); err != nil {
+	_, err = db.ExecContext(
+		ctx,
+		"INSERT INTO schema_migration_failures (scope, name) VALUES ('future', '0001_init.sql')",
+	)
+	if err != nil {
 		t.Fatal(err)
 	}
 	if err = database.Migrate(ctx, db, "test", first); err == nil {
 		t.Fatal("older binary accepted an unknown failed migration scope")
 	}
-	if _, err = db.ExecContext(ctx, "DELETE FROM schema_migration_failures WHERE scope = 'future'"); err != nil {
+	_, err = db.ExecContext(
+		ctx,
+		"DELETE FROM schema_migration_failures WHERE scope = 'future'",
+	)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = db.ExecContext(ctx, `INSERT INTO schema_migration_attempts (scope, name, generation)
-		VALUES ('future', '0001_init.sql', 'generation')`); err != nil {
+	_, err = db.ExecContext(ctx, `INSERT INTO schema_migration_attempts (scope, name, generation)
+		VALUES ('future', '0001_init.sql', 'generation')`)
+	if err != nil {
 		t.Fatal(err)
 	}
 	if err = database.Migrate(ctx, db, "test", first); err == nil {
 		t.Fatal("older binary accepted an unknown migration attempt scope")
 	}
-	if _, err = db.ExecContext(ctx, "DELETE FROM schema_migration_attempts WHERE scope = 'future'"); err != nil {
+	_, err = db.ExecContext(
+		ctx,
+		"DELETE FROM schema_migration_attempts WHERE scope = 'future'",
+	)
+	if err != nil {
 		t.Fatal(err)
 	}
 

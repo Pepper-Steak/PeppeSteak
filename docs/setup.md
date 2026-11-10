@@ -1,20 +1,18 @@
 # 開発環境のセットアップ
 
-状態: 開発基盤のたたき台
-
 この手順でローカルの依存解決・lint・型検査・Go のビルドを確認する。
 実機の配置は [インフラ構成](architecture/infrastructure.md)、通信経路は [ネットワーク構成](architecture/network.md)を参照する。
 
 ## 必要なツール
 
-| ツール | バージョン | 用途 |
-| --- | --- | --- |
-| Git | 使用中の安定版 | ソースの取得と変更管理 |
-| Node.js | 26 | Frontend / E2E と共通開発ツール |
-| pnpm | 12.9.1 | workspace の依存解決 |
-| Go | 1.27 系の最新 patch | Backend のビルドと検証 |
-| golangci-lint | 2.14.0 | Go の lint と整形 |
-| GNU Make | 使用中の安定版 | Backend とルートの共通コマンド |
+| ツール        | バージョン          | 用途                            |
+| ------------- | ------------------- | ------------------------------- |
+| Git           | 使用中の安定版      | ソースの取得と変更管理          |
+| Node.js       | 26                  | Frontend / E2E と共通開発ツール |
+| pnpm          | 12.9.1              | workspace の依存解決            |
+| Go            | 1.27 系の最新 patch | Backend のビルドと検証          |
+| golangci-lint | 2.14.0              | Go の lint と整形               |
+| GNU Make      | 使用中の安定版      | Backend とルートの共通コマンド  |
 
 Windows は各ツールの実行ファイルを PATH に通す。GNU Make は MSYS2 等で用意する。
 Biome・TypeScript 7・dependency-cruiser・SWC・Playwright は `pnpm install` でリポジトリ固有の固定バージョンを導入する。
@@ -59,13 +57,11 @@ Go 側だけは `make -C backend check`、Frontend 側だけは `pnpm --filter @
 
 ## 実装を始める前の未決事項
 
-実装に必要な未決事項は [前提と決定の記録](decisions.md) の Q-05（照会専用入口の認証）、Q-08（UI・DB）、Q-16（E2E・CI・開発用 adapter）など。
-決まった段階で、環境変数の一覧と `.env.example` を追加する。
+実装前に [前提と決定の記録](decisions.md) を確認する。環境変数が必要になったら一覧と `.env.example` を追加する。
 本物の token・秘密鍵・認証状態は Git に登録しない。
-起動入口は配置を示す雛形で、現時点では画面・サーバー・外部 API 連携を提供しない。
 
 ## E2E
 
 `pnpm --filter @peppesteak/e2e install:browsers` で Chromium を用意する。
 アプリケーションと専用のテストデータ、`*.spec.ts` が揃った後に `pnpm run test:e2e` を実行する。
-現時点では spec がなく、受入テストのコマンドは失敗する。詳細は [E2E](../e2e/README.md)を参照する。
+テストデータと実行方法は [E2E](../e2e/README.md)を参照する。

@@ -17,6 +17,18 @@ import (
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/openapi"
 )
 
+var errAuditDatabaseUnavailable = errors.New("audit database unavailable")
+
+func sessionCookie(value string) *http.Cookie {
+	return &http.Cookie{
+		Name:     SessionCookieName,
+		Value:    value,
+		Secure:   true,
+		HttpOnly: true,
+		SameSite: http.SameSiteStrictMode,
+	}
+}
+
 type testAuthenticator struct{}
 
 func (testAuthenticator) Authenticate(context.Context, string) (identity.Principal, error) {
@@ -74,6 +86,18 @@ func TestHandlerValidatesJSONBodies(t *testing.T) {
 			wantStatus:  http.StatusBadRequest,
 		},
 		{
+			name:        "rejects a second JSON value",
+			body:        `{"name":"ok","publicKey":"ssh-ed25519 AAAA"} {}`,
+			contentType: "application/json",
+			wantStatus:  http.StatusBadRequest,
+		},
+		{
+			name:        "ignores braces inside JSON strings",
+			body:        `{"name":"} [ text","publicKey":"ssh-ed25519 AAAA"}`,
+			contentType: "application/json",
+			wantStatus:  http.StatusNotImplemented,
+		},
+		{
 			name:       "rejects trailing non-JSON data without Content-Type",
 			body:       `{"name":"ok","publicKey":"ssh-ed25519 AAAA"} garbage`,
 			wantStatus: http.StatusBadRequest,
@@ -114,13 +138,18 @@ func TestHandlerValidatesJSONBodies(t *testing.T) {
 			}
 			request.Header.Set("Origin", "https://ui.example.test")
 			request.Header.Set("Sec-Fetch-Site", "same-origin")
-			request.AddCookie(&http.Cookie{Name: SessionCookieName, Value: "session"})
+			request.AddCookie(sessionCookie("session"))
 
 			response := httptest.NewRecorder()
 			handler.ServeHTTP(response, request)
 
 			if response.Code != test.wantStatus {
-				t.Fatalf("status = %d, want %d; body = %s", response.Code, test.wantStatus, response.Body)
+				t.Fatalf(
+					"status = %d, want %d; body = %s",
+					response.Code,
+					test.wantStatus,
+					response.Body,
+				)
 			}
 		})
 	}
@@ -164,7 +193,7 @@ func TestHandlerUsesProblemResponsesForUnknownRoutesAndMethods(t *testing.T) {
 			t.Parallel()
 
 			request := httptest.NewRequest(test.method, test.path, nil)
-			request.AddCookie(&http.Cookie{Name: SessionCookieName, Value: "session"})
+			request.AddCookie(sessionCookie("session"))
 			if test.method != http.MethodGet {
 				request.Header.Set("Origin", "https://ui.example.test")
 				request.Header.Set("Sec-Fetch-Site", "same-origin")
@@ -173,9 +202,15 @@ func TestHandlerUsesProblemResponsesForUnknownRoutesAndMethods(t *testing.T) {
 			handler.ServeHTTP(response, request)
 
 			if response.Code != test.wantStatus {
-				t.Fatalf("status = %d, want %d; body = %s", response.Code, test.wantStatus, response.Body)
+				t.Fatalf(
+					"status = %d, want %d; body = %s",
+					response.Code,
+					test.wantStatus,
+					response.Body,
+				)
 			}
-			if contentType := response.Header().Get("Content-Type"); contentType != problemContentType {
+			if contentType := response.Header().
+				Get("Content-Type"); contentType != problemContentType {
 				t.Fatalf("content type = %q, want %q", contentType, problemContentType)
 			}
 			var problem struct {
@@ -186,9 +221,15 @@ func TestHandlerUsesProblemResponsesForUnknownRoutesAndMethods(t *testing.T) {
 				t.Fatalf("decode problem response: %v; body = %s", err, response.Body)
 			}
 			if problem.Status != test.wantStatus || problem.Code != test.wantCode {
-				t.Fatalf("problem = %+v, want status %d and code %q", problem, test.wantStatus, test.wantCode)
+				t.Fatalf(
+					"problem = %+v, want status %d and code %q",
+					problem,
+					test.wantStatus,
+					test.wantCode,
+				)
 			}
-			if test.wantStatus == http.StatusMethodNotAllowed && response.Header().Get("Allow") == "" {
+			if test.wantStatus == http.StatusMethodNotAllowed &&
+				response.Header().Get("Allow") == "" {
 				t.Fatal("405 response lost the Allow header")
 			}
 		})
@@ -213,14 +254,19 @@ func TestHandlerAuthenticatesBeforeReadingBody(t *testing.T) {
 	handler.ServeHTTP(response, request)
 
 	if response.Code != http.StatusUnauthorized {
-		t.Fatalf("status = %d, want %d; body = %s", response.Code, http.StatusUnauthorized, response.Body)
+		t.Fatalf(
+			"status = %d, want %d; body = %s",
+			response.Code,
+			http.StatusUnauthorized,
+			response.Body,
+		)
 	}
 	if body.reads != 0 {
 		t.Fatalf("unauthenticated request body was read %d times", body.reads)
 	}
 }
 
-func TestHandlerAuditsMissingSession(t *testing.T) {
+func TestHandlerDoesNotAuditMissingSession(t *testing.T) {
 	t.Parallel()
 
 	recorder := &recordingAuditRecorder{}
@@ -228,7 +274,7 @@ func TestHandlerAuditsMissingSession(t *testing.T) {
 	handler := NewHandler(Config{
 		Server:        openapi.Unimplemented{},
 		Authenticator: testAuthenticator{},
-		AuditRecorder: recorder,
+		AuditLogger:   identity.NewAuditService(recorder, logger),
 		AllowedOrigin: "https://ui.example.test",
 		Logger:        logger,
 	})
@@ -240,18 +286,8 @@ func TestHandlerAuditsMissingSession(t *testing.T) {
 	if response.Code != http.StatusUnauthorized {
 		t.Fatalf("status = %d, want %d", response.Code, http.StatusUnauthorized)
 	}
-	if len(recorder.events) != 1 {
-		t.Fatalf("audit events = %d, want 1", len(recorder.events))
-	}
-	event := recorder.events[0]
-	if event.Action != "auth.denied" || event.Result != "denied" || event.Reason != "auth.session_missing" {
-		t.Fatalf("audit event = %+v", event)
-	}
-	if event.RequestID == "" || event.RequestID != response.Header().Get(requestIDHeader) {
-		t.Fatalf("request ID = %q, response header = %q", event.RequestID, response.Header().Get(requestIDHeader))
-	}
-	if event.SourceIP != "192.0.2.1" || event.Target != "/api/v1/ssh-keys" || event.ActorID != "" {
-		t.Fatalf("audit event contains unexpected request details: %+v", event)
+	if len(recorder.events) != 0 {
+		t.Fatalf("audit events = %d, want none for a missing session", len(recorder.events))
 	}
 }
 
@@ -288,7 +324,7 @@ func TestHandlerUsesForwardedIPOnlyFromTrustedProxy(t *testing.T) {
 			handler := NewHandler(Config{
 				Server:         openapi.Unimplemented{},
 				Authenticator:  testAuthenticator{},
-				AuditRecorder:  recorder,
+				AuditLogger:    identity.NewAuditService(recorder, logger),
 				AllowedOrigin:  "https://ui.example.test",
 				TrustedProxies: trustedProxies,
 				Logger:         logger,
@@ -296,12 +332,15 @@ func TestHandlerUsesForwardedIPOnlyFromTrustedProxy(t *testing.T) {
 			request := httptest.NewRequest(http.MethodPost, "/api/v1/ssh-keys", nil)
 			request.RemoteAddr = test.remoteAddr
 			request.Header.Set("X-Forwarded-For", test.forwardedFor)
+			request.Header.Set("Origin", "https://foreign.example")
+			request.Header.Set("Sec-Fetch-Site", "same-origin")
+			request.AddCookie(sessionCookie("session"))
 			response := httptest.NewRecorder()
 
 			handler.ServeHTTP(response, request)
 
-			if response.Code != http.StatusUnauthorized {
-				t.Fatalf("status = %d, want %d", response.Code, http.StatusUnauthorized)
+			if response.Code != http.StatusForbidden {
+				t.Fatalf("status = %d, want %d", response.Code, http.StatusForbidden)
 			}
 			if len(recorder.events) != 1 || recorder.events[0].SourceIP != test.wantIP {
 				t.Fatalf("audit event = %+v, want source IP %q", recorder.events, test.wantIP)
@@ -313,19 +352,19 @@ func TestHandlerUsesForwardedIPOnlyFromTrustedProxy(t *testing.T) {
 func TestHandlerAuditsCSRFRefusalAndIgnoresAuditFailure(t *testing.T) {
 	t.Parallel()
 
-	recorder := &recordingAuditRecorder{err: errors.New("audit database unavailable")}
+	recorder := &recordingAuditRecorder{err: errAuditDatabaseUnavailable}
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	handler := NewHandler(Config{
 		Server:        openapi.Unimplemented{},
 		Authenticator: testAuthenticator{},
-		AuditRecorder: recorder,
+		AuditLogger:   identity.NewAuditService(recorder, logger),
 		AllowedOrigin: "https://ui.example.test",
 		Logger:        logger,
 	})
 	request := httptest.NewRequest(http.MethodPost, "/api/v1/ssh-keys", nil)
 	request.Header.Set("Origin", "https://foreign.example")
 	request.Header.Set("Sec-Fetch-Site", "cross-site")
-	request.AddCookie(&http.Cookie{Name: SessionCookieName, Value: "must-not-be-recorded"})
+	request.AddCookie(sessionCookie("must-not-be-recorded"))
 	response := httptest.NewRecorder()
 
 	handler.ServeHTTP(response, request)
@@ -337,7 +376,8 @@ func TestHandlerAuditsCSRFRefusalAndIgnoresAuditFailure(t *testing.T) {
 		t.Fatalf("audit events = %d, want 1", len(recorder.events))
 	}
 	event := recorder.events[0]
-	if event.Action != "csrf.denied" || event.Result != "denied" || event.Reason != "csrf.origin_mismatch" {
+	if event.Action != "csrf.denied" || event.Result != "denied" ||
+		event.Reason != "csrf.origin_mismatch" {
 		t.Fatalf("audit event = %+v", event)
 	}
 	if event.ActorID != "user-1" || event.RequestID == "" {
@@ -353,12 +393,12 @@ func TestHandlerAuditsInvalidSessionWithoutRecordingCookie(t *testing.T) {
 	handler := NewHandler(Config{
 		Server:        openapi.Unimplemented{},
 		Authenticator: rejectingAuthenticator{},
-		AuditRecorder: recorder,
+		AuditLogger:   identity.NewAuditService(recorder, logger),
 		AllowedOrigin: "https://ui.example.test",
 		Logger:        logger,
 	})
 	request := httptest.NewRequest(http.MethodGet, "/api/v1/ssh-keys", nil)
-	request.AddCookie(&http.Cookie{Name: SessionCookieName, Value: "secret-session-validator"})
+	request.AddCookie(sessionCookie("secret-session-validator"))
 	response := httptest.NewRecorder()
 
 	handler.ServeHTTP(response, request)
@@ -386,7 +426,7 @@ func TestHandlerLogsRequestAndErrorWithCorrelationFields(t *testing.T) {
 		Logger:        logger,
 	})
 	request := httptest.NewRequest(http.MethodGet, "/api/v1/ssh-keys", nil)
-	request.AddCookie(&http.Cookie{Name: SessionCookieName, Value: "session"})
+	request.AddCookie(sessionCookie("session"))
 	response := httptest.NewRecorder()
 
 	handler.ServeHTTP(response, request)

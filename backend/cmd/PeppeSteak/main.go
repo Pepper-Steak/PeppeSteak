@@ -31,7 +31,6 @@ const (
 	readHeaderTimeout        = 10 * time.Second
 	readTimeout              = 30 * time.Second
 	shutdownTimeout          = 10 * time.Second
-	lifecycleAuditTimeout    = 2 * time.Second
 	defaultTrustedProxyCIDRs = "127.0.0.1/32,::1/128"
 )
 
@@ -138,7 +137,7 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 	}
 	defer db.Close() //nolint:errcheck // closing at exit; nothing useful to do on failure
 
-	handler, auditRecorder, err := newHandler(ctx, cfg, db, logger)
+	handler, auditLogger, err := newHandler(ctx, cfg, db, logger)
 	if err != nil {
 		return err
 	}
@@ -161,7 +160,7 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 		serveErr <- server.Serve(listener)
 	}()
 
-	recordLifecycleAudit(ctx, auditRecorder, logger, "application.started", "success", "")
+	recordLifecycleAudit(ctx, auditLogger, logger, "application.started", "success", "")
 	logger.Info(
 		"application started",
 		slog.String("request_id", ""),
@@ -176,7 +175,7 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 	case serveFailure := <-serveErr:
 		recordLifecycleAudit(
 			context.WithoutCancel(ctx),
-			auditRecorder,
+			auditLogger,
 			logger,
 			"application.stopped",
 			"error",
@@ -193,7 +192,7 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 	if err != nil {
 		recordLifecycleAudit(
 			shutdownCtx,
-			auditRecorder,
+			auditLogger,
 			logger,
 			"application.stopped",
 			"error",
@@ -201,7 +200,7 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 		)
 		return fmt.Errorf("shutdown: %w", err)
 	}
-	recordLifecycleAudit(shutdownCtx, auditRecorder, logger, "application.stopped", "success", "")
+	recordLifecycleAudit(shutdownCtx, auditLogger, logger, "application.stopped", "success", "")
 	logger.Info(
 		"application stopped",
 		slog.String("request_id", ""),
@@ -215,13 +214,10 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 
 func recordLifecycleAudit(
 	ctx context.Context,
-	recorder appidentity.AuditRecorder,
+	auditLogger appidentity.AuditLogger,
 	logger *slog.Logger,
 	action, result, reason string,
 ) {
-	auditCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), lifecycleAuditTimeout)
-	defer cancel()
-
 	if reason == "" {
 		reason = "normal"
 	}
@@ -239,28 +235,16 @@ func recordLifecycleAudit(
 		OccurredAt: time.Now().UTC(),
 		RequestID:  requestID,
 		ActorID:    "system",
+		SourceIP:   "",
+		Method:     "",
 		Action:     action,
 		Target:     "PeppeSteak",
 		Result:     result,
 		Reason:     reason,
 	}
-	err = recorder.Record(auditCtx, event)
-	attributes := []slog.Attr{
-		slog.String("request_id", event.RequestID),
-		slog.String("user_id", "system"),
-		slog.String("source_ip", ""),
-		slog.String("action", event.Action),
-		slog.String("target", event.Target),
-		slog.String("result", event.Result),
-		slog.String("reason", event.Reason),
+	if auditLogger != nil {
+		auditLogger.Record(ctx, event)
 	}
-	if err != nil {
-		attributes = append(attributes, slog.Any("error", err))
-		logger.LogAttrs(auditCtx, slog.LevelError, "application lifecycle audit failed", attributes...)
-
-		return
-	}
-	logger.LogAttrs(auditCtx, slog.LevelInfo, "application lifecycle audit recorded", attributes...)
 }
 
 func newLifecycleRequestID() (string, error) {

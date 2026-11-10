@@ -6,7 +6,6 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
-	"io"
 	"log/slog"
 	"sync"
 	"testing"
@@ -16,6 +15,8 @@ import (
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/identity"
 )
+
+var errAuditDatabaseUnavailable = errors.New("audit database unavailable")
 
 // memoryRepository は実際の Repository と同じくバージョン検査と
 // fingerprint の全利用者間での一意性を守るメモリ上の実装である。
@@ -232,14 +233,20 @@ func newFixture(t *testing.T, parser fakeParser) fixture {
 
 	clock := fixedClock{now: time.Date(2026, 10, 26, 9, 0, 0, 0, time.UTC)}
 	audit := &recordingAuditRecorder{}
-	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	logger := slog.New(slog.DiscardHandler)
 
 	return fixture{
-		service: app.NewService(repo, parser, clock, &sequentialIDs{next: 0}, audit, logger),
-		repo:    repo,
-		audit:   audit,
-		alice:   app.Principal{UserID: "alice", Role: "borrower"},
-		bob:     app.Principal{UserID: "bob", Role: "borrower"},
+		service: app.NewService(
+			repo,
+			parser,
+			clock,
+			&sequentialIDs{next: 0},
+			app.NewAuditService(audit, logger),
+		),
+		repo:  repo,
+		audit: audit,
+		alice: app.Principal{UserID: "alice", Role: "borrower"},
+		bob:   app.Principal{UserID: "bob", Role: "borrower"},
 	}
 }
 
@@ -302,8 +309,7 @@ func TestRegisterSSHKeyReturnsSavedKeyAfterConcurrentDeletion(t *testing.T) {
 		parser,
 		fixedClock{now: time.Date(2026, 10, 26, 9, 0, 0, 0, time.UTC)},
 		&sequentialIDs{},
-		env.audit,
-		slog.New(slog.NewTextHandler(io.Discard, nil)),
+		app.NewAuditService(env.audit, slog.New(slog.DiscardHandler)),
 	)
 
 	view, err := service.RegisterSSHKey(context.Background(), env.alice, "laptop", "k")
@@ -443,7 +449,7 @@ func TestDeleteSSHKeyByAnotherUserRecordsDenialAndKeepsNotFound(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	env.audit.err = errors.New("audit database unavailable")
+	env.audit.err = errAuditDatabaseUnavailable
 	ctx := app.WithAuditMetadata(context.Background(), app.AuditMetadata{
 		RequestID: "request-123",
 		SourceIP:  "192.0.2.5",

@@ -12,11 +12,26 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
+	"time"
 
 	// Go だけで動く "sqlite" ドライバーを登録するため、cgo は不要。
 	_ "modernc.org/sqlite"
+)
+
+const (
+	sqliteDirectoryPermissions = fs.FileMode(0o700)
+	sqliteFilePermissions      = fs.FileMode(0o600)
+	migrationFailureTimeout    = 2 * time.Second
+)
+
+var (
+	errSQLiteDirectoryPermissions = errors.New("sqlite directory must have permissions 0700")
+	errPreviouslyFailedMigration  = errors.New(
+		"migration previously failed; restore the pre-migration backup",
+	)
 )
 
 // Open は path の SQLite ファイルを開く。なければ作成する。":memory:" は使い捨てのテストだけに使う。
@@ -27,28 +42,19 @@ import (
 func Open(ctx context.Context, path string) (*sql.DB, error) {
 	databaseURI := "file::memory:?"
 	if path != ":memory:" {
-		absolutePath, err := filepath.Abs(path)
+		fileURI, err := sqliteFileURI(path)
 		if err != nil {
-			return nil, fmt.Errorf("resolve sqlite path %q: %w", path, err)
+			return nil, fmt.Errorf("prepare sqlite file %q: %w", path, err)
 		}
 
-		directory := filepath.Dir(absolutePath)
-		err = os.MkdirAll(directory, 0o755)
-		if err != nil {
-			return nil, fmt.Errorf("create sqlite directory %q: %w", directory, err)
-		}
-
-		databaseURL := url.URL{
-			Scheme: "file",
-			Path:   absolutePath,
-		}
-		databaseURI = databaseURL.String() + "?"
+		databaseURI = fileURI + "?"
 	}
 
 	query := url.Values{}
 	query.Add("_pragma", "busy_timeout(5000)")
 	query.Add("_pragma", "foreign_keys(1)")
 	query.Add("_pragma", "journal_mode(WAL)")
+	query.Add("_time_format", "sqlite")
 
 	db, err := sql.Open("sqlite", databaseURI+query.Encode())
 	if err != nil {
@@ -63,6 +69,94 @@ func Open(ctx context.Context, path string) (*sql.DB, error) {
 	}
 
 	return db, nil
+}
+
+func sqliteFileURI(path string) (string, error) {
+	absolutePath, err := filepath.Abs(path)
+	if err != nil {
+		return "", fmt.Errorf("resolve sqlite path %q: %w", path, err)
+	}
+
+	directory := filepath.Dir(absolutePath)
+	err = secureSQLiteDirectory(directory)
+	if err != nil {
+		return "", err
+	}
+	err = secureSQLiteFile(absolutePath)
+	if err != nil {
+		return "", err
+	}
+
+	databaseURL := &url.URL{}
+	databaseURL.Scheme = "file"
+	databaseURL.Path = sqliteFileURIPath(absolutePath)
+
+	return databaseURL.String(), nil
+}
+
+func secureSQLiteDirectory(directory string) error {
+	err := os.MkdirAll(directory, sqliteDirectoryPermissions)
+	if err != nil {
+		return fmt.Errorf("create sqlite directory %q: %w", directory, err)
+	}
+	if runtime.GOOS == "windows" {
+		return nil
+	}
+
+	info, err := os.Stat(directory)
+	if err != nil {
+		return fmt.Errorf("inspect sqlite directory %q: %w", directory, err)
+	}
+	if info.Mode().Perm()&0o077 == 0 {
+		return nil
+	}
+
+	entries, err := os.ReadDir(directory)
+	if err != nil {
+		return fmt.Errorf("inspect sqlite directory contents %q: %w", directory, err)
+	}
+	if len(entries) > 0 {
+		return fmt.Errorf("sqlite directory %q: %w", directory, errSQLiteDirectoryPermissions)
+	}
+	err = os.Chmod(directory, sqliteDirectoryPermissions)
+	if err != nil {
+		return fmt.Errorf("secure sqlite directory %q: %w", directory, err)
+	}
+
+	return nil
+}
+
+func secureSQLiteFile(path string) error {
+	// This is a local database path from startup configuration, not a request path.
+	databaseFile, err := os.OpenFile( //nolint:gosec // The configured SQLite file path is intentionally variable.
+		filepath.Clean(path),
+		os.O_CREATE|os.O_RDWR,
+		sqliteFilePermissions,
+	)
+	if err != nil {
+		return fmt.Errorf("create sqlite file %q: %w", path, err)
+	}
+
+	modeErr := databaseFile.Chmod(sqliteFilePermissions)
+	closeErr := databaseFile.Close()
+	if modeErr != nil {
+		modeErr = fmt.Errorf("secure sqlite file %q: %w", path, modeErr)
+	}
+	fileErr := errors.Join(modeErr, closeErr)
+	if fileErr != nil {
+		return fileErr
+	}
+
+	return nil
+}
+
+func sqliteFileURIPath(absolutePath string) string {
+	uriPath := filepath.ToSlash(absolutePath)
+	if !strings.HasPrefix(uriPath, "/") {
+		return "/" + uriPath
+	}
+
+	return uriPath
 }
 
 // Migrate は未適用の *.sql ファイルをファイル名順に適用する。
@@ -122,7 +216,12 @@ func ensureMigrationTables(ctx context.Context, db *sql.DB) error {
 	return nil
 }
 
-func pendingMigrations(ctx context.Context, db *sql.DB, scope string, migrations fs.FS) ([]string, error) {
+func pendingMigrations(
+	ctx context.Context,
+	db *sql.DB,
+	scope string,
+	migrations fs.FS,
+) ([]string, error) {
 	// 現在の実行入口が組み立てる scope は identity だけ。新しいコンテキストを
 	// 追加するときは全 scope をまとめて検証してから適用するように拡張する。
 	var unknownScope string
@@ -164,7 +263,12 @@ func pendingMigrations(ctx context.Context, db *sql.DB, scope string, migrations
 	err = db.QueryRowContext(ctx, `SELECT name FROM schema_migration_failures WHERE scope = ?`, scope).
 		Scan(&failedName)
 	if err == nil {
-		return nil, fmt.Errorf("migration %s/%s previously failed; restore the pre-migration backup", scope, failedName)
+		return nil, fmt.Errorf(
+			"migration %s/%s: %w",
+			scope,
+			failedName,
+			errPreviouslyFailedMigration,
+		)
 	}
 	if !errors.Is(err, sql.ErrNoRows) {
 		return nil, fmt.Errorf("check failed migration for %s: %w", scope, err)
@@ -199,7 +303,10 @@ func appliedMigrationNames(ctx context.Context, db *sql.DB, scope string) ([]str
 		var name string
 		err = rows.Scan(&name)
 		if err != nil {
-			return nil, errors.Join(fmt.Errorf("read applied migration for %s: %w", scope, err), rows.Close())
+			return nil, errors.Join(
+				fmt.Errorf("read applied migration for %s: %w", scope, err),
+				rows.Close(),
+			)
 		}
 		names = append(names, name)
 	}
@@ -210,21 +317,95 @@ func appliedMigrationNames(ctx context.Context, db *sql.DB, scope string) ([]str
 	return names, nil
 }
 
-func applyMarkedMigration(ctx context.Context, db *sql.DB, scope string, migrations fs.FS, name string) error {
-	_, err := db.ExecContext(ctx,
+func applyMarkedMigration(
+	ctx context.Context,
+	db *sql.DB,
+	scope string,
+	migrations fs.FS,
+	name string,
+) error {
+	script, err := fs.ReadFile(migrations, name)
+	if err != nil {
+		return fmt.Errorf("read migration %s/%s: %w", scope, name, err)
+	}
+
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin migration %s/%s: %w", scope, name, err)
+	}
+
+	_, err = tx.ExecContext(ctx,
 		`INSERT INTO schema_migration_failures (scope, name) VALUES (?, ?)`, scope, name)
 	if err != nil {
-		return fmt.Errorf("mark migration %s/%s pending: %w", scope, name, err)
+		return errors.Join(
+			fmt.Errorf("mark migration %s/%s pending: %w", scope, name, err),
+			tx.Rollback(),
+		)
 	}
-	err = applyOne(ctx, db, scope, migrations, name)
+
+	err = applyInTx(ctx, tx, scope, name, string(script))
 	if err != nil {
-		return err
+		return recordMigrationFailure(ctx, db, scope, name,
+			errors.Join(err, tx.Rollback()))
 	}
-	_, err = db.ExecContext(ctx, `DELETE FROM schema_migration_failures WHERE scope = ?`, scope)
+
+	_, err = tx.ExecContext(ctx, `DELETE FROM schema_migration_failures WHERE scope = ?`, scope)
 	if err != nil {
-		return fmt.Errorf("clear migration marker %s/%s: %w", scope, name, err)
+		return recordMigrationFailure(
+			ctx,
+			db,
+			scope,
+			name,
+			errors.Join(
+				fmt.Errorf("clear migration marker %s/%s: %w", scope, name, err),
+				tx.Rollback(),
+			),
+		)
 	}
+
+	err = tx.Commit()
+	if err != nil {
+		return recordMigrationFailure(ctx, db, scope, name,
+			fmt.Errorf("commit migration %s/%s: %w", scope, name, err))
+	}
+
 	return nil
+}
+
+func recordMigrationFailure(
+	ctx context.Context,
+	db *sql.DB,
+	scope, name string,
+	migrationErr error,
+) error {
+	if ctx.Err() != nil {
+		return migrationErr
+	}
+
+	markCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), migrationFailureTimeout)
+	defer cancel()
+	var applied int
+	queryErr := db.QueryRowContext(markCtx,
+		`SELECT COUNT(*) FROM schema_migrations WHERE scope = ? AND name = ?`, scope, name).
+		Scan(&applied)
+	if queryErr == nil && applied > 0 {
+		return migrationErr
+	}
+
+	_, markerErr := db.ExecContext(markCtx,
+		`INSERT INTO schema_migration_failures (scope, name) VALUES (?, ?)`, scope, name)
+	if markerErr != nil {
+		wrappedMarkerErr := fmt.Errorf("record failed migration %s/%s: %w", scope, name, markerErr)
+		if queryErr != nil {
+			return errors.Join(migrationErr,
+				fmt.Errorf("check migration %s/%s after failure: %w", scope, name, queryErr),
+				wrappedMarkerErr)
+		}
+
+		return errors.Join(migrationErr, wrappedMarkerErr)
+	}
+
+	return migrationErr
 }
 
 func beginMigrationAttempt(ctx context.Context, db *sql.DB, scope, name string) (string, error) {
@@ -354,30 +535,6 @@ func createMigrationBackup(ctx context.Context, db *sql.DB, backupPath string) e
 	if err = os.Link(temporaryPath, backupPath); err != nil {
 		return fmt.Errorf("publish migration backup %s: %w", backupPath, err)
 	}
-	return nil
-}
-
-func applyOne(ctx context.Context, db *sql.DB, scope string, migrations fs.FS, name string) error {
-	script, err := fs.ReadFile(migrations, name)
-	if err != nil {
-		return fmt.Errorf("read migration %s/%s: %w", scope, name, err)
-	}
-
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return fmt.Errorf("begin migration %s/%s: %w", scope, name, err)
-	}
-
-	err = applyInTx(ctx, tx, scope, name, string(script))
-	if err != nil {
-		return errors.Join(err, tx.Rollback())
-	}
-
-	err = tx.Commit()
-	if err != nil {
-		return fmt.Errorf("commit migration %s/%s: %w", scope, name, err)
-	}
-
 	return nil
 }
 

@@ -39,7 +39,9 @@ func NewSSHPublicKey(algorithm string, blob []byte) (SSHPublicKey, error) {
 	}
 
 	if len(blob) != ed25519BlobLength || !bytes.HasPrefix(blob, ed25519BlobPrefix()) ||
-		binary.BigEndian.Uint32(blob[ed25519KeyLengthOffset:ed25519KeyDataOffset]) != ed25519PublicKeyLength {
+		binary.BigEndian.Uint32(
+			blob[ed25519KeyLengthOffset:ed25519KeyDataOffset],
+		) != ed25519PublicKeyLength {
 		return SSHPublicKey{}, ErrMalformedKey
 	}
 

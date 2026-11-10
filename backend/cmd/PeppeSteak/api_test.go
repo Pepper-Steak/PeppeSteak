@@ -153,6 +153,7 @@ func (c *apiClient) as(session, method, path string, body any) response {
 type problem struct {
 	Code   string         `json:"code"`
 	Status int            `json:"status"`
+	Detail string         `json:"detail"`
 	Errors []fieldProblem `json:"errors"`
 }
 
@@ -588,6 +589,27 @@ func TestRegisterSSHKeyRejectsBadKeys(t *testing.T) {
 	t.Run("malformed JSON", func(t *testing.T) {
 		t.Parallel()
 
+		res := api.raw(
+			http.MethodPost,
+			"/api/v1/ssh-keys",
+			[]byte(`{"name":1,"publicKey":"x"}`),
+			map[string]string{
+				"Cookie":         "__Host-session=" + session,
+				"Origin":         testOrigin,
+				"Sec-Fetch-Site": "same-origin",
+				"Content-Type":   "application/json",
+			},
+		)
+		problem := requireProblem(t, res, http.StatusBadRequest, "request.malformed")
+		if strings.Contains(problem.Detail, "json:") ||
+			strings.Contains(problem.Detail, "RegisterSSHKeyJSONRequestBody") {
+			t.Fatalf("problem detail exposes decoder internals: %q", problem.Detail)
+		}
+	})
+
+	t.Run("invalid JSON syntax", func(t *testing.T) {
+		t.Parallel()
+
 		res := api.raw(http.MethodPost, "/api/v1/ssh-keys", []byte("{"), map[string]string{
 			"Cookie":         "__Host-session=" + session,
 			"Origin":         testOrigin,
@@ -622,6 +644,61 @@ func TestIsLoopback(t *testing.T) {
 		if got := isLoopback(listen); got != want {
 			t.Errorf("isLoopback(%q) = %v, want %v", listen, got, want)
 		}
+	}
+}
+
+func TestDevLoginRequiresDirectLoopbackRequest(t *testing.T) {
+	t.Parallel()
+
+	handler := requireDirectLoopback(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	tests := []struct {
+		name       string
+		remoteAddr string
+		header     string
+		wantStatus int
+	}{
+		{
+			name:       "direct local request",
+			remoteAddr: "127.0.0.1:8080",
+			wantStatus: http.StatusNoContent,
+		},
+		{
+			name:       "request from another machine",
+			remoteAddr: "192.0.2.8:8080",
+			wantStatus: http.StatusNotFound,
+		},
+		{
+			name:       "request forwarded by local proxy",
+			remoteAddr: "127.0.0.1:8080",
+			header:     "X-Forwarded-For",
+			wantStatus: http.StatusNotFound,
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			request := httptest.NewRequestWithContext(
+				context.Background(),
+				http.MethodPost,
+				"/dev/login/dev-owner",
+				http.NoBody,
+			)
+			request.RemoteAddr = test.remoteAddr
+			if test.header != "" {
+				request.Header.Set(test.header, "203.0.113.5")
+			}
+			response := httptest.NewRecorder()
+
+			handler.ServeHTTP(response, request)
+
+			if response.Code != test.wantStatus {
+				t.Fatalf("status = %d, want %d", response.Code, test.wantStatus)
+			}
+		})
 	}
 }
 

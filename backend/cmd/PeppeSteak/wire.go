@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/textproto"
 
 	appidentity "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/identity"
@@ -23,7 +24,7 @@ func newHandler(
 	cfg config,
 	db *sql.DB,
 	logger *slog.Logger,
-) (http.Handler, appidentity.AuditRecorder, error) {
+) (http.Handler, appidentity.AuditLogger, error) {
 	migrations, err := infraidentity.Migrations()
 	if err != nil {
 		return nil, nil, fmt.Errorf("load identity migrations: %w", err)
@@ -37,13 +38,13 @@ func newHandler(
 	client := infraidentity.NewClient(db)
 	users := infraidentity.NewRepository(client)
 	auditRecorder := infraidentity.NewAuditRecorder(client)
+	auditLogger := appidentity.NewAuditService(auditRecorder, logger)
 	identityService := appidentity.NewService(
 		users,
 		infraidentity.SSHKeyParser{},
 		infraidentity.SystemClock{},
 		infraidentity.RandomIDs{},
-		auditRecorder,
-		logger,
+		auditLogger,
 	)
 
 	// Until the IdP is chosen (Q-01), only the development login can authenticate.
@@ -53,7 +54,7 @@ func newHandler(
 	root.Handle("/api/v1/", httpapi.NewHandler(httpapi.Config{
 		Server:         httpapi.NewServer(presidentity.NewHandler(identityService)),
 		Authenticator:  sessions,
-		AuditRecorder:  auditRecorder,
+		AuditLogger:    auditLogger,
 		TrustedProxies: cfg.trustedProxies,
 		AllowedOrigin:  cfg.allowedOrigin,
 		Logger:         logger,
@@ -65,10 +66,10 @@ func newHandler(
 			return nil, nil, err
 		}
 
-		root.Handle("/dev/", sessions.LoginHandler())
+		root.Handle("/dev/", requireDirectLoopback(sessions.LoginHandler()))
 	}
 
-	return root, auditRecorder, nil
+	return root, auditLogger, nil
 }
 
 // seedDevUsers creates fixed users for local development if they do not exist yet.
@@ -104,4 +105,32 @@ func seedDevUsers(ctx context.Context, users domain.Repository) error {
 	}
 
 	return nil
+}
+
+func requireDirectLoopback(next http.Handler) http.Handler {
+	forwardedHeaders := []string{
+		"Forwarded",
+		"X-Forwarded-For",
+		"X-Forwarded-Host",
+		"X-Forwarded-Proto",
+		"X-Real-IP",
+	}
+
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !isLoopback(r.RemoteAddr) {
+			http.NotFound(w, r)
+
+			return
+		}
+
+		for _, name := range forwardedHeaders {
+			if _, present := r.Header[textproto.CanonicalMIMEHeaderKey(name)]; present {
+				http.NotFound(w, r)
+
+				return
+			}
+		}
+
+		next.ServeHTTP(w, r)
+	})
 }

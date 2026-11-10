@@ -2,7 +2,9 @@ package identity
 
 import (
 	"slices"
+	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -99,7 +101,8 @@ func (u *User) AddSSHKey(id SSHKeyID, name string, key SSHPublicKey, now time.Ti
 		return ErrInvalidSSHPublicKey
 	}
 
-	if n := utf8.RuneCountInString(name); n == 0 || n > maxSSHKeyNameRunes {
+	if n := utf8.RuneCountInString(name); n == 0 || n > maxSSHKeyNameRunes ||
+		strings.TrimSpace(name) == "" || strings.IndexFunc(name, isSSHKeyNameControl) >= 0 {
 		return ErrInvalidSSHKeyName
 	}
 
@@ -117,6 +120,10 @@ func (u *User) AddSSHKey(id SSHKeyID, name string, key SSHPublicKey, now time.Ti
 	u.keys = append(keys, SSHKey{id: id, name: name, key: key, createdAt: now})
 
 	return nil
+}
+
+func isSSHKeyNameControl(character rune) bool {
+	return unicode.IsControl(character) || unicode.Is(unicode.Cf, character)
 }
 
 // RemoveSSHKey は利用者の公開鍵を1つ削除する。

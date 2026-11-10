@@ -104,7 +104,14 @@ func TestAddSSHKey(t *testing.T) {
 	t.Run("rejects invalid names", func(t *testing.T) {
 		t.Parallel()
 
-		for _, name := range []string{"", strings.Repeat("あ", 65)} {
+		for _, name := range []string{
+			"",
+			" \t\n ",
+			strings.Repeat("あ", 65),
+			"key\ncomment",
+			"key\x00comment",
+			"key\u202ecomment",
+		} {
 			user := newBorrower(t)
 
 			err := user.AddSSHKey("key-1", name, newKey(t), now)

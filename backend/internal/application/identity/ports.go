@@ -29,6 +29,7 @@ type AuditEvent struct {
 	RequestID  string
 	ActorID    string
 	SourceIP   string
+	Method     string
 	Action     string
 	Target     string
 	Result     string
@@ -39,6 +40,7 @@ type AuditEvent struct {
 type AuditMetadata struct {
 	RequestID string
 	SourceIP  string
+	Method    string
 }
 
 type auditMetadataKey struct{}

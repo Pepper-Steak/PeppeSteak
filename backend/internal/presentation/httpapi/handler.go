@@ -15,7 +15,7 @@ import (
 type Config struct {
 	Server        openapi.StrictServerInterface
 	Authenticator identity.SessionAuthenticator
-	AuditRecorder identity.AuditRecorder
+	AuditLogger   identity.AuditLogger
 	// TrustedProxies identifies reverse proxies allowed to set X-Forwarded-For.
 	TrustedProxies []netip.Prefix
 	// AllowedOrigin is the exact Origin of the management UI, e.g. https://iaas.tukushityann.net.
@@ -45,11 +45,10 @@ func NewHandler(cfg Config) http.Handler {
 		withRequestID(cfg.Logger),
 		withSourceIP(cfg.TrustedProxies),
 		noStore,
-		authenticate(cfg.Authenticator, cfg.AuditRecorder, cfg.Logger),
+		authenticate(cfg.Authenticator, cfg.AuditLogger, cfg.Logger),
 		logRequest(cfg.Logger),
-		requireSameOrigin(cfg.AllowedOrigin, cfg.AuditRecorder, cfg.Logger),
-		limitBody(cfg.Logger),
-		validateJSONBody(cfg.Logger),
+		requireSameOrigin(cfg.AllowedOrigin, cfg.AuditLogger, cfg.Logger),
+		limitAndValidateJSONBody(cfg.Logger),
 	)
 
 	root := http.NewServeMux()

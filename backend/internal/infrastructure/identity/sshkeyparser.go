@@ -62,6 +62,8 @@ func (SSHKeyParser) Parse(authorizedKey string) (domain.SSHPublicKey, error) {
 
 func isPrivateKeyPEM(text string) bool {
 	firstLine, _, _ := strings.Cut(text, "\n")
+	firstLine = strings.TrimSuffix(firstLine, "\r")
 
-	return strings.HasPrefix(firstLine, "-----BEGIN ") && strings.HasSuffix(firstLine, "PRIVATE KEY-----")
+	return strings.HasPrefix(firstLine, "-----BEGIN ") &&
+		strings.HasSuffix(firstLine, "PRIVATE KEY-----")
 }

@@ -109,11 +109,24 @@ func handleResponseError(logger *slog.Logger) func(http.ResponseWriter, *http.Re
 func handleRequestError(logger *slog.Logger) func(http.ResponseWriter, *http.Request, error) {
 	return func(w http.ResponseWriter, r *http.Request, err error) {
 		logHTTPError(logger, r, http.StatusBadRequest, "request.malformed", "rejected", err)
-		writeProblem(w, logger, http.StatusBadRequest, "request.malformed", err.Error(), nil)
+		writeProblem(
+			w,
+			logger,
+			http.StatusBadRequest,
+			"request.malformed",
+			"request body or parameters are malformed",
+			nil,
+		)
 	}
 }
 
-func logHTTPError(logger *slog.Logger, r *http.Request, status int, code, result string, err error) {
+func logHTTPError(
+	logger *slog.Logger,
+	r *http.Request,
+	status int,
+	code, result string,
+	err error,
+) {
 	principal, _ := identity.PrincipalFromContext(r.Context())
 	attributes := []slog.Attr{
 		slog.String("request_id", requestIDFromContext(r.Context())),
@@ -123,8 +136,11 @@ func logHTTPError(logger *slog.Logger, r *http.Request, status int, code, result
 		slog.String("result", result),
 		slog.String("error_code", code),
 	}
-	if status >= http.StatusInternalServerError && err != nil {
+	if (status >= http.StatusInternalServerError || status == http.StatusBadRequest) && err != nil {
 		stage, cause, errorType := internalErrorDetails(err)
+		if status == http.StatusBadRequest {
+			stage = "httpapi.handleRequestError"
+		}
 		attributes = append(
 			attributes,
 			slog.String("error_stage", stage),
@@ -181,7 +197,9 @@ func redactInternalLogValue(value string) string {
 			replace: `Bearer [redacted]`,
 		},
 		{
-			pattern: regexp.MustCompile(`(?i)\b(cookie|set-cookie|session(?:[_ -]?validator)?|token|password|secret)\s*[:=]\s*[^,\s;]+`),
+			pattern: regexp.MustCompile(
+				`(?i)\b(cookie|set-cookie|session(?:[_ -]?validator)?|token|password|secret)\s*[:=]\s*[^,\s;]+`,
+			),
 			replace: `${1}=[redacted]`,
 		},
 	}

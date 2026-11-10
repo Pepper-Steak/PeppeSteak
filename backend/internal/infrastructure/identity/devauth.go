@@ -53,7 +53,8 @@ func (d *DevSessions) LoginHandler() http.Handler {
 
 	mux.HandleFunc("POST /dev/login/{userID}", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
-		if r.Header.Get("Origin") != d.allowedOrigin || r.Header.Get("Sec-Fetch-Site") != "same-origin" {
+		if r.Header.Get("Origin") != d.allowedOrigin ||
+			r.Header.Get("Sec-Fetch-Site") != "same-origin" {
 			http.Error(w, "cross-origin requests are not allowed", http.StatusForbidden)
 
 			return
