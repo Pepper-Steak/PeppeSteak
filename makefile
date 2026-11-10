@@ -7,7 +7,7 @@ help:
 	@echo "install      Install workspace dependencies"
 	@echo "check        Lint, architecture, typecheck and backend tests"
 	@echo "lint         Biome, DDD boundaries and golangci-lint"
-	@echo "typecheck    Frontend and E2E TypeScript"
+	@echo "typecheck    Frontend, E2E and GitHub Actions script TypeScript"
 	@echo "format       Format TypeScript/JSON and Go"
 	@echo "test         Backend and E2E tests (E2E requires a running application)"
 	@echo "build        Build the backend skeleton"
