@@ -175,6 +175,9 @@ importers:
       dependency-cruiser:
         specifier: 18.7.0
         version: 18.7.0
+      npm-check-updates:
+        specifier: ^23.1.1
+        version: 23.1.1
       typescript:
         specifier: 7.0.2
         version: 7.0.2
@@ -671,6 +674,11 @@ packages:
   minimist@1.2.8:
     resolution: {integrity: sha512-2yyAR8qBkN3YuheJanUpWC5U3bb5osDywNB8RzDVlDwDHbocAJveqqj1u8+SVD7jkWT4yvsHCpWqqWqAxb0zCA==}
 
+  npm-check-updates@23.1.1:
+    resolution: {integrity: sha512-UzYDvvsQRkmXR59g9SqsQxygYp7AhFpfEcOOGOJaB/P7pF/XlaqIYLK3UjUGfMHH1+aS2nZvJRaIsk2nk0z5ag==}
+    engines: {node: ^22.22.2 || ^24.15.0 || >=26.0.0, npm: '>=10.0.0'}
+    hasBin: true
+
   path-parse@1.0.7:
     resolution: {integrity: sha512-LDJzPVEEEPR+y48z93A0Ed0yXb8pAByGWo/k5YYdYgpY2/2EsOsksJrq7lOHxryrVOn1ejG6oAp8ahvOIQD8sw==}
 
@@ -1119,6 +1127,8 @@ snapshots:
   kleur@3.0.3: {}
 
   minimist@1.2.8: {}
+
+  npm-check-updates@23.1.1: {}
 
   path-parse@1.0.7: {}
 

@@ -19,12 +19,15 @@
     "test": "pnpm run test:backend && pnpm run test:e2e",
     "test:backend": "make -C backend test",
     "test:e2e": "pnpm --filter @peppesteak/e2e test",
-    "build:backend": "make -C backend build"
+    "build:backend": "make -C backend build",
+    "ncu": "npm-check-updates --workspaces --peer",
+    "ncu:up": "npm-check-updates --workspaces --peer --upgrade"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.3",
     "@swc/core": "1.16.20",
     "dependency-cruiser": "18.7.0",
+    "npm-check-updates": "^23.1.1",
     "typescript": "7.0.2"
   }
 }
