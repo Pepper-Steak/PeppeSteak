@@ -22,13 +22,16 @@
     "test:e2e": "pnpm --filter @peppesteak/e2e test",
     "build:backend": "make -C backend build",
     "generate:api": "pnpm --filter @peppesteak/api-tools exec openapi-typescript ../../api/openapi.yaml -o ../../frontend/src/infrastructure/api/schema.gen.ts",
-    "lint:api": "redocly lint api/openapi.yaml --format=stylish"
+    "lint:api": "redocly lint api/openapi.yaml --format=stylish",
+    "ncu": "npm-check-updates --workspaces --peer",
+    "ncu:up": "npm-check-updates --workspaces --peer --upgrade"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.3",
     "@redocly/cli": "2.71.0",
     "@swc/core": "1.16.20",
     "dependency-cruiser": "18.7.0",
+    "npm-check-updates": "^23.1.1",
     "typescript": "7.0.2"
   }
 }

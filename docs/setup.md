@@ -56,8 +56,9 @@ Go 側だけは `make -C backend check`、Frontend 側だけは `pnpm --filter @
 新しい外部ライブラリは利用する package に追加し、lockfile を更新する。
 
 ## 実装を始める前の未決事項
+実装に必要な未決事項は [前提と決定の記録](decisions.md) の Q-08（UI・ルーティング・DB）、Q-16（E2E・CI・開発用 adapter）などで確認する。
+環境変数が必要になったら一覧と `.env.example` を追加する。
 
-実装前に [前提と決定の記録](decisions.md) を確認する。環境変数が必要になったら一覧と `.env.example` を追加する。
 本物の token・秘密鍵・認証状態は Git に登録しない。
 
 ## E2E

@@ -96,7 +96,8 @@ xygame.iaas.tukushityann.net. CNAME  iaas.tukushityann.net.     ; 公開名の�
 - 公開名の CNAME の参照先を `iaas.tukushityann.net` にまとめ、`edge` のような別の入口名は置かない。
 - 公開名は `iaas.tukushityann.net` の直下の1ラベルとする。英小文字・数字・ハイフンで63文字以内、先頭と末尾のハイフンと `xn--` で始まる名前は不可。
 - 予約名（`jump`、`stg`、`www`、`mail`、`admin`、`api` など）は Backend で管理し、公開名に使わせない。`stg` は検証環境に使う（D-72）。
-- 登録していない名前は NXDOMAIN になる。公開前に引かれた名前の否定応答は SOA の値だけキャッシュされる（Q-17）。
+- 登録していない名前は NXDOMAIN になる。否定応答は、SOA の TTL と minimum の短い方だけキャッシュされる。
+- SOA の TTL と minimum、公開名の CNAME の TTL は、頂点の A の TTL（300）に揃える（D-84）。公開の前に引かれた名前も、公開してから5分以内に引けるようになる。
 - Route 53 の alias は、同じホストゾーン内にある同じ型のレコードを参照でき、参照先の TTL を使う。[Route 53 の alias](https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/resource-record-sets-choosing-alias-non-alias.html)。
 - ゾーンの変更と Worker の権限は [インフラ構成](infrastructure.md#route-53) に書く。
 
