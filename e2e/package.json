@@ -2,14 +2,12 @@
   "name": "@peppesteak/e2e",
   "private": true,
   "type": "module",
-  "description": "貸出と回収の利用者シナリオを検証する E2E",
+  "description": "実プロセスと公開 API を検証する E2E",
   "scripts": {
     "lint": "biome check . --error-on-warnings",
     "format": "biome format --write .",
     "typecheck": "tsc --project tsconfig.json",
-    "test": "playwright test tests --browser chromium --forbid-only --trace retain-on-failure",
-    "test:headed": "playwright test tests --browser chromium --headed --forbid-only --trace retain-on-failure",
-    "install:browsers": "playwright install chromium"
+    "test": "sh scripts/run-tests.sh"
   },
   "devDependencies": {
     "@playwright/test": "1.63.0",

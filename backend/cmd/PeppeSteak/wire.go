@@ -1,0 +1,136 @@
+package main
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"net/textproto"
+
+	appidentity "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
+	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/identity"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/database"
+	infraidentity "github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/identity"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/httpapi"
+	presidentity "github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/identity"
+)
+
+// newHandler is the composition root: it migrates the database, builds each layer from the
+// inside out (repository → use cases → HTTP handlers) and returns the root handler.
+func newHandler(
+	ctx context.Context,
+	cfg config,
+	db *sql.DB,
+	logger *slog.Logger,
+) (http.Handler, *appidentity.AuditService, error) {
+	migrations, err := infraidentity.Migrations()
+	if err != nil {
+		return nil, nil, fmt.Errorf("load identity migrations: %w", err)
+	}
+
+	err = database.Migrate(ctx, db, infraidentity.MigrationScope, migrations)
+	if err != nil {
+		return nil, nil, fmt.Errorf("migrate identity: %w", err)
+	}
+
+	client := infraidentity.NewClient(db)
+	users := infraidentity.NewRepository(client)
+	auditRecorder := infraidentity.NewAuditRecorder(client)
+	auditLogger := appidentity.NewAuditService(auditRecorder, logger)
+	identityService := appidentity.NewService(
+		users,
+		infraidentity.SSHKeyParser{},
+		infraidentity.SystemClock{},
+		infraidentity.RandomIDs{},
+		auditLogger,
+	)
+
+	// Production IdP authentication and persistent session management are not implemented yet.
+	sessions := infraidentity.NewDevSessions(users, httpapi.SessionCookieName, cfg.allowedOrigin)
+
+	root := http.NewServeMux()
+	root.Handle("/api/v1/", httpapi.NewHandler(httpapi.Config{
+		Server:         httpapi.NewServer(presidentity.NewHandler(identityService)),
+		Authenticator:  sessions,
+		AuditLogger:    auditLogger,
+		TrustedProxies: cfg.trustedProxies,
+		AllowedOrigin:  cfg.allowedOrigin,
+		Logger:         logger,
+	}))
+
+	if cfg.devAuth {
+		err := seedDevUsers(ctx, users)
+		if err != nil {
+			return nil, nil, err
+		}
+
+		root.Handle("/dev/", requireDirectLoopback(sessions.LoginHandler()))
+	}
+
+	return root, auditLogger, nil
+}
+
+// seedDevUsers creates fixed users for local development if they do not exist yet.
+func seedDevUsers(ctx context.Context, users domain.Repository) error {
+	seeds := []struct {
+		id   domain.UserID
+		role domain.Role
+	}{
+		{id: "dev-owner", role: domain.RoleOwner},
+		{id: "dev-alice", role: domain.RoleBorrower},
+		{id: "dev-bob", role: domain.RoleBorrower},
+	}
+
+	for _, seed := range seeds {
+		_, err := users.FindByID(ctx, seed.id)
+		if err == nil {
+			continue
+		}
+
+		if !errors.Is(err, domain.ErrUserNotFound) {
+			return fmt.Errorf("look up dev user %s: %w", seed.id, err)
+		}
+
+		user, err := domain.NewUser(seed.id, string(seed.id), seed.role)
+		if err != nil {
+			return fmt.Errorf("build dev user %s: %w", seed.id, err)
+		}
+
+		err = users.Add(ctx, user)
+		if err != nil {
+			return fmt.Errorf("seed dev user %s: %w", seed.id, err)
+		}
+	}
+
+	return nil
+}
+
+func requireDirectLoopback(next http.Handler) http.Handler {
+	forwardedHeaders := []string{
+		"Forwarded",
+		"X-Forwarded-For",
+		"X-Forwarded-Host",
+		"X-Forwarded-Proto",
+		"X-Real-IP",
+	}
+
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !isLoopback(r.RemoteAddr) || !isLoopback(r.Host) {
+			http.NotFound(w, r)
+
+			return
+		}
+
+		for _, name := range forwardedHeaders {
+			if _, present := r.Header[textproto.CanonicalMIMEHeaderKey(name)]; present {
+				http.NotFound(w, r)
+
+				return
+			}
+		}
+
+		next.ServeHTTP(w, r)
+	})
+}

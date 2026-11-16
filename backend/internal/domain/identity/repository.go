@@ -1,0 +1,15 @@
+package identity
+
+import "context"
+
+// Repository は User 集約を保存する。実装は infrastructure に置く。
+type Repository interface {
+	// Add は新しい利用者を保存する。
+	Add(ctx context.Context, user User) error
+	// FindByID は利用者が存在しない場合に ErrUserNotFound を返す。
+	FindByID(ctx context.Context, id UserID) (User, error)
+	// Save は保存済みのバージョンが user.Version() と一致する場合に変更を保存する。
+	// 一致しなければ ErrVersionConflict、他の利用者が同じ公開鍵を登録済みなら
+	// ErrFingerprintTaken を返す。
+	Save(ctx context.Context, user User) error
+}

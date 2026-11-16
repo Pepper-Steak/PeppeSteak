@@ -1,11 +1,18 @@
 {
-  "$schema": "https://biomejs.dev/schemas/2.5.15/schema.json",
+  "$schema": "../node_modules/@biomejs/biome/configuration_schema.json",
   "root": false,
   "extends": ["../biome.json"],
   "linter": {
     "domains": {
+      "qwik": "none",
       "playwright": "all",
       "test": "all"
+    },
+    "rules": {
+      "correctness": {
+        "noNodejsModules": "off",
+        "useQwikValidLexicalScope": "off"
+      }
     }
   }
 }

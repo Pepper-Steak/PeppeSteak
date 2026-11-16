@@ -1,0 +1,3 @@
+CREATE TABLE `identity_audit_records` (`id` integer NOT NULL PRIMARY KEY AUTOINCREMENT, `occurred_at` datetime NOT NULL, `request_id` text NOT NULL, `actor_id` text NOT NULL DEFAULT (''), `source_ip` text NOT NULL DEFAULT (''), `action` text NOT NULL, `target` text NOT NULL DEFAULT (''), `result` text NOT NULL, `reason` text NOT NULL);
+CREATE TRIGGER `identity_audit_records_no_update` BEFORE UPDATE ON `identity_audit_records` BEGIN SELECT RAISE(ABORT, 'identity audit records are append only'); END;
+CREATE TRIGGER `identity_audit_records_no_delete` BEFORE DELETE ON `identity_audit_records` BEGIN SELECT RAISE(ABORT, 'identity audit records are append only'); END;

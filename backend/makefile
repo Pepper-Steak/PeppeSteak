@@ -5,17 +5,38 @@ GO ?= go
 GOLANGCI_LINT ?= golangci-lint
 GOLANGCI_LINT_VERSION := 2.14.0
 
-.PHONY: help check lint lint-config lint-format format test build run
+.PHONY: help check generate check-generated lint lint-config lint-format format test build run
 
 help:
-	@echo "check        Validate config, lint, formatting and tests"
+	@echo "check        Validate generated code, config, lint, formatting and tests"
+	@echo "generate     Regenerate code from api/openapi.yaml and the Ent schema"
 	@echo "lint         All linters and read-only formatting check"
 	@echo "format       Format all Go sources"
 	@echo "test         Run Go tests"
 	@echo "build        Build bin/PeppeSteak"
 	@echo "run          Run the composition-root skeleton"
 
-check: lint test
+check: check-generated lint test
+
+# api/openapi.yaml と Ent の schema から生成するコード。手で編集しない。
+generate:
+	$(GO) tool oapi-codegen -config oapi-codegen.yaml ../api/openapi.yaml
+	./scripts/generate-unimplemented.sh
+	$(GO) generate ./internal/infrastructure/...
+
+# 生成し直しても差分が出ないこと（契約を変えて generate を忘れていない）を確かめる。
+check-generated:
+	@set -eu; \
+	before=$$(mktemp -d); \
+	trap 'rm -rf "$$before"' EXIT; \
+	cp -R internal/presentation/openapi "$$before/openapi"; \
+	cp -R internal/infrastructure/identity/ent "$$before/ent"; \
+	$(MAKE) generate; \
+	if ! diff -qr "$$before/openapi" internal/presentation/openapi || \
+		! diff -qr "$$before/ent" internal/infrastructure/identity/ent; then \
+		echo "generated code changed: run 'make -C backend generate' and review the diff"; \
+		exit 1; \
+	fi
 
 lint: lint-config lint-format
 	$(GOLANGCI_LINT) run --config golangci.yml ./...

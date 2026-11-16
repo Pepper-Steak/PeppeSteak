@@ -1,0 +1,87 @@
+package identity
+
+import (
+	"context"
+	"log/slog"
+	"time"
+	"unicode"
+)
+
+const (
+	auditRecordTimeout  = 2 * time.Second
+	maxAuditTargetRunes = 512
+)
+
+// AuditLogger decorates the audit store with consistent bounds and structured logging.
+type AuditLogger interface {
+	Record(ctx context.Context, event *AuditEvent)
+}
+
+// AuditService records and logs security and lifecycle events.
+type AuditService struct {
+	recorder AuditRecorder
+	logger   *slog.Logger
+}
+
+// NewAuditService builds the shared audit decorator used by application and presentation.
+func NewAuditService(recorder AuditRecorder, logger *slog.Logger) *AuditService {
+	if logger == nil {
+		logger = slog.Default()
+	}
+
+	return &AuditService{recorder: recorder, logger: logger}
+}
+
+// Record bounds persistence, clips untrusted targets, and writes one consistent log entry.
+// The caller's event is not modified.
+func (s *AuditService) Record(ctx context.Context, original *AuditEvent) {
+	event := *original
+	event.Target = TruncateAuditTarget(event.Target)
+
+	auditCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), auditRecordTimeout)
+	defer cancel()
+
+	var err error
+	if s.recorder != nil {
+		err = s.recorder.Record(auditCtx, &event)
+	}
+
+	attributes := []slog.Attr{
+		slog.Time("occurred_at", event.OccurredAt),
+		slog.String("request_id", event.RequestID),
+		slog.String("user_id", event.ActorID),
+		slog.String("source_ip", event.SourceIP),
+		slog.String("action", event.Action),
+		slog.String("target", event.Target),
+		slog.String("result", event.Result),
+		slog.String("reason", event.Reason),
+	}
+	if event.Method != "" {
+		attributes = append(attributes, slog.String("method", event.Method))
+	}
+
+	if err != nil {
+		failureAttributes := append(append([]slog.Attr(nil), attributes...), slog.Any("error", err))
+		s.logger.LogAttrs(ctx, slog.LevelError, "persist audit record", failureAttributes...)
+	}
+
+	s.logger.LogAttrs(ctx, slog.LevelInfo, "audit record", attributes...)
+}
+
+// TruncateAuditTarget replaces non-printable characters and bounds target data before storage or logs.
+func TruncateAuditTarget(target string) string {
+	runes := make([]rune, 0, maxAuditTargetRunes)
+	for _, char := range target {
+		if len(runes) == maxAuditTargetRunes {
+			break
+		}
+
+		if !unicode.IsPrint(char) {
+			char = '\uFFFD'
+		}
+
+		runes = append(runes, char)
+	}
+
+	return string(runes)
+}
