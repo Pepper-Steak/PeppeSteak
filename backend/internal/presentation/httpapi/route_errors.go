@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"fmt"
 	"log/slog"
 	"net/http"
 )
@@ -9,25 +10,29 @@ import (
 // format. The generated operation handlers use their configured error handler directly.
 func withRouteProblemErrors(next http.Handler, logger *slog.Logger) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		response := &routeErrorResponseWriter{ResponseWriter: w}
+		response := &routeErrorResponseWriter{ResponseWriter: w, status: 0, wroteHeader: false}
 		next.ServeHTTP(response, r)
+
 		if response.status == 0 {
 			return
 		}
 
 		code := "route.not_found"
 		detail := "the requested endpoint does not exist"
+
 		if response.status == http.StatusMethodNotAllowed {
 			code = "route.method_not_allowed"
 			detail = "the method is not allowed for this endpoint"
 		}
-		logHTTPError(logger, r, response.status, code, "rejected", nil)
+
+		logHTTPError(logger, r, response.status, code, resultRejected, nil)
 		writeProblem(w, logger, response.status, code, detail, nil)
 	})
 }
 
 type routeErrorResponseWriter struct {
 	http.ResponseWriter
+
 	status      int
 	wroteHeader bool
 }
@@ -36,11 +41,14 @@ func (w *routeErrorResponseWriter) WriteHeader(status int) {
 	if w.status != 0 || w.wroteHeader {
 		return
 	}
+
 	if (status == http.StatusNotFound || status == http.StatusMethodNotAllowed) &&
 		w.Header().Get("Content-Type") != problemContentType {
 		w.status = status
+
 		return
 	}
+
 	w.wroteHeader = true
 	w.ResponseWriter.WriteHeader(status)
 }
@@ -49,8 +57,15 @@ func (w *routeErrorResponseWriter) Write(body []byte) (int, error) {
 	if w.status != 0 {
 		return len(body), nil
 	}
+
 	w.wroteHeader = true
-	return w.ResponseWriter.Write(body)
+
+	written, err := w.ResponseWriter.Write(body)
+	if err != nil {
+		return written, fmt.Errorf("write response body: %w", err)
+	}
+
+	return written, nil
 }
 
 // Unwrap lets http.ResponseController reach the original writer when needed.

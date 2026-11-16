@@ -68,6 +68,20 @@ func (_c *AuditRecordCreate) SetNillableSourceIP(v *string) *AuditRecordCreate {
 	return _c
 }
 
+// SetMethod sets the "method" field.
+func (_c *AuditRecordCreate) SetMethod(v string) *AuditRecordCreate {
+	_c.mutation.SetMethod(v)
+	return _c
+}
+
+// SetNillableMethod sets the "method" field if the given value is not nil.
+func (_c *AuditRecordCreate) SetNillableMethod(v *string) *AuditRecordCreate {
+	if v != nil {
+		_c.SetMethod(*v)
+	}
+	return _c
+}
+
 // SetAction sets the "action" field.
 func (_c *AuditRecordCreate) SetAction(v string) *AuditRecordCreate {
 	_c.mutation.SetAction(v)
@@ -147,6 +161,10 @@ func (_c *AuditRecordCreate) defaults() {
 		v := auditrecord.DefaultSourceIP
 		_c.mutation.SetSourceIP(v)
 	}
+	if _, ok := _c.mutation.Method(); !ok {
+		v := auditrecord.DefaultMethod
+		_c.mutation.SetMethod(v)
+	}
 	if _, ok := _c.mutation.Target(); !ok {
 		v := auditrecord.DefaultTarget
 		_c.mutation.SetTarget(v)
@@ -171,6 +189,9 @@ func (_c *AuditRecordCreate) check() error {
 	}
 	if _, ok := _c.mutation.SourceIP(); !ok {
 		return &ValidationError{Name: "source_ip", err: errors.New(`ent: missing required field "AuditRecord.source_ip"`)}
+	}
+	if _, ok := _c.mutation.Method(); !ok {
+		return &ValidationError{Name: "method", err: errors.New(`ent: missing required field "AuditRecord.method"`)}
 	}
 	if _, ok := _c.mutation.Action(); !ok {
 		return &ValidationError{Name: "action", err: errors.New(`ent: missing required field "AuditRecord.action"`)}
@@ -240,6 +261,10 @@ func (_c *AuditRecordCreate) createSpec() (*AuditRecord, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.SourceIP(); ok {
 		_spec.SetField(auditrecord.FieldSourceIP, field.TypeString, value)
 		_node.SourceIP = value
+	}
+	if value, ok := _c.mutation.Method(); ok {
+		_spec.SetField(auditrecord.FieldMethod, field.TypeString, value)
+		_node.Method = value
 	}
 	if value, ok := _c.mutation.Action(); ok {
 		_spec.SetField(auditrecord.FieldAction, field.TypeString, value)

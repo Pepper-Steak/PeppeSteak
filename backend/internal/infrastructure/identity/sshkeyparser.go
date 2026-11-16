@@ -21,14 +21,14 @@ type SSHKeyParser struct{}
 // 宣言された種別と鍵データを照合し、ssh-ed25519 と宣言しながら
 // 別の種別の鍵データを含む行は拒否する。
 func (SSHKeyParser) Parse(authorizedKey string) (domain.SSHPublicKey, error) {
-	if utf8.RuneCountInString(authorizedKey) > maxAuthorizedKeyCharacters {
-		return domain.SSHPublicKey{}, domain.ErrMalformedKey
-	}
-
 	text := strings.TrimSpace(authorizedKey)
 
 	if isPrivateKeyPEM(text) {
 		return domain.SSHPublicKey{}, domain.ErrPrivateKey
+	}
+
+	if utf8.RuneCountInString(authorizedKey) > maxAuthorizedKeyCharacters {
+		return domain.SSHPublicKey{}, domain.ErrMalformedKey
 	}
 
 	// 1行だけを受け付け、command="..." などの authorized_keys オプションは拒否する。

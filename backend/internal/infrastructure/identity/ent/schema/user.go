@@ -95,6 +95,7 @@ func (AuditRecord) Fields() []ent.Field {
 		field.String("request_id").Immutable().NotEmpty(),
 		field.String("actor_id").Immutable().Default(""),
 		field.String("source_ip").Immutable().Default(""),
+		field.String("method").Immutable().Default(""),
 		field.String("action").Immutable().NotEmpty(),
 		field.String("target").Immutable().Default(""),
 		field.String("result").Immutable().NotEmpty(),

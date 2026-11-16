@@ -16,6 +16,7 @@ var (
 		{Name: "request_id", Type: field.TypeString},
 		{Name: "actor_id", Type: field.TypeString, Default: ""},
 		{Name: "source_ip", Type: field.TypeString, Default: ""},
+		{Name: "method", Type: field.TypeString, Default: ""},
 		{Name: "action", Type: field.TypeString},
 		{Name: "target", Type: field.TypeString, Default: ""},
 		{Name: "result", Type: field.TypeString},

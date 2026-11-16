@@ -10,13 +10,14 @@
 | Git           | 使用中の安定版      | ソースの取得と変更管理          |
 | Node.js       | 26                  | Frontend / E2E と共通開発ツール |
 | pnpm          | 12.9.1              | workspace の依存解決            |
-| Go            | 1.27 系の最新 patch | Backend のビルドと検証          |
+| Go            | 1.27.4 以上         | Backend のビルドと検証          |
 | golangci-lint | 2.14.0              | Go の lint と整形               |
 | GNU Make      | 使用中の安定版      | Backend とルートの共通コマンド  |
 
 Windows は各ツールの実行ファイルを PATH に通す。GNU Make は MSYS2 等で用意する。
 Biome・TypeScript 7・dependency-cruiser・SWC・Playwright は `pnpm install` でリポジトリ固有の固定バージョンを導入する。
 Node のメジャーバージョンはルートの `.node-version` と `package.json` の engines に揃える。
+Go の選択版は `go -C backend version` で確認する。1.27.4 より古い版は `backend/go.mod` が拒否するため、1.27 系の最新 patch を使う。
 SWC の native cache でアクセス権のエラーが出る Windows 環境では、同じ PowerShell で次を設定してからインストールする。
 
 ```powershell
@@ -32,7 +33,7 @@ $env:SWC_NATIVE_BINDING_CACHE = Join-Path $env:USERPROFILE '.peppesteak-swc-cach
 ```sh
 node --version
 pnpm --version
-go version
+go -C backend version
 golangci-lint version
 make --version
 pnpm install --frozen-lockfile

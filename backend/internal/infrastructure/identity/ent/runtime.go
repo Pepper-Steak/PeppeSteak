@@ -33,20 +33,24 @@ func init() {
 	auditrecordDescSourceIP := auditrecordFields[3].Descriptor()
 	// auditrecord.DefaultSourceIP holds the default value on creation for the source_ip field.
 	auditrecord.DefaultSourceIP = auditrecordDescSourceIP.Default.(string)
+	// auditrecordDescMethod is the schema descriptor for method field.
+	auditrecordDescMethod := auditrecordFields[4].Descriptor()
+	// auditrecord.DefaultMethod holds the default value on creation for the method field.
+	auditrecord.DefaultMethod = auditrecordDescMethod.Default.(string)
 	// auditrecordDescAction is the schema descriptor for action field.
-	auditrecordDescAction := auditrecordFields[4].Descriptor()
+	auditrecordDescAction := auditrecordFields[5].Descriptor()
 	// auditrecord.ActionValidator is a validator for the "action" field. It is called by the builders before save.
 	auditrecord.ActionValidator = auditrecordDescAction.Validators[0].(func(string) error)
 	// auditrecordDescTarget is the schema descriptor for target field.
-	auditrecordDescTarget := auditrecordFields[5].Descriptor()
+	auditrecordDescTarget := auditrecordFields[6].Descriptor()
 	// auditrecord.DefaultTarget holds the default value on creation for the target field.
 	auditrecord.DefaultTarget = auditrecordDescTarget.Default.(string)
 	// auditrecordDescResult is the schema descriptor for result field.
-	auditrecordDescResult := auditrecordFields[6].Descriptor()
+	auditrecordDescResult := auditrecordFields[7].Descriptor()
 	// auditrecord.ResultValidator is a validator for the "result" field. It is called by the builders before save.
 	auditrecord.ResultValidator = auditrecordDescResult.Validators[0].(func(string) error)
 	// auditrecordDescReason is the schema descriptor for reason field.
-	auditrecordDescReason := auditrecordFields[7].Descriptor()
+	auditrecordDescReason := auditrecordFields[8].Descriptor()
 	// auditrecord.ReasonValidator is a validator for the "reason" field. It is called by the builders before save.
 	auditrecord.ReasonValidator = auditrecordDescReason.Validators[0].(func(string) error)
 	sshkeyFields := schema.SSHKey{}.Fields()

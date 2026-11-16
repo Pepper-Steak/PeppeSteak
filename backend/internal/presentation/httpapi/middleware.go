@@ -24,9 +24,11 @@ var errInvalidJSONDocument = errors.New("request body is not one valid JSON valu
 
 type middleware func(http.Handler) http.Handler
 
-func noStore(next http.Handler) http.Handler {
+func secureResponseHeaders(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'")
 		next.ServeHTTP(w, r)
 	})
 }
@@ -48,21 +50,7 @@ func limitAndValidateJSONBody(logger *slog.Logger) middleware {
 
 			contents, err := io.ReadAll(body)
 			if err != nil {
-				var tooLarge *http.MaxBytesError
-				if errors.As(err, &tooLarge) {
-					writeProblem(
-						w,
-						logger,
-						http.StatusRequestEntityTooLarge,
-						"request.body_too_large",
-						"request body exceeds the 1 MiB limit",
-						nil,
-					)
-
-					return
-				}
-
-				handleRequestError(logger)(w, r, err)
+				writeBodyReadError(w, r, logger, err)
 
 				return
 			}
@@ -84,6 +72,24 @@ func limitAndValidateJSONBody(logger *slog.Logger) middleware {
 			next.ServeHTTP(w, r)
 		})
 	}
+}
+
+func writeBodyReadError(w http.ResponseWriter, r *http.Request, logger *slog.Logger, err error) {
+	_, tooLarge := errors.AsType[*http.MaxBytesError](err)
+	if tooLarge {
+		writeProblem(
+			w,
+			logger,
+			http.StatusRequestEntityTooLarge,
+			"request.body_too_large",
+			"request body exceeds the 1 MiB limit",
+			nil,
+		)
+
+		return
+	}
+
+	handleRequestError(logger)(w, r, err)
 }
 
 func validateSingleJSONValue(contents []byte) error {
@@ -120,7 +126,11 @@ func requireSameOrigin(
 			}
 
 			if reason != "" {
-				recordSecurityDecision(r, auditLogger, "csrf.denied", "denied", reason)
+				recordSecurityDecision(r, auditLogger, securityDecision{
+					action: "csrf.denied",
+					result: resultDenied,
+					reason: reason,
+				})
 				writeProblem(
 					w,
 					logger,
@@ -141,7 +151,6 @@ func requireSameOrigin(
 // authenticate resolves the session cookie and puts the caller into the request context.
 func authenticate(
 	authenticator identity.SessionAuthenticator,
-	auditLogger identity.AuditLogger,
 	logger *slog.Logger,
 ) middleware {
 	return func(next http.Handler) http.Handler {
@@ -155,8 +164,7 @@ func authenticate(
 
 			principal, err := authenticator.Authenticate(r.Context(), cookie.Value)
 			if err != nil {
-				action, result, reason := authenticationFailure(err)
-				recordSecurityDecision(r, auditLogger, action, result, reason)
+				logAuthenticationFailure(r, logger, err)
 				handleResponseError(logger)(w, r, err)
 
 				return
@@ -167,18 +175,42 @@ func authenticate(
 	}
 }
 
-func authenticationFailure(err error) (action, result, reason string) {
-	if appErr, ok := apperror.As(err); ok && appErr.Kind == apperror.KindUnauthenticated {
-		return "auth.denied", "denied", "auth.invalid_session"
+func logAuthenticationFailure(r *http.Request, logger *slog.Logger, err error) {
+	level := slog.LevelError
+	result := resultError
+	reason := "auth.verification_failed"
+	appErr, ok := apperror.As(err)
+	if ok && appErr.Kind == apperror.KindUnauthenticated {
+		level = slog.LevelWarn
+		result = resultDenied
+		reason = "auth.invalid_session"
 	}
 
-	return "auth.failure", "error", "auth.verification_failed"
+	logger.LogAttrs(
+		r.Context(),
+		level,
+		"session authentication failed",
+		slog.String("request_id", requestIDFromContext(r.Context())),
+		slog.String("user_id", ""),
+		slog.String("source_ip", sourceIPFromContext(r.Context())),
+		slog.String("method", r.Method),
+		slog.String("path", identity.TruncateAuditTarget(r.URL.Path)),
+		slog.String("result", result),
+		slog.String("reason", reason),
+	)
+}
+
+// securityDecision is the outcome of a security check that goes to the audit record.
+type securityDecision struct {
+	action string
+	result string
+	reason string
 }
 
 func recordSecurityDecision(
 	r *http.Request,
 	auditLogger identity.AuditLogger,
-	action, result, reason string,
+	decision securityDecision,
 ) {
 	principal, _ := identity.PrincipalFromContext(r.Context())
 	event := identity.AuditEvent{
@@ -187,13 +219,13 @@ func recordSecurityDecision(
 		ActorID:    principal.UserID,
 		SourceIP:   sourceIPFromContext(r.Context()),
 		Method:     r.Method,
-		Action:     action,
+		Action:     decision.action,
 		Target:     identity.TruncateAuditTarget(r.URL.Path),
-		Result:     result,
-		Reason:     reason,
+		Result:     decision.result,
+		Reason:     decision.reason,
 	}
 
 	if auditLogger != nil {
-		auditLogger.Record(r.Context(), event)
+		auditLogger.Record(r.Context(), &event)
 	}
 }

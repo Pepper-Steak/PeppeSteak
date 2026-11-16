@@ -199,6 +199,10 @@ linters:
           arguments: [15]
         - name: function-length
           arguments: [50, 80]
+        # application の package は、ユースケースごとの DTO と port の値を公開する。
+        # 既定の 5 では identity の Service・Principal・View・監査の値だけで超える。
+        - name: max-public-structs
+          arguments: [10]
     staticcheck:
       checks:
         - all

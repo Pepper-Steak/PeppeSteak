@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -98,6 +99,7 @@ func (r *memoryRepository) Save(_ context.Context, user domain.User) error {
 
 type deleteKeyAfterSaveRepository struct {
 	domain.Repository
+
 	keyID domain.SSHKeyID
 }
 
@@ -112,7 +114,7 @@ func (r deleteKeyAfterSaveRepository) Save(ctx context.Context, user domain.User
 			continue
 		}
 
-		persisted, err := r.Repository.FindByID(ctx, user.ID())
+		persisted, err := r.FindByID(ctx, user.ID())
 		if err != nil {
 			return err
 		}
@@ -161,11 +163,11 @@ type recordingAuditRecorder struct {
 	err    error
 }
 
-func (r *recordingAuditRecorder) Record(_ context.Context, event app.AuditEvent) error {
+func (r *recordingAuditRecorder) Record(_ context.Context, event *app.AuditEvent) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	r.events = append(r.events, event)
+	r.events = append(r.events, *event)
 
 	return r.err
 }
@@ -333,6 +335,63 @@ func TestRegisterSSHKeyReturnsSavedKeyAfterConcurrentDeletion(t *testing.T) {
 	}
 }
 
+func TestSuccessfulSSHKeyChangesAreAudited(t *testing.T) {
+	t.Parallel()
+
+	key := newPublicKey(t)
+	env := newFixture(t, fakeParser{keys: map[string]domain.SSHPublicKey{"k": key}})
+	registerCtx := app.WithAuditMetadata(context.Background(), app.AuditMetadata{
+		RequestID: "register-request",
+		SourceIP:  "192.0.2.10",
+		Method:    "POST",
+	})
+	view, err := env.service.RegisterSSHKey(registerCtx, env.alice, "laptop", "k")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	deleteCtx := app.WithAuditMetadata(context.Background(), app.AuditMetadata{
+		RequestID: "delete-request",
+		SourceIP:  "192.0.2.10",
+		Method:    "DELETE",
+	})
+	if err := env.service.DeleteSSHKey(deleteCtx, env.alice, view.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	events := env.audit.recordedEvents()
+	if len(events) != 2 {
+		t.Fatalf("audit events = %d, want 2", len(events))
+	}
+
+	for index, want := range []app.AuditEvent{
+		{
+			OccurredAt: time.Date(2026, 10, 26, 9, 0, 0, 0, time.UTC),
+			RequestID:  "register-request",
+			ActorID:    "alice",
+			SourceIP:   "192.0.2.10",
+			Method:     "POST",
+			Action:     "ssh_key.register",
+			Target:     "ssh_key/" + key.Fingerprint(),
+			Result:     "success",
+		},
+		{
+			OccurredAt: time.Date(2026, 10, 26, 9, 0, 0, 0, time.UTC),
+			RequestID:  "delete-request",
+			ActorID:    "alice",
+			SourceIP:   "192.0.2.10",
+			Method:     "DELETE",
+			Action:     "ssh_key.delete",
+			Target:     "ssh_key/" + key.Fingerprint(),
+			Result:     "success",
+		},
+	} {
+		if events[index] != want {
+			t.Errorf("audit event %d = %+v, want %+v", index, events[index], want)
+		}
+	}
+}
+
 func TestRegisterSSHKeyRejectsBadInput(t *testing.T) {
 	t.Parallel()
 
@@ -370,6 +429,42 @@ func TestRegisterSSHKeyRejectsBadInput(t *testing.T) {
 			)
 			requireKind(t, err, apperror.KindInvalid, test.wantCode)
 		})
+	}
+}
+
+func TestRegisterSSHKeyEnforcesPerUserLimit(t *testing.T) {
+	t.Parallel()
+
+	const temporaryKeyLimit = 10
+	keys := make(map[string]domain.SSHPublicKey, temporaryKeyLimit+1)
+	for index := range temporaryKeyLimit + 1 {
+		keys[fmt.Sprintf("key-%d", index)] = newPublicKey(t)
+	}
+	env := newFixture(t, fakeParser{keys: keys})
+
+	for index := range temporaryKeyLimit {
+		_, err := env.service.RegisterSSHKey(
+			context.Background(),
+			env.alice,
+			fmt.Sprintf("key-%d", index),
+			fmt.Sprintf("key-%d", index),
+		)
+		if err != nil {
+			t.Fatalf("register key %d: %v", index, err)
+		}
+	}
+
+	_, err := env.service.RegisterSSHKey(
+		context.Background(),
+		env.alice,
+		"key-10",
+		"key-10",
+	)
+	requireKind(t, err, apperror.KindConflict, "ssh_key.limit_reached")
+
+	stored, err := env.repo.FindByID(context.Background(), "alice")
+	if err != nil || len(stored.SSHKeys()) != temporaryKeyLimit {
+		t.Fatalf("stored key count = %d, err = %v; want %d", len(stored.SSHKeys()), err, temporaryKeyLimit)
 	}
 }
 
@@ -445,10 +540,12 @@ func TestDeleteSSHKeyByAnotherUserRecordsDenialAndKeepsNotFound(t *testing.T) {
 
 	parser := fakeParser{keys: map[string]domain.SSHPublicKey{"k": newPublicKey(t)}, errs: nil}
 	env := newFixture(t, parser)
+
 	view, err := env.service.RegisterSSHKey(context.Background(), env.alice, "laptop", "k")
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	env.audit.err = errAuditDatabaseUnavailable
 	ctx := app.WithAuditMetadata(context.Background(), app.AuditMetadata{
 		RequestID: "request-123",
@@ -459,21 +556,39 @@ func TestDeleteSSHKeyByAnotherUserRecordsDenialAndKeepsNotFound(t *testing.T) {
 	requireKind(t, err, apperror.KindNotFound, "ssh_key.not_found")
 
 	events := env.audit.recordedEvents()
-	if len(events) != 1 {
-		t.Fatalf("audit events = %d, want 1", len(events))
+	if len(events) != 2 {
+		t.Fatalf("audit events = %d, want 2", len(events))
 	}
+
 	want := app.AuditEvent{
 		OccurredAt: time.Date(2026, 10, 26, 9, 0, 0, 0, time.UTC),
 		RequestID:  "request-123",
 		ActorID:    "bob",
 		SourceIP:   "192.0.2.5",
 		Action:     "ssh_key.delete",
-		Target:     "ssh_key/" + view.ID,
+		Target:     "ssh_key_id/" + view.ID,
 		Result:     "denied",
 		Reason:     "ssh_key.not_found",
 	}
-	if events[0] != want {
-		t.Fatalf("audit event = %+v, want %+v", events[0], want)
+	if events[1] != want {
+		t.Fatalf("audit event = %+v, want %+v", events[1], want)
+	}
+}
+
+func TestDeleteSSHKeyDenialSanitizesRequestedID(t *testing.T) {
+	t.Parallel()
+
+	env := newFixture(t, fakeParser{keys: map[string]domain.SSHPublicKey{}})
+	requestedID := "missing\n\x00"
+	err := env.service.DeleteSSHKey(context.Background(), env.alice, requestedID)
+	requireKind(t, err, apperror.KindNotFound, "ssh_key.not_found")
+
+	events := env.audit.recordedEvents()
+	if len(events) != 1 {
+		t.Fatalf("audit events = %d, want 1", len(events))
+	}
+	if strings.ContainsAny(events[0].Target, "\r\n\x00") {
+		t.Fatalf("audit target contains control characters: %q", events[0].Target)
 	}
 }
 
@@ -518,6 +633,7 @@ func TestDeleteSSHKeyWithRepeatedConflictsPreservesStoredKey(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	if len(listed) != 1 || listed[0].ID != view.ID {
 		t.Fatalf("stored keys after failed delete = %+v, want key %q", listed, view.ID)
 	}

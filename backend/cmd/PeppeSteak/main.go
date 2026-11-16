@@ -12,6 +12,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"net/url"
 	"os"
 	"os/signal"
 	"strings"
@@ -22,14 +23,19 @@ import (
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/database"
 )
 
-// errDevAuthNotLoopback is returned when the development login would be reachable from other machines.
-var errDevAuthNotLoopback = errors.New(
-	"-dev-auth lets anyone log in as any user, so -listen must be a loopback address",
+// errListenNotLoopback prevents exposing the plain HTTP API without its local TLS proxy.
+var errListenNotLoopback = errors.New("-listen must be a loopback IP address; terminate external TLS at Caddy")
+
+// errDevAuthNotLocal prevents enabling the user-selectable development login for public origins.
+var errDevAuthNotLocal = errors.New(
+	"-dev-auth lets anyone log in as any user, so -allowed-origin must be a loopback origin",
 )
 
 const (
 	readHeaderTimeout        = 10 * time.Second
 	readTimeout              = 30 * time.Second
+	writeTimeout             = 30 * time.Second
+	maxHeaderBytes           = 16 << 10
 	shutdownTimeout          = 10 * time.Second
 	defaultTrustedProxyCIDRs = "127.0.0.1/32,::1/128"
 )
@@ -67,11 +73,13 @@ type config struct {
 }
 
 func parseConfig(args []string) (config, error) {
-	var cfg config
-	var trustedProxyCIDRs string
+	var (
+		cfg               config
+		trustedProxyCIDRs string
+	)
 
 	flags := flag.NewFlagSet("PeppeSteak", flag.ContinueOnError)
-	flags.StringVar(&cfg.listen, "listen", "127.0.0.1:8080", "address of the management API")
+	flags.StringVar(&cfg.listen, "listen", "127.0.0.1:8080", "loopback address of the management API behind the local TLS proxy")
 	flags.StringVar(&cfg.databasePath, "db", "data/peppesteak.db", "path of the SQLite database")
 	flags.StringVar(
 		&trustedProxyCIDRs,
@@ -96,6 +104,7 @@ func parseConfig(args []string) (config, error) {
 	if err != nil {
 		return config{}, fmt.Errorf("parse flags: %w", err)
 	}
+
 	cfg.trustedProxies, err = parseTrustedProxies(trustedProxyCIDRs)
 	if err != nil {
 		return config{}, err
@@ -110,11 +119,13 @@ func parseTrustedProxies(cidrList string) ([]netip.Prefix, error) {
 	}
 
 	var prefixes []netip.Prefix
-	for _, cidr := range strings.Split(cidrList, ",") {
+
+	for cidr := range strings.SplitSeq(cidrList, ",") {
 		prefix, err := netip.ParsePrefix(strings.TrimSpace(cidr))
 		if err != nil {
 			return nil, fmt.Errorf("parse trusted proxy CIDR %q: %w", cidr, err)
 		}
+
 		prefixes = append(prefixes, prefix.Masked())
 	}
 
@@ -127,8 +138,12 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 		return err
 	}
 
-	if cfg.devAuth && !isLoopback(cfg.listen) {
-		return errDevAuthNotLoopback
+	if !isLoopback(cfg.listen) {
+		return errListenNotLoopback
+	}
+
+	if cfg.devAuth && !isLoopbackOrigin(cfg.allowedOrigin) {
+		return errDevAuthNotLocal
 	}
 
 	db, err := database.Open(ctx, cfg.databasePath)
@@ -142,13 +157,20 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 		return err
 	}
 
-	server := &http.Server{
-		Addr:              cfg.listen,
-		Handler:           handler,
-		ReadHeaderTimeout: readHeaderTimeout,
-		ReadTimeout:       readTimeout,
-	}
-	listener, err := net.Listen("tcp", cfg.listen)
+	return serve(ctx, cfg, handler, auditLogger, logger)
+}
+
+// serve listens on cfg.listen until ctx is canceled and records the lifecycle in the audit log.
+func serve(
+	ctx context.Context,
+	cfg config,
+	handler http.Handler,
+	auditLogger appidentity.AuditLogger,
+	logger *slog.Logger,
+) error {
+	server := newHTTPServer(cfg, handler)
+
+	listener, err := new(net.ListenConfig).Listen(ctx, "tcp", cfg.listen)
 	if err != nil {
 		return fmt.Errorf("listen: %w", err)
 	}
@@ -181,6 +203,7 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 			"error",
 			"serve.failed",
 		)
+
 		return fmt.Errorf("serve: %w", serveFailure)
 	case <-ctx.Done():
 	}
@@ -198,8 +221,10 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 			"error",
 			"shutdown.failed",
 		)
+
 		return fmt.Errorf("shutdown: %w", err)
 	}
+
 	recordLifecycleAudit(shutdownCtx, auditLogger, logger, "application.stopped", "success", "")
 	logger.Info(
 		"application stopped",
@@ -212,6 +237,17 @@ func run(ctx context.Context, args []string, logger *slog.Logger) error {
 	return nil
 }
 
+func newHTTPServer(cfg config, handler http.Handler) *http.Server {
+	return &http.Server{
+		Addr:              cfg.listen,
+		Handler:           handler,
+		ReadHeaderTimeout: readHeaderTimeout,
+		ReadTimeout:       readTimeout,
+		WriteTimeout:      writeTimeout,
+		MaxHeaderBytes:    maxHeaderBytes,
+	}
+}
+
 func recordLifecycleAudit(
 	ctx context.Context,
 	auditLogger appidentity.AuditLogger,
@@ -221,6 +257,7 @@ func recordLifecycleAudit(
 	if reason == "" {
 		reason = "normal"
 	}
+
 	requestID, err := newLifecycleRequestID()
 	if err != nil {
 		logger.Error(
@@ -231,6 +268,7 @@ func recordLifecycleAudit(
 
 		return
 	}
+
 	event := appidentity.AuditEvent{
 		OccurredAt: time.Now().UTC(),
 		RequestID:  requestID,
@@ -243,12 +281,13 @@ func recordLifecycleAudit(
 		Reason:     reason,
 	}
 	if auditLogger != nil {
-		auditLogger.Record(ctx, event)
+		auditLogger.Record(ctx, &event)
 	}
 }
 
 func newLifecycleRequestID() (string, error) {
 	var value [16]byte
+
 	_, err := rand.Read(value[:])
 	if err != nil {
 		return "", fmt.Errorf("read random bytes: %w", err)
@@ -263,11 +302,24 @@ func isLoopback(listen string) bool {
 		return false
 	}
 
-	if host == "localhost" {
-		return true
-	}
-
 	addr, err := netip.ParseAddr(host)
 
-	return err == nil && addr.IsLoopback()
+	return err == nil && addr.Unmap().IsLoopback()
+}
+
+func isLoopbackOrigin(origin string) bool {
+	parsed, err := url.Parse(origin)
+	if err != nil ||
+		(parsed.Scheme != "http" && parsed.Scheme != "https") ||
+		parsed.Opaque != "" ||
+		parsed.User != nil ||
+		parsed.Path != "" ||
+		parsed.RawQuery != "" ||
+		parsed.Fragment != "" {
+		return false
+	}
+
+	addr, err := netip.ParseAddr(parsed.Hostname())
+
+	return err == nil && addr.Unmap().IsLoopback()
 }

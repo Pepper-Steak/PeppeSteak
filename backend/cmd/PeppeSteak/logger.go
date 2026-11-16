@@ -6,10 +6,15 @@ import (
 	"runtime/debug"
 )
 
-const logPart = "management-api"
+const (
+	logPart            = "management-api"
+	developmentVersion = "development"
+)
 
 func newLogger(output io.Writer) *slog.Logger {
 	options := &slog.HandlerOptions{
+		AddSource: false,
+		Level:     nil,
 		ReplaceAttr: func(_ []string, attribute slog.Attr) slog.Attr {
 			if attribute.Key == slog.TimeKey && attribute.Value.Kind() == slog.KindTime {
 				attribute.Value = slog.TimeValue(attribute.Value.Time().UTC())
@@ -28,7 +33,7 @@ func newLogger(output io.Writer) *slog.Logger {
 func buildVersion() string {
 	info, ok := debug.ReadBuildInfo()
 	if !ok {
-		return "development"
+		return developmentVersion
 	}
 
 	return versionFromBuildInfo(info)
@@ -36,21 +41,24 @@ func buildVersion() string {
 
 func versionFromBuildInfo(info *debug.BuildInfo) string {
 	if info == nil {
-		return "development"
+		return developmentVersion
 	}
 
 	version := info.Main.Version
 	if version == "(devel)" {
 		version = ""
 	}
+
 	revision := ""
 	modified := false
+
 	for _, setting := range info.Settings {
 		switch setting.Key {
 		case "vcs.revision":
 			revision = setting.Value
 		case "vcs.modified":
 			modified = setting.Value == "true"
+		default:
 		}
 	}
 
@@ -61,9 +69,11 @@ func versionFromBuildInfo(info *debug.BuildInfo) string {
 			version += "+" + revision
 		}
 	}
+
 	if version == "" {
-		version = "development"
+		version = developmentVersion
 	}
+
 	if modified {
 		version += "-modified"
 	}

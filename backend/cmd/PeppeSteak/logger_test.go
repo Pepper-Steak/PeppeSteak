@@ -15,20 +15,26 @@ func TestLoggerWritesJSONWithUTCVersionAndPart(t *testing.T) {
 	newLogger(&output).Info("application started", "result", "success")
 
 	var record map[string]any
-	if err := json.Unmarshal(output.Bytes(), &record); err != nil {
+
+	err := json.Unmarshal(output.Bytes(), &record)
+	if err != nil {
 		t.Fatalf("log is not valid JSON: %v", err)
 	}
+
 	if record["version"] == "" || record["part"] != logPart || record["result"] != "success" {
 		t.Fatalf("log record lacks standard fields: %+v", record)
 	}
+
 	loggedAt, ok := record["time"].(string)
 	if !ok {
 		t.Fatalf("time field = %T (%v), want a UTC timestamp", record["time"], record["time"])
 	}
+
 	parsedAt, err := time.Parse(time.RFC3339Nano, loggedAt)
 	if err != nil {
 		t.Fatalf("time field %q is not RFC3339: %v", loggedAt, err)
 	}
+
 	_, offset := parsedAt.Zone()
 	if offset != 0 {
 		t.Fatalf("time zone offset = %d, want UTC", offset)

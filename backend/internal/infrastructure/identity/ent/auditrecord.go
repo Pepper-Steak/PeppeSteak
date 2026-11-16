@@ -25,6 +25,8 @@ type AuditRecord struct {
 	ActorID string `json:"actor_id,omitempty"`
 	// SourceIP holds the value of the "source_ip" field.
 	SourceIP string `json:"source_ip,omitempty"`
+	// Method holds the value of the "method" field.
+	Method string `json:"method,omitempty"`
 	// Action holds the value of the "action" field.
 	Action string `json:"action,omitempty"`
 	// Target holds the value of the "target" field.
@@ -43,7 +45,7 @@ func (*AuditRecord) scanValues(columns []string) ([]any, error) {
 		switch columns[i] {
 		case auditrecord.FieldID:
 			values[i] = new(sql.NullInt64)
-		case auditrecord.FieldRequestID, auditrecord.FieldActorID, auditrecord.FieldSourceIP, auditrecord.FieldAction, auditrecord.FieldTarget, auditrecord.FieldResult, auditrecord.FieldReason:
+		case auditrecord.FieldRequestID, auditrecord.FieldActorID, auditrecord.FieldSourceIP, auditrecord.FieldMethod, auditrecord.FieldAction, auditrecord.FieldTarget, auditrecord.FieldResult, auditrecord.FieldReason:
 			values[i] = new(sql.NullString)
 		case auditrecord.FieldOccurredAt:
 			values[i] = new(sql.NullTime)
@@ -91,6 +93,12 @@ func (_m *AuditRecord) assignValues(columns []string, values []any) error {
 				return fmt.Errorf("unexpected type %T for field source_ip", values[i])
 			} else if value.Valid {
 				_m.SourceIP = value.String
+			}
+		case auditrecord.FieldMethod:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field method", values[i])
+			} else if value.Valid {
+				_m.Method = value.String
 			}
 		case auditrecord.FieldAction:
 			if value, ok := values[i].(*sql.NullString); !ok {
@@ -163,6 +171,9 @@ func (_m *AuditRecord) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("source_ip=")
 	builder.WriteString(_m.SourceIP)
+	builder.WriteString(", ")
+	builder.WriteString("method=")
+	builder.WriteString(_m.Method)
 	builder.WriteString(", ")
 	builder.WriteString("action=")
 	builder.WriteString(_m.Action)

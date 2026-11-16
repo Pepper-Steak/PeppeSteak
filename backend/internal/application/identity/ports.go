@@ -52,12 +52,15 @@ func WithAuditMetadata(ctx context.Context, metadata AuditMetadata) context.Cont
 
 // AuditMetadataFromContext returns request details set by the presentation layer.
 func AuditMetadataFromContext(ctx context.Context) AuditMetadata {
-	metadata, _ := ctx.Value(auditMetadataKey{}).(AuditMetadata)
+	metadata, ok := ctx.Value(auditMetadataKey{}).(AuditMetadata)
+	if !ok {
+		return AuditMetadata{RequestID: "", SourceIP: "", Method: ""}
+	}
 
 	return metadata
 }
 
 // AuditRecorder appends security events to the audit store.
 type AuditRecorder interface {
-	Record(ctx context.Context, event AuditEvent) error
+	Record(ctx context.Context, event *AuditEvent) error
 }

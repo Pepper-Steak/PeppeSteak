@@ -62,7 +62,14 @@ func writeProblem(
 func handleResponseError(logger *slog.Logger) func(http.ResponseWriter, *http.Request, error) {
 	return func(w http.ResponseWriter, r *http.Request, err error) {
 		if errors.Is(err, openapi.ErrNotImplemented) {
-			logHTTPError(logger, r, http.StatusNotImplemented, "api.not_implemented", "error", err)
+			logHTTPError(
+				logger,
+				r,
+				http.StatusNotImplemented,
+				"api.not_implemented",
+				resultError,
+				err,
+			)
 			writeProblem(
 				w,
 				logger,
@@ -80,10 +87,12 @@ func handleResponseError(logger *slog.Logger) func(http.ResponseWriter, *http.Re
 			if !known {
 				status = http.StatusInternalServerError
 			}
-			result := "rejected"
+
+			result := resultRejected
 			if status >= http.StatusInternalServerError {
-				result = "error"
+				result = resultError
 			}
+
 			logHTTPError(logger, r, status, appErr.Code, result, err)
 
 			var fieldErrors []openapi.FieldError
@@ -100,7 +109,7 @@ func handleResponseError(logger *slog.Logger) func(http.ResponseWriter, *http.Re
 			return
 		}
 
-		logHTTPError(logger, r, http.StatusInternalServerError, "internal", "error", err)
+		logHTTPError(logger, r, http.StatusInternalServerError, "internal", resultError, err)
 		writeProblem(w, logger, http.StatusInternalServerError, "internal", "internal error", nil)
 	}
 }
@@ -108,7 +117,7 @@ func handleResponseError(logger *slog.Logger) func(http.ResponseWriter, *http.Re
 // handleRequestError answers requests the generated code could not decode: bad JSON, bad parameters.
 func handleRequestError(logger *slog.Logger) func(http.ResponseWriter, *http.Request, error) {
 	return func(w http.ResponseWriter, r *http.Request, err error) {
-		logHTTPError(logger, r, http.StatusBadRequest, "request.malformed", "rejected", err)
+		logHTTPError(logger, r, http.StatusBadRequest, "request.malformed", resultRejected, err)
 		writeProblem(
 			w,
 			logger,
@@ -128,6 +137,7 @@ func logHTTPError(
 	err error,
 ) {
 	principal, _ := identity.PrincipalFromContext(r.Context())
+
 	attributes := []slog.Attr{
 		slog.String("request_id", requestIDFromContext(r.Context())),
 		slog.String("user_id", principal.UserID),
@@ -136,16 +146,19 @@ func logHTTPError(
 		slog.String("result", result),
 		slog.String("error_code", code),
 	}
-	if (status >= http.StatusInternalServerError || status == http.StatusBadRequest) && err != nil {
-		stage, cause, errorType := internalErrorDetails(err)
-		if status == http.StatusBadRequest {
-			stage = "httpapi.handleRequestError"
-		}
+	if status >= http.StatusInternalServerError && err != nil {
+		details := internalErrorDetails(err)
 		attributes = append(
 			attributes,
-			slog.String("error_stage", stage),
-			slog.String("error", cause),
-			slog.String("error_type", errorType),
+			slog.String("error_stage", details.stage),
+			slog.String("error", details.cause),
+			slog.String("error_type", details.errorType),
+		)
+	} else if status == http.StatusBadRequest && err != nil {
+		attributes = append(
+			attributes,
+			slog.String("error_stage", "httpapi.handleRequestError"),
+			slog.String("error_type", fmt.Sprintf("%T", err)),
 		)
 	}
 
@@ -154,11 +167,20 @@ func logHTTPError(
 
 		return
 	}
+
 	logger.LogAttrs(r.Context(), slog.LevelWarn, "http request rejected", attributes...)
 }
 
-func internalErrorDetails(err error) (stage, cause, errorType string) {
+// errorDetails describes an internal error for the log without exposing it to the client.
+type errorDetails struct {
+	stage     string
+	cause     string
+	errorType string
+}
+
+func internalErrorDetails(err error) errorDetails {
 	var stages []string
+
 	current := err
 	for {
 		wrapped := errors.Unwrap(current)
@@ -168,19 +190,25 @@ func internalErrorDetails(err error) (stage, cause, errorType string) {
 
 		outerMessage := current.Error()
 		innerMessage := wrapped.Error()
+
 		prefix := strings.TrimSuffix(outerMessage, ": "+innerMessage)
 		if prefix != outerMessage {
 			stages = append(stages, redactInternalLogValue(prefix))
 		}
+
 		current = wrapped
 	}
 
-	stage = "httpapi.handleResponseError"
+	stage := "httpapi.handleResponseError"
 	if len(stages) > 0 {
 		stage = strings.Join(stages, " -> ")
 	}
 
-	return stage, redactInternalLogValue(current.Error()), fmt.Sprintf("%T", current)
+	return errorDetails{
+		stage:     stage,
+		cause:     redactInternalLogValue(current.Error()),
+		errorType: fmt.Sprintf("%T", current),
+	}
 }
 
 func redactInternalLogValue(value string) string {
@@ -208,6 +236,7 @@ func redactInternalLogValue(value string) string {
 	}
 
 	const maxRunes = 512
+
 	runes := []rune(value)
 	if len(runes) > maxRunes {
 		value = string(runes[:maxRunes])

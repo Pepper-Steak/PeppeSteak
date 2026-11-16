@@ -21,6 +21,8 @@ const (
 	FieldActorID = "actor_id"
 	// FieldSourceIP holds the string denoting the source_ip field in the database.
 	FieldSourceIP = "source_ip"
+	// FieldMethod holds the string denoting the method field in the database.
+	FieldMethod = "method"
 	// FieldAction holds the string denoting the action field in the database.
 	FieldAction = "action"
 	// FieldTarget holds the string denoting the target field in the database.
@@ -40,6 +42,7 @@ var Columns = []string{
 	FieldRequestID,
 	FieldActorID,
 	FieldSourceIP,
+	FieldMethod,
 	FieldAction,
 	FieldTarget,
 	FieldResult,
@@ -65,6 +68,8 @@ var (
 	DefaultActorID string
 	// DefaultSourceIP holds the default value on creation for the "source_ip" field.
 	DefaultSourceIP string
+	// DefaultMethod holds the default value on creation for the "method" field.
+	DefaultMethod string
 	// ActionValidator is a validator for the "action" field. It is called by the builders before save.
 	ActionValidator func(string) error
 	// DefaultTarget holds the default value on creation for the "target" field.
@@ -101,6 +106,11 @@ func ByActorID(opts ...sql.OrderTermOption) OrderOption {
 // BySourceIP orders the results by the source_ip field.
 func BySourceIP(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldSourceIP, opts...).ToFunc()
+}
+
+// ByMethod orders the results by the method field.
+func ByMethod(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldMethod, opts...).ToFunc()
 }
 
 // ByAction orders the results by the action field.

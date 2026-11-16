@@ -2,6 +2,7 @@ package identity_test
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -29,6 +30,15 @@ func newBorrower(t *testing.T) identity.User {
 	}
 
 	return user
+}
+
+func TestNewUserStartsAtVersionOne(t *testing.T) {
+	t.Parallel()
+
+	user := newBorrower(t)
+	if user.Version() != 1 {
+		t.Fatalf("version = %d, want 1", user.Version())
+	}
 }
 
 func TestNewUserRejectsInvalidValues(t *testing.T) {
@@ -59,6 +69,8 @@ func TestNewUserRejectsInvalidValues(t *testing.T) {
 
 func TestAddSSHKey(t *testing.T) {
 	t.Parallel()
+
+	const temporaryKeyLimit = 10
 
 	now := time.Date(2026, 10, 26, 9, 0, 0, 0, time.UTC)
 
@@ -125,10 +137,12 @@ func TestAddSSHKey(t *testing.T) {
 		t.Parallel()
 
 		user := newBorrower(t)
+
 		err := user.AddSSHKey("", "laptop", newKey(t), now)
 		if !errors.Is(err, identity.ErrInvalidSSHKeyID) {
 			t.Fatalf("error = %v, want ErrInvalidSSHKeyID", err)
 		}
+
 		if len(user.SSHKeys()) != 0 {
 			t.Error("a key with an empty ID must not be stored")
 		}
@@ -138,10 +152,12 @@ func TestAddSSHKey(t *testing.T) {
 		t.Parallel()
 
 		user := newBorrower(t)
+
 		err := user.AddSSHKey("key-1", "laptop", identity.SSHPublicKey{}, now)
 		if !errors.Is(err, identity.ErrInvalidSSHPublicKey) {
 			t.Fatalf("error = %v, want ErrInvalidSSHPublicKey", err)
 		}
+
 		if len(user.SSHKeys()) != 0 {
 			t.Error("an empty public key must not be stored")
 		}
@@ -151,6 +167,7 @@ func TestAddSSHKey(t *testing.T) {
 		t.Parallel()
 
 		user := newBorrower(t)
+
 		err := user.AddSSHKey("key-1", "laptop", newKey(t), now)
 		if err != nil {
 			t.Fatal(err)
@@ -163,6 +180,32 @@ func TestAddSSHKey(t *testing.T) {
 
 		if len(user.SSHKeys()) != 1 {
 			t.Error("a rejected key must not be stored")
+		}
+	})
+
+	t.Run("rejects keys beyond the temporary per-user limit", func(t *testing.T) {
+		t.Parallel()
+
+		user := newBorrower(t)
+		for index := range temporaryKeyLimit {
+			err := user.AddSSHKey(
+				identity.SSHKeyID(fmt.Sprintf("key-%d", index)),
+				"laptop",
+				newKey(t),
+				now,
+			)
+			if err != nil {
+				t.Fatalf("add key %d: %v", index, err)
+			}
+		}
+
+		err := user.AddSSHKey("one-too-many", "laptop", newKey(t), now)
+		if !errors.Is(err, identity.ErrSSHKeyLimitExceeded) {
+			t.Fatalf("error = %v, want ErrSSHKeyLimitExceeded", err)
+		}
+
+		if len(user.SSHKeys()) != temporaryKeyLimit {
+			t.Fatalf("key count = %d, want %d", len(user.SSHKeys()), temporaryKeyLimit)
 		}
 	})
 }
@@ -197,22 +240,29 @@ func TestRemoveSSHKeyDoesNotMutateValueCopy(t *testing.T) {
 	t.Parallel()
 
 	now := time.Date(2026, 10, 26, 9, 0, 0, 0, time.UTC)
+
 	original := newBorrower(t)
-	if err := original.AddSSHKey("key-a", "laptop", newKey(t), now); err != nil {
-		t.Fatal(err)
-	}
-	if err := original.AddSSHKey("key-b", "desktop", newKey(t), now); err != nil {
+
+	err := original.AddSSHKey("key-a", "laptop", newKey(t), now)
+	if err != nil {
 		t.Fatal(err)
 	}
 
-	copy := original
-	if err := copy.RemoveSSHKey("key-a"); err != nil {
+	err = original.AddSSHKey("key-b", "desktop", newKey(t), now)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	clone := original
+
+	err = clone.RemoveSSHKey("key-a")
+	if err != nil {
 		t.Fatal(err)
 	}
 
 	keys := original.SSHKeys()
 	if len(keys) != 2 || keys[0].ID() != "key-a" || keys[1].ID() != "key-b" {
-		t.Fatalf("original keys after removing from its copy = %+v", keys)
+		t.Fatalf("original keys after removing from its clone = %+v", keys)
 	}
 }
 

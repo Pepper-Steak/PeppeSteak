@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"time"
+	"unicode"
 )
 
 const (
@@ -13,7 +14,7 @@ const (
 
 // AuditLogger decorates the audit store with consistent bounds and structured logging.
 type AuditLogger interface {
-	Record(ctx context.Context, event AuditEvent)
+	Record(ctx context.Context, event *AuditEvent)
 }
 
 // AuditService records and logs security and lifecycle events.
@@ -32,14 +33,17 @@ func NewAuditService(recorder AuditRecorder, logger *slog.Logger) *AuditService 
 }
 
 // Record bounds persistence, clips untrusted targets, and writes one consistent log entry.
-func (s *AuditService) Record(ctx context.Context, event AuditEvent) {
+// The caller's event is not modified.
+func (s *AuditService) Record(ctx context.Context, original *AuditEvent) {
+	event := *original
 	event.Target = TruncateAuditTarget(event.Target)
+
 	auditCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), auditRecordTimeout)
 	defer cancel()
 
 	var err error
 	if s.recorder != nil {
-		err = s.recorder.Record(auditCtx, event)
+		err = s.recorder.Record(auditCtx, &event)
 	}
 
 	attributes := []slog.Attr{
@@ -55,19 +59,29 @@ func (s *AuditService) Record(ctx context.Context, event AuditEvent) {
 	if event.Method != "" {
 		attributes = append(attributes, slog.String("method", event.Method))
 	}
+
 	if err != nil {
 		failureAttributes := append(append([]slog.Attr(nil), attributes...), slog.Any("error", err))
 		s.logger.LogAttrs(ctx, slog.LevelError, "persist audit record", failureAttributes...)
 	}
+
 	s.logger.LogAttrs(ctx, slog.LevelInfo, "audit record", attributes...)
 }
 
-// TruncateAuditTarget bounds user-controlled target data before it reaches storage or logs.
+// TruncateAuditTarget replaces non-printable characters and bounds target data before storage or logs.
 func TruncateAuditTarget(target string) string {
-	runes := []rune(target)
-	if len(runes) > maxAuditTargetRunes {
-		return string(runes[:maxAuditTargetRunes])
+	runes := make([]rune, 0, maxAuditTargetRunes)
+	for _, char := range target {
+		if len(runes) == maxAuditTargetRunes {
+			break
+		}
+
+		if !unicode.IsPrint(char) {
+			char = '\uFFFD'
+		}
+
+		runes = append(runes, char)
 	}
 
-	return target
+	return string(runes)
 }

@@ -1,5 +1,6 @@
-# yaml-language-server: $schema=https://raw.githubusercontent.com/oapi-codegen/oapi-codegen/HEAD/configuration-schema.json
+# yaml-language-server: $schema=https://raw.githubusercontent.com/oapi-codegen/oapi-codegen/v2.8.2/configuration-schema.json
 # api/openapi.yaml から、標準の net/http 用の strict server と型を生成する。
+allow-remote-refs-from: []
 package: openapi
 output: internal/presentation/openapi/openapi.gen.go
 generate:

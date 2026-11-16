@@ -98,6 +98,14 @@ func (s *Service) RegisterSSHKey(
 	if err != nil {
 		return SSHKeyView{}, err
 	}
+	s.recordSSHKeyChange(
+		ctx,
+		caller,
+		"ssh_key/"+publicKey.Fingerprint(),
+		"ssh_key.register",
+		"success",
+		"",
+	)
 
 	return SSHKeyView{
 		ID:          string(keyID),
@@ -110,21 +118,58 @@ func (s *Service) RegisterSSHKey(
 // DeleteSSHKey は呼び出し元の公開鍵を削除する。他の利用者の鍵 ID は、
 // 存在しない ID と同じく対象なしとして扱う。
 func (s *Service) DeleteSSHKey(ctx context.Context, caller Principal, keyID string) error {
+	fingerprint := ""
 	err := s.update(ctx, caller, func(user *domain.User) error {
+		fingerprint = ""
+		for _, key := range user.SSHKeys() {
+			if key.ID() == domain.SSHKeyID(keyID) {
+				fingerprint = key.PublicKey().Fingerprint()
+
+				break
+			}
+		}
+
 		return user.RemoveSSHKey(domain.SSHKeyID(keyID))
 	})
+	if err == nil {
+		s.recordSSHKeyChange(
+			ctx,
+			caller,
+			"ssh_key/"+fingerprint,
+			"ssh_key.delete",
+			"success",
+			"",
+		)
+
+		return nil
+	}
+
 	if !isNotFoundError(err) {
 		return err
 	}
 
-	if s.audit != nil {
-		s.recordDeleteDenied(ctx, caller, keyID)
-	}
+	s.recordSSHKeyChange(
+		ctx,
+		caller,
+		"ssh_key_id/"+keyID,
+		"ssh_key.delete",
+		"denied",
+		"ssh_key.not_found",
+	)
 
 	return err
 }
 
-func (s *Service) recordDeleteDenied(ctx context.Context, caller Principal, keyID string) {
+func (s *Service) recordSSHKeyChange(
+	ctx context.Context,
+	caller Principal,
+	target string,
+	action, result, reason string,
+) {
+	if s.audit == nil {
+		return
+	}
+
 	metadata := AuditMetadataFromContext(ctx)
 	event := AuditEvent{
 		OccurredAt: s.clock.Now().UTC(),
@@ -132,13 +177,13 @@ func (s *Service) recordDeleteDenied(ctx context.Context, caller Principal, keyI
 		ActorID:    caller.UserID,
 		SourceIP:   metadata.SourceIP,
 		Method:     metadata.Method,
-		Action:     "ssh_key.delete",
-		Target:     "ssh_key/" + keyID,
-		Result:     "denied",
-		Reason:     "ssh_key.not_found",
+		Action:     action,
+		Target:     target,
+		Result:     result,
+		Reason:     reason,
 	}
 
-	s.audit.Record(ctx, event)
+	s.audit.Record(ctx, &event)
 }
 
 func isNotFoundError(err error) bool {
@@ -226,6 +271,12 @@ func toKeyError(err error) error {
 		return apperror.Invalid("publicKey", "ssh_key.malformed", "not a valid OpenSSH public key")
 	case errors.Is(err, domain.ErrInvalidSSHKeyName):
 		return apperror.Invalid("name", "ssh_key.invalid_name", "name must be 1 to 64 characters")
+	case errors.Is(err, domain.ErrSSHKeyLimitExceeded):
+		return apperror.New(
+			apperror.KindConflict,
+			"ssh_key.limit_reached",
+			"this account has reached the SSH key limit",
+		)
 	case errors.Is(err, domain.ErrDuplicateSSHKey), errors.Is(err, domain.ErrFingerprintTaken):
 		return apperror.New(
 			apperror.KindConflict,

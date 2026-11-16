@@ -48,7 +48,9 @@ func TestSSHKeyParser(t *testing.T) {
 
 	edLine := authorizedKey(t, edPub)
 	edFields := strings.Fields(edLine)
+
 	const contractKeyLimit = 2048
+
 	japaneseCommentLine := edLine + " " + strings.Repeat("あ", 781-utf8.RuneCountInString(edLine)-1)
 	if len(japaneseCommentLine) <= 2048 {
 		t.Fatalf("Japanese comment test input is only %d bytes", len(japaneseCommentLine))
@@ -58,6 +60,9 @@ func TestSSHKeyParser(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	largePrivateKey := "-----BEGIN RSA PRIVATE KEY-----\n" +
+		strings.Repeat("A", contractKeyLimit+500) +
+		"\n-----END RSA PRIVATE KEY-----\n"
 
 	tests := []struct {
 		name    string
@@ -93,6 +98,11 @@ func TestSSHKeyParser(t *testing.T) {
 		{
 			name:    "private key with CRLF line endings",
 			input:   strings.ReplaceAll(string(pem.EncodeToMemory(privateBlock)), "\n", "\r\n"),
+			wantErr: domain.ErrPrivateKey,
+		},
+		{
+			name:    "large private key",
+			input:   largePrivateKey,
 			wantErr: domain.ErrPrivateKey,
 		},
 		{name: "empty", input: "", wantErr: domain.ErrMalformedKey},

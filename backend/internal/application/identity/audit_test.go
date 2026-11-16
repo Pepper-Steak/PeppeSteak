@@ -17,8 +17,8 @@ type auditCapture struct {
 	contextErr error
 }
 
-func (capture *auditCapture) Record(ctx context.Context, event app.AuditEvent) error {
-	capture.event = event
+func (capture *auditCapture) Record(ctx context.Context, event *app.AuditEvent) error {
+	capture.event = *event
 	capture.contextErr = ctx.Err()
 
 	return nil
@@ -28,6 +28,7 @@ func TestAuditServiceBoundsTargetsAndPersistsAfterRequestCancellation(t *testing
 	t.Parallel()
 
 	var logs bytes.Buffer
+
 	logger := slog.New(slog.NewJSONHandler(&logs, nil))
 	capture := &auditCapture{}
 	audit := app.NewAuditService(capture, logger)
@@ -46,7 +47,7 @@ func TestAuditServiceBoundsTargetsAndPersistsAfterRequestCancellation(t *testing
 		Result:     "denied",
 		Reason:     "csrf.origin_mismatch",
 	}
-	audit.Record(ctx, event)
+	audit.Record(ctx, &event)
 
 	if capture.contextErr != nil {
 		t.Fatalf(
@@ -54,24 +55,54 @@ func TestAuditServiceBoundsTargetsAndPersistsAfterRequestCancellation(t *testing
 			capture.contextErr,
 		)
 	}
+
 	if runes := []rune(capture.event.Target); len(runes) != 512 {
 		t.Fatalf("stored audit target has %d runes, want 512", len(runes))
 	}
+
 	if !strings.Contains(logs.String(), `"method":"POST"`) ||
 		!strings.Contains(logs.String(), `"reason":"csrf.origin_mismatch"`) {
 		t.Fatalf("audit record log is missing structured fields: %s", logs.String())
 	}
 
 	var record map[string]any
-	err := json.Unmarshal([]byte(logs.String()), &record)
+
+	err := json.Unmarshal(logs.Bytes(), &record)
 	if err != nil {
 		t.Fatalf("decode audit log as JSON: %v", err)
 	}
+
 	loggedTarget, ok := record["target"].(string)
 	if !ok {
 		t.Fatalf("logged target = %v, want string", record["target"])
 	}
+
 	if len([]rune(loggedTarget)) != 512 {
 		t.Fatalf("logged target has %d runes, want 512", len([]rune(loggedTarget)))
+	}
+}
+
+func TestAuditServiceReplacesNonPrintableTargetCharacters(t *testing.T) {
+	t.Parallel()
+
+	var logs bytes.Buffer
+	logger := slog.New(slog.NewJSONHandler(&logs, nil))
+	capture := &auditCapture{}
+	audit := app.NewAuditService(capture, logger)
+	event := app.AuditEvent{Target: "ssh_key_id/missing\r\n\x00"}
+
+	audit.Record(context.Background(), &event)
+
+	const wantTarget = "ssh_key_id/missing\uFFFD\uFFFD\uFFFD"
+	if capture.event.Target != wantTarget {
+		t.Fatalf("stored target = %q, want %q", capture.event.Target, wantTarget)
+	}
+
+	var record map[string]any
+	if err := json.Unmarshal(logs.Bytes(), &record); err != nil {
+		t.Fatalf("decode audit log as JSON: %v", err)
+	}
+	if loggedTarget, ok := record["target"].(string); !ok || loggedTarget != wantTarget {
+		t.Fatalf("logged target = %v, want %q", record["target"], wantTarget)
 	}
 }

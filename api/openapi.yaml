@@ -1195,7 +1195,16 @@ components:
     Connection:
       type: object
       required:
-        [bastionHost, bastionPort, bastionUser, bastionHostKeyFingerprint, instanceAddress, instanceUser, instanceHostKeyFingerprint, status]
+        [
+          bastionHost,
+          bastionPort,
+          bastionUser,
+          bastionHostKeyFingerprint,
+          instanceAddress,
+          instanceUser,
+          instanceHostKeyFingerprint,
+          status,
+        ]
       properties:
         bastionHost:
           type: string
@@ -1286,7 +1295,18 @@ components:
           type: string
         kind:
           type: string
-          enum: [create_instance, start_instance, stop_instance, delete_instance, create_endpoint, delete_endpoint, pause_lending, resume_lending, terminate_lending]
+          enum:
+            [
+              create_instance,
+              start_instance,
+              stop_instance,
+              delete_instance,
+              create_endpoint,
+              delete_endpoint,
+              pause_lending,
+              resume_lending,
+              terminate_lending,
+            ]
         targetId:
           type: string
         status:
@@ -1334,7 +1354,18 @@ components:
           type: string
         reason:
           type: string
-          enum: [operation_retry_limit_reached, operation_waiting_for_input, publication_certificate_unavailable, state_drift_unrecoverable, compute_host_unreachable, worker_stopped, secret_expiring, datacenter_firewall_disabled, storage_usage_high]
+          enum:
+            [
+              operation_retry_limit_reached,
+              operation_waiting_for_input,
+              publication_certificate_unavailable,
+              state_drift_unrecoverable,
+              compute_host_unreachable,
+              worker_stopped,
+              secret_expiring,
+              datacenter_firewall_disabled,
+              storage_usage_high,
+            ]
         summary:
           type: string
         details:

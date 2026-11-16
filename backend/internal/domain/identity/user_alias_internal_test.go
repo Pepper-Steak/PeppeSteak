@@ -1,6 +1,7 @@
 package identity
 
 import (
+	"slices"
 	"testing"
 	"time"
 )
@@ -12,11 +13,16 @@ func TestAddSSHKeyDoesNotMutateValueCopies(t *testing.T) {
 	original.keys[0] = SSHKey{id: "existing", key: aliasTestKey(t, 1)}
 
 	first, second := original, original
+
 	now := time.Date(2026, 11, 4, 0, 0, 0, 0, time.UTC)
-	if err := first.AddSSHKey("first", "first", aliasTestKey(t, 2), now); err != nil {
+
+	err := first.AddSSHKey("first", "first", aliasTestKey(t, 2), now)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if err := second.AddSSHKey("second", "second", aliasTestKey(t, 3), now); err != nil {
+
+	err = second.AddSSHKey("second", "second", aliasTestKey(t, 3), now)
+	if err != nil {
 		t.Fatal(err)
 	}
 
@@ -44,12 +50,12 @@ func aliasTestKey(t *testing.T, value byte) SSHPublicKey {
 func assertSSHKeyIDs(t *testing.T, keys []SSHKey, want ...SSHKeyID) {
 	t.Helper()
 
-	if len(keys) != len(want) {
-		t.Fatalf("keys = %+v, want IDs %v", keys, want)
+	got := make([]SSHKeyID, 0, len(keys))
+	for _, key := range keys {
+		got = append(got, key.ID())
 	}
-	for index, key := range keys {
-		if key.ID() != want[index] {
-			t.Fatalf("key %d ID = %q, want %q", index, key.ID(), want[index])
-		}
+
+	if !slices.Equal(got, want) {
+		t.Fatalf("key IDs = %v, want %v", got, want)
 	}
 }

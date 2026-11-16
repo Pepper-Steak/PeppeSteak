@@ -41,6 +41,7 @@ type AuditRecordMutation struct {
 	request_id    *string
 	actor_id      *string
 	source_ip     *string
+	method        *string
 	action        *string
 	target        *string
 	result        *string
@@ -293,6 +294,42 @@ func (m *AuditRecordMutation) ResetSourceIP() {
 	m.source_ip = nil
 }
 
+// SetMethod sets the "method" field.
+func (m *AuditRecordMutation) SetMethod(s string) {
+	m.method = &s
+}
+
+// Method returns the value of the "method" field in the mutation.
+func (m *AuditRecordMutation) Method() (r string, exists bool) {
+	v := m.method
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldMethod returns the old "method" field's value of the AuditRecord entity.
+// If the AuditRecord object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *AuditRecordMutation) OldMethod(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldMethod is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldMethod requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldMethod: %w", err)
+	}
+	return oldValue.Method, nil
+}
+
+// ResetMethod resets all changes to the "method" field.
+func (m *AuditRecordMutation) ResetMethod() {
+	m.method = nil
+}
+
 // SetAction sets the "action" field.
 func (m *AuditRecordMutation) SetAction(s string) {
 	m.action = &s
@@ -471,7 +508,7 @@ func (m *AuditRecordMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *AuditRecordMutation) Fields() []string {
-	fields := make([]string, 0, 8)
+	fields := make([]string, 0, 9)
 	if m.occurred_at != nil {
 		fields = append(fields, auditrecord.FieldOccurredAt)
 	}
@@ -483,6 +520,9 @@ func (m *AuditRecordMutation) Fields() []string {
 	}
 	if m.source_ip != nil {
 		fields = append(fields, auditrecord.FieldSourceIP)
+	}
+	if m.method != nil {
+		fields = append(fields, auditrecord.FieldMethod)
 	}
 	if m.action != nil {
 		fields = append(fields, auditrecord.FieldAction)
@@ -512,6 +552,8 @@ func (m *AuditRecordMutation) Field(name string) (ent.Value, bool) {
 		return m.ActorID()
 	case auditrecord.FieldSourceIP:
 		return m.SourceIP()
+	case auditrecord.FieldMethod:
+		return m.Method()
 	case auditrecord.FieldAction:
 		return m.Action()
 	case auditrecord.FieldTarget:
@@ -537,6 +579,8 @@ func (m *AuditRecordMutation) OldField(ctx context.Context, name string) (ent.Va
 		return m.OldActorID(ctx)
 	case auditrecord.FieldSourceIP:
 		return m.OldSourceIP(ctx)
+	case auditrecord.FieldMethod:
+		return m.OldMethod(ctx)
 	case auditrecord.FieldAction:
 		return m.OldAction(ctx)
 	case auditrecord.FieldTarget:
@@ -581,6 +625,13 @@ func (m *AuditRecordMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetSourceIP(v)
+		return nil
+	case auditrecord.FieldMethod:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetMethod(v)
 		return nil
 	case auditrecord.FieldAction:
 		v, ok := value.(string)
@@ -670,6 +721,9 @@ func (m *AuditRecordMutation) ResetField(name string) error {
 		return nil
 	case auditrecord.FieldSourceIP:
 		m.ResetSourceIP()
+		return nil
+	case auditrecord.FieldMethod:
+		m.ResetMethod()
 		return nil
 	case auditrecord.FieldAction:
 		m.ResetAction()

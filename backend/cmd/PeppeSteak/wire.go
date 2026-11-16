@@ -24,7 +24,7 @@ func newHandler(
 	cfg config,
 	db *sql.DB,
 	logger *slog.Logger,
-) (http.Handler, appidentity.AuditLogger, error) {
+) (http.Handler, *appidentity.AuditService, error) {
 	migrations, err := infraidentity.Migrations()
 	if err != nil {
 		return nil, nil, fmt.Errorf("load identity migrations: %w", err)
@@ -47,7 +47,7 @@ func newHandler(
 		auditLogger,
 	)
 
-	// Until the IdP is chosen (Q-01), only the development login can authenticate.
+	// Production IdP authentication and persistent session management are not implemented yet.
 	sessions := infraidentity.NewDevSessions(users, httpapi.SessionCookieName, cfg.allowedOrigin)
 
 	root := http.NewServeMux()
@@ -117,7 +117,7 @@ func requireDirectLoopback(next http.Handler) http.Handler {
 	}
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !isLoopback(r.RemoteAddr) {
+		if !isLoopback(r.RemoteAddr) || !isLoopback(r.Host) {
 			http.NotFound(w, r)
 
 			return

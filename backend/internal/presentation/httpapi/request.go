@@ -17,6 +17,14 @@ import (
 
 const requestIDHeader = "X-Request-ID"
 
+// Values of "result" in request logs and audit records.
+const (
+	resultSuccess  = "success"
+	resultRejected = "rejected"
+	resultDenied   = "denied"
+	resultError    = "error"
+)
+
 type (
 	requestIDContextKey struct{}
 	sourceIPContextKey  struct{}
@@ -30,6 +38,7 @@ func withRequestID(logger *slog.Logger) middleware {
 			requestID, err := newRequestID()
 			if err != nil {
 				logger.ErrorContext(r.Context(), "generate request ID", slog.Any("error", err))
+
 				requestID = fmt.Sprintf(
 					"fallback-%d-%d",
 					time.Now().UTC().UnixNano(),
@@ -71,7 +80,7 @@ func withSourceIP(trustedProxies []netip.Prefix) middleware {
 func logRequest(logger *slog.Logger) middleware {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			response := &statusRecorder{ResponseWriter: w}
+			response := &statusRecorder{ResponseWriter: w, status: 0}
 			next.ServeHTTP(response, r)
 
 			status := response.status
@@ -79,11 +88,11 @@ func logRequest(logger *slog.Logger) middleware {
 				status = http.StatusOK
 			}
 
-			result := "success"
+			result := resultSuccess
 			if status >= http.StatusInternalServerError {
-				result = "error"
+				result = resultError
 			} else if status >= http.StatusBadRequest {
-				result = "rejected"
+				result = resultRejected
 			}
 
 			principal, _ := identity.PrincipalFromContext(r.Context())
@@ -104,6 +113,7 @@ func logRequest(logger *slog.Logger) middleware {
 
 type statusRecorder struct {
 	http.ResponseWriter
+
 	status int
 }
 
@@ -111,6 +121,7 @@ func (w *statusRecorder) WriteHeader(status int) {
 	if w.status != 0 {
 		return
 	}
+
 	w.status = status
 	w.ResponseWriter.WriteHeader(status)
 }
@@ -120,7 +131,12 @@ func (w *statusRecorder) Write(contents []byte) (int, error) {
 		w.WriteHeader(http.StatusOK)
 	}
 
-	return w.ResponseWriter.Write(contents)
+	written, err := w.ResponseWriter.Write(contents)
+	if err != nil {
+		return written, fmt.Errorf("write response body: %w", err)
+	}
+
+	return written, nil
 }
 
 func (w *statusRecorder) Unwrap() http.ResponseWriter {
@@ -129,7 +145,9 @@ func (w *statusRecorder) Unwrap() http.ResponseWriter {
 
 func newRequestID() (string, error) {
 	var value [16]byte
-	if _, err := rand.Read(value[:]); err != nil {
+
+	_, err := rand.Read(value[:])
+	if err != nil {
 		return "", fmt.Errorf("read random bytes: %w", err)
 	}
 
@@ -137,7 +155,10 @@ func newRequestID() (string, error) {
 }
 
 func requestIDFromContext(ctx context.Context) string {
-	requestID, _ := ctx.Value(requestIDContextKey{}).(string)
+	requestID, ok := ctx.Value(requestIDContextKey{}).(string)
+	if !ok {
+		return ""
+	}
 
 	return requestID
 }
@@ -183,6 +204,7 @@ func forwardedClientIP(forwardedFor string) netip.Addr {
 
 	// Caddy appends the address it received; earlier values may have come from the client.
 	values := strings.Split(forwardedFor, ",")
+
 	address, err := netip.ParseAddr(strings.TrimSpace(values[len(values)-1]))
 	if err != nil {
 		return netip.Addr{}
@@ -192,7 +214,10 @@ func forwardedClientIP(forwardedFor string) netip.Addr {
 }
 
 func sourceIPFromContext(ctx context.Context) string {
-	address, _ := ctx.Value(sourceIPContextKey{}).(string)
+	address, ok := ctx.Value(sourceIPContextKey{}).(string)
+	if !ok {
+		return ""
+	}
 
 	return address
 }

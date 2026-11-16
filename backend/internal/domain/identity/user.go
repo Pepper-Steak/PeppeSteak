@@ -8,7 +8,10 @@ import (
 	"unicode/utf8"
 )
 
-const maxSSHKeyNameRunes = 64
+const (
+	maxSSHKeyNameRunes = 64
+	maxSSHKeysPerUser  = 10
+)
 
 // Role は貸し手と借り手を区別する。
 type Role string
@@ -56,13 +59,13 @@ type User struct {
 	version     int
 }
 
-// NewUser はまだ保存されていない利用者を作る。
+// NewUser は初期 version 1 の利用者を作る。
 func NewUser(id UserID, displayName string, role Role) (User, error) {
 	if id == "" || displayName == "" || (role != RoleOwner && role != RoleBorrower) {
 		return User{}, ErrInvalidUser
 	}
 
-	return User{id: id, displayName: displayName, role: role, keys: nil, version: 0}, nil
+	return User{id: id, displayName: displayName, role: role, keys: nil, version: 1}, nil
 }
 
 // RestoreUser は保存済みの利用者を再構築する。Repository だけが呼ぶ。
@@ -115,9 +118,12 @@ func (u *User) AddSSHKey(id SSHKeyID, name string, key SSHPublicKey, now time.Ti
 			return ErrDuplicateSSHKey
 		}
 	}
+	if len(u.keys) >= maxSSHKeysPerUser {
+		return ErrSSHKeyLimitExceeded
+	}
 
-	keys := slices.Clone(u.keys)
-	u.keys = append(keys, SSHKey{id: id, name: name, key: key, createdAt: now})
+	// Clip で容量を切り詰め、値でコピーした User と同じ配列を共有しないようにする。
+	u.keys = append(slices.Clip(u.keys), SSHKey{id: id, name: name, key: key, createdAt: now})
 
 	return nil
 }

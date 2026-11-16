@@ -32,6 +32,8 @@ var (
 	errPreviouslyFailedMigration  = errors.New(
 		"migration previously failed; restore the pre-migration backup",
 	)
+	errUnknownMigrationScope = errors.New("database has an unknown migration scope")
+	errUnknownMigration      = errors.New("database has an unknown migration")
 )
 
 // Open は path の SQLite ファイルを開く。なければ作成する。":memory:" は使い捨てのテストだけに使う。
@@ -41,6 +43,7 @@ var (
 // すぐ失敗せずに書き込み可能になるまで待つ。
 func Open(ctx context.Context, path string) (*sql.DB, error) {
 	databaseURI := "file::memory:?"
+
 	if path != ":memory:" {
 		fileURI, err := sqliteFileURI(path)
 		if err != nil {
@@ -78,18 +81,30 @@ func sqliteFileURI(path string) (string, error) {
 	}
 
 	directory := filepath.Dir(absolutePath)
+
 	err = secureSQLiteDirectory(directory)
 	if err != nil {
 		return "", err
 	}
+
 	err = secureSQLiteFile(absolutePath)
 	if err != nil {
 		return "", err
 	}
 
-	databaseURL := &url.URL{}
-	databaseURL.Scheme = "file"
-	databaseURL.Path = sqliteFileURIPath(absolutePath)
+	databaseURL := url.URL{
+		Scheme:      "file",
+		Opaque:      "",
+		User:        nil,
+		Host:        "",
+		Path:        sqliteFileURIPath(absolutePath),
+		RawPath:     "",
+		OmitHost:    false,
+		ForceQuery:  false,
+		RawQuery:    "",
+		Fragment:    "",
+		RawFragment: "",
+	}
 
 	return databaseURL.String(), nil
 }
@@ -99,6 +114,7 @@ func secureSQLiteDirectory(directory string) error {
 	if err != nil {
 		return fmt.Errorf("create sqlite directory %q: %w", directory, err)
 	}
+
 	if runtime.GOOS == "windows" {
 		return nil
 	}
@@ -107,6 +123,7 @@ func secureSQLiteDirectory(directory string) error {
 	if err != nil {
 		return fmt.Errorf("inspect sqlite directory %q: %w", directory, err)
 	}
+
 	if info.Mode().Perm()&0o077 == 0 {
 		return nil
 	}
@@ -115,9 +132,11 @@ func secureSQLiteDirectory(directory string) error {
 	if err != nil {
 		return fmt.Errorf("inspect sqlite directory contents %q: %w", directory, err)
 	}
+
 	if len(entries) > 0 {
 		return fmt.Errorf("sqlite directory %q: %w", directory, errSQLiteDirectoryPermissions)
 	}
+
 	err = os.Chmod(directory, sqliteDirectoryPermissions)
 	if err != nil {
 		return fmt.Errorf("secure sqlite directory %q: %w", directory, err)
@@ -128,7 +147,7 @@ func secureSQLiteDirectory(directory string) error {
 
 func secureSQLiteFile(path string) error {
 	// This is a local database path from startup configuration, not a request path.
-	databaseFile, err := os.OpenFile( //nolint:gosec // The configured SQLite file path is intentionally variable.
+	databaseFile, err := os.OpenFile(
 		filepath.Clean(path),
 		os.O_CREATE|os.O_RDWR,
 		sqliteFilePermissions,
@@ -139,9 +158,11 @@ func secureSQLiteFile(path string) error {
 
 	modeErr := databaseFile.Chmod(sqliteFilePermissions)
 	closeErr := databaseFile.Close()
+
 	if modeErr != nil {
 		modeErr = fmt.Errorf("secure sqlite file %q: %w", path, modeErr)
 	}
+
 	fileErr := errors.Join(modeErr, closeErr)
 	if fileErr != nil {
 		return fileErr
@@ -167,23 +188,28 @@ func Migrate(ctx context.Context, db *sql.DB, scope string, migrations fs.FS) er
 	if err != nil {
 		return err
 	}
+
 	pending, err := pendingMigrations(ctx, db, scope, migrations)
 	if err != nil {
 		return err
 	}
+
 	if len(pending) == 0 {
 		return finishMigrationAttempt(ctx, db, scope)
 	}
+
 	_, err = beginMigrationAttempt(ctx, db, scope, pending[0])
 	if err != nil {
 		return err
 	}
+
 	for _, name := range pending {
 		err = applyMarkedMigration(ctx, db, scope, migrations, name)
 		if err != nil {
 			return err
 		}
 	}
+
 	return finishMigrationAttempt(ctx, db, scope)
 }
 
@@ -197,6 +223,7 @@ func ensureMigrationTables(ctx context.Context, db *sql.DB) error {
 	if err != nil {
 		return fmt.Errorf("create schema_migrations: %w", err)
 	}
+
 	_, err = db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS schema_migration_failures (
 		scope TEXT PRIMARY KEY,
 		name TEXT NOT NULL
@@ -204,6 +231,7 @@ func ensureMigrationTables(ctx context.Context, db *sql.DB) error {
 	if err != nil {
 		return fmt.Errorf("create schema_migration_failures: %w", err)
 	}
+
 	_, err = db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS schema_migration_attempts (
 		scope TEXT PRIMARY KEY,
 		name TEXT NOT NULL,
@@ -222,44 +250,25 @@ func pendingMigrations(
 	scope string,
 	migrations fs.FS,
 ) ([]string, error) {
-	// 現在の実行入口が組み立てる scope は identity だけ。新しいコンテキストを
-	// 追加するときは全 scope をまとめて検証してから適用するように拡張する。
-	var unknownScope string
-	err := db.QueryRowContext(ctx, `SELECT scope FROM schema_migrations WHERE scope <> ? LIMIT 1`, scope).
-		Scan(&unknownScope)
-	if err == nil {
-		return nil, fmt.Errorf("database has unknown migration scope %s", unknownScope)
+	err := rejectUnknownScopes(ctx, db, scope)
+	if err != nil {
+		return nil, err
 	}
-	if !errors.Is(err, sql.ErrNoRows) {
-		return nil, fmt.Errorf("check migration scopes: %w", err)
-	}
-	err = db.QueryRowContext(ctx, `SELECT scope FROM schema_migration_failures WHERE scope <> ? LIMIT 1`, scope).
-		Scan(&unknownScope)
-	if err == nil {
-		return nil, fmt.Errorf("database has unknown failed migration scope %s", unknownScope)
-	}
-	if !errors.Is(err, sql.ErrNoRows) {
-		return nil, fmt.Errorf("check failed migration scopes: %w", err)
-	}
-	err = db.QueryRowContext(ctx, `SELECT scope FROM schema_migration_attempts WHERE scope <> ? LIMIT 1`, scope).
-		Scan(&unknownScope)
-	if err == nil {
-		return nil, fmt.Errorf("database has unknown migration attempt scope %s", unknownScope)
-	}
-	if !errors.Is(err, sql.ErrNoRows) {
-		return nil, fmt.Errorf("check migration attempt scopes: %w", err)
-	}
+
 	names, err := fs.Glob(migrations, "*.sql")
 	if err != nil {
 		return nil, fmt.Errorf("list migrations: %w", err)
 	}
+
 	slices.Sort(names)
+
 	known := make(map[string]bool, len(names))
 	for _, name := range names {
 		known[name] = true
 	}
 
 	var failedName string
+
 	err = db.QueryRowContext(ctx, `SELECT name FROM schema_migration_failures WHERE scope = ?`, scope).
 		Scan(&failedName)
 	if err == nil {
@@ -270,27 +279,78 @@ func pendingMigrations(
 			errPreviouslyFailedMigration,
 		)
 	}
+
 	if !errors.Is(err, sql.ErrNoRows) {
 		return nil, fmt.Errorf("check failed migration for %s: %w", scope, err)
 	}
+
 	appliedNames, err := appliedMigrationNames(ctx, db, scope)
 	if err != nil {
 		return nil, err
 	}
+
 	applied := make(map[string]bool, len(names))
+
 	for _, name := range appliedNames {
 		if !known[name] {
-			return nil, fmt.Errorf("database has unknown migration %s/%s", scope, name)
+			return nil, fmt.Errorf("migration %s/%s: %w", scope, name, errUnknownMigration)
 		}
+
 		applied[name] = true
 	}
+
 	var pending []string
+
 	for _, name := range names {
 		if !applied[name] {
 			pending = append(pending, name)
 		}
 	}
+
 	return pending, nil
+}
+
+// rejectUnknownScopes は、この実行入口が知らない scope の記録があれば拒否する。
+// 現在の実行入口が組み立てる scope は identity だけ。新しいコンテキストを
+// 追加するときは全 scope をまとめて検証してから適用するように拡張する。
+func rejectUnknownScopes(ctx context.Context, db *sql.DB, scope string) error {
+	checks := []struct {
+		table string
+		query string
+	}{
+		{
+			table: "schema_migrations",
+			query: `SELECT scope FROM schema_migrations WHERE scope <> ? LIMIT 1`,
+		},
+		{
+			table: "schema_migration_failures",
+			query: `SELECT scope FROM schema_migration_failures WHERE scope <> ? LIMIT 1`,
+		},
+		{
+			table: "schema_migration_attempts",
+			query: `SELECT scope FROM schema_migration_attempts WHERE scope <> ? LIMIT 1`,
+		},
+	}
+
+	for _, check := range checks {
+		var unknownScope string
+
+		err := db.QueryRowContext(ctx, check.query, scope).Scan(&unknownScope)
+		if err == nil {
+			return fmt.Errorf(
+				"%s has scope %s: %w",
+				check.table,
+				unknownScope,
+				errUnknownMigrationScope,
+			)
+		}
+
+		if !errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("check scopes in %s: %w", check.table, err)
+		}
+	}
+
+	return nil
 }
 
 func appliedMigrationNames(ctx context.Context, db *sql.DB, scope string) ([]string, error) {
@@ -298,22 +358,27 @@ func appliedMigrationNames(ctx context.Context, db *sql.DB, scope string) ([]str
 	if err != nil {
 		return nil, fmt.Errorf("list applied migrations for %s: %w", scope, err)
 	}
+	// rows.Next が false を返した時点で rows は閉じている。途中で抜けたときだけ閉じる意味がある。
+	defer func() { _ = rows.Close() }()
+
 	var names []string
+
 	for rows.Next() {
 		var name string
+
 		err = rows.Scan(&name)
 		if err != nil {
-			return nil, errors.Join(
-				fmt.Errorf("read applied migration for %s: %w", scope, err),
-				rows.Close(),
-			)
+			return nil, fmt.Errorf("read applied migration for %s: %w", scope, err)
 		}
+
 		names = append(names, name)
 	}
-	err = errors.Join(rows.Err(), rows.Close())
+
+	err = rows.Err()
 	if err != nil {
-		return nil, fmt.Errorf("close applied migrations for %s: %w", scope, err)
+		return nil, fmt.Errorf("list applied migrations for %s: %w", scope, err)
 	}
+
 	return names, nil
 }
 
@@ -384,7 +449,9 @@ func recordMigrationFailure(
 
 	markCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), migrationFailureTimeout)
 	defer cancel()
+
 	var applied int
+
 	queryErr := db.QueryRowContext(markCtx,
 		`SELECT COUNT(*) FROM schema_migrations WHERE scope = ? AND name = ?`, scope, name).
 		Scan(&applied)
@@ -409,8 +476,11 @@ func recordMigrationFailure(
 }
 
 func beginMigrationAttempt(ctx context.Context, db *sql.DB, scope, name string) (string, error) {
-	var generation string
-	var attemptName string
+	var (
+		generation  string
+		attemptName string
+	)
+
 	err := db.QueryRowContext(ctx,
 		`SELECT name, generation FROM schema_migration_attempts WHERE scope = ?`, scope,
 	).Scan(&attemptName, &generation)
@@ -419,17 +489,21 @@ func beginMigrationAttempt(ctx context.Context, db *sql.DB, scope, name string) 
 		if pathErr != nil {
 			return "", pathErr
 		}
+
 		if databasePath == "" {
 			return "", nil // in-memory test database
 		}
 
 		backupPath := migrationBackupPath(databasePath, scope, attemptName, generation)
-		if _, err = os.Stat(backupPath); err != nil {
+
+		_, err = os.Stat(backupPath)
+		if err != nil {
 			return "", fmt.Errorf("find migration backup %s: %w", backupPath, err)
 		}
 
 		return backupPath, nil
 	}
+
 	if !errors.Is(err, sql.ErrNoRows) {
 		return "", fmt.Errorf("find migration attempt for %s: %w", scope, err)
 	}
@@ -438,18 +512,22 @@ func beginMigrationAttempt(ctx context.Context, db *sql.DB, scope, name string) 
 	if err != nil {
 		return "", err
 	}
+
 	generation, err = newMigrationGeneration()
 	if err != nil {
 		return "", fmt.Errorf("create migration generation for %s: %w", scope, err)
 	}
+
 	backupPath := ""
 	if databasePath != "" {
 		backupPath = migrationBackupPath(databasePath, scope, name, generation)
+
 		err = createMigrationBackup(ctx, db, backupPath)
 		if err != nil {
 			return "", err
 		}
 	}
+
 	_, err = db.ExecContext(ctx,
 		`INSERT INTO schema_migration_attempts (scope, name, generation) VALUES (?, ?, ?)`,
 		scope,
@@ -474,6 +552,7 @@ func finishMigrationAttempt(ctx context.Context, db *sql.DB, scope string) error
 
 func newMigrationGeneration() (string, error) {
 	var value [16]byte
+
 	_, err := rand.Read(value[:])
 	if err != nil {
 		return "", fmt.Errorf("read random generation: %w", err)
@@ -488,28 +567,35 @@ func migrationBackupPath(databasePath, scope, name, generation string) string {
 
 func mainDatabasePath(ctx context.Context, db *sql.DB) (string, error) {
 	var databasePath string
+
 	rows, err := db.QueryContext(ctx, `PRAGMA database_list`)
 	if err != nil {
 		return "", fmt.Errorf("find database path: %w", err)
 	}
+	// rows.Next が false を返した時点で rows は閉じている。途中で抜けたときだけ閉じる意味がある。
+	defer func() { _ = rows.Close() }()
+
 	for rows.Next() {
-		var sequence int
-		var name, path string
-		if err = rows.Scan(&sequence, &name, &path); err != nil {
-			_ = rows.Close()
+		var (
+			sequence   int
+			name, path string
+		)
+
+		err = rows.Scan(&sequence, &name, &path)
+		if err != nil {
 			return "", fmt.Errorf("read database path: %w", err)
 		}
+
 		if name == "main" {
 			databasePath = path
 		}
 	}
-	if err = rows.Err(); err != nil {
-		_ = rows.Close()
+
+	err = rows.Err()
+	if err != nil {
 		return "", fmt.Errorf("find database path: %w", err)
 	}
-	if err = rows.Close(); err != nil {
-		return "", fmt.Errorf("close database list: %w", err)
-	}
+
 	return databasePath, nil
 }
 
@@ -521,20 +607,28 @@ func createMigrationBackup(ctx context.Context, db *sql.DB, backupPath string) e
 	if err != nil {
 		return fmt.Errorf("create temporary migration backup for %s: %w", backupPath, err)
 	}
+
 	temporaryPath := temporary.Name()
-	if err = temporary.Close(); err != nil {
+
+	err = temporary.Close()
+	if err != nil {
 		_ = os.Remove(temporaryPath)
+
 		return fmt.Errorf("close temporary migration backup %s: %w", temporaryPath, err)
 	}
+
 	defer func() { _ = os.Remove(temporaryPath) }()
 
 	_, err = db.ExecContext(ctx, `VACUUM INTO ?`, temporaryPath)
 	if err != nil {
 		return fmt.Errorf("create migration backup %s: %w", backupPath, err)
 	}
-	if err = os.Link(temporaryPath, backupPath); err != nil {
+
+	err = os.Link(temporaryPath, backupPath)
+	if err != nil {
 		return fmt.Errorf("publish migration backup %s: %w", backupPath, err)
 	}
+
 	return nil
 }
 

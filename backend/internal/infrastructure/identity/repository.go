@@ -33,7 +33,7 @@ func (r *Repository) Add(ctx context.Context, account domain.User) error {
 			SetID(string(account.ID())).
 			SetDisplayName(account.DisplayName()).
 			SetRole(string(account.Role())).
-			SetVersion(1).
+			SetVersion(account.Version()).
 			Save(ctx)
 		if err != nil {
 			return fmt.Errorf("insert user: %w", err)

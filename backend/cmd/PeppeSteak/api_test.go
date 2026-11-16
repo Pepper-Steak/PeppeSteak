@@ -80,6 +80,7 @@ func (c *apiClient) login(user string) string {
 	if res.status != http.StatusNoContent {
 		c.t.Fatalf("login %s: status %d", user, res.status)
 	}
+
 	if got := res.header.Get("Cache-Control"); got != "no-store" {
 		c.t.Fatalf("login Cache-Control = %q, want no-store", got)
 	}
@@ -283,6 +284,7 @@ func TestAuthentication(t *testing.T) {
 		if res.status != http.StatusForbidden {
 			t.Fatalf("status = %d, want 403", res.status)
 		}
+
 		if got := res.header.Get("Set-Cookie"); got != "" {
 			t.Fatalf("cross-origin login set a cookie: %q", got)
 		}
@@ -295,6 +297,7 @@ func TestAuthentication(t *testing.T) {
 		if res.status != http.StatusOK {
 			t.Fatalf("status = %d; body %s", res.status, res.body)
 		}
+
 		if got := res.header.Get("Cache-Control"); got != "no-store" {
 			t.Errorf("Cache-Control = %q, want no-store", got)
 		}
@@ -600,6 +603,7 @@ func TestRegisterSSHKeyRejectsBadKeys(t *testing.T) {
 				"Content-Type":   "application/json",
 			},
 		)
+
 		problem := requireProblem(t, res, http.StatusBadRequest, "request.malformed")
 		if strings.Contains(problem.Detail, "json:") ||
 			strings.Contains(problem.Detail, "RegisterSSHKeyJSONRequestBody") {
@@ -633,13 +637,14 @@ func TestIsLoopback(t *testing.T) {
 	t.Parallel()
 
 	for listen, want := range map[string]bool{
-		"127.0.0.1:8080": true,
-		"[::1]:8080":     true,
-		"localhost:8080": true,
-		"0.0.0.0:8080":   false,
-		":8080":          false,
-		"10.0.0.5:8080":  false,
-		"garbage":        false,
+		"127.0.0.1:8080":          true,
+		"[::1]:8080":              true,
+		"localhost:8080":          false,
+		"[::ffff:127.0.0.1]:8080": true,
+		"0.0.0.0:8080":            false,
+		":8080":                   false,
+		"10.0.0.5:8080":           false,
+		"garbage":                 false,
 	} {
 		if got := isLoopback(listen); got != want {
 			t.Errorf("isLoopback(%q) = %v, want %v", listen, got, want)
@@ -684,13 +689,15 @@ func TestDevLoginRequiresDirectLoopbackRequest(t *testing.T) {
 			request := httptest.NewRequestWithContext(
 				context.Background(),
 				http.MethodPost,
-				"/dev/login/dev-owner",
+				"http://127.0.0.1:8080/dev/login/dev-owner",
 				http.NoBody,
 			)
+
 			request.RemoteAddr = test.remoteAddr
 			if test.header != "" {
 				request.Header.Set(test.header, "203.0.113.5")
 			}
+
 			response := httptest.NewRecorder()
 
 			handler.ServeHTTP(response, request)

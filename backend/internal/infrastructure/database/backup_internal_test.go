@@ -12,27 +12,37 @@ import (
 
 func TestCreateMigrationBackupPublishesOnlyAfterVacuumSucceeds(t *testing.T) {
 	t.Parallel()
+
 	ctx := context.Background()
 
 	databasePath := filepath.Join(t.TempDir(), "management.db")
+
 	db, err := Open(ctx, databasePath)
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	t.Cleanup(func() { _ = db.Close() })
-	if _, err = db.ExecContext(ctx, "CREATE TABLE entries (id INTEGER PRIMARY KEY)"); err != nil {
+
+	_, err = db.ExecContext(ctx, "CREATE TABLE entries (id INTEGER PRIMARY KEY)")
+	if err != nil {
 		t.Fatal(err)
 	}
 
 	backupPath := databasePath + ".before-test.db"
 	canceledContext, cancel := context.WithCancel(ctx)
 	cancel()
-	if err = createMigrationBackup(canceledContext, db, backupPath); err == nil {
+
+	err = createMigrationBackup(canceledContext, db, backupPath)
+	if err == nil {
 		t.Fatal("backup succeeded with a canceled context")
 	}
-	if _, err = os.Stat(backupPath); !errors.Is(err, os.ErrNotExist) {
+
+	_, err = os.Stat(backupPath)
+	if !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("backup path stat error = %v, want os.ErrNotExist", err)
 	}
+
 	temporaryBackups, err := filepath.Glob(filepath.Join(
 		filepath.Dir(backupPath),
 		"."+filepath.Base(backupPath)+".tmp-*",
@@ -40,24 +50,31 @@ func TestCreateMigrationBackupPublishesOnlyAfterVacuumSucceeds(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	if len(temporaryBackups) != 0 {
 		t.Fatalf("temporary backups remain after failure: %v", temporaryBackups)
 	}
 
-	if err = createMigrationBackup(ctx, db, backupPath); err != nil {
+	err = createMigrationBackup(ctx, db, backupPath)
+	if err != nil {
 		t.Fatal(err)
 	}
+
 	backup, err := Open(ctx, backupPath)
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	t.Cleanup(func() { _ = backup.Close() })
+
 	var count int
+
 	err = backup.QueryRowContext(ctx, "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'entries'").
 		Scan(&count)
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	if count != 1 {
 		t.Fatal("published backup does not contain the source database schema")
 	}
@@ -65,21 +82,30 @@ func TestCreateMigrationBackupPublishesOnlyAfterVacuumSucceeds(t *testing.T) {
 
 func TestBeginMigrationAttemptCreatesFreshBackupAfterCompletion(t *testing.T) {
 	t.Parallel()
+
 	ctx := context.Background()
 
 	databasePath := filepath.Join(t.TempDir(), "management.db")
+
 	db, err := Open(ctx, databasePath)
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	t.Cleanup(func() { _ = db.Close() })
-	if _, err = db.ExecContext(ctx, "CREATE TABLE entries (label TEXT NOT NULL)"); err != nil {
+
+	_, err = db.ExecContext(ctx, "CREATE TABLE entries (label TEXT NOT NULL)")
+	if err != nil {
 		t.Fatal(err)
 	}
-	if err = ensureMigrationTables(ctx, db); err != nil {
+
+	err = ensureMigrationTables(ctx, db)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = db.ExecContext(ctx, "INSERT INTO entries (label) VALUES ('original')"); err != nil {
+
+	_, err = db.ExecContext(ctx, "INSERT INTO entries (label) VALUES ('original')")
+	if err != nil {
 		t.Fatal(err)
 	}
 
@@ -87,10 +113,14 @@ func TestBeginMigrationAttemptCreatesFreshBackupAfterCompletion(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = finishMigrationAttempt(ctx, db, "test"); err != nil {
+
+	err = finishMigrationAttempt(ctx, db, "test")
+	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = db.ExecContext(ctx, "UPDATE entries SET label = 'restored'"); err != nil {
+
+	_, err = db.ExecContext(ctx, "UPDATE entries SET label = 'restored'")
+	if err != nil {
 		t.Fatal(err)
 	}
 
@@ -98,19 +128,25 @@ func TestBeginMigrationAttemptCreatesFreshBackupAfterCompletion(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	if backupPath == firstBackupPath {
 		t.Fatal("new migration attempt reused the previous generation's backup")
 	}
+
 	backup, err := Open(ctx, backupPath)
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	t.Cleanup(func() { _ = backup.Close() })
+
 	var label string
+
 	err = backup.QueryRowContext(ctx, "SELECT label FROM entries").Scan(&label)
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	if label != "restored" {
 		t.Fatalf("backup label = %q, want current pre-migration value %q", label, "restored")
 	}
@@ -118,14 +154,19 @@ func TestBeginMigrationAttemptCreatesFreshBackupAfterCompletion(t *testing.T) {
 
 func TestMigrateResumeKeepsOriginalBackupAcrossMigrations(t *testing.T) {
 	t.Parallel()
+
 	ctx := context.Background()
 	databasePath := filepath.Join(t.TempDir(), "management.db")
+
 	db, err := Open(ctx, databasePath)
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	t.Cleanup(func() { _ = db.Close() })
-	if err = ensureMigrationTables(ctx, db); err != nil {
+
+	err = ensureMigrationTables(ctx, db)
+	if err != nil {
 		t.Fatal(err)
 	}
 
@@ -134,9 +175,12 @@ func TestMigrateResumeKeepsOriginalBackupAcrossMigrations(t *testing.T) {
 			Data: []byte("CREATE TABLE entries (id INTEGER PRIMARY KEY, label TEXT NOT NULL);"),
 		},
 	}
-	if err = Migrate(ctx, db, "test", first); err != nil {
+
+	err = Migrate(ctx, db, "test", first)
+	if err != nil {
 		t.Fatal(err)
 	}
+
 	_, err = db.ExecContext(
 		ctx,
 		"INSERT INTO entries (id, label) VALUES (1, 'original')",
@@ -152,23 +196,30 @@ func TestMigrateResumeKeepsOriginalBackupAcrossMigrations(t *testing.T) {
 		},
 		"0003_broken.sql": &fstest.MapFile{Data: []byte("THIS IS NOT SQL;")},
 	}
+
 	pending, err := pendingMigrations(ctx, db, "test", migrations)
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	if len(pending) != 2 || pending[0] != "0002_change.sql" {
 		t.Fatalf("pending migrations = %v, want 0002 and 0003", pending)
 	}
+
 	backupPath, err := beginMigrationAttempt(ctx, db, "test", pending[0])
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	if backupPath == "" {
 		t.Fatal("migration attempt has no backup path")
 	}
-	if err = applyMarkedMigration(ctx, db, "test", migrations, pending[0]); err != nil {
+
+	err = applyMarkedMigration(ctx, db, "test", migrations, pending[0])
+	if err != nil {
 		t.Fatal(err)
 	}
+
 	backupsBeforeRestart, err := filepath.Glob(databasePath + ".before-test-*.db")
 	if err != nil {
 		t.Fatal(err)
@@ -176,14 +227,18 @@ func TestMigrateResumeKeepsOriginalBackupAcrossMigrations(t *testing.T) {
 
 	// Close and reopen after the first migration's success marker was cleared, as if the process
 	// stopped before starting the next migration.
-	if err = db.Close(); err != nil {
+	err = db.Close()
+	if err != nil {
 		t.Fatal(err)
 	}
+
 	db, err = Open(ctx, databasePath)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = Migrate(ctx, db, "test", migrations); err == nil {
+
+	err = Migrate(ctx, db, "test", migrations)
+	if err == nil {
 		t.Fatal("invalid second migration succeeded")
 	}
 
@@ -191,6 +246,7 @@ func TestMigrateResumeKeepsOriginalBackupAcrossMigrations(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	if len(backups) != len(backupsBeforeRestart) {
 		t.Fatalf(
 			"migration backups after restart = %v, want unchanged list %v",
@@ -198,6 +254,7 @@ func TestMigrateResumeKeepsOriginalBackupAcrossMigrations(t *testing.T) {
 			backupsBeforeRestart,
 		)
 	}
+
 	for i := range backups {
 		if filepath.Base(backups[i]) != filepath.Base(backupsBeforeRestart[i]) {
 			t.Fatalf(
@@ -207,31 +264,40 @@ func TestMigrateResumeKeepsOriginalBackupAcrossMigrations(t *testing.T) {
 			)
 		}
 	}
+
 	if !slices.ContainsFunc(backups, func(candidate string) bool {
 		return filepath.Base(candidate) == filepath.Base(backupPath)
 	}) {
 		t.Fatalf("original migration backup %q is missing from %v", backupPath, backups)
 	}
+
 	backup, err := Open(ctx, backupPath)
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	t.Cleanup(func() { _ = backup.Close() })
+
 	var label string
+
 	err = backup.QueryRowContext(ctx, "SELECT label FROM entries WHERE id = 1").
 		Scan(&label)
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	if label != "original" {
 		t.Fatalf("backup label = %q, want original pre-migration value", label)
 	}
+
 	var noteColumns int
+
 	err = backup.QueryRowContext(ctx, "SELECT COUNT(*) FROM pragma_table_info('entries') WHERE name = 'note'").
 		Scan(&noteColumns)
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	if noteColumns != 0 {
 		t.Fatal("backup contains the first migration applied before restart")
 	}

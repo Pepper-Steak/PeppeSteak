@@ -19,12 +19,13 @@ func NewAuditRecorder(client *ent.Client) *AuditRecorder {
 }
 
 // Record appends one audit record. There are deliberately no update or delete methods.
-func (r *AuditRecorder) Record(ctx context.Context, event appidentity.AuditEvent) error {
+func (r *AuditRecorder) Record(ctx context.Context, event *appidentity.AuditEvent) error {
 	_, err := r.client.AuditRecord.Create().
 		SetOccurredAt(event.OccurredAt).
 		SetRequestID(event.RequestID).
 		SetActorID(event.ActorID).
 		SetSourceIP(event.SourceIP).
+		SetMethod(event.Method).
 		SetAction(event.Action).
 		SetTarget(event.Target).
 		SetResult(event.Result).

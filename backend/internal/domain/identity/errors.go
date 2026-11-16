@@ -10,6 +10,8 @@ var (
 	ErrSSHKeyNotFound = errors.New("identity: ssh key not found")
 	// ErrDuplicateSSHKey は利用者が同じ公開鍵を登録済みであることを示す。
 	ErrDuplicateSSHKey = errors.New("identity: ssh key already registered")
+	// ErrSSHKeyLimitExceeded は利用者が登録できる公開鍵の暫定上限を超えたことを示す。
+	ErrSSHKeyLimitExceeded = errors.New("identity: ssh key limit exceeded")
 	// ErrInvalidSSHKeyID は公開鍵 ID が空であることを示す。
 	ErrInvalidSSHKeyID = errors.New("identity: invalid ssh key id")
 	// ErrDuplicateSSHKeyID は利用者が同じ公開鍵 ID を登録済みであることを示す。

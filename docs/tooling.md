@@ -28,18 +28,19 @@ D-14（[前提と決定の記録](decisions.md)）に従う。
 
 最初の API 実装で多数の指摘が出たものだけを、理由を付けて調整した（D-14）。
 
-| 変更                                                                                                | 理由                                                                                    |
-| --------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| revive `line-length-limit`・`add-constant` を無効化                                                 | 80 桁は golines（100 桁）と矛盾し、数値は mnd・文字列は goconst と重複する（約 380 件） |
-| revive `cognitive-complexity` 15、`cyclomatic` 15、`function-length` 50/80、cyclop 15、funlen 80/50 | 既定値は入力検証や HTTP の変換には厳しい。複雑なものは分割する                          |
-| テストで cyclop・funlen・goconst・exhaustruct_v5 と、revive の複雑度系を除外                        | 表形式のテストは長く、同じ文字列を繰り返す                                              |
-| govet `fieldalignment` を無効化                                                                     | 意味のまとまりでフィールドを並べる                                                      |
-| gocritic `hugeParam` を 128 byte に                                                                 | 不変の集約・Value Object は値渡しにする                                                 |
-| iface `unused`・`unusedmethod` を無効化                                                             | 別 package が使う port を未使用と誤判定する                                             |
-| ireturn に `ResponseObject$` を許可                                                                 | oapi-codegen の応答 interface を返す必要がある                                          |
-| wrapcheck で同一 module の package を除外                                                           | 自分たちのエラーは文脈を持つので重ねてラップしない                                      |
-| 非推奨の `exhaustruct`・`wsl` を無効化                                                              | 後継の `*_v5` と二重に報告される                                                        |
-| varnamelen の許可名（`db`・`tx`・`id`・`w`・`r` など）                                              | Go で慣用の短い名前                                                                     |
+| 変更                                                                                                | 理由                                                                                                      |
+| --------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| revive `line-length-limit`・`add-constant` を無効化                                                 | 80 桁は golines（100 桁）と矛盾し、数値は mnd・文字列は goconst と重複する（約 380 件）                   |
+| revive `cognitive-complexity` 15、`cyclomatic` 15、`function-length` 50/80、cyclop 15、funlen 80/50 | 既定値は入力検証や HTTP の変換には厳しい。複雑なものは分割する                                            |
+| revive `max-public-structs` 10                                                                      | application の package はユースケースごとの DTO と port の値を公開し、既定の 5 では identity だけで超える |
+| テストで cyclop・funlen・goconst・exhaustruct_v5 と、revive の複雑度系を除外                        | 表形式のテストは長く、同じ文字列を繰り返す                                                                |
+| govet `fieldalignment` を無効化                                                                     | 意味のまとまりでフィールドを並べる                                                                        |
+| gocritic `hugeParam` を 128 byte に                                                                 | 不変の集約・Value Object は値渡しにする                                                                   |
+| iface `unused`・`unusedmethod` を無効化                                                             | 別 package が使う port を未使用と誤判定する                                                               |
+| ireturn に `ResponseObject$` を許可                                                                 | oapi-codegen の応答 interface を返す必要がある                                                            |
+| wrapcheck で同一 module の package を除外                                                           | 自分たちのエラーは文脈を持つので重ねてラップしない                                                        |
+| 非推奨の `exhaustruct`・`wsl` を無効化                                                              | 後継の `*_v5` と二重に報告される                                                                          |
+| varnamelen の許可名（`db`・`tx`・`id`・`w`・`r` など）                                              | Go で慣用の短い名前                                                                                       |
 
 `noinlineerr` は無効化せずコードを直した。`err` は宣言して使い回し、shadow しない。
 
@@ -83,7 +84,7 @@ Backend の実行入口は `backend/cmd/PeppeSteak` に置き、composition root
 - golangci-lint: 2.14.0。[設定リファレンス](https://golangci-lint.run/docs/configuration/file/)、[固定スキーマ](https://raw.githubusercontent.com/golangci/golangci-lint/v2.14.0/jsonschema/golangci.jsonschema.json)。
 - TypeScript: 7.0.2。Playwright: 1.63.0。dependency-cruiser: 18.5.0。SWC: 1.16.13。
 - Node.js: 26。pnpm: 12.9.1 を packageManager に固定。
-- Go: 1.27 系。`go.mod` は言語要件の 1.27.0 を指定し、開発・CI では最新の 1.27 patch を使う。
+- Go: 1.27.4 以上。`backend/go.mod` の最低要件を1.27.4にし、`GOTOOLCHAIN=auto` では不足時に対応する Go ツールチェーンを選ぶ。更新時は1.27系の最新 patch を最低要件にし、開発とタグからのリリースビルドを揃える。
 - GitHub Actions のスクリプト: `actions/github-script` v9（Node 24）。型の依存は `@actions/github` 9.1.0、`@types/node` 24.19.2、`@octokit/openapi-webhooks-types` 12.2.0。
 
 `.github/scripts` の `.ts` は、`actions/github-script` が Node 24 の型除去でそのまま読み込む。ビルドと依存のインストールは行わない。
@@ -125,7 +126,7 @@ format は書き換え、lint は読み取りと検査を担当する。
 
 ## 開発コマンド
 
-Node 26、pnpm 12.9.1、Go 1.27、golangci-lint 2.14.0、GNU Make を用意する。
+Node 26、pnpm 12.9.1、Go 1.27.4 以上、golangci-lint 2.14.0、GNU Make を用意する。
 Windows は Go の PATH と GNU Make（例: MSYS2）の PATH を通す。
 
 ```sh
