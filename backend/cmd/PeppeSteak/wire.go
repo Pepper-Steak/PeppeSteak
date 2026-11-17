@@ -10,11 +10,13 @@ import (
 	"net/textproto"
 
 	appidentity "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
+	applending "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/lending"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/identity"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/database"
 	infraidentity "github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/identity"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/httpapi"
 	presidentity "github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/identity"
+	preslending "github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/lending"
 )
 
 // newHandler is the composition root: it migrates the database, builds each layer from the
@@ -24,6 +26,17 @@ func newHandler(
 	cfg config,
 	db *sql.DB,
 	logger *slog.Logger,
+) (http.Handler, *appidentity.AuditService, error) {
+	// Issue #10 で永続化・所属照会の adapter を組み立てて渡す。
+	return newHandlerWithLending(ctx, cfg, db, logger, nil)
+}
+
+func newHandlerWithLending(
+	ctx context.Context,
+	cfg config,
+	db *sql.DB,
+	logger *slog.Logger,
+	lendings *applending.Service,
 ) (http.Handler, *appidentity.AuditService, error) {
 	migrations, err := infraidentity.Migrations()
 	if err != nil {
@@ -52,7 +65,10 @@ func newHandler(
 
 	root := http.NewServeMux()
 	root.Handle("/api/v1/", httpapi.NewHandler(httpapi.Config{
-		Server:         httpapi.NewServer(presidentity.NewHandler(identityService)),
+		Server: httpapi.NewServer(
+			presidentity.NewHandler(identityService),
+			preslending.NewHandler(lendings),
+		),
 		Authenticator:  sessions,
 		AuditLogger:    auditLogger,
 		TrustedProxies: cfg.trustedProxies,

@@ -104,7 +104,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 自分の貸出（上限・使用量・期限） */
+        /**
+         * 自分の貸出（上限・使用量・期限）
+         * @description 本人と現在有効な所属組織の未終了貸出を対象とする。期限切れ・一時停止・終了処理中も含む。0件は404、1件は200、複数件は409を返す。
+         */
         get: operations["getMyLending"];
         put?: never;
         post?: never;
@@ -423,7 +426,10 @@ export interface paths {
         /** 貸出の一覧（貸し手のみ） */
         get: operations["adminListLendings"];
         put?: never;
-        /** 借り手に上限と期限を設定して貸し出す（貸し手のみ） */
+        /**
+         * 借り手に上限と期限を設定して貸し出す（貸し手のみ）
+         * @description 登録済みの個人または承認済み組織を借り手とし、未来の期限と上限を設定する。借り手に未終了貸出があれば409。貸出の作成は同期で行う。
+         */
         post: operations["adminCreateLending"];
         delete?: never;
         options?: never;
@@ -641,6 +647,7 @@ export interface components {
             items: components["schemas"]["Lending"][];
         };
         CreateLendingRequest: {
+            /** @description identity が個人または承認済み組織として一意に解決する ID。 */
             borrowerId: string;
             /** Format: date-time */
             expiresAt: string;
@@ -1050,6 +1057,7 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
             default: components["responses"]["DefaultProblem"];
         };
     };
@@ -1566,6 +1574,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             default: components["responses"]["DefaultProblem"];
         };
@@ -1621,6 +1630,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             default: components["responses"]["DefaultProblem"];
         };
@@ -1640,10 +1650,12 @@ export interface operations {
         requestBody?: never;
         responses: {
             202: components["responses"]["Accepted"];
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
             default: components["responses"]["DefaultProblem"];
         };
     };
@@ -1662,10 +1674,12 @@ export interface operations {
         requestBody?: never;
         responses: {
             202: components["responses"]["Accepted"];
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
             default: components["responses"]["DefaultProblem"];
         };
     };
@@ -1684,10 +1698,12 @@ export interface operations {
         requestBody?: never;
         responses: {
             202: components["responses"]["Accepted"];
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
             default: components["responses"]["DefaultProblem"];
         };
     };

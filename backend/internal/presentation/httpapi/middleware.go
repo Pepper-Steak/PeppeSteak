@@ -62,9 +62,9 @@ func limitAndValidateJSONBody(logger *slog.Logger) middleware {
 				return
 			}
 
-			validationErr := validateSingleJSONValue(contents)
+			validationErr := validateRequestJSON(r, contents)
 			if validationErr != nil {
-				handleRequestError(logger)(w, r, validationErr)
+				writeJSONValidationError(w, r, logger, validationErr)
 
 				return
 			}

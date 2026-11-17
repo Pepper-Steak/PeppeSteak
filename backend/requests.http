@@ -1,0 +1,169 @@
+# 貸出 API のリクエスト例。実装・接続状況は docs/decisions.md の F-37 を参照。
+# 以下の期待値は LendingAccess と Store を接続した環境で確認する。
+# 開発ユーザーは dev-owner / dev-alice / dev-bob。期限は実行時より未来にする。
+# 正常系を再実行するときは、未終了貸出のない借り手を使う。
+@baseUrl = http://127.0.0.1:8080
+@origin = http://127.0.0.1:8080
+@ownerSession = 貸し手のログイン応答のcookie値
+@borrowerSession = dev-aliceのログイン応答のcookie値
+@otherSession = dev-bobのログイン応答のcookie値
+@lendingId = 作成応答のid
+@organizationId = 承認済み組織のid
+
+### 開発用ログイン。204 の Set-Cookie から値を上記変数へ設定する。
+POST {{baseUrl}}/dev/login/dev-owner
+Origin: {{origin}}
+Sec-Fetch-Site: same-origin
+
+### 借り手のログイン。204
+POST {{baseUrl}}/dev/login/dev-alice
+Origin: {{origin}}
+Sec-Fetch-Site: same-origin
+
+### 別の借り手のログイン。204
+POST {{baseUrl}}/dev/login/dev-bob
+Origin: {{origin}}
+Sec-Fetch-Site: same-origin
+
+### 貸出を作成する。201 + Lending。Operation は作成しない。
+# 同じ借り手に未終了貸出がある状態で再送すると409 lending.already_exists。
+POST {{baseUrl}}/api/v1/admin/lendings
+Cookie: __Host-session={{ownerSession}}
+Origin: {{origin}}
+Sec-Fetch-Site: same-origin
+Content-Type: application/json
+
+{
+  "borrowerId": "dev-alice",
+  "expiresAt": "2035-01-01T00:00:00Z",
+  "limits": {
+    "cpuCores": 2,
+    "memoryMiB": 2048,
+    "storageGiB": 20,
+    "instanceCount": 2,
+    "publicNameCount": 0
+  }
+}
+
+### 本人の未終了貸出が1件なら200。paused・terminating・期限切れも対象。
+GET {{baseUrl}}/api/v1/me/lending
+Cookie: __Host-session={{borrowerSession}}
+
+### 他人の貸出は返さない。この利用者の本人・有効な所属組織に貸出がなければ404。
+GET {{baseUrl}}/api/v1/me/lending
+Cookie: __Host-session={{otherSession}}
+
+### 貸し手の一覧。200 + items。空の一覧は items: []。
+GET {{baseUrl}}/api/v1/admin/lendings
+Cookie: __Host-session={{ownerSession}}
+
+### 貸し手の詳細。200 + Lending
+GET {{baseUrl}}/api/v1/admin/lendings/{{lendingId}}
+Cookie: __Host-session={{ownerSession}}
+
+### 一時停止。202 + pending Operation、Location は /api/v1/operations/{id}。
+# 同じキー・対象・操作で再送すると同じ応答になる。
+POST {{baseUrl}}/api/v1/admin/lendings/{{lendingId}}/pause
+Cookie: __Host-session={{ownerSession}}
+Origin: {{origin}}
+Sec-Fetch-Site: same-origin
+Idempotency-Key: example-pause-001
+
+### 再開。先の Operation の完了後は202。進行中なら409 lending.operation_in_progress。
+# 期限切れなら409 lending.expired。activeからの再開は409 lending.invalid_transition。
+POST {{baseUrl}}/api/v1/admin/lendings/{{lendingId}}/resume
+Cookie: __Host-session={{ownerSession}}
+Origin: {{origin}}
+Sec-Fetch-Site: same-origin
+Idempotency-Key: example-resume-001
+
+### 終了。先の Operation の完了後は202。貸出はterminatingになる。
+# active・pausedから受け付ける。期限切れでも受け付ける。
+POST {{baseUrl}}/api/v1/admin/lendings/{{lendingId}}/terminate
+Cookie: __Host-session={{ownerSession}}
+Origin: {{origin}}
+Sec-Fetch-Site: same-origin
+Idempotency-Key: example-terminate-001
+
+### 同じキーで異なる操作を送る。上のpause受付後なら422 request.idempotency_mismatch。
+POST {{baseUrl}}/api/v1/admin/lendings/{{lendingId}}/resume
+Cookie: __Host-session={{ownerSession}}
+Origin: {{origin}}
+Sec-Fetch-Site: same-origin
+Idempotency-Key: example-pause-001
+
+### 短すぎるキー。422 request.invalid_idempotency_key
+POST {{baseUrl}}/api/v1/admin/lendings/{{lendingId}}/pause
+Cookie: __Host-session={{ownerSession}}
+Origin: {{origin}}
+Sec-Fetch-Site: same-origin
+Idempotency-Key: short
+
+### キーの省略。400 request.malformed
+POST {{baseUrl}}/api/v1/admin/lendings/{{lendingId}}/pause
+Cookie: __Host-session={{ownerSession}}
+Origin: {{origin}}
+Sec-Fetch-Site: same-origin
+
+### 未認証。401 auth.unauthenticated
+GET {{baseUrl}}/api/v1/me/lending
+
+### 借り手が貸し手専用APIを呼ぶ。403 auth.owner_required
+GET {{baseUrl}}/api/v1/admin/lendings/{{lendingId}}
+Cookie: __Host-session={{borrowerSession}}
+
+### Origin不一致。403 request.cross_origin
+POST {{baseUrl}}/api/v1/admin/lendings/{{lendingId}}/pause
+Cookie: __Host-session={{ownerSession}}
+Origin: https://other.example.test
+Sec-Fetch-Site: same-site
+Idempotency-Key: example-csrf-001
+
+### 存在しない貸出。404 lending.not_found
+GET {{baseUrl}}/api/v1/admin/lendings/missing-lending
+Cookie: __Host-session={{ownerSession}}
+
+### 過去の期限。未終了貸出のない登録済み借り手に対して422 lending.invalid_expiry
+POST {{baseUrl}}/api/v1/admin/lendings
+Cookie: __Host-session={{ownerSession}}
+Origin: {{origin}}
+Sec-Fetch-Site: same-origin
+Content-Type: application/json
+
+{"borrowerId":"dev-bob","expiresAt":"2020-01-01T00:00:00Z","limits":{"cpuCores":1,"memoryMiB":1024,"storageGiB":20,"instanceCount":1,"publicNameCount":0}}
+
+### 不正な上限。422 lending.invalid_limits
+POST {{baseUrl}}/api/v1/admin/lendings
+Cookie: __Host-session={{ownerSession}}
+Origin: {{origin}}
+Sec-Fetch-Site: same-origin
+Content-Type: application/json
+
+{"borrowerId":"dev-bob","expiresAt":"2035-01-01T00:00:00Z","limits":{"cpuCores":0,"memoryMiB":1024,"storageGiB":20,"instanceCount":1,"publicNameCount":0}}
+
+### 0を許す項目でも省略は拒否する。422 request.required_field
+POST {{baseUrl}}/api/v1/admin/lendings
+Cookie: __Host-session={{ownerSession}}
+Origin: {{origin}}
+Sec-Fetch-Site: same-origin
+Content-Type: application/json
+
+{"borrowerId":"dev-bob","expiresAt":"2035-01-01T00:00:00Z","limits":{"cpuCores":1,"memoryMiB":1024,"storageGiB":20,"instanceCount":1}}
+
+### JSONの構文エラー。400 request.malformed
+POST {{baseUrl}}/api/v1/admin/lendings
+Cookie: __Host-session={{ownerSession}}
+Origin: {{origin}}
+Sec-Fetch-Site: same-origin
+Content-Type: application/json
+
+### 組織への貸出。承認済み組織なら201。不明・未承認なら404 borrower.not_found。
+# dev-aliceがこの組織に有効な所属を持ち、個人の未終了貸出も持つ場合、
+# GET /me/lending は409 lending.multiple_matches。所属失効・除外後は組織分を対象から外す。
+POST {{baseUrl}}/api/v1/admin/lendings
+Cookie: __Host-session={{ownerSession}}
+Origin: {{origin}}
+Sec-Fetch-Site: same-origin
+Content-Type: application/json
+
+{"borrowerId":"{{organizationId}}","expiresAt":"2035-01-01T00:00:00Z","limits":{"cpuCores":2,"memoryMiB":2048,"storageGiB":20,"instanceCount":2,"publicNameCount":1}}

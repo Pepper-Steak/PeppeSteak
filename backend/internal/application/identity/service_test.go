@@ -464,7 +464,12 @@ func TestRegisterSSHKeyEnforcesPerUserLimit(t *testing.T) {
 
 	stored, err := env.repo.FindByID(context.Background(), "alice")
 	if err != nil || len(stored.SSHKeys()) != temporaryKeyLimit {
-		t.Fatalf("stored key count = %d, err = %v; want %d", len(stored.SSHKeys()), err, temporaryKeyLimit)
+		t.Fatalf(
+			"stored key count = %d, err = %v; want %d",
+			len(stored.SSHKeys()),
+			err,
+			temporaryKeyLimit,
+		)
 	}
 }
 

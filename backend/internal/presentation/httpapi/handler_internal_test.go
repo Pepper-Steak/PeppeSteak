@@ -339,7 +339,9 @@ func TestHandlerSetsSecurityHeaders(t *testing.T) {
 
 	if response.Header().Get("Cache-Control") != "no-store" ||
 		response.Header().Get("X-Content-Type-Options") != "nosniff" ||
-		response.Header().Get("Content-Security-Policy") != "default-src 'none'; frame-ancestors 'none'" {
+		response.Header().
+			Get("Content-Security-Policy") !=
+			"default-src 'none'; frame-ancestors 'none'" {
 		t.Fatalf("security headers = %v", response.Header())
 	}
 }
