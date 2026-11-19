@@ -17,15 +17,20 @@ func (s *Service) Create(
 ) (View, error) {
 	var result View
 
-	err := s.transact(ctx, caller, "owner", func(tx Transaction) error {
-		lending, err := s.newLending(ctx, command)
-		if err != nil {
-			return err
-		}
+	err := s.authorize(ctx, caller, "owner")
+	if err != nil {
+		return View{}, err
+	}
 
-		lendings, err := tx.List(ctx)
-		if err != nil {
-			return err
+	lending, err := s.newLending(ctx, command)
+	if err != nil {
+		return View{}, toError(err)
+	}
+
+	err = s.transact(ctx, caller, "owner", func(tx Transaction) error {
+		lendings, listErr := tx.List(ctx)
+		if listErr != nil {
+			return listErr
 		}
 
 		for _, existing := range lendings {
@@ -34,9 +39,9 @@ func (s *Service) Create(
 			}
 		}
 
-		err = tx.Add(ctx, lending)
-		if err != nil {
-			return err
+		addErr := tx.Add(ctx, lending)
+		if addErr != nil {
+			return addErr
 		}
 
 		result = lendingView(lending, domain.Resources{})

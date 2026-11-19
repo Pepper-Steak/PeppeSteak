@@ -29,6 +29,8 @@ type Transaction interface {
 	// FindReceipt は依頼者とキーで引く。未登録なら found=false。
 	// 応答は受付時の snapshot を返し、Worker の進捗によって変えない。
 	FindReceipt(ctx context.Context, actorID, key string) (Receipt, bool, error)
+	// FindOperation は依頼者本人の操作だけを返す。他人の操作は ErrNotFound。
+	FindOperation(ctx context.Context, actorID, id string) (OperationView, error)
 	// HasPendingOperation は対象に pending/running の Operation があれば true。
 	HasPendingOperation(ctx context.Context, id domain.ID) (bool, error)
 	// AddReceipt は Operation と受付時の応答を保存する。

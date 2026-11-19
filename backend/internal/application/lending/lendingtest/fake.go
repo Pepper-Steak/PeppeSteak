@@ -171,6 +171,24 @@ func (tx *transaction) FindReceipt(
 	return receipt, found, tx.store.fail("find_receipt")
 }
 
+func (tx *transaction) FindOperation(
+	_ context.Context,
+	actorID, id string,
+) (app.OperationView, error) {
+	err := tx.store.fail("find_operation")
+	if err != nil {
+		return app.OperationView{}, err
+	}
+
+	for key, receipt := range tx.receipts {
+		if key[0] == actorID && receipt.Operation.ID == id {
+			return receipt.Operation, nil
+		}
+	}
+
+	return app.OperationView{}, domain.ErrNotFound
+}
+
 func (tx *transaction) HasPendingOperation(_ context.Context, id domain.ID) (bool, error) {
 	return tx.busy[id], tx.store.fail("pending")
 }

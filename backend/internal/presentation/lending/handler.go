@@ -148,6 +148,30 @@ func (h *Handler) AdminTerminateLending(
 	return openapi.AdminTerminateLending202JSONResponse{AcceptedJSONResponse: accepted}, nil
 }
 
+// GetOperation returns the state-change operation created by the current caller.
+func (h *Handler) GetOperation(
+	ctx context.Context,
+	request openapi.GetOperationRequestObject,
+) (openapi.GetOperationResponseObject, error) {
+	caller, err := h.caller(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	view, err := h.service.GetOperation(ctx, caller, request.OperationId)
+	if err != nil {
+		return nil, err
+	}
+
+	targetID := view.TargetID
+
+	return openapi.GetOperation200JSONResponse(openapi.Operation{
+		Id: view.ID, Kind: openapi.OperationKind(view.Kind), TargetId: &targetID,
+		Status: openapi.OperationStatus(view.Status), CreatedAt: view.CreatedAt,
+		Steps: []openapi.OperationStep{}, FailureReason: nil,
+	}), nil
+}
+
 func (h *Handler) caller(ctx context.Context) (identity.Principal, error) {
 	caller, err := identity.PrincipalFromContext(ctx)
 	if err != nil {

@@ -21,7 +21,7 @@ type Service struct {
 	audit  identity.AuditLogger
 }
 
-// NewService は Issue #10 で実装する保存・所属照会などの port を受け取る。
+// NewService は保存・所属照会の port を受け取り、貸出の Service を作る。
 func NewService(
 	store Store,
 	access identity.LendingAccess,
@@ -36,15 +36,20 @@ func NewService(
 func (s *Service) GetMine(ctx context.Context, caller identity.Principal) (View, error) {
 	var result View
 
-	err := s.transact(ctx, caller, "", func(tx Transaction) error {
-		organizations, err := s.access.ActiveOrganizationIDs(ctx, caller.UserID, s.clock.Now())
-		if err != nil {
-			return err
-		}
+	err := s.authorize(ctx, caller, "")
+	if err != nil {
+		return View{}, err
+	}
 
-		lendings, err := tx.List(ctx)
-		if err != nil {
-			return err
+	organizations, err := s.access.ActiveOrganizationIDs(ctx, caller.UserID, s.clock.Now())
+	if err != nil {
+		return View{}, toError(err)
+	}
+
+	err = s.store.Transact(ctx, func(tx Transaction) error {
+		lendings, listErr := tx.List(ctx)
+		if listErr != nil {
+			return listErr
 		}
 
 		matches := accessibleLendings(lendings, caller.UserID, organizations)
@@ -65,7 +70,7 @@ func (s *Service) GetMine(ctx context.Context, caller identity.Principal) (View,
 		}
 	})
 	if err != nil {
-		return View{}, err
+		return View{}, toError(err)
 	}
 
 	return result, nil
@@ -208,6 +213,10 @@ func (s *Service) record(
 ) {
 	if s.audit == nil {
 		return
+	}
+
+	if reason == "" {
+		reason = "normal"
 	}
 
 	metadata := identity.AuditMetadataFromContext(ctx)

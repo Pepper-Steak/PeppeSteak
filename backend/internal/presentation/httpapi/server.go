@@ -79,6 +79,14 @@ func (s Server) AdminTerminateLending(
 	return s.lending.AdminTerminateLending(ctx, request)
 }
 
+// GetOperation forwards to the lending handler for persisted lending operations.
+func (s Server) GetOperation(
+	ctx context.Context,
+	request openapi.GetOperationRequestObject,
+) (openapi.GetOperationResponseObject, error) {
+	return s.lending.GetOperation(ctx, request)
+}
+
 // GetMe forwards to the identity handler.
 func (s Server) GetMe(
 	ctx context.Context,

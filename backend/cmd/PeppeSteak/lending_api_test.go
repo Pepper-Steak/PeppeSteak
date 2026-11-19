@@ -197,6 +197,103 @@ func TestLendingAPILifecycle(t *testing.T) {
 	}
 }
 
+func TestLendingAPIUsesSQLiteAdapters(t *testing.T) {
+	t.Parallel()
+
+	api := newAPIClient(t)
+	owner := api.login("dev-owner")
+	alice := api.login("dev-alice")
+	body := map[string]any{
+		"borrowerId": "dev-alice",
+		"expiresAt":  time.Now().UTC().Add(24 * time.Hour),
+		"limits": map[string]int{
+			"cpuCores": 2, "memoryMiB": 2048, "storageGiB": 20,
+			"instanceCount": 2, "publicNameCount": 0,
+		},
+	}
+
+	created := api.as(owner, http.MethodPost, "/admin/lendings", body)
+	if created.status != http.StatusCreated {
+		t.Fatalf("create = %d %s", created.status, created.body)
+	}
+
+	var lending openapi.Lending
+	created.json(t, &lending)
+
+	if lending.Id == "" || lending.BorrowerId != "dev-alice" || lending.Status != openapi.Active {
+		t.Fatalf("created lending = %+v", lending)
+	}
+
+	list := api.as(owner, http.MethodGet, "/admin/lendings", nil)
+	if list.status != http.StatusOK {
+		t.Fatalf("list = %d %s", list.status, list.body)
+	}
+
+	var lendings openapi.LendingList
+	list.json(t, &lendings)
+
+	if len(lendings.Items) != 1 || lendings.Items[0].Id != lending.Id {
+		t.Fatalf("listed lendings = %+v", lendings.Items)
+	}
+
+	mine := api.as(alice, http.MethodGet, "/me/lending", nil)
+	if mine.status != http.StatusOK {
+		t.Fatalf("mine = %d %s", mine.status, mine.body)
+	}
+
+	var ownLending openapi.Lending
+	mine.json(t, &ownLending)
+
+	if ownLending.Id != lending.Id || ownLending.BorrowerId != "dev-alice" {
+		t.Fatalf("my lending = %+v", ownLending)
+	}
+
+	detail := api.as(owner, http.MethodGet, "/admin/lendings/"+lending.Id, nil)
+	if detail.status != http.StatusOK {
+		t.Fatalf("detail = %d %s", detail.status, detail.body)
+	}
+
+	changeHeaders := map[string]string{
+		"Cookie":          "__Host-session=" + owner,
+		"Origin":          testOrigin,
+		"Sec-Fetch-Site":  "same-origin",
+		"Idempotency-Key": "sqlite-pause-key",
+	}
+
+	pause := api.raw(
+		http.MethodPost,
+		"/api/v1/admin/lendings/"+lending.Id+"/pause",
+		nil,
+		changeHeaders,
+	)
+	if pause.status != http.StatusAccepted {
+		t.Fatalf("pause = %d %s", pause.status, pause.body)
+	}
+
+	var operation openapi.Operation
+	pause.json(t, &operation)
+
+	if operation.Id == "" || pause.header.Get("Location") != "/api/v1/operations/"+operation.Id {
+		t.Fatalf("pause operation = %+v, Location %q", operation, pause.header.Get("Location"))
+	}
+
+	operationResponse := api.as(owner, http.MethodGet, "/operations/"+operation.Id, nil)
+	if operationResponse.status != http.StatusOK {
+		t.Fatalf("get operation = %d %s", operationResponse.status, operationResponse.body)
+	}
+
+	var storedOperation openapi.Operation
+	operationResponse.json(t, &storedOperation)
+
+	if storedOperation.Id != operation.Id || storedOperation.TargetId == nil ||
+		*storedOperation.TargetId != lending.Id || storedOperation.Status != openapi.OperationStatusPending {
+		t.Fatalf("stored operation = %+v", storedOperation)
+	}
+
+	otherCaller := api.as(alice, http.MethodGet, "/operations/"+operation.Id, nil)
+	requireProblem(t, otherCaller, http.StatusNotFound, "lending.not_found")
+}
+
 func TestLendingAPIAuthenticationAndAuthorization(t *testing.T) {
 	t.Parallel()
 

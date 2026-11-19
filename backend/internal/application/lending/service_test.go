@@ -28,6 +28,12 @@ type fixture struct {
 	command app.CreateCommand
 }
 
+type auditCollector []identity.AuditEvent
+
+func (a *auditCollector) Record(_ context.Context, event *identity.AuditEvent) {
+	*a = append(*a, *event)
+}
+
 func newFixture() fixture {
 	store := lendingtest.NewStore()
 	access := &lendingtest.Access{
@@ -148,6 +154,25 @@ func TestCreateAndRead(t *testing.T) {
 	list, err := env.service.List(t.Context(), env.owner)
 	if err != nil || len(list) != 1 || list[0].ID != view.ID {
 		t.Fatalf("list = %+v, %v", list, err)
+	}
+}
+
+func TestCreateAuditUsesPersistableReason(t *testing.T) {
+	t.Parallel()
+
+	env := newFixture()
+
+	var events auditCollector
+
+	env.service = app.NewService(env.store, env.access, env.clock, &lendingtest.IDs{}, &events)
+
+	_, err := env.service.Create(t.Context(), env.owner, env.command)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if len(events) != 1 || events[0].Reason != "normal" {
+		t.Fatalf("audit events = %+v", events)
 	}
 }
 
