@@ -176,6 +176,7 @@ paths:
       tags: [compute]
       operationId: listTemplates
       summary: 作成できる Linux の種類
+      description: 有効なテンプレートだけを返す。管理は `/admin/templates`。
       x-open-question: "#22"
       responses:
         default:
@@ -193,6 +194,7 @@ paths:
       tags: [compute]
       operationId: listSizes
       summary: 作成できる VM のサイズ
+      description: サイズは #22 で決める固定の定義で、画面からは管理しない。
       x-open-question: "#22"
       responses:
         default:
@@ -667,6 +669,66 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+    patch:
+      tags: [lending]
+      operationId: adminUpdateLending
+      summary: 貸出の期限・上限を変更する（貸し手のみ）
+      description: |
+        有効か一時停止中の貸出の期限と上限を変える。外部製品を変えないので同期で行う。
+        期限は未来の時刻だけ受け付ける（422 `lending.expires_at_not_future`）。期限を今すぐ切るときは終了を使う。
+        上限は現在の使用量と予約を下回れない（409 `lending.limits_below_usage`）。終了処理中・終了の貸出は 409 `lending.not_modifiable`。
+        上限は割当台帳と同じトランザクションで変える（D-18）。
+      x-open-question: "#26"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateLendingRequest"
+      responses:
+        default:
+          $ref: "#/components/responses/DefaultProblem"
+        "200":
+          description: 変更後の貸出
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Lending"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+  /admin/lendings/{lendingId}/instances:
+    parameters:
+      - $ref: "#/components/parameters/LendingId"
+    get:
+      tags: [compute]
+      operationId: adminListLendingInstances
+      summary: 貸出の VM の一覧（貸し手のみ）
+      description: 終了した貸出に残っている VM とディスクも返す。貸出終了の画面で「残るディスク」を示すために使う。
+      responses:
+        default:
+          $ref: "#/components/responses/DefaultProblem"
+        "200":
+          description: VM の一覧
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InstanceList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
   /admin/lendings/{lendingId}/pause:
     parameters:
       - $ref: "#/components/parameters/LendingId"
@@ -764,6 +826,269 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+  /admin/instances/{instanceId}:
+    parameters:
+      - $ref: "#/components/parameters/InstanceId"
+    delete:
+      tags: [compute]
+      operationId: adminDeleteInstance
+      summary: 終了した貸出に残った VM とディスクを削除する（非同期、貸し手のみ）
+      description: |
+        終了した貸出の VM だけを対象とする。有効・一時停止中・終了処理中の貸出の VM は 409 `instance.lending_not_terminated`。
+        Operation の種類は `delete_instance`。削除を確認してから容量を解放し、IP を冷却中にする（D-46）。
+        保持期間を過ぎた VM を Worker が自動で消すかどうかは #26。
+      x-open-question: "#26"
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        default:
+          $ref: "#/components/responses/DefaultProblem"
+        "202":
+          $ref: "#/components/responses/Accepted"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+  /admin/operations:
+    get:
+      tags: [operation]
+      operationId: adminListOperations
+      summary: すべての借り手と Worker の操作履歴（貸し手のみ）
+      description: 期限到来で Worker が作った終了など、依頼者のいない Operation も返す。新しい順に並べる。
+      parameters:
+        - name: lendingId
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/OperationStatus"
+        - name: kind
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/OperationKind"
+      responses:
+        default:
+          $ref: "#/components/responses/DefaultProblem"
+        "200":
+          description: 操作の一覧
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OperationList"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+  /admin/operations/{operationId}:
+    parameters:
+      - $ref: "#/components/parameters/OperationId"
+    get:
+      tags: [operation]
+      operationId: adminGetOperation
+      summary: 任意の操作の進み具合（貸し手のみ）
+      responses:
+        default:
+          $ref: "#/components/responses/DefaultProblem"
+        "200":
+          description: 操作
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Operation"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /admin/operations/{operationId}/retry:
+    parameters:
+      - $ref: "#/components/parameters/OperationId"
+    post:
+      tags: [operation]
+      operationId: adminRetryOperation
+      summary: 失敗した任意の操作を再試行する（非同期、貸し手のみ）
+      description: |
+        要対応の `operation_retry_limit_reached` から使う。再試行できる条件は借り手の再試行と同じ。
+        終了処理中・終了の貸出で、接続や公開を戻す Operation は再試行しても復活させない（PRD の貸出の終了）。
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        default:
+          $ref: "#/components/responses/DefaultProblem"
+        "202":
+          $ref: "#/components/responses/Accepted"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+  /admin/compute-hosts:
+    get:
+      tags: [lending]
+      operationId: adminListComputeHosts
+      summary: 提供ホストの容量・割当・状態の一覧（貸し手のみ）
+      description: 提供ホストの登録（接続先と API token）は構築時に行い、この API では作らない。
+      responses:
+        default:
+          $ref: "#/components/responses/DefaultProblem"
+        "200":
+          description: 提供ホストの一覧
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ComputeHostList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+  /admin/compute-hosts/{computeHostId}:
+    parameters:
+      - $ref: "#/components/parameters/ComputeHostId"
+    patch:
+      tags: [lending]
+      operationId: adminUpdateComputeHost
+      summary: 提供ホストの貸出容量と保守中を変更する（貸し手のみ）
+      description: |
+        貸出容量は D-89 の規則で貸し手が測った値を登録する。割当済みと予約の合計を下回れない（409 `compute_host.capacity_below_allocated`）。
+        保守中（D-49）のホストは新しい VM の配置先にしない。DB だけを変えるので同期で行う。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateComputeHostRequest"
+      responses:
+        default:
+          $ref: "#/components/responses/DefaultProblem"
+        "200":
+          description: 変更後の提供ホスト
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ComputeHost"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+  /admin/templates:
+    get:
+      tags: [compute]
+      operationId: adminListTemplates
+      summary: 無効にしたものを含むテンプレートの一覧（貸し手のみ）
+      x-open-question: "#22"
+      responses:
+        default:
+          $ref: "#/components/responses/DefaultProblem"
+        "200":
+          description: テンプレートの一覧
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminTemplateList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+    post:
+      tags: [compute]
+      operationId: adminRegisterTemplate
+      summary: 提供ホストに用意したテンプレートを登録する（貸し手のみ）
+      description: |
+        クラスタ化しないので、ホストごとのテンプレートの VMID を組で登録する。
+        登録時に Proxmox を読み、各 VMID がテンプレートとして存在することを確かめる（422 `template.source_not_found`）。読むだけで外部を変えず、DB のトランザクションの外で行う。
+        登録のないホストには、そのテンプレートの VM を配置しない。
+      x-open-question: "#22"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RegisterTemplateRequest"
+      responses:
+        default:
+          $ref: "#/components/responses/DefaultProblem"
+        "201":
+          description: 登録した
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminTemplate"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+  /admin/templates/{templateId}:
+    parameters:
+      - $ref: "#/components/parameters/TemplateId"
+    patch:
+      tags: [compute]
+      operationId: adminUpdateTemplate
+      summary: テンプレートの表示名と有効・無効を変更する（貸し手のみ）
+      description: |
+        無効にしたテンプレートは `/catalog/templates` に出さず、新しい VM の作成に使えない。既存の VM は full clone なので影響しない（D-65）。
+        VM が参照するので削除はしない。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateTemplateRequest"
+      responses:
+        default:
+          $ref: "#/components/responses/DefaultProblem"
+        "200":
+          description: 変更後のテンプレート
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminTemplate"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
 components:
   securitySchemes:
     sessionCookie:
@@ -810,6 +1135,18 @@ components:
         type: string
     ExternalIdentityId:
       name: externalIdentityId
+      in: path
+      required: true
+      schema:
+        type: string
+    ComputeHostId:
+      name: computeHostId
+      in: path
+      required: true
+      schema:
+        type: string
+    TemplateId:
+      name: templateId
       in: path
       required: true
       schema:
@@ -1123,6 +1460,139 @@ components:
           format: date-time
         limits:
           $ref: "#/components/schemas/Quota"
+    UpdateLendingRequest:
+      type: object
+      description: 変える項目だけを送る。少なくとも1つが必要。
+      minProperties: 1
+      properties:
+        expiresAt:
+          type: string
+          format: date-time
+        limits:
+          $ref: "#/components/schemas/Quota"
+    ComputeResources:
+      type: object
+      required: [cpuCores, memoryMiB, storageGiB]
+      properties:
+        cpuCores:
+          type: integer
+          minimum: 0
+        memoryMiB:
+          type: integer
+          minimum: 0
+        storageGiB:
+          type: integer
+          minimum: 0
+    ComputeHostStatus:
+      type: string
+      description: online は配置先にできる。maintenance は貸し手が保守中にした（D-49）。unreachable は Proxmox API に届かない。
+      enum: [online, maintenance, unreachable]
+    ComputeHost:
+      type: object
+      required: [id, name, status, capacity, allocated, observedAt]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        status:
+          $ref: "#/components/schemas/ComputeHostStatus"
+        capacity:
+          $ref: "#/components/schemas/ComputeResources"
+        allocated:
+          description: VM と作成中の予約が使っている量。停止中や終了後の VM も削除まで含める。
+          allOf:
+            - $ref: "#/components/schemas/ComputeResources"
+        storageUsagePercent:
+          type: number
+          nullable: true
+          description: Worker が読んだ thin pool の使用率。80% を超えると要対応に出る（D-65）。
+        datacenterFirewallEnabled:
+          type: boolean
+          nullable: true
+          description: データセンターの Firewall が有効か。無効なホストは配置先から外す（D-62）。
+        observedAt:
+          type: string
+          format: date-time
+          nullable: true
+    ComputeHostList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ComputeHost"
+    UpdateComputeHostRequest:
+      type: object
+      description: 変える項目だけを送る。少なくとも1つが必要。
+      minProperties: 1
+      properties:
+        capacity:
+          $ref: "#/components/schemas/ComputeResources"
+        maintenance:
+          type: boolean
+          description: true で保守中にし、false で戻す。
+    TemplateSource:
+      type: object
+      required: [computeHostId, vmid]
+      properties:
+        computeHostId:
+          type: string
+        vmid:
+          type: integer
+          minimum: 100
+          description: その提供ホストでのテンプレートの VMID。
+    AdminTemplate:
+      type: object
+      required: [id, name, enabled, sources, createdAt]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        enabled:
+          type: boolean
+        sources:
+          type: array
+          items:
+            $ref: "#/components/schemas/TemplateSource"
+        createdAt:
+          type: string
+          format: date-time
+    AdminTemplateList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminTemplate"
+    RegisterTemplateRequest:
+      type: object
+      required: [name, sources]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 64
+        sources:
+          type: array
+          minItems: 1
+          description: 同じ提供ホストを2回指定しない。
+          items:
+            $ref: "#/components/schemas/TemplateSource"
+    UpdateTemplateRequest:
+      type: object
+      description: 変える項目だけを送る。少なくとも1つが必要。
+      minProperties: 1
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 64
+        enabled:
+          type: boolean
     Template:
       type: object
       required: [id, name]
@@ -1316,21 +1786,16 @@ components:
         id:
           type: string
         kind:
-          type: string
-          enum:
-            [
-              create_instance,
-              start_instance,
-              stop_instance,
-              delete_instance,
-              create_endpoint,
-              delete_endpoint,
-              pause_lending,
-              resume_lending,
-              terminate_lending,
-            ]
+          $ref: "#/components/schemas/OperationKind"
         targetId:
           type: string
+        lendingId:
+          type: string
+          description: 対象の貸出。貸し手向けの履歴で絞り込みと表示に使う。
+        requestedBy:
+          type: string
+          nullable: true
+          description: 依頼した利用者の ID。期限到来など Worker が作った Operation では null。
         status:
           $ref: "#/components/schemas/OperationStatus"
         steps:
@@ -1343,6 +1808,20 @@ components:
         createdAt:
           type: string
           format: date-time
+    OperationKind:
+      type: string
+      enum:
+        [
+          create_instance,
+          start_instance,
+          stop_instance,
+          delete_instance,
+          create_endpoint,
+          delete_endpoint,
+          pause_lending,
+          resume_lending,
+          terminate_lending,
+        ]
     OperationStep:
       type: object
       required: [name, status]

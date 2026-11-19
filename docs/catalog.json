@@ -610,6 +610,11 @@
       "reference": "D-90",
       "path": "docs/adr/d-90.md",
       "legacyId": "D-90"
+    },
+    {
+      "reference": "2026-11-19-lender-management-api",
+      "path": "docs/adr/2026-11-19-lender-management-api.md",
+      "legacyId": null
     }
   ],
   "legacyQuestionIssues": [
