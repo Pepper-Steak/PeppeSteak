@@ -11,23 +11,12 @@ const adrDirectory = resolve(root, "docs/adr");
 const issueMapPath = resolve(root, "docs/open-questions.json");
 const templatePath = resolve(root, "scripts/docs/index-template.md");
 const mappingSchemaVersion = 1;
-const factPattern = /^## (?<id>F-\d{2})\n\n(?<body>[\s\S]*?)(?=\n## F-\d{2}\n|$)/gmu;
+const factPattern = /^## (?<heading>[^\n]+)\n\n(?<body>[\s\S]*?)(?=\n## [^\n]+\n|$)/gmu;
+const factSubjectPattern = /^# (?<subject>.+)$/mu;
+const legacyFactIdPattern = /^F-\d{2}$/u;
 const adrIdPattern = /^id: (?<id>D-\d{2})$/mu;
+const adrFilenamePattern = /^(?<name>\d{4}-\d{2}-\d{2}-.+)\.md$/u;
 const decisionPattern = /^## 決定\n\n(?<decision>[\s\S]*?)(?=\n\n## |$)/mu;
-const factSubjects = new Map([
-  ["dns/route53.md", "Route 53"],
-  ["hosts/hyperv-pc.md", "Hyper-V 用 PC"],
-  ["hosts/optiplex-8100.md", "OptiPlex 8100"],
-  ["hosts/poweredge-t110-ii.md", "PowerEdge T110 II"],
-  ["hosts/provided-hosts.md", "提供ホスト"],
-  ["hosts/storage.md", "ストレージ"],
-  ["network/inventory.md", "ネットワーク機器"],
-  ["network/ipv6.md", "IPv6"],
-  ["network/ix3315.md", "IX3315"],
-  ["network/wan.md", "WAN 回線"],
-  ["project.md", "プロジェクト"],
-]);
-
 const escapeTableCell = (value) => value.replaceAll("|", "\\|").replaceAll("\n", " ");
 
 const shorten = (value, maxLength = 110) => {
@@ -61,15 +50,32 @@ const readFacts = async () => {
   const recordsByFile = await Promise.all(
     files.map(async (file) => {
       const contents = await readFile(resolve(factDirectory, file), "utf8");
+      const subjectMatch = factSubjectPattern.exec(contents);
+      const subject = subjectMatch?.groups.subject ?? file;
       return [...contents.matchAll(factPattern)].map((match) => ({
         body: match.groups.body.trim(),
         file,
-        id: match.groups.id,
-        subject: factSubjects.get(file) ?? file,
+        heading: match.groups.heading,
+        isLegacyId: legacyFactIdPattern.test(match.groups.heading),
+        subject,
       }));
     }),
   );
-  return recordsByFile.flat().sort((left, right) => left.id.localeCompare(right.id, "en"));
+  return recordsByFile.flat().sort((left, right) => {
+    if (left.isLegacyId !== right.isLegacyId) {
+      if (left.isLegacyId) {
+        return -1;
+      }
+      return 1;
+    }
+    if (left.isLegacyId) {
+      return left.heading.localeCompare(right.heading, "en");
+    }
+    return (
+      left.subject.localeCompare(right.subject, "ja") ||
+      left.heading.localeCompare(right.heading, "ja")
+    );
+  });
 };
 
 const readDecisions = async () => {
@@ -79,14 +85,24 @@ const readDecisions = async () => {
     files.map(async ({ name }) => {
       const contents = await readFile(resolve(adrDirectory, name), "utf8");
       const id = adrIdPattern.exec(contents)?.groups.id;
+      const filename = adrFilenamePattern.exec(name)?.groups.name;
       const decision = decisionPattern.exec(contents)?.groups.decision.trim();
-      if (id === undefined || decision === undefined) {
+      const label = id ?? filename;
+      if (label === undefined || decision === undefined) {
         throw new Error(`Invalid ADR metadata: ${name}`);
       }
-      return { decision, file: name, id };
+      return { decision, file: name, isLegacyId: id !== undefined, label };
     }),
   );
-  return records.sort((left, right) => left.id.localeCompare(right.id, "en"));
+  return records.sort((left, right) => {
+    if (left.isLegacyId !== right.isLegacyId) {
+      if (left.isLegacyId) {
+        return -1;
+      }
+      return 1;
+    }
+    return left.label.localeCompare(right.label, "en");
+  });
 };
 
 const readQuestions = async () => {
@@ -115,15 +131,18 @@ const buildIndex = async () => {
     readFile(templatePath, "utf8"),
   ]);
   const factRows = facts
-    .map(
-      (fact) =>
-        `| ${fact.id} | ${fact.subject} | ${escapeTableCell(shorten(fact.body))} | [開く](facts/${fact.file}#${fact.id.toLowerCase()}) |`,
-    )
+    .map((fact) => {
+      let anchor = "";
+      if (fact.isLegacyId) {
+        anchor = `#${fact.heading.toLowerCase()}`;
+      }
+      return `| ${escapeTableCell(fact.heading)} | ${fact.subject} | ${escapeTableCell(shorten(fact.body))} | [開く](facts/${fact.file}${anchor}) |`;
+    })
     .join("\n");
   const decisionRows = decisions
     .map(
       (decision) =>
-        `| ${decision.id} | ${escapeTableCell(shorten(decision.decision))} | [ADR](adr/${decision.file}) |`,
+        `| ${decision.label} | ${escapeTableCell(shorten(decision.decision))} | [ADR](adr/${decision.file}) |`,
     )
     .join("\n");
   const questionRows = questions

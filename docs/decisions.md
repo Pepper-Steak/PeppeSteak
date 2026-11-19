@@ -6,15 +6,15 @@
 
 ## 事実
 
-| ID  | 対象 | 内容 | 記録 |
-| --- | ---- | ---- | ---- |
+| ID / 見出し | 対象 | 内容 | 記録 |
+| ----------- | ---- | ---- | ---- |
 | F-01 | プロジェクト | 目的は、自身の計算資源を他人へ容易かつセキュアに貸し出すこと | [開く](facts/project.md#f-01) |
 | F-02 | プロジェクト | ある程度の開発経験がある学生5人が、約3か月のチーム開発カリキュラムとして作る。Codex Pro・Claude MAX 等を用いたコーディングを前提とする | [開く](facts/project.md#f-02) |
 | F-03 | プロジェクト | 利用者は自分と信頼できる少人数 | [開く](facts/project.md#f-03) |
 | F-04 | プロジェクト | VM の実行基盤は Proxmox VE | [開く](facts/project.md#f-04) |
 | F-06 | 提供ホスト | 提供ホスト1: OptiPlex 9020 / DDR3 32GB / ストレージ未指定。提供ホスト2: OptiPlex 3070 / DDR4 32GB / SSD 256GB。CPU は F-30 | [開く](facts/hosts/provided-hosts.md#f-06) |
 | F-07 | ストレージ | 追加の HDD が多数ある。台数・容量・接続先は未確認 | [開く](facts/hosts/storage.md#f-07) |
-| F-08 | ネットワーク機器 | ネットワーク機器: NEC IX3315、IX2215×2、Cisco Catalyst 3850（IP Services）、Intel X710-DA4×1。各 PC に RJ45 1Gbps NIC が1つ。X71… | [開く](facts/network/inventory.md#f-08) |
+| F-08 | ネットワーク機器の一覧 | ネットワーク機器: NEC IX3315、IX2215×2、Cisco Catalyst 3850（IP Services）、Intel X710-DA4×1。各 PC に RJ45 1Gbps NIC が1つ。X71… | [開く](facts/network/inventory.md#f-08) |
 | F-09 | WAN 回線 | WAN は IPv4 のポート開放ができる方式（PPPoE 等） | [開く](facts/network/wan.md#f-09) |
 | F-10 | Route 53 | `tukushityann.net` は Route 53 で管理し、ゾーン頂点の A は既存の DDNS 処理が Route 53 へ更新している | [開く](facts/dns/route53.md#f-10) |
 | F-12 | プロジェクト | 提供用の踏み台は管理ホスト上の VM とする | [開く](facts/project.md#f-12) |
@@ -26,7 +26,7 @@
 | F-19 | IX3315 | IX3315 を読み取って確認: 公開 IPv4 の TCP 80/443 は、別のサービスを動かしている 10.98.38.3 へ転送している | [開く](facts/network/ix3315.md#f-19) |
 | F-20 | IX3315 | IX3315 のポート: GE0・GE1 は 1Gbps、GE2 は 10GBASE-T で WAN、GE3 は 10G SFP+（モジュール未装着）、GE4・GE5 は各8ポートの SW-HUB。GE4 は自宅 LA… | [開く](facts/network/ix3315.md#f-20) |
 | F-21 | IX3315 | 既存の LAN は VLAN を使わず、IX の bridge-group 1 に GE0・GE1・GE3・GE4 をまとめた 192.168.10.0/23（セカンダリ 172.16.0.0/22）。10.98.38… | [開く](facts/network/ix3315.md#f-21) |
-| F-22 | ネットワーク機器 | Catalyst 3850 は WS-C3850-48P-E、ネットワークモジュールは C3850-NM-4-10G | [開く](facts/network/inventory.md#f-22) |
+| F-22 | ネットワーク機器の一覧 | Catalyst 3850 は WS-C3850-48P-E、ネットワークモジュールは C3850-NM-4-10G | [開く](facts/network/inventory.md#f-22) |
 | F-23 | IX3315 | IX の SFP+ は EEPROM が SR か LR のモジュールだけを認識し、BX・DAC・AOC は使えない。EEPROM が SR の 10GBASE-T モジュールは使った実績がある | [開く](facts/network/ix3315.md#f-23) |
 | F-24 | PowerEdge T110 II | PowerEdge T110 II（Xeon E3-1270 v2 / 4コア8スレッド / メモリ 32GB）を借用できる見込み。返却はプロジェクトの終了後で、放置されていた機器のためディスクのデータは消してよい。デ… | [開く](facts/hosts/poweredge-t110-ii.md#f-24) |
 | F-25 | OptiPlex 8100 | 既存の個人用 VM は i3-8100 から退ける（他の機器へ移すか畳む）。8100 を PeppeSteak 専用にできる | [開く](facts/hosts/optiplex-8100.md#f-25) |
@@ -44,8 +44,8 @@
 
 ## 決定
 
-| ID  | 決定 | 記録 |
-| --- | ---- | ---- |
+| ID / ファイル名 | 決定 | 記録 |
+| --------------- | ---- | ---- |
 | D-01 | Backend は Go、Frontend は TypeScript。管理アプリはモジュラーモノリスとし、identity / lending / compute / publication の4コンテキストで DDD… | [ADR](adr/d-01.md) |
 | D-02 | 踏み台の接続許可は照会型。sshd の `AuthorizedKeysCommand` が認証のたびに管理 VM へ問い合わせ、踏み台には鍵も許可も置かない | [ADR](adr/d-02.md) |
 | D-03 | DNS は Route 53 の `tukushityann.net` ゾーンで完結させる。自宅に権威 DNS を置かない | [ADR](adr/d-03.md) |
