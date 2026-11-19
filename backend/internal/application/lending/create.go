@@ -16,21 +16,25 @@ func (s *Service) Create(
 	command CreateCommand,
 ) (View, error) {
 	var result View
+	var reference identity.BorrowerReference
 
-	err := s.authorize(ctx, caller, "owner")
-	if err != nil {
-		return View{}, err
+	prepare := func() error {
+		var err error
+
+		reference, err = s.resolveBorrower(ctx, command.BorrowerID)
+
+		return err
 	}
 
-	lending, err := s.newLending(ctx, command)
-	if err != nil {
-		return View{}, toError(err)
-	}
+	err := s.transactPrepared(ctx, caller, "owner", prepare, func(tx Transaction) error {
+		lending, err := s.newLending(command, reference)
+		if err != nil {
+			return err
+		}
 
-	err = s.transact(ctx, caller, "owner", func(tx Transaction) error {
-		lendings, listErr := tx.List(ctx)
-		if listErr != nil {
-			return listErr
+		lendings, err := tx.List(ctx)
+		if err != nil {
+			return err
 		}
 
 		for _, existing := range lendings {
@@ -39,9 +43,9 @@ func (s *Service) Create(
 			}
 		}
 
-		addErr := tx.Add(ctx, lending)
-		if addErr != nil {
-			return addErr
+		err = tx.Add(ctx, lending)
+		if err != nil {
+			return err
 		}
 
 		result = lendingView(lending, domain.Resources{})
@@ -49,7 +53,7 @@ func (s *Service) Create(
 		return nil
 	})
 	if err != nil {
-		return View{}, err
+		return View{}, toError(err)
 	}
 
 	s.record(ctx, caller, "lending.create", result.ID, "success", "")
@@ -57,20 +61,25 @@ func (s *Service) Create(
 	return result, nil
 }
 
-func (s *Service) newLending(ctx context.Context, command CreateCommand) (domain.Lending, error) {
-	if strings.TrimSpace(command.BorrowerID) == "" {
-		return domain.Lending{}, apperror.Invalid(
+func (s *Service) resolveBorrower(
+	ctx context.Context,
+	id string,
+) (identity.BorrowerReference, error) {
+	if strings.TrimSpace(id) == "" {
+		return identity.BorrowerReference{}, apperror.Invalid(
 			"borrowerId",
 			"lending.invalid_borrower",
 			"borrowerId is required",
 		)
 	}
 
-	reference, err := s.access.ResolveBorrower(ctx, command.BorrowerID)
-	if err != nil {
-		return domain.Lending{}, err
-	}
+	return s.access.ResolveBorrower(ctx, id)
+}
 
+func (s *Service) newLending(
+	command CreateCommand,
+	reference identity.BorrowerReference,
+) (domain.Lending, error) {
 	borrower, err := domain.NewBorrower(
 		domain.UserID(reference.UserID),
 		domain.OrganizationID(reference.OrganizationID),

@@ -168,6 +168,7 @@ func TestLendingAPILifecycle(t *testing.T) {
 	requireAccepted(t, paused, loan.Id, openapi.PauseLending)
 
 	replay := api.request(api.owner, http.MethodPost, path+"/pause", "", "pause-key")
+	requireAccepted(t, replay, loan.Id, openapi.PauseLending)
 	if replay.status != paused.status || !bytes.Equal(replay.body, paused.body) ||
 		replay.header.Get("Location") != paused.header.Get("Location") {
 		t.Fatal("replay differs")

@@ -10,6 +10,8 @@ import (
 
 // Store は短いトランザクションの境界。callback の失敗と commit の失敗では全変更を戻す。
 // 読み取りも同じ snapshot で実行する。callback を内部で再実行しない。
+// snapshot はこの Transaction による貸出・使用量・処理記録の操作が対象。
+// identity の読み取りは開始前に完了し、callback 内で別の DB 接続を取得しない。
 // 書き込み競合・冪等性キーの一意制約競合は domain.ErrVersionConflict に変換する。
 type Store interface {
 	Transact(ctx context.Context, fn func(Transaction) error) error

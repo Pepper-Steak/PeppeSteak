@@ -35,21 +35,20 @@ func NewService(
 // GetMine は本人と有効な所属組織の未終了貸出を返す。期限切れも照会対象になる。
 func (s *Service) GetMine(ctx context.Context, caller identity.Principal) (View, error) {
 	var result View
+	var organizations []string
 
-	err := s.authorize(ctx, caller, "")
-	if err != nil {
-		return View{}, err
+	prepare := func() error {
+		var err error
+
+		organizations, err = s.access.ActiveOrganizationIDs(ctx, caller.UserID, s.clock.Now())
+
+		return err
 	}
 
-	organizations, err := s.access.ActiveOrganizationIDs(ctx, caller.UserID, s.clock.Now())
-	if err != nil {
-		return View{}, toError(err)
-	}
-
-	err = s.store.Transact(ctx, func(tx Transaction) error {
-		lendings, listErr := tx.List(ctx)
-		if listErr != nil {
-			return listErr
+	err := s.transactPrepared(ctx, caller, "", prepare, func(tx Transaction) error {
+		lendings, err := tx.List(ctx)
+		if err != nil {
+			return err
 		}
 
 		matches := accessibleLendings(lendings, caller.UserID, organizations)
@@ -141,10 +140,28 @@ func (s *Service) transact(
 	requiredRole string,
 	fn func(Transaction) error,
 ) error {
+	return s.transactPrepared(ctx, caller, requiredRole, func() error { return nil }, fn)
+}
+
+// transactPrepared は各試行で認可と identity の読み取りを終えてから transaction を開始する。
+// 単一接続を共有する adapter でも、transaction 内から別の接続を要求しない。
+// identity と貸出は同一 snapshot ではない。競合時には identity も読み直す。
+func (s *Service) transactPrepared(
+	ctx context.Context,
+	caller identity.Principal,
+	requiredRole string,
+	prepare func() error,
+	fn func(Transaction) error,
+) error {
 	for range maxSaveAttempts {
 		err := s.authorize(ctx, caller, requiredRole)
 		if err != nil {
 			return err
+		}
+
+		err = prepare()
+		if err != nil {
+			return toError(err)
 		}
 
 		err = s.store.Transact(ctx, fn)
