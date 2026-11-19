@@ -1,0 +1,33 @@
+name: 作業
+description: 実装、文書化、運用準備などの作業を記録します。
+title: "[Task] "
+labels: [task]
+body:
+  - type: textarea
+    id: purpose
+    attributes:
+      label: 目的
+      description: この作業で解決することを記載してください。
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: 作業範囲
+      description: 対象と、必要な場合は対象外を記載してください。
+    validations:
+      required: true
+  - type: textarea
+    id: completion
+    attributes:
+      label: 完了条件
+      description: 完了を確認できる具体的な状態を記載してください。
+    validations:
+      required: true
+  - type: textarea
+    id: related
+    attributes:
+      label: 関連リンク・依存関係
+      description: 関連 Issue、ADR、API、設計資料を記載してください。
+    validations:
+      required: false
