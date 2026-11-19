@@ -6,11 +6,13 @@ import process from "node:process";
 
 const root = resolve(import.meta.dirname, "../..");
 const indexPath = resolve(root, "docs/decisions.md");
+const catalogPath = resolve(root, "docs/catalog.json");
 const factDirectory = resolve(root, "docs/facts");
 const adrDirectory = resolve(root, "docs/adr");
 const issueMapPath = resolve(root, "docs/open-questions.json");
 const templatePath = resolve(root, "scripts/docs/index-template.md");
 const mappingSchemaVersion = 1;
+const catalogSchemaVersion = 1;
 const factPattern = /^## (?<heading>[^\n]+)\n\n(?<body>[\s\S]*?)(?=\n## [^\n]+\n|$)/gmu;
 const factSubjectPattern = /^# (?<subject>.+)$/mu;
 const legacyFactIdPattern = /^F-\d{2}$/u;
@@ -123,7 +125,41 @@ const readQuestions = async () => {
     .sort((left, right) => left.id.localeCompare(right.id, "en"));
 };
 
-const buildIndex = async () => {
+const buildCatalog = (facts, decisions, questions) => ({
+  schemaVersion: catalogSchemaVersion,
+  facts: facts.map((fact) => {
+    let anchor = "";
+    let legacyId = null;
+    if (fact.isLegacyId) {
+      anchor = `#${fact.heading.toLowerCase()}`;
+      legacyId = fact.heading;
+    }
+    return {
+      heading: fact.heading,
+      subject: fact.subject,
+      path: `docs/facts/${fact.file}${anchor}`,
+      legacyId,
+    };
+  }),
+  decisions: decisions.map((decision) => {
+    let legacyId = null;
+    if (decision.isLegacyId) {
+      legacyId = decision.label;
+    }
+    return {
+      reference: decision.label,
+      path: `docs/adr/${decision.file}`,
+      legacyId,
+    };
+  }),
+  legacyQuestionIssues: questions.map((question) => ({
+    legacyId: question.id,
+    issueNumber: question.number,
+    url: question.url,
+  })),
+});
+
+const buildArtifacts = async () => {
   const [facts, decisions, questions, template] = await Promise.all([
     readFacts(),
     readDecisions(),
@@ -148,28 +184,39 @@ const buildIndex = async () => {
   const questionRows = questions
     .map((question) => `| ${question.id} | [#${question.number}](${question.url}) |`)
     .join("\n");
-  return template
+  const index = template
     .replace("<!-- facts -->", factRows)
     .replace("<!-- decisions -->", decisionRows)
     .replace("<!-- questions -->", questionRows);
+  const catalog = buildCatalog(facts, decisions, questions);
+  return { catalog: `${JSON.stringify(catalog, null, 2)}\n`, index };
 };
 
-const persistIndex = async (generated, check) => {
+const persistArtifacts = async ({ catalog, index }, check) => {
   if (check) {
-    const current = await readFile(indexPath, "utf8");
-    if (current !== generated) {
-      throw new Error("Generated index is stale. Run pnpm run docs:index.");
+    const current = await Promise.all(
+      [indexPath, catalogPath].map((path) =>
+        readFile(path, "utf8").catch((error) => {
+          if (error.code === "ENOENT") {
+            return null;
+          }
+          throw error;
+        }),
+      ),
+    );
+    if (current[0] !== index || current[1] !== catalog) {
+      throw new Error("Generated docs index or catalog is stale. Run pnpm run docs:index.");
     }
-    process.stdout.write("Generated index is current.\n");
+    process.stdout.write("Generated docs index and catalog are current.\n");
     return;
   }
-  await writeFile(indexPath, generated, "utf8");
-  process.stdout.write("Generated index.\n");
+  await Promise.all([writeFile(indexPath, index, "utf8"), writeFile(catalogPath, catalog, "utf8")]);
+  process.stdout.write("Generated docs index and catalog.\n");
 };
 
 const main = async () => {
-  const generated = await buildIndex();
-  await persistIndex(generated, process.argv.includes("--check"));
+  const generated = await buildArtifacts();
+  await persistArtifacts(generated, process.argv.includes("--check"));
 };
 
 main().catch((error) => {

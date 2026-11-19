@@ -10,6 +10,7 @@
 | 決定                         | [adr/](adr/)                   | 1決定につき1つの ADR を追加          |
 | 未決事項・調査・作業・不具合 | GitHub Issues                  | 内容に合う Issue Form から登録       |
 | 一覧                         | [decisions.md](decisions.md)   | 生成物。直接編集しない               |
+| AI 向け参照カタログ          | [catalog.json](catalog.json)   | 生成物。参照先だけを持つ             |
 
 ## 事実を追加する
 
@@ -35,29 +36,11 @@
 - 決定を変更するときは新しい ADR を追加し、古い ADR の front matter を `status: superseded`、本文の状態を `置換済み` にして、新しい ADR へリンクします。
 - 実装と同時に決めた設計は、その実装PRで ADR とコードを一緒に更新できます。独立した資料変更は小さなPRにまとめます。
 
-```md
----
-
-## status: adopted
-
-# 決定のタイトル
-
-## 背景
-
-判断が必要になった理由
-
-## 決定
-
-採用する内容
-
-## 理由
-
-採用理由と考慮した制約
-
-## 状態
-
-採用
+```yaml
+status: adopted
 ```
+
+YAML front matter の後にタイトルと「背景」「決定」「理由」「状態」の見出しを置きます。
 
 ## GitHub Issue を使う
 
@@ -78,11 +61,18 @@ Issue の結論が出たら、調査結果は対象別の事実ファイルへ�
 
 ## 生成索引を更新する
 
-`docs/decisions.md` は事実ファイル、ADR、移行済み Q-ID 対応表から生成します。直接編集せず、元資料を変更した後に次を実行します。
+`docs/decisions.md` と `docs/catalog.json` は事実ファイル、ADR、移行済み Q-ID 対応表から生成します。直接編集せず、元資料を変更した後に次を実行します。
 
 ```sh
 pnpm run docs:index
 pnpm run docs:index:check
 ```
 
-CI の `Docs index` も索引が最新か確認します。未決Issueの本文・議論・状態は GitHub を正本とし、索引には移行前 Q-ID と Issue 番号の対応を残します。
+CI の `Docs index` も両方の生成物が最新か確認します。未決Issueの本文・議論・状態は GitHub を正本とし、索引には移行前 Q-ID と Issue 番号の対応を残します。
+
+## AI が資料を探す
+
+1. まずリポジトリルートの `AGENTS.md` を読み、資料の正本と参照ルールを確認します。
+2. `docs/catalog.json` で対象名・見出し・既存の F-ID / D-ID から関連資料を探し、`path` のファイルを正本として読みます。カタログには本文や決定状態を複製していません。
+3. 未決事項・調査・作業・不具合の内容や現在の状態は、カタログの旧 Q-ID 対応だけでは判断せず、GitHub Issue を `gh issue view <番号>` などで確認します。
+4. `docs/decisions.md` は人間向けの一覧です。最新かどうかは `pnpm run docs:index:check` で確認できます。

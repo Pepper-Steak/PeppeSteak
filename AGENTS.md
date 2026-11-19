@@ -5,6 +5,7 @@
 目的と完成条件は `docs/PRD.md`、設計は `docs/architecture/` を参照する。
 事実は `docs/facts/` の対象別ファイル、決定は `docs/adr/` の1決定1ファイル、未決事項・課題・作業・不具合は GitHub Issues を正本とする。
 `docs/decisions.md` は索引として生成する。内容を直接編集せず、`pnpm run docs:index` で更新し、`pnpm run docs:index:check` で差分を確認する。
+AI が資料を参照するときは、このファイルの指針を確認した後、`docs/catalog.json` から関連する事実・ADRのパスを探し、リンク先を正本として読む。未決事項の本文や状態はカタログから推測せず、GitHub Issue を `gh issue view <番号>` などで確認する。カタログは参照先だけを持つ生成物であり、本文や状態の正本ではない。
 既存の F-xx / D-xx は移行前の参照を保つため維持する。新しい事実は対象ファイル内の見出し、新しい決定は `YYYY-MM-DD-<slug>.md`、課題は GitHub Issue 番号で参照し、連番 ID を新しく割り当てない。
 既存の Q-xx は移行先 Issue のタイトルと索引に旧 ID として残し、文書や API からは GitHub Issue 番号（`#123`）で参照する。決定が変わる場合は新しい ADR を追加し、旧 ADR の状態を「置換済み」にして新しい ADR へリンクする。
 `hoge.md` は不採用になった選定メモ、`self hosted IaaS.md` は過去の構想。現在の要件の根拠にしない。
