@@ -36,12 +36,17 @@ func NewService(
 func (s *Service) GetMine(ctx context.Context, caller identity.Principal) (View, error) {
 	var result View
 
-	err := s.transact(ctx, caller, "", func(tx Transaction) error {
-		organizations, err := s.access.ActiveOrganizationIDs(ctx, caller.UserID, s.clock.Now())
-		if err != nil {
-			return err
-		}
+	var organizations []string
 
+	prepare := func() error {
+		var err error
+
+		organizations, err = s.access.ActiveOrganizationIDs(ctx, caller.UserID, s.clock.Now())
+
+		return err
+	}
+
+	err := s.transactPrepared(ctx, caller, "", prepare, func(tx Transaction) error {
 		lendings, err := tx.List(ctx)
 		if err != nil {
 			return err
@@ -136,10 +141,28 @@ func (s *Service) transact(
 	requiredRole string,
 	fn func(Transaction) error,
 ) error {
+	return s.transactPrepared(ctx, caller, requiredRole, func() error { return nil }, fn)
+}
+
+// transactPrepared は各試行で認可と identity の読み取りを終えてから transaction を開始する。
+// 単一接続を共有する adapter でも、transaction 内から別の接続を要求しない。
+// identity と貸出は同一 snapshot ではない。競合時には identity も読み直す。
+func (s *Service) transactPrepared(
+	ctx context.Context,
+	caller identity.Principal,
+	requiredRole string,
+	prepare func() error,
+	fn func(Transaction) error,
+) error {
 	for range maxSaveAttempts {
 		err := s.authorize(ctx, caller, requiredRole)
 		if err != nil {
 			return err
+		}
+
+		err = prepare()
+		if err != nil {
+			return toError(err)
 		}
 
 		err = s.store.Transact(ctx, fn)
