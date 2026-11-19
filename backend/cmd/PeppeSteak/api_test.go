@@ -17,6 +17,7 @@ import (
 	"strings"
 	"testing"
 
+	applending "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/lending"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/database"
 	"golang.org/x/crypto/ssh"
 )
@@ -32,6 +33,12 @@ type apiClient struct {
 func newAPIClient(t *testing.T) *apiClient {
 	t.Helper()
 
+	return newAPIClientWithLending(t, nil)
+}
+
+func newAPIClientWithLending(t *testing.T, lendings *applending.Service) *apiClient {
+	t.Helper()
+
 	ctx := context.Background()
 
 	db, err := database.Open(ctx, filepath.Join(t.TempDir(), "api.db"))
@@ -43,7 +50,7 @@ func newAPIClient(t *testing.T) *apiClient {
 
 	cfg := config{listen: "127.0.0.1:0", databasePath: "", allowedOrigin: testOrigin, devAuth: true}
 
-	handler, _, err := newHandler(ctx, cfg, db, slog.New(slog.DiscardHandler))
+	handler, _, err := newHandlerWithLending(ctx, cfg, db, slog.New(slog.DiscardHandler), lendings)
 	if err != nil {
 		t.Fatal(err)
 	}

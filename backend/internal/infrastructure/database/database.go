@@ -32,8 +32,11 @@ var (
 	errPreviouslyFailedMigration  = errors.New(
 		"migration previously failed; restore the pre-migration backup",
 	)
-	errUnknownMigrationScope = errors.New("database has an unknown migration scope")
-	errUnknownMigration      = errors.New("database has an unknown migration")
+	errUnknownMigrationScope   = errors.New("database has an unknown migration scope")
+	errUnknownMigration        = errors.New("database has an unknown migration")
+	errNoMigrationScopes       = errors.New("no migration scopes configured")
+	errInvalidMigration        = errors.New("migration scope and files are required")
+	errDuplicateMigrationScope = errors.New("duplicate migration scope")
 )
 
 // Open は path の SQLite ファイルを開く。なければ作成する。":memory:" は使い捨てのテストだけに使う。
@@ -180,37 +183,89 @@ func sqliteFileURIPath(absolutePath string) string {
 	return uriPath
 }
 
-// Migrate は未適用の *.sql ファイルをファイル名順に適用する。
-// scope はファイルを所有するコンテキストを表し、別のコンテキストで同じファイル名を使えるようにする。
-// 適用済みのファイルは編集せず、スキーマ変更ごとに新しい番号付きファイルを追加する。
+// Migration identifies the schema files owned by one bounded context.
+type Migration struct {
+	Scope string
+	Files fs.FS
+}
+
+// Migrate applies the pending SQL files for one migration scope.
 func Migrate(ctx context.Context, db *sql.DB, scope string, migrations fs.FS) error {
+	return MigrateAll(ctx, db, Migration{Scope: scope, Files: migrations})
+}
+
+// MigrateAll applies pending SQL files for every context wired by an entry point.
+// Each file runs in its own transaction and is recorded with its owning scope.
+func MigrateAll(ctx context.Context, db *sql.DB, migrations ...Migration) error {
+	if len(migrations) == 0 {
+		return errNoMigrationScopes
+	}
+
 	err := ensureMigrationTables(ctx, db)
 	if err != nil {
 		return err
 	}
 
-	pending, err := pendingMigrations(ctx, db, scope, migrations)
+	knownScopes, err := migrationScopes(migrations)
 	if err != nil {
 		return err
 	}
 
-	if len(pending) == 0 {
-		return finishMigrationAttempt(ctx, db, scope)
-	}
-
-	_, err = beginMigrationAttempt(ctx, db, scope, pending[0])
+	err = rejectUnknownScopes(ctx, db, knownScopes)
 	if err != nil {
 		return err
 	}
 
-	for _, name := range pending {
-		err = applyMarkedMigration(ctx, db, scope, migrations, name)
+	for _, migration := range migrations {
+		err = migrateScope(ctx, db, migration)
 		if err != nil {
 			return err
 		}
 	}
 
-	return finishMigrationAttempt(ctx, db, scope)
+	return nil
+}
+
+func migrationScopes(migrations []Migration) (map[string]struct{}, error) {
+	knownScopes := make(map[string]struct{}, len(migrations))
+	for _, migration := range migrations {
+		if migration.Scope == "" || migration.Files == nil {
+			return nil, errInvalidMigration
+		}
+
+		if _, exists := knownScopes[migration.Scope]; exists {
+			return nil, fmt.Errorf("%w: %q", errDuplicateMigrationScope, migration.Scope)
+		}
+
+		knownScopes[migration.Scope] = struct{}{}
+	}
+
+	return knownScopes, nil
+}
+
+func migrateScope(ctx context.Context, db *sql.DB, migration Migration) error {
+	pending, err := pendingMigrations(ctx, db, migration.Scope, migration.Files)
+	if err != nil {
+		return err
+	}
+
+	if len(pending) == 0 {
+		return finishMigrationAttempt(ctx, db, migration.Scope)
+	}
+
+	_, err = beginMigrationAttempt(ctx, db, migration.Scope, pending[0])
+	if err != nil {
+		return err
+	}
+
+	for _, name := range pending {
+		err = applyMarkedMigration(ctx, db, migration.Scope, migration.Files, name)
+		if err != nil {
+			return err
+		}
+	}
+
+	return finishMigrationAttempt(ctx, db, migration.Scope)
 }
 
 func ensureMigrationTables(ctx context.Context, db *sql.DB) error {
@@ -250,11 +305,6 @@ func pendingMigrations(
 	scope string,
 	migrations fs.FS,
 ) ([]string, error) {
-	err := rejectUnknownScopes(ctx, db, scope)
-	if err != nil {
-		return nil, err
-	}
-
 	names, err := fs.Glob(migrations, "*.sql")
 	if err != nil {
 		return nil, fmt.Errorf("list migrations: %w", err)
@@ -310,44 +360,56 @@ func pendingMigrations(
 	return pending, nil
 }
 
-// rejectUnknownScopes は、この実行入口が知らない scope の記録があれば拒否する。
-// 現在の実行入口が組み立てる scope は identity だけ。新しいコンテキストを
-// 追加するときは全 scope をまとめて検証してから適用するように拡張する。
-func rejectUnknownScopes(ctx context.Context, db *sql.DB, scope string) error {
-	checks := []struct {
-		table string
+// rejectUnknownScopes rejects migration records not wired by the current entry point.
+func rejectUnknownScopes(ctx context.Context, db *sql.DB, knownScopes map[string]struct{}) error {
+	tables := []struct {
+		name  string
 		query string
 	}{
-		{
-			table: "schema_migrations",
-			query: `SELECT scope FROM schema_migrations WHERE scope <> ? LIMIT 1`,
-		},
-		{
-			table: "schema_migration_failures",
-			query: `SELECT scope FROM schema_migration_failures WHERE scope <> ? LIMIT 1`,
-		},
-		{
-			table: "schema_migration_attempts",
-			query: `SELECT scope FROM schema_migration_attempts WHERE scope <> ? LIMIT 1`,
-		},
+		{name: "schema_migrations", query: "SELECT scope FROM schema_migrations"},
+		{name: "schema_migration_failures", query: "SELECT scope FROM schema_migration_failures"},
+		{name: "schema_migration_attempts", query: "SELECT scope FROM schema_migration_attempts"},
 	}
 
-	for _, check := range checks {
-		var unknownScope string
+	var err error
+	for _, table := range tables {
+		err = rejectUnknownScopesInTable(ctx, db, knownScopes, table.name, table.query)
+		if err != nil {
+			return err
+		}
+	}
 
-		err := db.QueryRowContext(ctx, check.query, scope).Scan(&unknownScope)
-		if err == nil {
-			return fmt.Errorf(
-				"%s has scope %s: %w",
-				check.table,
-				unknownScope,
-				errUnknownMigrationScope,
-			)
+	return nil
+}
+
+func rejectUnknownScopesInTable(
+	ctx context.Context,
+	db *sql.DB,
+	knownScopes map[string]struct{},
+	table, query string,
+) error {
+	rows, err := db.QueryContext(ctx, query)
+	if err != nil {
+		return fmt.Errorf("check scopes in %s: %w", table, err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	for rows.Next() {
+		var scope string
+
+		err = rows.Scan(&scope)
+		if err != nil {
+			return fmt.Errorf("read scope from %s: %w", table, err)
 		}
 
-		if !errors.Is(err, sql.ErrNoRows) {
-			return fmt.Errorf("check scopes in %s: %w", check.table, err)
+		if _, exists := knownScopes[scope]; !exists {
+			return fmt.Errorf("%s has scope %s: %w", table, scope, errUnknownMigrationScope)
 		}
+	}
+
+	err = rows.Err()
+	if err != nil {
+		return fmt.Errorf("list scopes in %s: %w", table, err)
 	}
 
 	return nil

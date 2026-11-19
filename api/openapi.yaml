@@ -155,6 +155,7 @@ paths:
       tags: [lending]
       operationId: getMyLending
       summary: 自分の貸出（上限・使用量・期限）
+      description: 本人と現在有効な所属組織の未終了貸出を対象とする。期限切れ・一時停止・終了処理中も含む。0件は404、1件は200、複数件は409を返す。
       responses:
         default:
           $ref: "#/components/responses/DefaultProblem"
@@ -168,6 +169,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
   /catalog/templates:
     get:
       tags: [compute]
@@ -608,12 +611,15 @@ paths:
                 $ref: "#/components/schemas/LendingList"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
     post:
       tags: [lending]
       operationId: adminCreateLending
       summary: 借り手に上限と期限を設定して貸し出す（貸し手のみ）
+      description: 登録済みの個人または承認済み組織を借り手とし、未来の期限と上限を設定する。借り手に未終了貸出があれば409。貸出の作成は同期で行う。
       requestBody:
         required: true
         content:
@@ -657,6 +663,8 @@ paths:
                 $ref: "#/components/schemas/Lending"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
   /admin/lendings/{lendingId}/pause:
@@ -681,6 +689,10 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/Conflict"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
   /admin/lendings/{lendingId}/resume:
     parameters:
       - $ref: "#/components/parameters/LendingId"
@@ -703,6 +715,10 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/Conflict"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
   /admin/lendings/{lendingId}/terminate:
     parameters:
       - $ref: "#/components/parameters/LendingId"
@@ -725,6 +741,10 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/Conflict"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
   /admin/action-required:
     get:
       tags: [operation]
@@ -1096,6 +1116,8 @@ components:
       properties:
         borrowerId:
           type: string
+          minLength: 1
+          description: identity が個人または承認済み組織として一意に解決する ID。
         expiresAt:
           type: string
           format: date-time

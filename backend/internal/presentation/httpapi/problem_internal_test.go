@@ -78,7 +78,8 @@ func TestMalformedRequestLogDoesNotIncludeInputText(t *testing.T) {
 	if response.Code != http.StatusBadRequest {
 		t.Fatalf("status = %d, want %d", response.Code, http.StatusBadRequest)
 	}
-	if strings.Contains(output.String(), "must-not-be-logged") || strings.Contains(output.String(), "invalid JSON") {
+	if strings.Contains(output.String(), "must-not-be-logged") ||
+		strings.Contains(output.String(), "invalid JSON") {
 		t.Fatalf("request input leaked into application log: %s", output.String())
 	}
 	if !strings.Contains(output.String(), "httpapi.handleRequestError") {
