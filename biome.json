@@ -7,7 +7,7 @@
     "useIgnoreFile": true
   },
   "files": {
-    "includes": ["**", "!**/*.gen.ts"]
+    "includes": ["**", "!**/*.gen.ts", "!docs/decisions.md"]
   },
   "formatter": {
     "enabled": true,

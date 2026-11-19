@@ -31,7 +31,7 @@ func PrincipalFromContext(ctx context.Context) (Principal, error) {
 }
 
 // SessionAuthenticator はセッショントークンから Principal を取得する。
-// 本番用の実装は IdP の決定後（Q-01）に追加する。それまでは
+// 本番 IdP（D-77）の adapter は未実装。
 // infrastructure/identity/devauth が開発用の実装を提供する。
 type SessionAuthenticator interface {
 	// Authenticate はトークンが不明または期限切れなら apperror.Unauthenticated を返す。

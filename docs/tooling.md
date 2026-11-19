@@ -2,7 +2,7 @@
 
 ## lint の方針
 
-D-14（[前提と決定の記録](decisions.md)）に従う。
+D-14（[ADR](adr/d-14.md)）に従う。
 
 1. 全ルールを有効にし、違反はコードを直して解消する。ルールの無効化とインライン抑制は原則として使わない。
 2. コードの性質上避けられない箇所に限り、抑制を許す。対象のルールを指定し、理由を書く（`//nolint:<linter> // 理由`、`// biome-ignore <rule>: 理由`）。
@@ -21,7 +21,7 @@ D-14（[前提と決定の記録](decisions.md)）に従う。
   - 手書きの Ent schema と `scripts/` の出力は検査される。生成スクリプトの出力には標準ヘッダーを付ける。
   - `domain`・`application`・`presentation` が Ent を import できないことは depguard の許可リストで担保している。
 - Biome の domains で、react・vue・solid・svelte・qwik・next・reactNative・astro などをすべて `all` にしている。
-  - UI フレームワーク（Q-08）が決まったら、採用したものと実際に使うものだけに絞る。
+  - UI フレームワーク（#23）が決まったら、採用したものと実際に使うものだけに絞る。
   - 複数のフレームワークのルールを同時に有効にしたときの衝突は未検証。
 
 ## 2026-10-26 に変更した golangci-lint のルール

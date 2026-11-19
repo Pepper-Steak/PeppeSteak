@@ -697,7 +697,7 @@ export interface components {
             /** @description VM のホスト鍵 fingerprint。VM から未受信の場合は null。 */
             instanceHostKeyFingerprint: string | null;
             /**
-             * @description preparing は接続情報の準備中。ready は踏み台と VM の fingerprint が両方取得済み。host_key_unknown は VM の接続情報が利用可能だが VM fingerprint を未受信で instanceHostKeyFingerprint が null の状態。未受信時の接続可否は Q-21 に従う。
+             * @description preparing は接続情報の準備中。ready は踏み台と VM の fingerprint が両方取得済み。host_key_unknown は VM の接続情報が利用可能だが VM fingerprint を未受信で instanceHostKeyFingerprint が null の状態。未受信時の接続可否は
              * @enum {string}
              */
             status: "preparing" | "ready" | "host_key_unknown";

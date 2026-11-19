@@ -1,0 +1,742 @@
+{
+  "schemaVersion": 1,
+  "facts": [
+    {
+      "heading": "F-01",
+      "subject": "プロジェクト",
+      "path": "docs/facts/project.md#f-01",
+      "legacyId": "F-01"
+    },
+    {
+      "heading": "F-02",
+      "subject": "プロジェクト",
+      "path": "docs/facts/project.md#f-02",
+      "legacyId": "F-02"
+    },
+    {
+      "heading": "F-03",
+      "subject": "プロジェクト",
+      "path": "docs/facts/project.md#f-03",
+      "legacyId": "F-03"
+    },
+    {
+      "heading": "F-04",
+      "subject": "プロジェクト",
+      "path": "docs/facts/project.md#f-04",
+      "legacyId": "F-04"
+    },
+    {
+      "heading": "F-06",
+      "subject": "提供ホスト",
+      "path": "docs/facts/hosts/provided-hosts.md#f-06",
+      "legacyId": "F-06"
+    },
+    {
+      "heading": "F-07",
+      "subject": "ストレージ",
+      "path": "docs/facts/hosts/storage.md#f-07",
+      "legacyId": "F-07"
+    },
+    {
+      "heading": "F-08",
+      "subject": "ネットワーク機器の一覧",
+      "path": "docs/facts/network/inventory.md#f-08",
+      "legacyId": "F-08"
+    },
+    {
+      "heading": "F-09",
+      "subject": "WAN 回線",
+      "path": "docs/facts/network/wan.md#f-09",
+      "legacyId": "F-09"
+    },
+    {
+      "heading": "F-10",
+      "subject": "Route 53",
+      "path": "docs/facts/dns/route53.md#f-10",
+      "legacyId": "F-10"
+    },
+    {
+      "heading": "F-12",
+      "subject": "プロジェクト",
+      "path": "docs/facts/project.md#f-12",
+      "legacyId": "F-12"
+    },
+    {
+      "heading": "F-13",
+      "subject": "プロジェクト",
+      "path": "docs/facts/project.md#f-13",
+      "legacyId": "F-13"
+    },
+    {
+      "heading": "F-14",
+      "subject": "プロジェクト",
+      "path": "docs/facts/project.md#f-14",
+      "legacyId": "F-14"
+    },
+    {
+      "heading": "F-16",
+      "subject": "IPv6",
+      "path": "docs/facts/network/ipv6.md#f-16",
+      "legacyId": "F-16"
+    },
+    {
+      "heading": "F-17",
+      "subject": "Route 53",
+      "path": "docs/facts/dns/route53.md#f-17",
+      "legacyId": "F-17"
+    },
+    {
+      "heading": "F-18",
+      "subject": "OptiPlex 8100",
+      "path": "docs/facts/hosts/optiplex-8100.md#f-18",
+      "legacyId": "F-18"
+    },
+    {
+      "heading": "F-19",
+      "subject": "IX3315",
+      "path": "docs/facts/network/ix3315.md#f-19",
+      "legacyId": "F-19"
+    },
+    {
+      "heading": "F-20",
+      "subject": "IX3315",
+      "path": "docs/facts/network/ix3315.md#f-20",
+      "legacyId": "F-20"
+    },
+    {
+      "heading": "F-21",
+      "subject": "IX3315",
+      "path": "docs/facts/network/ix3315.md#f-21",
+      "legacyId": "F-21"
+    },
+    {
+      "heading": "F-22",
+      "subject": "ネットワーク機器の一覧",
+      "path": "docs/facts/network/inventory.md#f-22",
+      "legacyId": "F-22"
+    },
+    {
+      "heading": "F-23",
+      "subject": "IX3315",
+      "path": "docs/facts/network/ix3315.md#f-23",
+      "legacyId": "F-23"
+    },
+    {
+      "heading": "F-24",
+      "subject": "PowerEdge T110 II",
+      "path": "docs/facts/hosts/poweredge-t110-ii.md#f-24",
+      "legacyId": "F-24"
+    },
+    {
+      "heading": "F-25",
+      "subject": "OptiPlex 8100",
+      "path": "docs/facts/hosts/optiplex-8100.md#f-25",
+      "legacyId": "F-25"
+    },
+    {
+      "heading": "F-26",
+      "subject": "IX3315",
+      "path": "docs/facts/network/ix3315.md#f-26",
+      "legacyId": "F-26"
+    },
+    {
+      "heading": "F-27",
+      "subject": "Hyper-V 用 PC",
+      "path": "docs/facts/hosts/hyperv-pc.md#f-27",
+      "legacyId": "F-27"
+    },
+    {
+      "heading": "F-28",
+      "subject": "Hyper-V 用 PC",
+      "path": "docs/facts/hosts/hyperv-pc.md#f-28",
+      "legacyId": "F-28"
+    },
+    {
+      "heading": "F-29",
+      "subject": "Hyper-V 用 PC",
+      "path": "docs/facts/hosts/hyperv-pc.md#f-29",
+      "legacyId": "F-29"
+    },
+    {
+      "heading": "F-30",
+      "subject": "提供ホスト",
+      "path": "docs/facts/hosts/provided-hosts.md#f-30",
+      "legacyId": "F-30"
+    },
+    {
+      "heading": "F-31",
+      "subject": "提供ホスト",
+      "path": "docs/facts/hosts/provided-hosts.md#f-31",
+      "legacyId": "F-31"
+    },
+    {
+      "heading": "F-32",
+      "subject": "Hyper-V 用 PC",
+      "path": "docs/facts/hosts/hyperv-pc.md#f-32",
+      "legacyId": "F-32"
+    },
+    {
+      "heading": "F-33",
+      "subject": "提供ホスト",
+      "path": "docs/facts/hosts/provided-hosts.md#f-33",
+      "legacyId": "F-33"
+    },
+    {
+      "heading": "F-34",
+      "subject": "提供ホスト",
+      "path": "docs/facts/hosts/provided-hosts.md#f-34",
+      "legacyId": "F-34"
+    },
+    {
+      "heading": "F-35",
+      "subject": "Route 53",
+      "path": "docs/facts/dns/route53.md#f-35",
+      "legacyId": "F-35"
+    },
+    {
+      "heading": "F-36",
+      "subject": "提供ホスト",
+      "path": "docs/facts/hosts/provided-hosts.md#f-36",
+      "legacyId": "F-36"
+    }
+  ],
+  "decisions": [
+    {
+      "reference": "D-01",
+      "path": "docs/adr/d-01.md",
+      "legacyId": "D-01"
+    },
+    {
+      "reference": "D-02",
+      "path": "docs/adr/d-02.md",
+      "legacyId": "D-02"
+    },
+    {
+      "reference": "D-03",
+      "path": "docs/adr/d-03.md",
+      "legacyId": "D-03"
+    },
+    {
+      "reference": "D-07",
+      "path": "docs/adr/d-07.md",
+      "legacyId": "D-07"
+    },
+    {
+      "reference": "D-08",
+      "path": "docs/adr/d-08.md",
+      "legacyId": "D-08"
+    },
+    {
+      "reference": "D-09",
+      "path": "docs/adr/d-09.md",
+      "legacyId": "D-09"
+    },
+    {
+      "reference": "D-10",
+      "path": "docs/adr/d-10.md",
+      "legacyId": "D-10"
+    },
+    {
+      "reference": "D-11",
+      "path": "docs/adr/d-11.md",
+      "legacyId": "D-11"
+    },
+    {
+      "reference": "D-12",
+      "path": "docs/adr/d-12.md",
+      "legacyId": "D-12"
+    },
+    {
+      "reference": "D-14",
+      "path": "docs/adr/d-14.md",
+      "legacyId": "D-14"
+    },
+    {
+      "reference": "D-15",
+      "path": "docs/adr/d-15.md",
+      "legacyId": "D-15"
+    },
+    {
+      "reference": "D-16",
+      "path": "docs/adr/d-16.md",
+      "legacyId": "D-16"
+    },
+    {
+      "reference": "D-17",
+      "path": "docs/adr/d-17.md",
+      "legacyId": "D-17"
+    },
+    {
+      "reference": "D-18",
+      "path": "docs/adr/d-18.md",
+      "legacyId": "D-18"
+    },
+    {
+      "reference": "D-19",
+      "path": "docs/adr/d-19.md",
+      "legacyId": "D-19"
+    },
+    {
+      "reference": "D-20",
+      "path": "docs/adr/d-20.md",
+      "legacyId": "D-20"
+    },
+    {
+      "reference": "D-21",
+      "path": "docs/adr/d-21.md",
+      "legacyId": "D-21"
+    },
+    {
+      "reference": "D-22",
+      "path": "docs/adr/d-22.md",
+      "legacyId": "D-22"
+    },
+    {
+      "reference": "D-23",
+      "path": "docs/adr/d-23.md",
+      "legacyId": "D-23"
+    },
+    {
+      "reference": "D-24",
+      "path": "docs/adr/d-24.md",
+      "legacyId": "D-24"
+    },
+    {
+      "reference": "D-25",
+      "path": "docs/adr/d-25.md",
+      "legacyId": "D-25"
+    },
+    {
+      "reference": "D-28",
+      "path": "docs/adr/d-28.md",
+      "legacyId": "D-28"
+    },
+    {
+      "reference": "D-30",
+      "path": "docs/adr/d-30.md",
+      "legacyId": "D-30"
+    },
+    {
+      "reference": "D-31",
+      "path": "docs/adr/d-31.md",
+      "legacyId": "D-31"
+    },
+    {
+      "reference": "D-33",
+      "path": "docs/adr/d-33.md",
+      "legacyId": "D-33"
+    },
+    {
+      "reference": "D-34",
+      "path": "docs/adr/d-34.md",
+      "legacyId": "D-34"
+    },
+    {
+      "reference": "D-35",
+      "path": "docs/adr/d-35.md",
+      "legacyId": "D-35"
+    },
+    {
+      "reference": "D-36",
+      "path": "docs/adr/d-36.md",
+      "legacyId": "D-36"
+    },
+    {
+      "reference": "D-37",
+      "path": "docs/adr/d-37.md",
+      "legacyId": "D-37"
+    },
+    {
+      "reference": "D-38",
+      "path": "docs/adr/d-38.md",
+      "legacyId": "D-38"
+    },
+    {
+      "reference": "D-39",
+      "path": "docs/adr/d-39.md",
+      "legacyId": "D-39"
+    },
+    {
+      "reference": "D-40",
+      "path": "docs/adr/d-40.md",
+      "legacyId": "D-40"
+    },
+    {
+      "reference": "D-41",
+      "path": "docs/adr/d-41.md",
+      "legacyId": "D-41"
+    },
+    {
+      "reference": "D-42",
+      "path": "docs/adr/d-42.md",
+      "legacyId": "D-42"
+    },
+    {
+      "reference": "D-43",
+      "path": "docs/adr/d-43.md",
+      "legacyId": "D-43"
+    },
+    {
+      "reference": "D-44",
+      "path": "docs/adr/d-44.md",
+      "legacyId": "D-44"
+    },
+    {
+      "reference": "D-45",
+      "path": "docs/adr/d-45.md",
+      "legacyId": "D-45"
+    },
+    {
+      "reference": "D-46",
+      "path": "docs/adr/d-46.md",
+      "legacyId": "D-46"
+    },
+    {
+      "reference": "D-47",
+      "path": "docs/adr/d-47.md",
+      "legacyId": "D-47"
+    },
+    {
+      "reference": "D-48",
+      "path": "docs/adr/d-48.md",
+      "legacyId": "D-48"
+    },
+    {
+      "reference": "D-49",
+      "path": "docs/adr/d-49.md",
+      "legacyId": "D-49"
+    },
+    {
+      "reference": "D-50",
+      "path": "docs/adr/d-50.md",
+      "legacyId": "D-50"
+    },
+    {
+      "reference": "D-51",
+      "path": "docs/adr/d-51.md",
+      "legacyId": "D-51"
+    },
+    {
+      "reference": "D-52",
+      "path": "docs/adr/d-52.md",
+      "legacyId": "D-52"
+    },
+    {
+      "reference": "D-53",
+      "path": "docs/adr/d-53.md",
+      "legacyId": "D-53"
+    },
+    {
+      "reference": "D-54",
+      "path": "docs/adr/d-54.md",
+      "legacyId": "D-54"
+    },
+    {
+      "reference": "D-55",
+      "path": "docs/adr/d-55.md",
+      "legacyId": "D-55"
+    },
+    {
+      "reference": "D-56",
+      "path": "docs/adr/d-56.md",
+      "legacyId": "D-56"
+    },
+    {
+      "reference": "D-57",
+      "path": "docs/adr/d-57.md",
+      "legacyId": "D-57"
+    },
+    {
+      "reference": "D-58",
+      "path": "docs/adr/d-58.md",
+      "legacyId": "D-58"
+    },
+    {
+      "reference": "D-59",
+      "path": "docs/adr/d-59.md",
+      "legacyId": "D-59"
+    },
+    {
+      "reference": "D-60",
+      "path": "docs/adr/d-60.md",
+      "legacyId": "D-60"
+    },
+    {
+      "reference": "D-61",
+      "path": "docs/adr/d-61.md",
+      "legacyId": "D-61"
+    },
+    {
+      "reference": "D-62",
+      "path": "docs/adr/d-62.md",
+      "legacyId": "D-62"
+    },
+    {
+      "reference": "D-63",
+      "path": "docs/adr/d-63.md",
+      "legacyId": "D-63"
+    },
+    {
+      "reference": "D-64",
+      "path": "docs/adr/d-64.md",
+      "legacyId": "D-64"
+    },
+    {
+      "reference": "D-65",
+      "path": "docs/adr/d-65.md",
+      "legacyId": "D-65"
+    },
+    {
+      "reference": "D-66",
+      "path": "docs/adr/d-66.md",
+      "legacyId": "D-66"
+    },
+    {
+      "reference": "D-67",
+      "path": "docs/adr/d-67.md",
+      "legacyId": "D-67"
+    },
+    {
+      "reference": "D-68",
+      "path": "docs/adr/d-68.md",
+      "legacyId": "D-68"
+    },
+    {
+      "reference": "D-69",
+      "path": "docs/adr/d-69.md",
+      "legacyId": "D-69"
+    },
+    {
+      "reference": "D-70",
+      "path": "docs/adr/d-70.md",
+      "legacyId": "D-70"
+    },
+    {
+      "reference": "D-71",
+      "path": "docs/adr/d-71.md",
+      "legacyId": "D-71"
+    },
+    {
+      "reference": "D-72",
+      "path": "docs/adr/d-72.md",
+      "legacyId": "D-72"
+    },
+    {
+      "reference": "D-73",
+      "path": "docs/adr/d-73.md",
+      "legacyId": "D-73"
+    },
+    {
+      "reference": "D-74",
+      "path": "docs/adr/d-74.md",
+      "legacyId": "D-74"
+    },
+    {
+      "reference": "D-75",
+      "path": "docs/adr/d-75.md",
+      "legacyId": "D-75"
+    },
+    {
+      "reference": "D-76",
+      "path": "docs/adr/d-76.md",
+      "legacyId": "D-76"
+    },
+    {
+      "reference": "D-77",
+      "path": "docs/adr/d-77.md",
+      "legacyId": "D-77"
+    },
+    {
+      "reference": "D-78",
+      "path": "docs/adr/d-78.md",
+      "legacyId": "D-78"
+    },
+    {
+      "reference": "D-79",
+      "path": "docs/adr/d-79.md",
+      "legacyId": "D-79"
+    },
+    {
+      "reference": "D-80",
+      "path": "docs/adr/d-80.md",
+      "legacyId": "D-80"
+    },
+    {
+      "reference": "D-81",
+      "path": "docs/adr/d-81.md",
+      "legacyId": "D-81"
+    },
+    {
+      "reference": "D-82",
+      "path": "docs/adr/d-82.md",
+      "legacyId": "D-82"
+    },
+    {
+      "reference": "D-83",
+      "path": "docs/adr/d-83.md",
+      "legacyId": "D-83"
+    },
+    {
+      "reference": "D-84",
+      "path": "docs/adr/d-84.md",
+      "legacyId": "D-84"
+    },
+    {
+      "reference": "D-85",
+      "path": "docs/adr/d-85.md",
+      "legacyId": "D-85"
+    },
+    {
+      "reference": "D-86",
+      "path": "docs/adr/d-86.md",
+      "legacyId": "D-86"
+    },
+    {
+      "reference": "D-87",
+      "path": "docs/adr/d-87.md",
+      "legacyId": "D-87"
+    },
+    {
+      "reference": "D-88",
+      "path": "docs/adr/d-88.md",
+      "legacyId": "D-88"
+    },
+    {
+      "reference": "D-89",
+      "path": "docs/adr/d-89.md",
+      "legacyId": "D-89"
+    },
+    {
+      "reference": "D-90",
+      "path": "docs/adr/d-90.md",
+      "legacyId": "D-90"
+    }
+  ],
+  "legacyQuestionIssues": [
+    {
+      "legacyId": "Q-06",
+      "issueNumber": 21,
+      "url": "https://github.com/Pepper-Steak/PeppeSteak/issues/21"
+    },
+    {
+      "legacyId": "Q-07",
+      "issueNumber": 22,
+      "url": "https://github.com/Pepper-Steak/PeppeSteak/issues/22"
+    },
+    {
+      "legacyId": "Q-08",
+      "issueNumber": 23,
+      "url": "https://github.com/Pepper-Steak/PeppeSteak/issues/23"
+    },
+    {
+      "legacyId": "Q-09",
+      "issueNumber": 24,
+      "url": "https://github.com/Pepper-Steak/PeppeSteak/issues/24"
+    },
+    {
+      "legacyId": "Q-10",
+      "issueNumber": 26,
+      "url": "https://github.com/Pepper-Steak/PeppeSteak/issues/26"
+    },
+    {
+      "legacyId": "Q-11",
+      "issueNumber": 27,
+      "url": "https://github.com/Pepper-Steak/PeppeSteak/issues/27"
+    },
+    {
+      "legacyId": "Q-14",
+      "issueNumber": 28,
+      "url": "https://github.com/Pepper-Steak/PeppeSteak/issues/28"
+    },
+    {
+      "legacyId": "Q-15",
+      "issueNumber": 34,
+      "url": "https://github.com/Pepper-Steak/PeppeSteak/issues/34"
+    },
+    {
+      "legacyId": "Q-16",
+      "issueNumber": 25,
+      "url": "https://github.com/Pepper-Steak/PeppeSteak/issues/25"
+    },
+    {
+      "legacyId": "Q-18",
+      "issueNumber": 29,
+      "url": "https://github.com/Pepper-Steak/PeppeSteak/issues/29"
+    },
+    {
+      "legacyId": "Q-19",
+      "issueNumber": 30,
+      "url": "https://github.com/Pepper-Steak/PeppeSteak/issues/30"
+    },
+    {
+      "legacyId": "Q-20",
+      "issueNumber": 31,
+      "url": "https://github.com/Pepper-Steak/PeppeSteak/issues/31"
+    },
+    {
+      "legacyId": "Q-21",
+      "issueNumber": 32,
+      "url": "https://github.com/Pepper-Steak/PeppeSteak/issues/32"
+    },
+    {
+      "legacyId": "Q-22",
+      "issueNumber": 33,
+      "url": "https://github.com/Pepper-Steak/PeppeSteak/issues/33"
+    },
+    {
+      "legacyId": "Q-23",
+      "issueNumber": 35,
+      "url": "https://github.com/Pepper-Steak/PeppeSteak/issues/35"
+    },
+    {
+      "legacyId": "Q-24",
+      "issueNumber": 36,
+      "url": "https://github.com/Pepper-Steak/PeppeSteak/issues/36"
+    },
+    {
+      "legacyId": "Q-25",
+      "issueNumber": 37,
+      "url": "https://github.com/Pepper-Steak/PeppeSteak/issues/37"
+    },
+    {
+      "legacyId": "Q-26",
+      "issueNumber": 38,
+      "url": "https://github.com/Pepper-Steak/PeppeSteak/issues/38"
+    },
+    {
+      "legacyId": "Q-27",
+      "issueNumber": 39,
+      "url": "https://github.com/Pepper-Steak/PeppeSteak/issues/39"
+    },
+    {
+      "legacyId": "Q-28",
+      "issueNumber": 40,
+      "url": "https://github.com/Pepper-Steak/PeppeSteak/issues/40"
+    },
+    {
+      "legacyId": "Q-29",
+      "issueNumber": 41,
+      "url": "https://github.com/Pepper-Steak/PeppeSteak/issues/41"
+    },
+    {
+      "legacyId": "Q-30",
+      "issueNumber": 42,
+      "url": "https://github.com/Pepper-Steak/PeppeSteak/issues/42"
+    },
+    {
+      "legacyId": "Q-31",
+      "issueNumber": 43,
+      "url": "https://github.com/Pepper-Steak/PeppeSteak/issues/43"
+    },
+    {
+      "legacyId": "Q-32",
+      "issueNumber": 44,
+      "url": "https://github.com/Pepper-Steak/PeppeSteak/issues/44"
+    },
+    {
+      "legacyId": "Q-33",
+      "issueNumber": 45,
+      "url": "https://github.com/Pepper-Steak/PeppeSteak/issues/45"
+    }
+  ]
+}

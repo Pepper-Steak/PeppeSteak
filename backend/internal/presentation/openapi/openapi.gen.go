@@ -353,11 +353,11 @@ type Connection struct {
 	InstanceHostKeyFingerprint *string `json:"instanceHostKeyFingerprint"`
 	InstanceUser               string  `json:"instanceUser"`
 
-	// Status preparing は接続情報の準備中。ready は踏み台と VM の fingerprint が両方取得済み。host_key_unknown は VM の接続情報が利用可能だが VM fingerprint を未受信で instanceHostKeyFingerprint が null の状態。未受信時の接続可否は Q-21 に従う。
+	// Status preparing は接続情報の準備中。ready は踏み台と VM の fingerprint が両方取得済み。host_key_unknown は VM の接続情報が利用可能だが VM fingerprint を未受信で instanceHostKeyFingerprint が null の状態。未受信時の接続可否は
 	Status ConnectionStatus `json:"status"`
 }
 
-// ConnectionStatus preparing は接続情報の準備中。ready は踏み台と VM の fingerprint が両方取得済み。host_key_unknown は VM の接続情報が利用可能だが VM fingerprint を未受信で instanceHostKeyFingerprint が null の状態。未受信時の接続可否は Q-21 に従う。
+// ConnectionStatus preparing は接続情報の準備中。ready は踏み台と VM の fingerprint が両方取得済み。host_key_unknown は VM の接続情報が利用可能だが VM fingerprint を未受信で instanceHostKeyFingerprint が null の状態。未受信時の接続可否は
 type ConnectionStatus string
 
 // CreateEndpointRequest defines model for CreateEndpointRequest.
