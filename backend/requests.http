@@ -61,7 +61,7 @@ Cookie: __Host-session={{ownerSession}}
 GET {{baseUrl}}/api/v1/admin/lendings/{{lendingId}}
 Cookie: __Host-session={{ownerSession}}
 
-### 一時停止。202 + pending Operation、Location は /api/v1/operations/{id}。
+### 一時停止。202 + pending Operation。取得APIが利用可能になるまでLocationは返さない。
 # 同じキー・対象・操作で再送すると同じ応答になる。
 POST {{baseUrl}}/api/v1/admin/lendings/{{lendingId}}/pause
 Cookie: __Host-session={{ownerSession}}

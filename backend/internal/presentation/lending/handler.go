@@ -3,7 +3,6 @@ package lending
 
 import (
 	"context"
-	"net/url"
 
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
@@ -109,7 +108,7 @@ func (h *Handler) AdminCreateLending(
 	return openapi.AdminCreateLending201JSONResponse(toLending(&view)), nil
 }
 
-// AdminPauseLending は一時停止の受付と Location を 202 で返す。
+// AdminPauseLending は一時停止の受付を 202 で返す。
 func (h *Handler) AdminPauseLending(
 	ctx context.Context,
 	request openapi.AdminPauseLendingRequestObject,
@@ -122,7 +121,7 @@ func (h *Handler) AdminPauseLending(
 	return openapi.AdminPauseLending202JSONResponse{AcceptedJSONResponse: accepted}, nil
 }
 
-// AdminResumeLending は再開の受付と Location を 202 で返す。
+// AdminResumeLending は再開の受付を 202 で返す。
 func (h *Handler) AdminResumeLending(
 	ctx context.Context,
 	request openapi.AdminResumeLendingRequestObject,
@@ -135,7 +134,7 @@ func (h *Handler) AdminResumeLending(
 	return openapi.AdminResumeLending202JSONResponse{AcceptedJSONResponse: accepted}, nil
 }
 
-// AdminTerminateLending は終了の受付と Location を 202 で返す。
+// AdminTerminateLending は終了の受付を 202 で返す。
 func (h *Handler) AdminTerminateLending(
 	ctx context.Context,
 	request openapi.AdminTerminateLendingRequestObject,
@@ -176,10 +175,9 @@ func (h *Handler) change(
 		return openapi.AcceptedJSONResponse{}, err
 	}
 
-	location := "/api/v1/operations/" + url.PathEscape(view.ID)
-
 	return openapi.AcceptedJSONResponse{
-		Headers: openapi.AcceptedResponseHeaders{Location: &location},
+		// Operation 取得 API が利用可能になるまで Location は返さない。
+		Headers: openapi.AcceptedResponseHeaders{Location: nil},
 		Body: openapi.Operation{
 			Id: view.ID, Kind: openapi.OperationKind(view.Kind), TargetId: &view.TargetID,
 			Status: openapi.OperationStatus(view.Status), CreatedAt: view.CreatedAt,
