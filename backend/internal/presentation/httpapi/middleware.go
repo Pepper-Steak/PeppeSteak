@@ -162,7 +162,7 @@ func authenticate(
 				return
 			}
 
-			principal, err := authenticator.Authenticate(r.Context(), cookie.Value)
+			ctx, err := authenticateSession(r.Context(), r.URL.Path, authenticator, cookie.Value)
 			if err != nil {
 				logAuthenticationFailure(r, logger, err)
 				handleResponseError(logger)(w, r, err)
@@ -170,7 +170,7 @@ func authenticate(
 				return
 			}
 
-			next.ServeHTTP(w, r.WithContext(identity.WithPrincipal(r.Context(), principal)))
+			next.ServeHTTP(w, r.WithContext(ctx))
 		})
 	}
 }
