@@ -33,10 +33,11 @@ Backend、Worker、Frontend、E2E の全体を DDD に沿って実装する（D-
 - Operation は application が永続化する処理の記録として扱い、業務上の状態とは区別する。
 - domain は記録しない。application は注入した `*slog.Logger` を使い、監査の記録は port を通して保存する（D-76）。
 - Proxmox の VMID、Caddy の route ID などは adapter の側で対応を保持する。
-- 外部の認証の結果は、adapter が外部 ID の Value Object に変換して渡す。User と外部 ID の紐付けは「登録されたアカウントだけがログインできる」という業務の規則なので、identity の domain で守る（D-59）。Workspace のドメインと GitHub の Org の確かめ方は IdP に固有なので、adapter が外部のグループの Value Object と所属を確かめた時刻に変換して渡す。domain は組織と外部のグループの対応と、所属の経路ごとの有効性を守り、IdP を知らない（D-78、D-80）。組織の承認で付ける貸出は、identity から lending の公開した契約を process manager 経由で呼んで作る。
+- 外部の認証の結果は、adapter が外部 ID の Value Object に変換して渡す。User と外部 ID の紐付けは「登録されたアカウントだけがログインできる」という業務の規則なので、identity の domain で守る（D-59）。Workspace のドメインと GitHub の Org の確かめ方は IdP に固有なので、adapter が外部のグループの Value Object と所属を確かめた時刻に変換して渡す。domain は組織と外部のグループの対応と、所属の経路ごとの有効性を守り、IdP を知らない（D-78、D-80）。組織の承認は identity だけを変える。貸出は lending が作り、借り手が承認済みかを identity の公開した契約で確かめる。
 - 集約どうしは型付きの ID で参照する。別のコンテキストの Entity を埋め込んだり、別のコンテキストの repository を直接操作したりしない。
 - UserID、InvitationID、OrganizationID、LendingID、InstanceID、HostID、ReservationID、EndpointID、OperationID は取り違えられない型にする。PublicName は正規化した名前そのものを ID とする。
 - 借り手は、UserID か OrganizationID のどちらか一方を持つ型で表し、貸出・割当台帳・Instance はこの型で借り手を参照する。
+- UserID と OrganizationID は、種別の接頭辞と乱数から作り、2つを通して一意にする。API のパスは借り手を ID だけで指すので、重なると借り手が1つに決まらない（[ADR](../adr/2026-11-20-borrower-scoped-api.md)）。
 - 資源量、割当上限、期限、公開名、ポート、IP アドレスは Value Object とし、単位・範囲・正規化を生成時に検証する。
 
 ## 各層の責任
