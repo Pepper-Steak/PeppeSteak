@@ -23,12 +23,12 @@ func NewServer(identity *identityhandler.Handler, lending *lendinghandler.Handle
 	return Server{Unimplemented: openapi.Unimplemented{}, identity: identity, lending: lending}
 }
 
-// GetMyLending forwards to the lending handler.
-func (s Server) GetMyLending(
+// GetBorrowerLending forwards to the lending handler.
+func (s Server) GetBorrowerLending(
 	ctx context.Context,
-	request openapi.GetMyLendingRequestObject,
-) (openapi.GetMyLendingResponseObject, error) {
-	return s.lending.GetMyLending(ctx, request)
+	request openapi.GetBorrowerLendingRequestObject,
+) (openapi.GetBorrowerLendingResponseObject, error) {
+	return s.lending.GetBorrowerLending(ctx, request)
 }
 
 // AdminListLendings forwards to the lending handler.

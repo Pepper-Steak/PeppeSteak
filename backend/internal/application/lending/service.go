@@ -3,7 +3,6 @@ package lending
 import (
 	"context"
 	"errors"
-	"slices"
 
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
@@ -32,41 +31,44 @@ func NewService(
 	return &Service{store: store, access: access, clock: clock, ids: ids, audit: audit}
 }
 
-// GetMine は本人と有効な所属組織の未終了貸出を返す。期限切れも照会対象になる。
-func (s *Service) GetMine(ctx context.Context, caller identity.Principal) (View, error) {
+// GetForBorrower は呼び出し元が操作できる借り手の未終了貸出を返す。期限切れも照会対象になる。
+// 本人でも所属の有効な組織でもない借り手は、存在しない場合と同じ NotFound にする。
+func (s *Service) GetForBorrower(
+	ctx context.Context,
+	caller identity.Principal,
+	borrowerID string,
+) (View, error) {
 	var result View
-	var organizations []string
+	var reference identity.BorrowerReference
 
 	prepare := func() error {
 		var err error
 
-		organizations, err = s.access.ActiveOrganizationIDs(ctx, caller.UserID, s.clock.Now())
+		reference, err = s.access.ActingBorrower(ctx, caller.UserID, borrowerID, s.clock.Now())
 
 		return err
 	}
 
 	err := s.transactPrepared(ctx, caller, "", prepare, func(tx Transaction) error {
+		borrower, err := toBorrower(reference)
+		if err != nil {
+			return err
+		}
+
 		lendings, err := tx.List(ctx)
 		if err != nil {
 			return err
 		}
 
-		matches := accessibleLendings(lendings, caller.UserID, organizations)
+		for _, lending := range lendings {
+			if lending.Borrower() == borrower && lending.Status() != domain.Terminated {
+				result, err = readView(ctx, tx, lending)
 
-		switch len(matches) {
-		case 0:
-			return domain.ErrNotFound
-		case 1:
-			result, err = readView(ctx, tx, matches[0])
-
-			return err
-		default:
-			return apperror.New(
-				apperror.KindConflict,
-				"lending.multiple_matches",
-				"more than one unfinished lending is accessible",
-			)
+				return err
+			}
 		}
+
+		return domain.ErrNotFound
 	})
 	if err != nil {
 		return View{}, toError(err)
@@ -200,27 +202,6 @@ func (s *Service) authorize(
 	}
 
 	return nil
-}
-
-func accessibleLendings(
-	lendings []domain.Lending,
-	userID string,
-	organizations []string,
-) []domain.Lending {
-	matches := make([]domain.Lending, 0)
-
-	for _, lending := range lendings {
-		borrower := lending.Borrower()
-		own := borrower.UserID() != "" && string(borrower.UserID()) == userID
-
-		member := borrower.OrganizationID() != "" &&
-			slices.Contains(organizations, string(borrower.OrganizationID()))
-		if lending.Status() != domain.Terminated && (own || member) {
-			matches = append(matches, lending)
-		}
-	}
-
-	return matches
 }
 
 func (s *Service) record(

@@ -18,7 +18,7 @@ func TestHandlerRequiresPrincipalAndConnectedService(t *testing.T) {
 
 	for _, call := range []func(context.Context) error{
 		func(ctx context.Context) error {
-			_, err := handler.GetMyLending(ctx, openapi.GetMyLendingRequestObject{})
+			_, err := handler.GetBorrowerLending(ctx, openapi.GetBorrowerLendingRequestObject{})
 
 			return err
 		},

@@ -5,8 +5,16 @@ import (
 	"time"
 )
 
-// BorrowerReference は identity が解決した個人または承認済み組織への参照。
-// どちらか一方だけを設定する。API の borrowerId は両者を通して一意に解決する。
+// 借り手の種別。API と application の DTO で同じ表記を使う。
+const (
+	// BorrowerKindUser は個人（1人の利用者）の借り手を表す。
+	BorrowerKindUser = "user"
+	// BorrowerKindOrganization は組織の借り手を表す。
+	BorrowerKindOrganization = "organization"
+)
+
+// BorrowerReference は個人または承認済み組織への参照。
+// どちらか一方だけを設定する。
 type BorrowerReference struct {
 	UserID         string
 	OrganizationID string
@@ -19,8 +27,13 @@ type BorrowerReference struct {
 type LendingAccess interface {
 	// GetMe は存在しない利用者に apperror.Unauthenticated を返す。
 	GetMe(ctx context.Context, caller Principal) (MeView, error)
-	// ResolveBorrower は登録済み個人か承認済み組織を返す。不明・未承認は NotFound。
-	ResolveBorrower(ctx context.Context, id string) (BorrowerReference, error)
-	// ActiveOrganizationIDs は now 時点で有効な所属だけを返す（D-78、D-80）。
-	ActiveOrganizationIDs(ctx context.Context, userID string, now time.Time) ([]string, error)
+	// VerifyBorrower は登録済み個人か承認済み組織であることを確かめる。不明・未承認は NotFound。
+	VerifyBorrower(ctx context.Context, borrower BorrowerReference) error
+	// ActingBorrower は userID が borrowerID の借り手として操作できるときに参照を返す。
+	// 本人か、now 時点で所属が有効な組織に限る（D-78、D-80）。それ以外は NotFound。
+	ActingBorrower(
+		ctx context.Context,
+		userID, borrowerID string,
+		now time.Time,
+	) (BorrowerReference, error)
 }

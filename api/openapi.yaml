@@ -31,7 +31,10 @@ paths:
     get:
       tags: [auth]
       operationId: getMe
-      summary: ログイン中の利用者
+      summary: ログイン中の利用者と、借り手として操作できる対象
+      description: |
+        `borrowers` は本人と、所属が有効な組織を返す。画面はここから持ち主の切り替えの候補を作り、
+        選んだ項目の `id` を `/borrowers/{borrowerId}/...` に使う。貸出がない借り手も含む。
       responses:
         default:
           $ref: "#/components/responses/DefaultProblem"
@@ -61,7 +64,7 @@ paths:
       operationId: acceptInvitation
       summary: 招待を受け入れてログイン中の外部 ID を紐付ける
       description: |
-        招待リンクを開いた利用者が IdP でログインした後に呼び出す。
+        招待リンクを開いた利用者が IdP でログインした後に呼び出す。組織への招待なら、その組織に加わる。
         発行元（iss）と主体（sub）、表示名は、認証済みセッションの検証結果からサーバーが取得する。
         リクエストで外部 ID を指定しない。招待トークンは一度だけ使え、発行から72時間で失効する。
       requestBody:
@@ -150,12 +153,16 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/Conflict"
-  /me/lending:
+  /borrowers/{borrowerId}/lending:
+    parameters:
+      - $ref: "#/components/parameters/BorrowerId"
     get:
       tags: [lending]
-      operationId: getMyLending
-      summary: 自分の貸出（上限・使用量・期限）
-      description: 本人と現在有効な所属組織の未終了貸出を対象とする。期限切れ・一時停止・終了処理中も含む。0件は404、1件は200、複数件は409を返す。
+      operationId: getBorrowerLending
+      summary: 借り手の貸出（上限・使用量・期限）
+      description: |
+        借り手の未終了の貸出を返す。期限切れ・一時停止・終了処理中も含む。借り手ごとに同時に有効な貸出は1つ（D-10）。
+        操作できない借り手は 404 `borrower.not_found`、未終了の貸出がなければ 404 `lending.not_found`。
       responses:
         default:
           $ref: "#/components/responses/DefaultProblem"
@@ -169,8 +176,6 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           $ref: "#/components/responses/NotFound"
-        "409":
-          $ref: "#/components/responses/Conflict"
   /catalog/templates:
     get:
       tags: [compute]
@@ -207,11 +212,13 @@ paths:
                 $ref: "#/components/schemas/SizeList"
         "401":
           $ref: "#/components/responses/Unauthorized"
-  /instances:
+  /borrowers/{borrowerId}/instances:
+    parameters:
+      - $ref: "#/components/parameters/BorrowerId"
     get:
       tags: [compute]
       operationId: listInstances
-      summary: 自分の VM の一覧
+      summary: 借り手の VM の一覧
       responses:
         default:
           $ref: "#/components/responses/DefaultProblem"
@@ -223,10 +230,16 @@ paths:
                 $ref: "#/components/schemas/InstanceList"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
     post:
       tags: [compute]
       operationId: createInstance
-      summary: VM を作成する（非同期）
+      summary: 借り手の貸出に VM を作成する（非同期）
+      description: |
+        パスの借り手の貸出の上限から資源を予約し、`lifecycle` が `creating` の VM と Operation を返す。
+        VM に入れる SSH 公開鍵は要求で指定しない。個人の借り手なら本人、組織ならその時点で所属が有効なメンバー全員の、登録済みの鍵を入れる（D-81）。
+        貸出が有効でない、上限か提供ホストの容量を超える場合は 409。
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
@@ -244,6 +257,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/Conflict"
         "422":
@@ -268,10 +283,48 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           $ref: "#/components/responses/NotFound"
+    patch:
+      tags: [compute]
+      operationId: updateInstance
+      summary: VM の鍵の照会のオン・オフを切り替える
+      description: |
+        鍵の照会（D-81）を切り替える。管理 DB だけを変え、外部製品を変えないので同期で行う。
+        オフにすると、VM 向けの受付口はその VM に何も返さなくなる。作成時に入れた鍵は VM に残る。
+        貸出が有効でない場合と、`lifecycle` が `deleting` の場合は 409。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateInstanceRequest"
+      responses:
+        default:
+          $ref: "#/components/responses/DefaultProblem"
+        "200":
+          description: 変更後の VM
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Instance"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
     delete:
       tags: [compute]
       operationId: deleteInstance
       summary: VM を削除する（非同期）
+      description: |
+        `lifecycle` を `deleting` にして Operation を返す。削除を確認すると、VM は一覧と詳細から消える。
+        作成が途中で止まった VM（`creating`）も削除できる。公開サービスの扱いと、ディスク・容量を解放する条件は #29。
       x-open-question: "#29"
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
@@ -295,6 +348,9 @@ paths:
       tags: [compute]
       operationId: startInstance
       summary: VM を起動する（非同期）
+      description: |
+        希望する状態を `running` にして Operation を返す。
+        `lifecycle` が `ready` でない、進行中の Operation がある、貸出が有効でない場合は 409。
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
       responses:
@@ -317,6 +373,9 @@ paths:
       tags: [compute]
       operationId: stopInstance
       summary: VM を停止する（非同期）
+      description: |
+        希望する状態を `stopped` にして Operation を返す。
+        `lifecycle` が `ready` でない、進行中の Operation がある、貸出が有効でない場合は 409。
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
       responses:
@@ -353,11 +412,13 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           $ref: "#/components/responses/NotFound"
-  /public-names:
+  /borrowers/{borrowerId}/public-names:
+    parameters:
+      - $ref: "#/components/parameters/BorrowerId"
     get:
       tags: [publication]
       operationId: listPublicNames
-      summary: 自分の公開名（使用中・保留）
+      summary: 借り手の公開名（使用中・保留）
       responses:
         default:
           $ref: "#/components/responses/DefaultProblem"
@@ -369,11 +430,15 @@ paths:
                 $ref: "#/components/schemas/PublicNameList"
         "401":
           $ref: "#/components/responses/Unauthorized"
-  /endpoints:
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /borrowers/{borrowerId}/endpoints:
+    parameters:
+      - $ref: "#/components/parameters/BorrowerId"
     get:
       tags: [publication]
       operationId: listEndpoints
-      summary: 自分の公開サービスの一覧
+      summary: 借り手の公開サービスの一覧
       responses:
         default:
           $ref: "#/components/responses/DefaultProblem"
@@ -385,10 +450,13 @@ paths:
                 $ref: "#/components/schemas/EndpointList"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
     post:
       tags: [publication]
       operationId: createEndpoint
-      summary: Web 公開を登録する（非同期）
+      summary: 借り手の VM に Web 公開を登録する（非同期）
+      description: 公開する VM と公開名は、パスの借り手のものに限る。
       x-open-question: "#30"
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
@@ -407,6 +475,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/Conflict"
         "422":
@@ -448,11 +518,16 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
-  /operations:
+  /borrowers/{borrowerId}/operations:
+    parameters:
+      - $ref: "#/components/parameters/BorrowerId"
     get:
       tags: [operation]
       operationId: listOperations
-      summary: 自分の操作履歴
+      summary: 借り手の操作履歴
+      description: |
+        借り手の貸出・VM・公開サービスを対象とする Operation を、新しい順に返す。
+        貸し手や Worker が始めたもの（一時停止、期限到来による終了など）も含む。
       responses:
         default:
           $ref: "#/components/responses/DefaultProblem"
@@ -464,6 +539,8 @@ paths:
                 $ref: "#/components/schemas/OperationList"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
   /operations/{operationId}:
     parameters:
       - $ref: "#/components/parameters/OperationId"
@@ -471,6 +548,9 @@ paths:
       tags: [operation]
       operationId: getOperation
       summary: 操作の進み具合
+      description: |
+        Operation の借り手として操作できる利用者と、貸し手に返す。
+        それ以外には、存在しない場合と同じ 404 `operation.not_found` を返す。
       responses:
         default:
           $ref: "#/components/responses/DefaultProblem"
@@ -490,7 +570,14 @@ paths:
     post:
       tags: [operation]
       operationId: retryOperation
-      summary: 失敗した操作を再試行する（非同期）
+      summary: 止まった操作を再試行する（非同期）
+      description: |
+        `failed` か `waiting_for_input` の Operation を、止まった段階から同じ Operation として再開する。
+        新しい Operation は作らず、応答は同じ ID の Operation。確認済みの段階はやり直さない。
+        それ以外の状態は 409 `operation.not_retryable`。
+        再試行できるのは、Operation の借り手として操作できる利用者と貸し手。貸し手は、要対応からどの借り手の Operation も再試行できる。
+        貸出を対象とする Operation（一時停止・再開・終了）は貸し手だけが再試行でき、貸し手でない利用者には 403 `auth.owner_required` を返す。
+        終了処理中・終了の貸出で接続や公開を戻す段階は進めず、Worker が `canceled` にする（PRD の貸出の終了）。
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
       responses:
@@ -508,6 +595,285 @@ paths:
           $ref: "#/components/responses/Conflict"
         "422":
           $ref: "#/components/responses/Unprocessable"
+  /organizations:
+    get:
+      tags: [identity]
+      operationId: listOrganizations
+      summary: 自分が所属する組織と、自分が申請中の組織
+      description: 所属が有効な組織と、自分が申請して承認を待っている組織を返す。貸し手は `/admin/organizations` を使う。
+      responses:
+        default:
+          $ref: "#/components/responses/DefaultProblem"
+        "200":
+          description: 組織の一覧
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrganizationList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    post:
+      tags: [identity]
+      operationId: applyOrganization
+      summary: 招待制の組織を申請する
+      description: |
+        名前・目的・Google のアカウントの扱いの希望を出して申請する（D-79）。申請した人が最初の組織の管理者になる（D-82）。
+        承認されるまで貸出も招待も使えない。申請は貸し手の要対応に出て、30日で自動で取り下げになる。
+        組織を作れない立場の利用者は 403 `organization.creation_not_allowed`、申請中の組織が既にあれば 409 `organization.application_exists`。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ApplyOrganizationRequest"
+      responses:
+        default:
+          $ref: "#/components/responses/DefaultProblem"
+        "201":
+          description: 申請した
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Organization"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+  /organizations/{organizationId}:
+    parameters:
+      - $ref: "#/components/parameters/OrganizationId"
+    get:
+      tags: [identity]
+      operationId: getOrganization
+      summary: 組織の詳細
+      description: 所属が有効なメンバー、申請した本人、貸し手に返す。それ以外は 404 `organization.not_found`。
+      responses:
+        default:
+          $ref: "#/components/responses/DefaultProblem"
+        "200":
+          description: 組織
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Organization"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    delete:
+      tags: [identity]
+      operationId: withdrawOrganizationApplication
+      summary: 承認前の申請を取り下げる
+      description: 申請した本人だけが行える。取り下げた申請は組織として残さず、監査の記録に残す（D-79）。承認済みの組織は 409 `organization.already_approved`。
+      responses:
+        default:
+          $ref: "#/components/responses/DefaultProblem"
+        "204":
+          description: 取り下げた
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /organizations/{organizationId}/members:
+    parameters:
+      - $ref: "#/components/parameters/OrganizationId"
+    get:
+      tags: [identity]
+      operationId: listOrganizationMembers
+      summary: 組織のメンバーと所属の経路
+      description: 所属が有効なメンバーと貸し手に返す。所属が切れたメンバーも、経路が残っている間は `active` を false にして返す。
+      responses:
+        default:
+          $ref: "#/components/responses/DefaultProblem"
+        "200":
+          description: メンバーの一覧
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrganizationMemberList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    post:
+      tags: [identity]
+      operationId: addOrganizationMember
+      summary: GitHub のアカウントを招待制の組織に加える
+      description: |
+        `GET /organizations/{organizationId}/github-users/{username}` で確かめた GitHub のアカウントを、数値の ID で加える（D-58）。
+        組織の管理者と貸し手が行える。それ以外のメンバーは 403 `organization.admin_required`。
+        承認前の組織は 409 `organization.not_approved`、GitHub の Org 連携の組織は 409 `organization.invitation_not_supported`。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AddOrganizationMemberRequest"
+      responses:
+        default:
+          $ref: "#/components/responses/DefaultProblem"
+        "201":
+          description: 加えた
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrganizationMember"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+  /organizations/{organizationId}/members/{userId}:
+    parameters:
+      - $ref: "#/components/parameters/OrganizationId"
+      - $ref: "#/components/parameters/UserId"
+    patch:
+      tags: [identity]
+      operationId: updateOrganizationMember
+      summary: 組織の管理者に指名する、または解除する
+      description: |
+        組織の管理者と貸し手が行える（D-82）。指名できるのは、組織を作れる立場のメンバーに限る（422 `organization.member_not_eligible`）。
+        最後の組織の管理者は解除できない（409 `organization.last_admin`）。貸し手は、組織の管理者がいなくなった組織の復旧に使う。
+        GitHub の Org 連携の組織は組織の管理者を持たない（409 `organization.admin_not_supported`）。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateOrganizationMemberRequest"
+      responses:
+        default:
+          $ref: "#/components/responses/DefaultProblem"
+        "200":
+          description: 変更後のメンバー
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrganizationMember"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+    delete:
+      tags: [identity]
+      operationId: removeOrganizationMember
+      summary: メンバーを組織から外す
+      description: |
+        組織の管理者と貸し手が行える。本人は自分を外して組織を抜けられる。
+        Workspace のドメインの経路で入った人は除外として記録し、ログインしても加えない（D-78）。
+        最後の組織の管理者は外せない（409 `organization.last_admin`）。
+        GitHub の Org の経路だけで入った人は GitHub の側で外す（409 `organization.member_managed_by_github`）。
+        GitHub の Org 連携の組織に招待の経路で残っている人は、貸し手だけが外せる（D-80）。
+      responses:
+        default:
+          $ref: "#/components/responses/DefaultProblem"
+        "204":
+          description: 外した
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /organizations/{organizationId}/invitations:
+    parameters:
+      - $ref: "#/components/parameters/OrganizationId"
+    post:
+      tags: [identity]
+      operationId: createOrganizationInvitation
+      summary: 招待制の組織への招待リンクを発行する
+      description: |
+        組織の管理者と貸し手が行える（D-58、D-82）。招待先の利用者は発行時に決まり、リンクは一度だけ使え、72時間で失効する。
+        受け取った人が `POST /invitations/accept` で受け入れると、組織に加わる。
+        承認前の組織と、組織の管理者がいない組織は 409。GitHub の Org 連携の組織は 409 `organization.invitation_not_supported`。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateUserInvitationRequest"
+      responses:
+        default:
+          $ref: "#/components/responses/DefaultProblem"
+        "201":
+          description: 招待リンクを発行した
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrganizationInvitation"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+  /organizations/{organizationId}/github-users/{username}:
+    parameters:
+      - $ref: "#/components/parameters/OrganizationId"
+      - name: username
+        in: path
+        required: true
+        description: GitHub のユーザー名。
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 39
+    get:
+      tags: [identity]
+      operationId: lookupGitHubUser
+      summary: GitHub のユーザー名から、加える相手を確かめる
+      description: |
+        組織の管理者と貸し手が行える。GitHub の `GET /users/{username}` を読み、数値の ID・表示名・アバターを返す（D-58）。
+        画面で相手を確かめてから、返した ID で `POST /organizations/{organizationId}/members` を呼ぶ。
+        見つからなければ 404 `github_user.not_found`。
+      responses:
+        default:
+          $ref: "#/components/responses/DefaultProblem"
+        "200":
+          description: GitHub のアカウント
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GitHubUser"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
   /admin/users:
     get:
       tags: [identity]
@@ -524,8 +890,8 @@ paths:
                 $ref: "#/components/schemas/UserList"
         "401":
           $ref: "#/components/responses/Unauthorized"
-        "404":
-          $ref: "#/components/responses/NotFound"
+        "403":
+          $ref: "#/components/responses/Forbidden"
     post:
       tags: [identity]
       operationId: adminCreateUserInvitation
@@ -549,8 +915,6 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/Conflict"
         "422":
@@ -615,13 +979,13 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/NotFound"
     post:
       tags: [lending]
       operationId: adminCreateLending
       summary: 借り手に上限と期限を設定して貸し出す（貸し手のみ）
-      description: 登録済みの個人または承認済み組織を借り手とし、未来の期限と上限を設定する。借り手に未終了貸出があれば409。貸出の作成は同期で行う。
+      description: |
+        登録済みの個人または承認済み組織を借り手とし、未来の期限と上限を設定する。貸出の作成は同期で行う。
+        借り手が存在しないか未承認なら 404 `borrower.not_found`、借り手に未終了の貸出があれば 409 `lending.already_exists`。
       requestBody:
         required: true
         content:
@@ -729,6 +1093,29 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+  /admin/lendings/{lendingId}/endpoints:
+    parameters:
+      - $ref: "#/components/parameters/LendingId"
+    get:
+      tags: [publication]
+      operationId: adminListLendingEndpoints
+      summary: 貸出の公開サービスの一覧（貸し手のみ）
+      description: 貸出の終了や一時停止の前に、失われる公開を示すために使う。
+      responses:
+        default:
+          $ref: "#/components/responses/DefaultProblem"
+        "200":
+          description: 公開サービスの一覧
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EndpointList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
   /admin/lendings/{lendingId}/pause:
     parameters:
       - $ref: "#/components/parameters/LendingId"
@@ -807,12 +1194,241 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "422":
           $ref: "#/components/responses/Unprocessable"
+  /admin/organizations:
+    get:
+      tags: [identity]
+      operationId: adminListOrganizations
+      summary: すべての組織と申請の一覧（貸し手のみ）
+      description: 承認を待つ申請と、組織ごとの人数を含む。
+      responses:
+        default:
+          $ref: "#/components/responses/DefaultProblem"
+        "200":
+          description: 組織の一覧
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrganizationList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+    post:
+      tags: [identity]
+      operationId: adminCreateGitHubOrganization
+      summary: GitHub の Org 連携の組織を作る（貸し手のみ）
+      description: |
+        GitHub App のインストール先（`GET /admin/github-installations`）から Org を選んで作る（D-80）。Org は数値の ID で連携する。
+        作っただけでは貸出は付かない。貸出は `POST /admin/lendings` で付け、付けるとすぐに Org を同期する。
+        その Org が別の組織に連携済みなら 409 `organization.github_org_already_linked`、インストール先になければ 422 `github_org.not_installed`。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateGitHubOrganizationRequest"
+      responses:
+        default:
+          $ref: "#/components/responses/DefaultProblem"
+        "201":
+          description: 作成した
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Organization"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+  /admin/organizations/{organizationId}:
+    parameters:
+      - $ref: "#/components/parameters/OrganizationId"
+    patch:
+      tags: [identity]
+      operationId: adminUpdateOrganization
+      summary: 招待制の組織の Google のアカウントの扱いを変える（貸し手のみ）
+      description: |
+        「招待した人だけ」か「Workspace 全体」とそのドメイン、「Workspace 全体」から入った人が組織を作れるかを変える（D-78）。
+        変更は既にいるメンバーにも及ぶ（D-79）。ドメインが別の組織で使われていれば 409 `organization.workspace_domain_already_linked`。
+        GitHub の Org 連携の組織は 409 `organization.workspace_not_supported`。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateOrganizationRequest"
+      responses:
+        default:
+          $ref: "#/components/responses/DefaultProblem"
+        "200":
+          description: 変更後の組織
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Organization"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+  /admin/organizations/{organizationId}/approve:
+    parameters:
+      - $ref: "#/components/parameters/OrganizationId"
+    post:
+      tags: [identity]
+      operationId: adminApproveOrganization
+      summary: 組織の申請を承認する（貸し手のみ）
+      description: |
+        Google のアカウントの扱いを決めて、申請中の組織を承認済みにする（D-78、D-79）。組織の状態と設定だけを変えるので同期で行う。
+        貸出は作らない。上限と期限は、続けて `POST /admin/lendings` で付ける貸出で決める。貸出が付くまで、組織は資源を使えない。
+        承認済みの組織は 409 `organization.already_approved`。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ApproveOrganizationRequest"
+      responses:
+        default:
+          $ref: "#/components/responses/DefaultProblem"
+        "200":
+          description: 承認した組織
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Organization"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+  /admin/organizations/{organizationId}/reject:
+    parameters:
+      - $ref: "#/components/parameters/OrganizationId"
+    post:
+      tags: [identity]
+      operationId: adminRejectOrganization
+      summary: 組織の申請を却下する（貸し手のみ）
+      description: 却下した申請は組織として残さず、監査の記録に残す（D-79）。承認済みの組織は 409 `organization.already_approved`。
+      responses:
+        default:
+          $ref: "#/components/responses/DefaultProblem"
+        "204":
+          description: 却下した
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /admin/organizations/{organizationId}/github-conversion:
+    parameters:
+      - $ref: "#/components/parameters/OrganizationId"
+    get:
+      tags: [identity]
+      operationId: adminPreviewGitHubConversion
+      summary: GitHub の Org 連携に変えたときに外れる人を確かめる（貸し手のみ）
+      description: 「Workspace 全体」から入った人は外れ、組織の管理者の役割と使っていない招待はなくなる（D-80）。何も変えない。
+      responses:
+        default:
+          $ref: "#/components/responses/DefaultProblem"
+        "200":
+          description: 変更で失われるもの
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GitHubConversionPreview"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+    post:
+      tags: [identity]
+      operationId: adminConvertOrganizationToGitHub
+      summary: 招待制の組織を GitHub の Org 連携の組織に変える（貸し手のみ）
+      description: |
+        招待で入っていた人は残り、貸し手だけが外せるようになる。逆向きには変えられない（D-80）。
+        承認前の組織と、既に GitHub の Org 連携の組織は 409。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateGitHubOrganizationRequest"
+      responses:
+        default:
+          $ref: "#/components/responses/DefaultProblem"
+        "200":
+          description: 変更後の組織
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Organization"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+  /admin/github-installations:
+    get:
+      tags: [identity]
+      operationId: adminListGitHubInstallations
+      summary: GitHub App のインストール先の一覧（貸し手のみ）
+      description: GitHub を読み、Org の数値の ID と今の名前を返す。連携済みの Org には組織の ID を付ける（D-80）。
+      responses:
+        default:
+          $ref: "#/components/responses/DefaultProblem"
+        "200":
+          description: インストール先の一覧
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GitHubInstallationList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
   /admin/action-required:
     get:
       tags: [operation]
       operationId: adminListActionRequired
       summary: 要対応の一覧（貸し手のみ）
-      description: D-50 に定める Operation、公開、状態のずれ、提供ホスト、Worker、秘密情報、Firewall、ストレージの要対応を返す。
+      description: |
+        D-50 に定める Operation、公開、状態のずれ、提供ホスト、Worker、秘密情報、Firewall、ストレージの要対応を返す。
+        組織の申請（D-79）、組織の管理者がいない組織（D-82）、GitHub の Org の同期の失敗と連携切れ（D-80）も返す。
       responses:
         default:
           $ref: "#/components/responses/DefaultProblem"
@@ -862,7 +1478,9 @@ paths:
       tags: [operation]
       operationId: adminListOperations
       summary: すべての借り手と Worker の操作履歴（貸し手のみ）
-      description: 期限到来で Worker が作った終了など、依頼者のいない Operation も返す。新しい順に並べる。
+      description: |
+        期限到来で Worker が作った終了など、依頼者のいない Operation も返す。新しい順に並べる。
+        個別の照会と再試行は、借り手と同じ `/operations/{operationId}` を使う。
       parameters:
         - name: lendingId
           in: query
@@ -894,57 +1512,6 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
-  /admin/operations/{operationId}:
-    parameters:
-      - $ref: "#/components/parameters/OperationId"
-    get:
-      tags: [operation]
-      operationId: adminGetOperation
-      summary: 任意の操作の進み具合（貸し手のみ）
-      responses:
-        default:
-          $ref: "#/components/responses/DefaultProblem"
-        "200":
-          description: 操作
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Operation"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/NotFound"
-  /admin/operations/{operationId}/retry:
-    parameters:
-      - $ref: "#/components/parameters/OperationId"
-    post:
-      tags: [operation]
-      operationId: adminRetryOperation
-      summary: 失敗した任意の操作を再試行する（非同期、貸し手のみ）
-      description: |
-        要対応の `operation_retry_limit_reached` から使う。再試行できる条件は借り手の再試行と同じ。
-        終了処理中・終了の貸出で、接続や公開を戻す Operation は再試行しても復活させない（PRD の貸出の終了）。
-      parameters:
-        - $ref: "#/components/parameters/IdempotencyKey"
-      responses:
-        default:
-          $ref: "#/components/responses/DefaultProblem"
-        "202":
-          $ref: "#/components/responses/Accepted"
-        "400":
-          $ref: "#/components/responses/BadRequest"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/NotFound"
-        "409":
-          $ref: "#/components/responses/Conflict"
-        "422":
-          $ref: "#/components/responses/Unprocessable"
   /admin/compute-hosts:
     get:
       tags: [lending]
@@ -1097,6 +1664,21 @@ components:
       name: __Host-session
       description: ログイン後に発行する `__Host-` 付きのセッション cookie（D-17）。
   parameters:
+    OrganizationId:
+      name: organizationId
+      in: path
+      required: true
+      schema:
+        type: string
+    BorrowerId:
+      name: borrowerId
+      in: path
+      required: true
+      description: |
+        `GET /me` の `borrowers[].id`。本人か、所属が有効な組織に限る。
+        それ以外は、存在しない場合と同じ 404 `borrower.not_found` を返す。
+      schema:
+        type: string
     SSHKeyId:
       name: sshKeyId
       in: path
@@ -1180,7 +1762,7 @@ components:
           schema:
             $ref: "#/components/schemas/Problem"
     Accepted:
-      description: 受け付けた。進み具合は Location の Operation で確認する。
+      description: 受け付けた。応答は受付時点の Operation。進み具合は Location の Operation で確認する。
       headers:
         Location:
           schema:
@@ -1197,13 +1779,13 @@ components:
           schema:
             $ref: "#/components/schemas/Problem"
     Forbidden:
-      description: 要求を拒否した（Origin 不一致、権限なし）
+      description: 権限がなく拒否した（Origin 不一致、貸し手専用の操作、見えている組織で組織の管理者だけが行える操作）
       content:
         application/problem+json:
           schema:
             $ref: "#/components/schemas/Problem"
     NotFound:
-      description: 存在しない、または他の利用者の資源
+      description: 存在しない、または呼び出し元が操作できない借り手とその資源
       content:
         application/problem+json:
           schema:
@@ -1264,7 +1846,7 @@ components:
       enum: [owner, borrower]
     Me:
       type: object
-      required: [id, displayName, role]
+      required: [id, displayName, role, canCreateOrganization, borrowers]
       properties:
         id:
           type: string
@@ -1272,6 +1854,45 @@ components:
           type: string
         role:
           $ref: "#/components/schemas/Role"
+        canCreateOrganization:
+          type: boolean
+          description: 招待制の組織を申請できる立場か（D-79）。申請中の組織があるかどうかは含めない。
+        borrowers:
+          type: array
+          description: 借り手として操作できる対象。先頭は本人で、所属が有効な組織が続く。
+          items:
+            $ref: "#/components/schemas/Borrower"
+    BorrowerKind:
+      type: string
+      description: user は個人（1人の利用者）、organization は組織（D-10）。
+      enum: [user, organization]
+    BorrowerRef:
+      type: object
+      description: 借り手への参照。`kind` が `id` の種類を決める。
+      required: [kind, id]
+      properties:
+        kind:
+          $ref: "#/components/schemas/BorrowerKind"
+        id:
+          type: string
+          minLength: 1
+          description: user なら利用者の ID、organization なら組織の ID。
+    Borrower:
+      type: object
+      description: 呼び出し元が借り手として操作できる対象。
+      required: [kind, id, displayName, organizationAdmin]
+      properties:
+        kind:
+          $ref: "#/components/schemas/BorrowerKind"
+        id:
+          type: string
+          description: "`/borrowers/{borrowerId}/...` の `borrowerId` に使う。"
+        displayName:
+          type: string
+          description: 個人は利用者の表示名、組織は組織の名前。
+        organizationAdmin:
+          type: boolean
+          description: 組織の借り手で、呼び出し元がその組織の管理者なら true（D-82）。個人では false。
     User:
       type: object
       required: [id, displayName, role, externalIdentities]
@@ -1345,6 +1966,242 @@ components:
           $ref: "#/components/schemas/User"
         invitation:
           $ref: "#/components/schemas/InvitationLink"
+    OrganizationKind:
+      type: string
+      description: invitation は招待制の組織（D-79）、github_org は GitHub の Org 連携の組織（D-80）。
+      enum: [invitation, github_org]
+    OrganizationStatus:
+      type: string
+      description: pending は承認を待つ申請、approved は承認済み。却下・取り下げた申請は残らない。
+      enum: [pending, approved]
+    GoogleAccountPolicy:
+      type: object
+      description: 招待制の組織での Google のアカウントの扱い（D-78）。
+      required: [mode]
+      properties:
+        mode:
+          type: string
+          description: invited_only は招待した人だけ。workspace は、ドメインが一致する Workspace のアカウントが、ログインしたときに招待なしで加わる。
+          enum: [invited_only, workspace]
+        domain:
+          type: string
+          description: mode が workspace のときに必要。1つのドメインを workspace にできる組織は1つだけ。
+          example: example.ac.jp
+    GitHubOrgRef:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: string
+          description: GitHub の Org の数値の ID を文字列で表す。連携はこの ID で行う。
+        name:
+          type: string
+          description: インストール先の一覧から読んだ今の名前。
+    Organization:
+      type: object
+      required: [id, kind, name, status, memberCount, createdAt]
+      properties:
+        id:
+          type: string
+        kind:
+          $ref: "#/components/schemas/OrganizationKind"
+        name:
+          type: string
+        purpose:
+          type: string
+          description: 招待制の組織の申請で書いた目的。
+        status:
+          $ref: "#/components/schemas/OrganizationStatus"
+        applicantId:
+          type: string
+          description: 招待制の組織を申請した利用者の ID。
+        googleAccounts:
+          description: 招待制の組織だけが持つ。pending の間は申請した人の希望、approved では貸し手が決めた扱い。
+          allOf:
+            - $ref: "#/components/schemas/GoogleAccountPolicy"
+        workspaceMembersCanCreateOrganizations:
+          type: boolean
+          description: 「Workspace 全体」から入った人が組織を作れるか（D-78）。既定は false。
+        githubOrg:
+          description: GitHub の Org 連携の組織だけが持つ。
+          allOf:
+            - $ref: "#/components/schemas/GitHubOrgRef"
+        memberCount:
+          type: integer
+          minimum: 0
+          description: 所属が有効なメンバーの人数。
+        createdAt:
+          type: string
+          format: date-time
+          description: 申請した時刻。GitHub の Org 連携の組織では作成した時刻。
+    OrganizationList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Organization"
+    ApplyOrganizationRequest:
+      type: object
+      required: [name, purpose, googleAccounts]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 64
+        purpose:
+          type: string
+          minLength: 1
+          maxLength: 500
+        googleAccounts:
+          description: Google のアカウントの扱いの希望。貸し手が承認のときに決める。
+          allOf:
+            - $ref: "#/components/schemas/GoogleAccountPolicy"
+    ApproveOrganizationRequest:
+      type: object
+      required: [googleAccounts, workspaceMembersCanCreateOrganizations]
+      properties:
+        googleAccounts:
+          $ref: "#/components/schemas/GoogleAccountPolicy"
+        workspaceMembersCanCreateOrganizations:
+          type: boolean
+    UpdateOrganizationRequest:
+      type: object
+      description: 変える項目だけを送る。少なくとも1つが必要。
+      minProperties: 1
+      properties:
+        googleAccounts:
+          $ref: "#/components/schemas/GoogleAccountPolicy"
+        workspaceMembersCanCreateOrganizations:
+          type: boolean
+    CreateGitHubOrganizationRequest:
+      type: object
+      required: [githubOrgId]
+      properties:
+        githubOrgId:
+          type: string
+          minLength: 1
+          description: "`GET /admin/github-installations` が返した Org の数値の ID。"
+    MembershipRoute:
+      type: string
+      description: 所属の経路。invitation は外されるまで、github_org は確かめてから24時間、workspace_domain は最後のログインから7日の間だけ有効（D-78、D-80）。
+      enum: [invitation, github_org, workspace_domain]
+    OrganizationMembership:
+      type: object
+      required: [route, active, verifiedAt]
+      properties:
+        route:
+          $ref: "#/components/schemas/MembershipRoute"
+        active:
+          type: boolean
+          description: この経路の所属が今有効か。
+        verifiedAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: github_org と workspace_domain で、所属を最後に確かめた時刻。invitation では null。
+    OrganizationMember:
+      type: object
+      required: [userId, displayName, organizationAdmin, active, memberships]
+      properties:
+        userId:
+          type: string
+        displayName:
+          type: string
+        organizationAdmin:
+          type: boolean
+        active:
+          type: boolean
+          description: 有効な経路が1つでもあれば true。
+        memberships:
+          type: array
+          description: 同じ人が複数の経路で所属することがある。
+          items:
+            $ref: "#/components/schemas/OrganizationMembership"
+    OrganizationMemberList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/OrganizationMember"
+    AddOrganizationMemberRequest:
+      type: object
+      required: [githubUserId]
+      properties:
+        githubUserId:
+          type: string
+          minLength: 1
+          description: "`GitHubUser.id`。ユーザー名ではなく数値の ID で登録する。"
+    UpdateOrganizationMemberRequest:
+      type: object
+      required: [organizationAdmin]
+      properties:
+        organizationAdmin:
+          type: boolean
+    OrganizationInvitation:
+      type: object
+      required: [userId, displayName, invitation]
+      properties:
+        userId:
+          type: string
+          description: 招待先として登録した利用者の ID。
+        displayName:
+          type: string
+        invitation:
+          $ref: "#/components/schemas/InvitationLink"
+    GitHubUser:
+      type: object
+      required: [id, login, avatarUrl]
+      properties:
+        id:
+          type: string
+          description: GitHub のアカウントの数値の ID を文字列で表す。
+        login:
+          type: string
+        name:
+          type: string
+          nullable: true
+        avatarUrl:
+          type: string
+          format: uri
+    GitHubInstallation:
+      type: object
+      required: [githubOrg, organizationId]
+      properties:
+        githubOrg:
+          $ref: "#/components/schemas/GitHubOrgRef"
+        organizationId:
+          type: string
+          nullable: true
+          description: この Org を連携している組織の ID。未連携なら null。
+    GitHubInstallationList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/GitHubInstallation"
+    GitHubConversionPreview:
+      type: object
+      required: [removedMembers, organizationAdminCount, unusedInvitationCount]
+      properties:
+        removedMembers:
+          type: array
+          description: Workspace のドメインの経路だけで入っていて、変更で外れる人。
+          items:
+            $ref: "#/components/schemas/OrganizationMember"
+        organizationAdminCount:
+          type: integer
+          minimum: 0
+          description: 役割がなくなる組織の管理者の人数。
+        unusedInvitationCount:
+          type: integer
+          minimum: 0
+          description: 無効になる、使っていない招待の数。
     SSHKey:
       type: object
       required: [id, name, fingerprint, createdAt]
@@ -1424,12 +2281,12 @@ components:
           description: この貸出の使用中と保留中の公開名数の合計。保留中の名前も上限に数える（D-22）。
     Lending:
       type: object
-      required: [id, borrowerId, status, expiresAt, limits, usage]
+      required: [id, borrower, status, expiresAt, limits, usage]
       properties:
         id:
           type: string
-        borrowerId:
-          type: string
+        borrower:
+          $ref: "#/components/schemas/BorrowerRef"
         status:
           $ref: "#/components/schemas/LendingStatus"
         expiresAt:
@@ -1449,12 +2306,12 @@ components:
             $ref: "#/components/schemas/Lending"
     CreateLendingRequest:
       type: object
-      required: [borrowerId, expiresAt, limits]
+      required: [borrower, expiresAt, limits]
       properties:
-        borrowerId:
-          type: string
-          minLength: 1
-          description: identity が個人または承認済み組織として一意に解決する ID。
+        borrower:
+          description: 登録済みの個人か、承認済みの組織。
+          allOf:
+            - $ref: "#/components/schemas/BorrowerRef"
         expiresAt:
           type: string
           format: date-time
@@ -1631,16 +2488,48 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/Size"
-    PowerState:
+    InstanceLifecycle:
       type: string
+      description: |
+        作成から削除までの段階。電源の状態とは別に持つ。
+        creating は作成の Operation が VM を作り、起動を確認するまで。Operation が止まっても creating のまま残り、止まった理由は Operation が持つ。
+        awaiting_first_boot は起動を確認し、VM が送るホスト鍵を待っている。受け取れなかった場合の扱いは #32。
+        ready はホスト鍵を記録済み。deleting は削除の Operation が進行中。
+      x-open-question: "#32"
+      enum: [creating, awaiting_first_boot, ready, deleting]
+    DesiredPowerState:
+      type: string
+      description: 借り手が最後に選んだ電源の状態（D-47）。作成した VM は running から始まる。
+      enum: [running, stopped]
+    ObservedPowerState:
+      type: string
+      description: Worker が Proxmox から読んだ電源の状態。読めていないときは unknown。
       enum: [running, stopped, unknown]
     Instance:
       type: object
-      required: [id, name, templateId, sizeId, desiredState, observedState, observedAt]
+      required:
+        [
+          id,
+          name,
+          borrower,
+          lendingId,
+          templateId,
+          sizeId,
+          lifecycle,
+          keyLookupEnabled,
+          desiredState,
+          observedState,
+          observedAt,
+          createdAt,
+        ]
       properties:
         id:
           type: string
         name:
+          type: string
+        borrower:
+          $ref: "#/components/schemas/BorrowerRef"
+        lendingId:
           type: string
         templateId:
           type: string
@@ -1648,10 +2537,17 @@ components:
           type: string
         ipAddress:
           type: string
+        lifecycle:
+          $ref: "#/components/schemas/InstanceLifecycle"
+        keyLookupEnabled:
+          type: boolean
+          description: 鍵の照会（D-81）がオンか。オンの VM には、後から加わったメンバーや登録し直した鍵でも入れる。
         desiredState:
-          $ref: "#/components/schemas/PowerState"
+          description: 貸出の一時停止で止まっている間も、借り手が最後に選んだ状態を保つ（D-68）。
+          allOf:
+            - $ref: "#/components/schemas/DesiredPowerState"
         observedState:
-          $ref: "#/components/schemas/PowerState"
+          $ref: "#/components/schemas/ObservedPowerState"
         observedAt:
           type: string
           format: date-time
@@ -1659,6 +2555,9 @@ components:
         activeOperationId:
           type: string
           nullable: true
+        createdAt:
+          type: string
+          format: date-time
     InstanceList:
       type: object
       required: [items]
@@ -1669,7 +2568,7 @@ components:
             $ref: "#/components/schemas/Instance"
     CreateInstanceRequest:
       type: object
-      required: [name, templateId, sizeId, sshKeyIds]
+      required: [name, templateId, sizeId]
       properties:
         name:
           type: string
@@ -1679,11 +2578,16 @@ components:
           type: string
         sizeId:
           type: string
-        sshKeyIds:
-          type: array
-          minItems: 1
-          items:
-            type: string
+        keyLookupEnabled:
+          type: boolean
+          default: true
+          description: 鍵の照会（D-81）。省略するとオン。
+    UpdateInstanceRequest:
+      type: object
+      required: [keyLookupEnabled]
+      properties:
+        keyLookupEnabled:
+          type: boolean
     Connection:
       type: object
       required:
@@ -1719,13 +2623,18 @@ components:
           type: string
           description: preparing は接続情報の準備中。ready は踏み台と VM の fingerprint が両方取得済み。host_key_unknown は VM の接続情報が利用可能だが VM fingerprint を未受信で instanceHostKeyFingerprint が null の状態。未受信時の接続可否は #32 に従う。
           enum: [preparing, ready, host_key_unknown]
-    EndpointStatus:
+    EndpointPartState:
       type: string
-      description: 名前の登録中 → 経路設定中 → 証明書の準備中 → 利用可能
-      enum: [registering_name, configuring_route, preparing_certificate, available, failed]
+      description: |
+        公開を構成する DNS・経路・TLS のそれぞれの状態。
+        pending は未反映か確認前、ready は反映を確認済み、failed は反映か確認に失敗して止まっている。
+      enum: [pending, ready, failed]
     Endpoint:
       type: object
-      required: [id, publicName, instanceId, port, status]
+      description: |
+        `dns`・`route`・`tls` がすべて `ready` のとき利用可能。
+        登録・解除の途中経過は `activeOperationId` の Operation の段階で示す。
+      required: [id, publicName, instanceId, port, dns, route, tls, observedAt]
       properties:
         id:
           type: string
@@ -1737,8 +2646,25 @@ components:
           type: integer
           minimum: 1
           maximum: 65535
-        status:
-          $ref: "#/components/schemas/EndpointStatus"
+        dns:
+          description: Route 53 の CNAME。ready は変更が反映済み（`INSYNC`）。
+          allOf:
+            - $ref: "#/components/schemas/EndpointPartState"
+        route:
+          description: Caddy の経路。貸出の一時停止中は外すので pending になる。
+          allOf:
+            - $ref: "#/components/schemas/EndpointPartState"
+        tls:
+          description: Caddy がその公開名の証明書を取得済みか。
+          allOf:
+            - $ref: "#/components/schemas/EndpointPartState"
+        observedAt:
+          type: string
+          format: date-time
+          nullable: true
+        activeOperationId:
+          type: string
+          nullable: true
     EndpointList:
       type: object
       required: [items]
@@ -1778,36 +2704,13 @@ components:
             $ref: "#/components/schemas/PublicName"
     OperationStatus:
       type: string
-      enum: [pending, running, succeeded, failed]
-    Operation:
-      type: object
-      required: [id, kind, status, steps, createdAt]
-      properties:
-        id:
-          type: string
-        kind:
-          $ref: "#/components/schemas/OperationKind"
-        targetId:
-          type: string
-        lendingId:
-          type: string
-          description: 対象の貸出。貸し手向けの履歴で絞り込みと表示に使う。
-        requestedBy:
-          type: string
-          nullable: true
-          description: 依頼した利用者の ID。期限到来など Worker が作った Operation では null。
-        status:
-          $ref: "#/components/schemas/OperationStatus"
-        steps:
-          type: array
-          items:
-            $ref: "#/components/schemas/OperationStep"
-        failureReason:
-          type: string
-          nullable: true
-        createdAt:
-          type: string
-          format: date-time
+      description: |
+        pending は受け付けて Worker の着手を待つ。running は段階を実行中で、一時的な失敗の再試行を含む。
+        succeeded はすべての段階を確認した。failed は再試行の上限に達して止まった。
+        waiting_for_input は入力や設定の不備で止まり、原因を直した後の再試行を待つ。
+        canceled は貸出の終了などで、残りの段階を進めずに打ち切った。
+        再試行できるのは failed と waiting_for_input だけ。
+      enum: [pending, running, succeeded, failed, waiting_for_input, canceled]
     OperationKind:
       type: string
       enum:
@@ -1822,15 +2725,129 @@ components:
           resume_lending,
           terminate_lending,
         ]
+    OperationTarget:
+      type: object
+      description: Operation の対象。種類は Operation の `kind` から決まる。
+      required: [type, id]
+      properties:
+        type:
+          type: string
+          enum: [lending, instance, endpoint]
+        id:
+          type: string
+    OperationStepName:
+      type: string
+      description: |
+        段階の名前。種類ごとの段階と順序は次のとおり（docs/architecture/architecture.md の処理の流れ）。
+        - create_instance: clone_template → configure_cloud_init → configure_firewall → power_on → await_host_key
+        - start_instance: power_on
+        - stop_instance: power_off
+        - create_endpoint: allow_port → create_dns_record → apply_route → await_certificate
+        - delete_endpoint: remove_route → delete_dns_record → revoke_port
+        - pause_lending: remove_routes → block_bastion → power_off_instances
+        - resume_lending: restore_power → restore_routes → allow_bastion
+        - terminate_lending: remove_routes → delete_dns_records → block_bastion → power_off_instances → start_cooldown
+        delete_instance の段階は #29、await_host_key で受け取れなかった場合の扱いは #32 で決める。
+      x-open-question: "#29 #32"
+      enum:
+        [
+          clone_template,
+          configure_cloud_init,
+          configure_firewall,
+          power_on,
+          await_host_key,
+          power_off,
+          allow_port,
+          create_dns_record,
+          apply_route,
+          await_certificate,
+          remove_route,
+          delete_dns_record,
+          revoke_port,
+          remove_routes,
+          block_bastion,
+          power_off_instances,
+          restore_power,
+          restore_routes,
+          allow_bastion,
+          delete_dns_records,
+          start_cooldown,
+        ]
     OperationStep:
       type: object
       required: [name, status]
       properties:
         name:
-          type: string
+          $ref: "#/components/schemas/OperationStepName"
         status:
           type: string
+          description: canceled の Operation では、進めなかった段階が pending のまま残る。
           enum: [pending, running, succeeded, failed]
+    OperationFailure:
+      type: object
+      description: Operation が止まった段階と理由。外部製品のエラー本文は含めず、ログにだけ残す。
+      required: [step, code]
+      properties:
+        step:
+          $ref: "#/components/schemas/OperationStepName"
+        code:
+          type: string
+          description: Problem の `code` と同じ形の安定した識別子。Frontend はこれで表示を決める。
+          example: compute_host.unreachable
+    Operation:
+      type: object
+      required:
+        [
+          id,
+          kind,
+          target,
+          borrower,
+          lendingId,
+          requestedBy,
+          status,
+          steps,
+          failure,
+          createdAt,
+          updatedAt,
+        ]
+      properties:
+        id:
+          type: string
+        kind:
+          $ref: "#/components/schemas/OperationKind"
+        target:
+          $ref: "#/components/schemas/OperationTarget"
+        borrower:
+          description: 対象を持つ借り手。この借り手として操作できる利用者が Operation を見られる。
+          allOf:
+            - $ref: "#/components/schemas/BorrowerRef"
+        lendingId:
+          type: string
+          description: 対象が属する貸出。
+        requestedBy:
+          type: string
+          nullable: true
+          description: 依頼した利用者の ID。期限到来など Worker が始めた Operation では null。
+        status:
+          $ref: "#/components/schemas/OperationStatus"
+        steps:
+          type: array
+          description: 種類ごとに決まった段階を、実行する順に並べる。
+          items:
+            $ref: "#/components/schemas/OperationStep"
+        failure:
+          type: object
+          nullable: true
+          description: failed・waiting_for_input・canceled のときに止まった段階と理由。それ以外は null。
+          allOf:
+            - $ref: "#/components/schemas/OperationFailure"
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+          description: 状態か段階が最後に変わった時刻。
     OperationList:
       type: object
       required: [items]
@@ -1866,6 +2883,10 @@ components:
               secret_expiring,
               datacenter_firewall_disabled,
               storage_usage_high,
+              organization_application_pending,
+              organization_without_admin,
+              github_org_sync_failed,
+              github_org_link_lost,
             ]
         summary:
           type: string
@@ -1883,7 +2904,7 @@ components:
       properties:
         type:
           type: string
-          enum: [operation, endpoint, resource, compute_host, worker, secret, storage]
+          enum: [operation, endpoint, resource, compute_host, worker, secret, storage, organization]
         id:
           type: string
           nullable: true

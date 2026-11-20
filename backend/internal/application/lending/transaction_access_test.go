@@ -48,27 +48,27 @@ func (a connectionAccess) GetMe(
 	return a.Access.GetMe(ctx, caller)
 }
 
-func (a connectionAccess) ResolveBorrower(
+func (a connectionAccess) VerifyBorrower(
 	ctx context.Context,
-	id string,
+	borrower identity.BorrowerReference,
+) error {
+	if a.store.held {
+		return errConnectionHeld
+	}
+
+	return a.Access.VerifyBorrower(ctx, borrower)
+}
+
+func (a connectionAccess) ActingBorrower(
+	ctx context.Context,
+	userID, borrowerID string,
+	now time.Time,
 ) (identity.BorrowerReference, error) {
 	if a.store.held {
 		return identity.BorrowerReference{}, errConnectionHeld
 	}
 
-	return a.Access.ResolveBorrower(ctx, id)
-}
-
-func (a connectionAccess) ActiveOrganizationIDs(
-	ctx context.Context,
-	id string,
-	now time.Time,
-) ([]string, error) {
-	if a.store.held {
-		return nil, errConnectionHeld
-	}
-
-	return a.Access.ActiveOrganizationIDs(ctx, id, now)
+	return a.Access.ActingBorrower(ctx, userID, borrowerID, now)
 }
 
 func guardConnection(env *fixture) *connectionStore {
@@ -86,9 +86,9 @@ func TestIdentityReadsReleaseConnectionBeforeLendingTransaction(t *testing.T) {
 	guardConnection(&env)
 	created := create(t, &env)
 
-	view, err := env.service.GetMine(t.Context(), env.alice)
+	view, err := env.service.GetForBorrower(t.Context(), env.alice, "alice")
 	if err != nil || view.ID != created.ID {
-		t.Fatalf("get mine = %+v, %v", view, err)
+		t.Fatalf("get for borrower = %+v, %v", view, err)
 	}
 }
 
@@ -101,7 +101,7 @@ func TestRetryRefreshesOrganizationMembership(t *testing.T) {
 
 			env := newFixture()
 			store := guardConnection(&env)
-			env.command.BorrowerID = "lab"
+			env.command.Borrower = organization("lab")
 			create(t, &env)
 			env.access.Memberships["alice"] = []lendingtest.Membership{
 				{OrganizationID: "lab", ValidUntil: env.clock.Time.Add(time.Hour)},
@@ -114,11 +114,14 @@ func TestRetryRefreshesOrganizationMembership(t *testing.T) {
 					delete(env.access.Memberships, "alice")
 				}
 			}
-			_, err := env.service.GetMine(t.Context(), env.alice)
-			assertCode(t, err, "lending.not_found")
+			_, err := env.service.GetForBorrower(t.Context(), env.alice, "lab")
+			assertCode(t, err, "borrower.not_found")
 
-			if store.attempts != 3 {
-				t.Fatalf("transactions = %d, want creation + two reads", store.attempts)
+			if store.attempts != 2 {
+				t.Fatalf(
+					"transactions = %d, want creation + one read before rejection",
+					store.attempts,
+				)
 			}
 		})
 	}
@@ -129,7 +132,7 @@ func TestRetryRefreshesBorrowerResolution(t *testing.T) {
 
 	env := newFixture()
 	store := guardConnection(&env)
-	env.command.BorrowerID = "lab"
+	env.command.Borrower = organization("lab")
 	env.store.FailAt, env.store.Failure, env.store.FailuresLeft = "commit", domain.ErrVersionConflict, 1
 	env.store.OnFailure = func() { delete(env.access.Borrowers, "lab") }
 	_, err := env.service.Create(t.Context(), env.owner, env.command)

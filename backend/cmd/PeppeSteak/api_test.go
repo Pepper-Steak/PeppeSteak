@@ -309,15 +309,38 @@ func TestAuthentication(t *testing.T) {
 			t.Errorf("Cache-Control = %q, want no-store", got)
 		}
 
+		type borrower struct {
+			Kind              string `json:"kind"`
+			ID                string `json:"id"`
+			DisplayName       string `json:"displayName"`
+			OrganizationAdmin bool   `json:"organizationAdmin"`
+		}
+
 		var profile struct {
-			ID   string `json:"id"`
-			Role string `json:"role"`
+			ID                    string     `json:"id"`
+			Role                  string     `json:"role"`
+			CanCreateOrganization bool       `json:"canCreateOrganization"`
+			Borrowers             []borrower `json:"borrowers"`
 		}
 
 		res.json(t, &profile)
 
 		if profile.ID != "dev-alice" || profile.Role != "borrower" {
 			t.Errorf("me = %+v", profile)
+		}
+
+		self := borrower{
+			Kind: "user", ID: "dev-alice", DisplayName: "dev-alice", OrganizationAdmin: false,
+		}
+		if len(profile.Borrowers) != 1 || profile.Borrowers[0] != self {
+			t.Errorf("borrowers = %+v, want only %+v", profile.Borrowers, self)
+		}
+
+		// 組織は未実装なので、申請できる立場と組織の管理者は false を省略せずに返す。
+		for _, field := range []string{`"canCreateOrganization":false`, `"organizationAdmin":false`} {
+			if !strings.Contains(string(res.body), field) {
+				t.Errorf("body %s does not contain %s", res.body, field)
+			}
 		}
 	})
 }
@@ -636,7 +659,7 @@ func TestOperationsWithoutHandlersAnswer501(t *testing.T) {
 
 	api := newAPIClient(t)
 
-	res := api.as(api.login("dev-alice"), http.MethodGet, "/instances", nil)
+	res := api.as(api.login("dev-alice"), http.MethodGet, "/borrowers/dev-alice/instances", nil)
 	requireProblem(t, res, http.StatusNotImplemented, "api.not_implemented")
 }
 
