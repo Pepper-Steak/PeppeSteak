@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 import { readdir, readFile, writeFile } from "node:fs/promises";
-import { relative, resolve } from "node:path";
+import { relative, resolve, sep } from "node:path";
 import process from "node:process";
 
 const root = resolve(import.meta.dirname, "../..");
@@ -39,7 +39,7 @@ const listMarkdownFiles = async (directory) => {
         return listMarkdownFiles(path);
       }
       if (entry.isFile() && entry.name.endsWith(".md")) {
-        return [relative(factDirectory, path)];
+        return [relative(factDirectory, path).split(sep).join("/")];
       }
       return [];
     }),
