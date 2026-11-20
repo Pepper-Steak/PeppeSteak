@@ -20,6 +20,21 @@ func (Unimplemented) AdminListActionRequired(context.Context, AdminListActionReq
 	return nil, ErrNotImplemented
 }
 
+// AdminListComputeHosts is not implemented yet.
+func (Unimplemented) AdminListComputeHosts(context.Context, AdminListComputeHostsRequestObject) (AdminListComputeHostsResponseObject, error) {
+	return nil, ErrNotImplemented
+}
+
+// AdminUpdateComputeHost is not implemented yet.
+func (Unimplemented) AdminUpdateComputeHost(context.Context, AdminUpdateComputeHostRequestObject) (AdminUpdateComputeHostResponseObject, error) {
+	return nil, ErrNotImplemented
+}
+
+// AdminDeleteInstance is not implemented yet.
+func (Unimplemented) AdminDeleteInstance(context.Context, AdminDeleteInstanceRequestObject) (AdminDeleteInstanceResponseObject, error) {
+	return nil, ErrNotImplemented
+}
+
 // AdminListLendings is not implemented yet.
 func (Unimplemented) AdminListLendings(context.Context, AdminListLendingsRequestObject) (AdminListLendingsResponseObject, error) {
 	return nil, ErrNotImplemented
@@ -35,6 +50,16 @@ func (Unimplemented) AdminGetLending(context.Context, AdminGetLendingRequestObje
 	return nil, ErrNotImplemented
 }
 
+// AdminUpdateLending is not implemented yet.
+func (Unimplemented) AdminUpdateLending(context.Context, AdminUpdateLendingRequestObject) (AdminUpdateLendingResponseObject, error) {
+	return nil, ErrNotImplemented
+}
+
+// AdminListLendingInstances is not implemented yet.
+func (Unimplemented) AdminListLendingInstances(context.Context, AdminListLendingInstancesRequestObject) (AdminListLendingInstancesResponseObject, error) {
+	return nil, ErrNotImplemented
+}
+
 // AdminPauseLending is not implemented yet.
 func (Unimplemented) AdminPauseLending(context.Context, AdminPauseLendingRequestObject) (AdminPauseLendingResponseObject, error) {
 	return nil, ErrNotImplemented
@@ -47,6 +72,36 @@ func (Unimplemented) AdminResumeLending(context.Context, AdminResumeLendingReque
 
 // AdminTerminateLending is not implemented yet.
 func (Unimplemented) AdminTerminateLending(context.Context, AdminTerminateLendingRequestObject) (AdminTerminateLendingResponseObject, error) {
+	return nil, ErrNotImplemented
+}
+
+// AdminListOperations is not implemented yet.
+func (Unimplemented) AdminListOperations(context.Context, AdminListOperationsRequestObject) (AdminListOperationsResponseObject, error) {
+	return nil, ErrNotImplemented
+}
+
+// AdminGetOperation is not implemented yet.
+func (Unimplemented) AdminGetOperation(context.Context, AdminGetOperationRequestObject) (AdminGetOperationResponseObject, error) {
+	return nil, ErrNotImplemented
+}
+
+// AdminRetryOperation is not implemented yet.
+func (Unimplemented) AdminRetryOperation(context.Context, AdminRetryOperationRequestObject) (AdminRetryOperationResponseObject, error) {
+	return nil, ErrNotImplemented
+}
+
+// AdminListTemplates is not implemented yet.
+func (Unimplemented) AdminListTemplates(context.Context, AdminListTemplatesRequestObject) (AdminListTemplatesResponseObject, error) {
+	return nil, ErrNotImplemented
+}
+
+// AdminRegisterTemplate is not implemented yet.
+func (Unimplemented) AdminRegisterTemplate(context.Context, AdminRegisterTemplateRequestObject) (AdminRegisterTemplateResponseObject, error) {
+	return nil, ErrNotImplemented
+}
+
+// AdminUpdateTemplate is not implemented yet.
+func (Unimplemented) AdminUpdateTemplate(context.Context, AdminUpdateTemplateRequestObject) (AdminUpdateTemplateResponseObject, error) {
 	return nil, ErrNotImplemented
 }
 

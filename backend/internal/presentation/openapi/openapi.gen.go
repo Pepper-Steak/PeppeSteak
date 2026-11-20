@@ -9,6 +9,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"time"
@@ -82,6 +83,27 @@ func (e ActionRequiredTargetType) Valid() bool {
 	case ActionRequiredTargetTypeStorage:
 		return true
 	case ActionRequiredTargetTypeWorker:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ComputeHostStatus.
+const (
+	Maintenance ComputeHostStatus = "maintenance"
+	Online      ComputeHostStatus = "online"
+	Unreachable ComputeHostStatus = "unreachable"
+)
+
+// Valid indicates whether the value is a known member of the ComputeHostStatus enum.
+func (e ComputeHostStatus) Valid() bool {
+	switch e {
+	case Maintenance:
+		return true
+	case Online:
+		return true
+	case Unreachable:
 		return true
 	default:
 		return false
@@ -339,6 +361,54 @@ type ActionRequiredTarget struct {
 // ActionRequiredTargetType defines model for ActionRequiredTarget.Type.
 type ActionRequiredTargetType string
 
+// AdminTemplate defines model for AdminTemplate.
+type AdminTemplate struct {
+	CreatedAt time.Time        `json:"createdAt"`
+	Enabled   bool             `json:"enabled"`
+	Id        string           `json:"id"`
+	Name      string           `json:"name"`
+	Sources   []TemplateSource `json:"sources"`
+}
+
+// AdminTemplateList defines model for AdminTemplateList.
+type AdminTemplateList struct {
+	Items []AdminTemplate `json:"items"`
+}
+
+// ComputeHost defines model for ComputeHost.
+type ComputeHost struct {
+	// Allocated VM と作成中の予約が使っている量。停止中や終了後の VM も削除まで含める。
+	Allocated ComputeResources `json:"allocated"`
+	Capacity  ComputeResources `json:"capacity"`
+
+	// DatacenterFirewallEnabled データセンターの Firewall が有効か。無効なホストは配置先から外す（D-62）。
+	DatacenterFirewallEnabled *bool      `json:"datacenterFirewallEnabled,omitempty"`
+	Id                        string     `json:"id"`
+	Name                      string     `json:"name"`
+	ObservedAt                *time.Time `json:"observedAt"`
+
+	// Status online は配置先にできる。maintenance は貸し手が保守中にした（D-49）。unreachable は Proxmox API に届かない。
+	Status ComputeHostStatus `json:"status"`
+
+	// StorageUsagePercent Worker が読んだ thin pool の使用率。80% を超えると要対応に出る（D-65）。
+	StorageUsagePercent *float32 `json:"storageUsagePercent,omitempty"`
+}
+
+// ComputeHostList defines model for ComputeHostList.
+type ComputeHostList struct {
+	Items []ComputeHost `json:"items"`
+}
+
+// ComputeHostStatus online は配置先にできる。maintenance は貸し手が保守中にした（D-49）。unreachable は Proxmox API に届かない。
+type ComputeHostStatus string
+
+// ComputeResources defines model for ComputeResources.
+type ComputeResources struct {
+	CpuCores   int `json:"cpuCores"`
+	MemoryMiB  int `json:"memoryMiB"`
+	StorageGiB int `json:"storageGiB"`
+}
+
 // Connection defines model for Connection.
 type Connection struct {
 	BastionHost string `json:"bastionHost"`
@@ -480,16 +550,22 @@ type Me struct {
 
 // Operation defines model for Operation.
 type Operation struct {
-	CreatedAt     time.Time       `json:"createdAt"`
-	FailureReason *string         `json:"failureReason,omitempty"`
-	Id            string          `json:"id"`
-	Kind          OperationKind   `json:"kind"`
-	Status        OperationStatus `json:"status"`
-	Steps         []OperationStep `json:"steps"`
-	TargetId      *string         `json:"targetId,omitempty"`
+	CreatedAt     time.Time     `json:"createdAt"`
+	FailureReason *string       `json:"failureReason,omitempty"`
+	Id            string        `json:"id"`
+	Kind          OperationKind `json:"kind"`
+
+	// LendingId 対象の貸出。貸し手向けの履歴で絞り込みと表示に使う。
+	LendingId *string `json:"lendingId,omitempty"`
+
+	// RequestedBy 依頼した利用者の ID。期限到来など Worker が作った Operation では null。
+	RequestedBy *string         `json:"requestedBy,omitempty"`
+	Status      OperationStatus `json:"status"`
+	Steps       []OperationStep `json:"steps"`
+	TargetId    *string         `json:"targetId,omitempty"`
 }
 
-// OperationKind defines model for Operation.Kind.
+// OperationKind defines model for OperationKind.
 type OperationKind string
 
 // OperationList defines model for OperationList.
@@ -558,6 +634,14 @@ type RegisterSSHKeyRequest struct {
 	PublicKey string `json:"publicKey"`
 }
 
+// RegisterTemplateRequest defines model for RegisterTemplateRequest.
+type RegisterTemplateRequest struct {
+	Name string `json:"name"`
+
+	// Sources 同じ提供ホストを2回指定しない。
+	Sources []TemplateSource `json:"sources"`
+}
+
 // ResourceUsage defines model for ResourceUsage.
 type ResourceUsage struct {
 	CpuCores      int `json:"cpuCores"`
@@ -612,6 +696,34 @@ type TemplateList struct {
 	Items []Template `json:"items"`
 }
 
+// TemplateSource defines model for TemplateSource.
+type TemplateSource struct {
+	ComputeHostId string `json:"computeHostId"`
+
+	// Vmid その提供ホストでのテンプレートの VMID。
+	Vmid int `json:"vmid"`
+}
+
+// UpdateComputeHostRequest 変える項目だけを送る。少なくとも1つが必要。
+type UpdateComputeHostRequest struct {
+	Capacity *ComputeResources `json:"capacity,omitempty"`
+
+	// Maintenance true で保守中にし、false で戻す。
+	Maintenance *bool `json:"maintenance,omitempty"`
+}
+
+// UpdateLendingRequest 変える項目だけを送る。少なくとも1つが必要。
+type UpdateLendingRequest struct {
+	ExpiresAt *time.Time `json:"expiresAt,omitempty"`
+	Limits    *Quota     `json:"limits,omitempty"`
+}
+
+// UpdateTemplateRequest 変える項目だけを送る。少なくとも1つが必要。
+type UpdateTemplateRequest struct {
+	Enabled *bool   `json:"enabled,omitempty"`
+	Name    *string `json:"name,omitempty"`
+}
+
 // User defines model for User.
 type User struct {
 	DisplayName string `json:"displayName"`
@@ -633,6 +745,9 @@ type UserList struct {
 	Items []User `json:"items"`
 }
 
+// ComputeHostId defines model for ComputeHostId.
+type ComputeHostId = string
+
 // EndpointId defines model for EndpointId.
 type EndpointId = string
 
@@ -653,6 +768,9 @@ type OperationId = string
 
 // SSHKeyId defines model for SSHKeyId.
 type SSHKeyId = string
+
+// TemplateId defines model for TemplateId.
+type TemplateId = string
 
 // UserId defines model for UserId.
 type UserId = string
@@ -687,6 +805,12 @@ type Unauthorized = Problem
 // Unprocessable RFC 9457 の problem details。Frontend は `code` で表示を決める。
 type Unprocessable = Problem
 
+// AdminDeleteInstanceParams defines parameters for AdminDeleteInstance.
+type AdminDeleteInstanceParams struct {
+	// IdempotencyKey 再送を識別するキー。同じキーと同じ内容なら同じ応答を返し、内容が違えば 422。
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+}
+
 // AdminPauseLendingParams defines parameters for AdminPauseLending.
 type AdminPauseLendingParams struct {
 	// IdempotencyKey 再送を識別するキー。同じキーと同じ内容なら同じ応答を返し、内容が違えば 422。
@@ -701,6 +825,19 @@ type AdminResumeLendingParams struct {
 
 // AdminTerminateLendingParams defines parameters for AdminTerminateLending.
 type AdminTerminateLendingParams struct {
+	// IdempotencyKey 再送を識別するキー。同じキーと同じ内容なら同じ応答を返し、内容が違えば 422。
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+}
+
+// AdminListOperationsParams defines parameters for AdminListOperations.
+type AdminListOperationsParams struct {
+	LendingId *string          `form:"lendingId,omitempty" json:"lendingId,omitempty"`
+	Status    *OperationStatus `form:"status,omitempty" json:"status,omitempty"`
+	Kind      *OperationKind   `form:"kind,omitempty" json:"kind,omitempty"`
+}
+
+// AdminRetryOperationParams defines parameters for AdminRetryOperation.
+type AdminRetryOperationParams struct {
 	// IdempotencyKey 再送を識別するキー。同じキーと同じ内容なら同じ応答を返し、内容が違えば 422。
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
@@ -747,8 +884,20 @@ type RetryOperationParams struct {
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
+// AdminUpdateComputeHostJSONRequestBody defines body for AdminUpdateComputeHost for application/json ContentType.
+type AdminUpdateComputeHostJSONRequestBody = UpdateComputeHostRequest
+
 // AdminCreateLendingJSONRequestBody defines body for AdminCreateLending for application/json ContentType.
 type AdminCreateLendingJSONRequestBody = CreateLendingRequest
+
+// AdminUpdateLendingJSONRequestBody defines body for AdminUpdateLending for application/json ContentType.
+type AdminUpdateLendingJSONRequestBody = UpdateLendingRequest
+
+// AdminRegisterTemplateJSONRequestBody defines body for AdminRegisterTemplate for application/json ContentType.
+type AdminRegisterTemplateJSONRequestBody = RegisterTemplateRequest
+
+// AdminUpdateTemplateJSONRequestBody defines body for AdminUpdateTemplate for application/json ContentType.
+type AdminUpdateTemplateJSONRequestBody = UpdateTemplateRequest
 
 // AdminCreateUserInvitationJSONRequestBody defines body for AdminCreateUserInvitation for application/json ContentType.
 type AdminCreateUserInvitationJSONRequestBody = CreateUserInvitationRequest
@@ -770,6 +919,15 @@ type ServerInterface interface {
 	// AdminListActionRequired 要対応の一覧（貸し手のみ）
 	// (GET /admin/action-required)
 	AdminListActionRequired(w http.ResponseWriter, r *http.Request)
+	// AdminListComputeHosts 提供ホストの容量・割当・状態の一覧（貸し手のみ）
+	// (GET /admin/compute-hosts)
+	AdminListComputeHosts(w http.ResponseWriter, r *http.Request)
+	// AdminUpdateComputeHost 提供ホストの貸出容量と保守中を変更する（貸し手のみ）
+	// (PATCH /admin/compute-hosts/{computeHostId})
+	AdminUpdateComputeHost(w http.ResponseWriter, r *http.Request, computeHostId ComputeHostId)
+	// AdminDeleteInstance 終了した貸出に残った VM とディスクを削除する（非同期、貸し手のみ）
+	// (DELETE /admin/instances/{instanceId})
+	AdminDeleteInstance(w http.ResponseWriter, r *http.Request, instanceId InstanceId, params AdminDeleteInstanceParams)
 	// AdminListLendings 貸出の一覧（貸し手のみ）
 	// (GET /admin/lendings)
 	AdminListLendings(w http.ResponseWriter, r *http.Request)
@@ -779,6 +937,12 @@ type ServerInterface interface {
 	// AdminGetLending 貸出の詳細（貸し手のみ）
 	// (GET /admin/lendings/{lendingId})
 	AdminGetLending(w http.ResponseWriter, r *http.Request, lendingId LendingId)
+	// AdminUpdateLending 貸出の期限・上限を変更する（貸し手のみ）
+	// (PATCH /admin/lendings/{lendingId})
+	AdminUpdateLending(w http.ResponseWriter, r *http.Request, lendingId LendingId)
+	// AdminListLendingInstances 貸出の VM の一覧（貸し手のみ）
+	// (GET /admin/lendings/{lendingId}/instances)
+	AdminListLendingInstances(w http.ResponseWriter, r *http.Request, lendingId LendingId)
 	// AdminPauseLending 貸出を一時停止する（非同期、貸し手のみ）
 	// (POST /admin/lendings/{lendingId}/pause)
 	AdminPauseLending(w http.ResponseWriter, r *http.Request, lendingId LendingId, params AdminPauseLendingParams)
@@ -788,6 +952,24 @@ type ServerInterface interface {
 	// AdminTerminateLending 貸出を終了する（非同期、貸し手のみ）
 	// (POST /admin/lendings/{lendingId}/terminate)
 	AdminTerminateLending(w http.ResponseWriter, r *http.Request, lendingId LendingId, params AdminTerminateLendingParams)
+	// AdminListOperations すべての借り手と Worker の操作履歴（貸し手のみ）
+	// (GET /admin/operations)
+	AdminListOperations(w http.ResponseWriter, r *http.Request, params AdminListOperationsParams)
+	// AdminGetOperation 任意の操作の進み具合（貸し手のみ）
+	// (GET /admin/operations/{operationId})
+	AdminGetOperation(w http.ResponseWriter, r *http.Request, operationId OperationId)
+	// AdminRetryOperation 失敗した任意の操作を再試行する（非同期、貸し手のみ）
+	// (POST /admin/operations/{operationId}/retry)
+	AdminRetryOperation(w http.ResponseWriter, r *http.Request, operationId OperationId, params AdminRetryOperationParams)
+	// AdminListTemplates 無効にしたものを含むテンプレートの一覧（貸し手のみ）
+	// (GET /admin/templates)
+	AdminListTemplates(w http.ResponseWriter, r *http.Request)
+	// AdminRegisterTemplate 提供ホストに用意したテンプレートを登録する（貸し手のみ）
+	// (POST /admin/templates)
+	AdminRegisterTemplate(w http.ResponseWriter, r *http.Request)
+	// AdminUpdateTemplate テンプレートの表示名と有効・無効を変更する（貸し手のみ）
+	// (PATCH /admin/templates/{templateId})
+	AdminUpdateTemplate(w http.ResponseWriter, r *http.Request, templateId TemplateId)
 	// AdminListUsers 利用者の一覧（貸し手のみ）
 	// (GET /admin/users)
 	AdminListUsers(w http.ResponseWriter, r *http.Request)
@@ -897,6 +1079,100 @@ func (siw *ServerInterfaceWrapper) AdminListActionRequired(w http.ResponseWriter
 	handler.ServeHTTP(w, r)
 }
 
+// AdminListComputeHosts operation middleware
+func (siw *ServerInterfaceWrapper) AdminListComputeHosts(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminListComputeHosts(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminUpdateComputeHost operation middleware
+func (siw *ServerInterfaceWrapper) AdminUpdateComputeHost(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "computeHostId" -------------
+	var computeHostId ComputeHostId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "computeHostId", r.PathValue("computeHostId"), &computeHostId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "computeHostId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminUpdateComputeHost(w, r, computeHostId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminDeleteInstance operation middleware
+func (siw *ServerInterfaceWrapper) AdminDeleteInstance(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "instanceId" -------------
+	var instanceId InstanceId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "instanceId", r.PathValue("instanceId"), &instanceId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "instanceId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params AdminDeleteInstanceParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminDeleteInstance(w, r, instanceId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // AdminListLendings operation middleware
 func (siw *ServerInterfaceWrapper) AdminListLendings(w http.ResponseWriter, r *http.Request) {
 
@@ -942,6 +1218,58 @@ func (siw *ServerInterfaceWrapper) AdminGetLending(w http.ResponseWriter, r *htt
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.AdminGetLending(w, r, lendingId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminUpdateLending operation middleware
+func (siw *ServerInterfaceWrapper) AdminUpdateLending(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "lendingId" -------------
+	var lendingId LendingId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "lendingId", r.PathValue("lendingId"), &lendingId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "lendingId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminUpdateLending(w, r, lendingId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminListLendingInstances operation middleware
+func (siw *ServerInterfaceWrapper) AdminListLendingInstances(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "lendingId" -------------
+	var lendingId LendingId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "lendingId", r.PathValue("lendingId"), &lendingId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "lendingId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminListLendingInstances(w, r, lendingId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1104,6 +1432,199 @@ func (siw *ServerInterfaceWrapper) AdminTerminateLending(w http.ResponseWriter, 
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.AdminTerminateLending(w, r, lendingId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminListOperations operation middleware
+func (siw *ServerInterfaceWrapper) AdminListOperations(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params AdminListOperationsParams
+
+	// ------------- Optional query parameter "lendingId" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "lendingId", r.URL.Query(), &params.LendingId, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "lendingId"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "lendingId", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "status" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "status", r.URL.Query(), &params.Status, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "status"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "status", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "kind" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "kind", r.URL.Query(), &params.Kind, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "kind"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "kind", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminListOperations(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminGetOperation operation middleware
+func (siw *ServerInterfaceWrapper) AdminGetOperation(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "operationId" -------------
+	var operationId OperationId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "operationId", r.PathValue("operationId"), &operationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "operationId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminGetOperation(w, r, operationId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminRetryOperation operation middleware
+func (siw *ServerInterfaceWrapper) AdminRetryOperation(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "operationId" -------------
+	var operationId OperationId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "operationId", r.PathValue("operationId"), &operationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "operationId", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params AdminRetryOperationParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminRetryOperation(w, r, operationId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminListTemplates operation middleware
+func (siw *ServerInterfaceWrapper) AdminListTemplates(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminListTemplates(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminRegisterTemplate operation middleware
+func (siw *ServerInterfaceWrapper) AdminRegisterTemplate(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminRegisterTemplate(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminUpdateTemplate operation middleware
+func (siw *ServerInterfaceWrapper) AdminUpdateTemplate(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "templateId" -------------
+	var templateId TemplateId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "templateId", r.PathValue("templateId"), &templateId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "templateId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminUpdateTemplate(w, r, templateId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -2011,10 +2532,21 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/admin/lendings", wrapper.AdminListLendings)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/admin/lendings", wrapper.AdminCreateLending)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/admin/lendings/{lendingId}", wrapper.AdminGetLending)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/admin/lendings/{lendingId}", wrapper.AdminUpdateLending)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/admin/lendings/{lendingId}/instances", wrapper.AdminListLendingInstances)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/admin/lendings/{lendingId}/pause", wrapper.AdminPauseLending)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/admin/lendings/{lendingId}/resume", wrapper.AdminResumeLending)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/admin/lendings/{lendingId}/terminate", wrapper.AdminTerminateLending)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/admin/action-required", wrapper.AdminListActionRequired)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/admin/instances/{instanceId}", wrapper.AdminDeleteInstance)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/admin/operations", wrapper.AdminListOperations)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/admin/operations/{operationId}", wrapper.AdminGetOperation)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/admin/operations/{operationId}/retry", wrapper.AdminRetryOperation)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/admin/compute-hosts", wrapper.AdminListComputeHosts)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/admin/compute-hosts/{computeHostId}", wrapper.AdminUpdateComputeHost)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/admin/templates", wrapper.AdminListTemplates)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/admin/templates", wrapper.AdminRegisterTemplate)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/admin/templates/{templateId}", wrapper.AdminUpdateTemplate)
 
 	return m
 }
@@ -2105,6 +2637,351 @@ type AdminListActionRequireddefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response AdminListActionRequireddefaultApplicationProblemPlusJSONResponse) VisitAdminListActionRequiredResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminListComputeHostsRequestObject struct {
+}
+
+type AdminListComputeHostsResponseObject interface {
+	VisitAdminListComputeHostsResponse(w http.ResponseWriter) error
+}
+
+type AdminListComputeHosts200JSONResponse ComputeHostList
+
+func (response AdminListComputeHosts200JSONResponse) VisitAdminListComputeHostsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminListComputeHosts401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response AdminListComputeHosts401ApplicationProblemPlusJSONResponse) VisitAdminListComputeHostsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminListComputeHosts403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response AdminListComputeHosts403ApplicationProblemPlusJSONResponse) VisitAdminListComputeHostsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminListComputeHostsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response AdminListComputeHostsdefaultApplicationProblemPlusJSONResponse) VisitAdminListComputeHostsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminUpdateComputeHostRequestObject struct {
+	ComputeHostId ComputeHostId `json:"computeHostId"`
+	Body          *AdminUpdateComputeHostJSONRequestBody
+}
+
+type AdminUpdateComputeHostResponseObject interface {
+	VisitAdminUpdateComputeHostResponse(w http.ResponseWriter) error
+}
+
+type AdminUpdateComputeHost200JSONResponse ComputeHost
+
+func (response AdminUpdateComputeHost200JSONResponse) VisitAdminUpdateComputeHostResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminUpdateComputeHost400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response AdminUpdateComputeHost400ApplicationProblemPlusJSONResponse) VisitAdminUpdateComputeHostResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminUpdateComputeHost401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response AdminUpdateComputeHost401ApplicationProblemPlusJSONResponse) VisitAdminUpdateComputeHostResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminUpdateComputeHost403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response AdminUpdateComputeHost403ApplicationProblemPlusJSONResponse) VisitAdminUpdateComputeHostResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminUpdateComputeHost404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response AdminUpdateComputeHost404ApplicationProblemPlusJSONResponse) VisitAdminUpdateComputeHostResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminUpdateComputeHost409ApplicationProblemPlusJSONResponse struct {
+	ConflictApplicationProblemPlusJSONResponse
+}
+
+func (response AdminUpdateComputeHost409ApplicationProblemPlusJSONResponse) VisitAdminUpdateComputeHostResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminUpdateComputeHost422ApplicationProblemPlusJSONResponse struct {
+	UnprocessableApplicationProblemPlusJSONResponse
+}
+
+func (response AdminUpdateComputeHost422ApplicationProblemPlusJSONResponse) VisitAdminUpdateComputeHostResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminUpdateComputeHostdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response AdminUpdateComputeHostdefaultApplicationProblemPlusJSONResponse) VisitAdminUpdateComputeHostResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminDeleteInstanceRequestObject struct {
+	InstanceId InstanceId `json:"instanceId"`
+	Params     AdminDeleteInstanceParams
+}
+
+type AdminDeleteInstanceResponseObject interface {
+	VisitAdminDeleteInstanceResponse(w http.ResponseWriter) error
+}
+
+type AdminDeleteInstance202JSONResponse struct{ AcceptedJSONResponse }
+
+func (response AdminDeleteInstance202JSONResponse) VisitAdminDeleteInstanceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.Location != nil {
+		w.Header().Set("Location", fmt.Sprint(*response.Headers.Location))
+	}
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminDeleteInstance400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response AdminDeleteInstance400ApplicationProblemPlusJSONResponse) VisitAdminDeleteInstanceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminDeleteInstance401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response AdminDeleteInstance401ApplicationProblemPlusJSONResponse) VisitAdminDeleteInstanceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminDeleteInstance403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response AdminDeleteInstance403ApplicationProblemPlusJSONResponse) VisitAdminDeleteInstanceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminDeleteInstance404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response AdminDeleteInstance404ApplicationProblemPlusJSONResponse) VisitAdminDeleteInstanceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminDeleteInstance409ApplicationProblemPlusJSONResponse struct {
+	ConflictApplicationProblemPlusJSONResponse
+}
+
+func (response AdminDeleteInstance409ApplicationProblemPlusJSONResponse) VisitAdminDeleteInstanceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminDeleteInstance422ApplicationProblemPlusJSONResponse struct {
+	UnprocessableApplicationProblemPlusJSONResponse
+}
+
+func (response AdminDeleteInstance422ApplicationProblemPlusJSONResponse) VisitAdminDeleteInstanceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminDeleteInstancedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response AdminDeleteInstancedefaultApplicationProblemPlusJSONResponse) VisitAdminDeleteInstanceResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -2397,6 +3274,229 @@ type AdminGetLendingdefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response AdminGetLendingdefaultApplicationProblemPlusJSONResponse) VisitAdminGetLendingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminUpdateLendingRequestObject struct {
+	LendingId LendingId `json:"lendingId"`
+	Body      *AdminUpdateLendingJSONRequestBody
+}
+
+type AdminUpdateLendingResponseObject interface {
+	VisitAdminUpdateLendingResponse(w http.ResponseWriter) error
+}
+
+type AdminUpdateLending200JSONResponse Lending
+
+func (response AdminUpdateLending200JSONResponse) VisitAdminUpdateLendingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminUpdateLending400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response AdminUpdateLending400ApplicationProblemPlusJSONResponse) VisitAdminUpdateLendingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminUpdateLending401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response AdminUpdateLending401ApplicationProblemPlusJSONResponse) VisitAdminUpdateLendingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminUpdateLending403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response AdminUpdateLending403ApplicationProblemPlusJSONResponse) VisitAdminUpdateLendingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminUpdateLending404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response AdminUpdateLending404ApplicationProblemPlusJSONResponse) VisitAdminUpdateLendingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminUpdateLending409ApplicationProblemPlusJSONResponse struct {
+	ConflictApplicationProblemPlusJSONResponse
+}
+
+func (response AdminUpdateLending409ApplicationProblemPlusJSONResponse) VisitAdminUpdateLendingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminUpdateLending422ApplicationProblemPlusJSONResponse struct {
+	UnprocessableApplicationProblemPlusJSONResponse
+}
+
+func (response AdminUpdateLending422ApplicationProblemPlusJSONResponse) VisitAdminUpdateLendingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminUpdateLendingdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response AdminUpdateLendingdefaultApplicationProblemPlusJSONResponse) VisitAdminUpdateLendingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminListLendingInstancesRequestObject struct {
+	LendingId LendingId `json:"lendingId"`
+}
+
+type AdminListLendingInstancesResponseObject interface {
+	VisitAdminListLendingInstancesResponse(w http.ResponseWriter) error
+}
+
+type AdminListLendingInstances200JSONResponse InstanceList
+
+func (response AdminListLendingInstances200JSONResponse) VisitAdminListLendingInstancesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminListLendingInstances401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response AdminListLendingInstances401ApplicationProblemPlusJSONResponse) VisitAdminListLendingInstancesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminListLendingInstances403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response AdminListLendingInstances403ApplicationProblemPlusJSONResponse) VisitAdminListLendingInstancesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminListLendingInstances404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response AdminListLendingInstances404ApplicationProblemPlusJSONResponse) VisitAdminListLendingInstancesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminListLendingInstancesdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response AdminListLendingInstancesdefaultApplicationProblemPlusJSONResponse) VisitAdminListLendingInstancesResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -2814,6 +3914,628 @@ type AdminTerminateLendingdefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response AdminTerminateLendingdefaultApplicationProblemPlusJSONResponse) VisitAdminTerminateLendingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminListOperationsRequestObject struct {
+	Params AdminListOperationsParams
+}
+
+type AdminListOperationsResponseObject interface {
+	VisitAdminListOperationsResponse(w http.ResponseWriter) error
+}
+
+type AdminListOperations200JSONResponse OperationList
+
+func (response AdminListOperations200JSONResponse) VisitAdminListOperationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminListOperations400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response AdminListOperations400ApplicationProblemPlusJSONResponse) VisitAdminListOperationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminListOperations401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response AdminListOperations401ApplicationProblemPlusJSONResponse) VisitAdminListOperationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminListOperations403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response AdminListOperations403ApplicationProblemPlusJSONResponse) VisitAdminListOperationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminListOperationsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response AdminListOperationsdefaultApplicationProblemPlusJSONResponse) VisitAdminListOperationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminGetOperationRequestObject struct {
+	OperationId OperationId `json:"operationId"`
+}
+
+type AdminGetOperationResponseObject interface {
+	VisitAdminGetOperationResponse(w http.ResponseWriter) error
+}
+
+type AdminGetOperation200JSONResponse Operation
+
+func (response AdminGetOperation200JSONResponse) VisitAdminGetOperationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminGetOperation401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response AdminGetOperation401ApplicationProblemPlusJSONResponse) VisitAdminGetOperationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminGetOperation403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response AdminGetOperation403ApplicationProblemPlusJSONResponse) VisitAdminGetOperationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminGetOperation404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response AdminGetOperation404ApplicationProblemPlusJSONResponse) VisitAdminGetOperationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminGetOperationdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response AdminGetOperationdefaultApplicationProblemPlusJSONResponse) VisitAdminGetOperationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminRetryOperationRequestObject struct {
+	OperationId OperationId `json:"operationId"`
+	Params      AdminRetryOperationParams
+}
+
+type AdminRetryOperationResponseObject interface {
+	VisitAdminRetryOperationResponse(w http.ResponseWriter) error
+}
+
+type AdminRetryOperation202JSONResponse struct{ AcceptedJSONResponse }
+
+func (response AdminRetryOperation202JSONResponse) VisitAdminRetryOperationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.Location != nil {
+		w.Header().Set("Location", fmt.Sprint(*response.Headers.Location))
+	}
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminRetryOperation400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response AdminRetryOperation400ApplicationProblemPlusJSONResponse) VisitAdminRetryOperationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminRetryOperation401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response AdminRetryOperation401ApplicationProblemPlusJSONResponse) VisitAdminRetryOperationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminRetryOperation403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response AdminRetryOperation403ApplicationProblemPlusJSONResponse) VisitAdminRetryOperationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminRetryOperation404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response AdminRetryOperation404ApplicationProblemPlusJSONResponse) VisitAdminRetryOperationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminRetryOperation409ApplicationProblemPlusJSONResponse struct {
+	ConflictApplicationProblemPlusJSONResponse
+}
+
+func (response AdminRetryOperation409ApplicationProblemPlusJSONResponse) VisitAdminRetryOperationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminRetryOperation422ApplicationProblemPlusJSONResponse struct {
+	UnprocessableApplicationProblemPlusJSONResponse
+}
+
+func (response AdminRetryOperation422ApplicationProblemPlusJSONResponse) VisitAdminRetryOperationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminRetryOperationdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response AdminRetryOperationdefaultApplicationProblemPlusJSONResponse) VisitAdminRetryOperationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminListTemplatesRequestObject struct {
+}
+
+type AdminListTemplatesResponseObject interface {
+	VisitAdminListTemplatesResponse(w http.ResponseWriter) error
+}
+
+type AdminListTemplates200JSONResponse AdminTemplateList
+
+func (response AdminListTemplates200JSONResponse) VisitAdminListTemplatesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminListTemplates401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response AdminListTemplates401ApplicationProblemPlusJSONResponse) VisitAdminListTemplatesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminListTemplates403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response AdminListTemplates403ApplicationProblemPlusJSONResponse) VisitAdminListTemplatesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminListTemplatesdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response AdminListTemplatesdefaultApplicationProblemPlusJSONResponse) VisitAdminListTemplatesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminRegisterTemplateRequestObject struct {
+	Body *AdminRegisterTemplateJSONRequestBody
+}
+
+type AdminRegisterTemplateResponseObject interface {
+	VisitAdminRegisterTemplateResponse(w http.ResponseWriter) error
+}
+
+type AdminRegisterTemplate201JSONResponse AdminTemplate
+
+func (response AdminRegisterTemplate201JSONResponse) VisitAdminRegisterTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminRegisterTemplate400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response AdminRegisterTemplate400ApplicationProblemPlusJSONResponse) VisitAdminRegisterTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminRegisterTemplate401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response AdminRegisterTemplate401ApplicationProblemPlusJSONResponse) VisitAdminRegisterTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminRegisterTemplate403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response AdminRegisterTemplate403ApplicationProblemPlusJSONResponse) VisitAdminRegisterTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminRegisterTemplate409ApplicationProblemPlusJSONResponse struct {
+	ConflictApplicationProblemPlusJSONResponse
+}
+
+func (response AdminRegisterTemplate409ApplicationProblemPlusJSONResponse) VisitAdminRegisterTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminRegisterTemplate422ApplicationProblemPlusJSONResponse struct {
+	UnprocessableApplicationProblemPlusJSONResponse
+}
+
+func (response AdminRegisterTemplate422ApplicationProblemPlusJSONResponse) VisitAdminRegisterTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminRegisterTemplatedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response AdminRegisterTemplatedefaultApplicationProblemPlusJSONResponse) VisitAdminRegisterTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminUpdateTemplateRequestObject struct {
+	TemplateId TemplateId `json:"templateId"`
+	Body       *AdminUpdateTemplateJSONRequestBody
+}
+
+type AdminUpdateTemplateResponseObject interface {
+	VisitAdminUpdateTemplateResponse(w http.ResponseWriter) error
+}
+
+type AdminUpdateTemplate200JSONResponse AdminTemplate
+
+func (response AdminUpdateTemplate200JSONResponse) VisitAdminUpdateTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminUpdateTemplate400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response AdminUpdateTemplate400ApplicationProblemPlusJSONResponse) VisitAdminUpdateTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminUpdateTemplate401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response AdminUpdateTemplate401ApplicationProblemPlusJSONResponse) VisitAdminUpdateTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminUpdateTemplate403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response AdminUpdateTemplate403ApplicationProblemPlusJSONResponse) VisitAdminUpdateTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminUpdateTemplate404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response AdminUpdateTemplate404ApplicationProblemPlusJSONResponse) VisitAdminUpdateTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminUpdateTemplate422ApplicationProblemPlusJSONResponse struct {
+	UnprocessableApplicationProblemPlusJSONResponse
+}
+
+func (response AdminUpdateTemplate422ApplicationProblemPlusJSONResponse) VisitAdminUpdateTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminUpdateTemplatedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response AdminUpdateTemplatedefaultApplicationProblemPlusJSONResponse) VisitAdminUpdateTemplateResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -5116,6 +6838,15 @@ type StrictServerInterface interface {
 	// AdminListActionRequired 要対応の一覧（貸し手のみ）
 	// (GET /admin/action-required)
 	AdminListActionRequired(ctx context.Context, request AdminListActionRequiredRequestObject) (AdminListActionRequiredResponseObject, error)
+	// AdminListComputeHosts 提供ホストの容量・割当・状態の一覧（貸し手のみ）
+	// (GET /admin/compute-hosts)
+	AdminListComputeHosts(ctx context.Context, request AdminListComputeHostsRequestObject) (AdminListComputeHostsResponseObject, error)
+	// AdminUpdateComputeHost 提供ホストの貸出容量と保守中を変更する（貸し手のみ）
+	// (PATCH /admin/compute-hosts/{computeHostId})
+	AdminUpdateComputeHost(ctx context.Context, request AdminUpdateComputeHostRequestObject) (AdminUpdateComputeHostResponseObject, error)
+	// AdminDeleteInstance 終了した貸出に残った VM とディスクを削除する（非同期、貸し手のみ）
+	// (DELETE /admin/instances/{instanceId})
+	AdminDeleteInstance(ctx context.Context, request AdminDeleteInstanceRequestObject) (AdminDeleteInstanceResponseObject, error)
 	// AdminListLendings 貸出の一覧（貸し手のみ）
 	// (GET /admin/lendings)
 	AdminListLendings(ctx context.Context, request AdminListLendingsRequestObject) (AdminListLendingsResponseObject, error)
@@ -5125,6 +6856,12 @@ type StrictServerInterface interface {
 	// AdminGetLending 貸出の詳細（貸し手のみ）
 	// (GET /admin/lendings/{lendingId})
 	AdminGetLending(ctx context.Context, request AdminGetLendingRequestObject) (AdminGetLendingResponseObject, error)
+	// AdminUpdateLending 貸出の期限・上限を変更する（貸し手のみ）
+	// (PATCH /admin/lendings/{lendingId})
+	AdminUpdateLending(ctx context.Context, request AdminUpdateLendingRequestObject) (AdminUpdateLendingResponseObject, error)
+	// AdminListLendingInstances 貸出の VM の一覧（貸し手のみ）
+	// (GET /admin/lendings/{lendingId}/instances)
+	AdminListLendingInstances(ctx context.Context, request AdminListLendingInstancesRequestObject) (AdminListLendingInstancesResponseObject, error)
 	// AdminPauseLending 貸出を一時停止する（非同期、貸し手のみ）
 	// (POST /admin/lendings/{lendingId}/pause)
 	AdminPauseLending(ctx context.Context, request AdminPauseLendingRequestObject) (AdminPauseLendingResponseObject, error)
@@ -5134,6 +6871,24 @@ type StrictServerInterface interface {
 	// AdminTerminateLending 貸出を終了する（非同期、貸し手のみ）
 	// (POST /admin/lendings/{lendingId}/terminate)
 	AdminTerminateLending(ctx context.Context, request AdminTerminateLendingRequestObject) (AdminTerminateLendingResponseObject, error)
+	// AdminListOperations すべての借り手と Worker の操作履歴（貸し手のみ）
+	// (GET /admin/operations)
+	AdminListOperations(ctx context.Context, request AdminListOperationsRequestObject) (AdminListOperationsResponseObject, error)
+	// AdminGetOperation 任意の操作の進み具合（貸し手のみ）
+	// (GET /admin/operations/{operationId})
+	AdminGetOperation(ctx context.Context, request AdminGetOperationRequestObject) (AdminGetOperationResponseObject, error)
+	// AdminRetryOperation 失敗した任意の操作を再試行する（非同期、貸し手のみ）
+	// (POST /admin/operations/{operationId}/retry)
+	AdminRetryOperation(ctx context.Context, request AdminRetryOperationRequestObject) (AdminRetryOperationResponseObject, error)
+	// AdminListTemplates 無効にしたものを含むテンプレートの一覧（貸し手のみ）
+	// (GET /admin/templates)
+	AdminListTemplates(ctx context.Context, request AdminListTemplatesRequestObject) (AdminListTemplatesResponseObject, error)
+	// AdminRegisterTemplate 提供ホストに用意したテンプレートを登録する（貸し手のみ）
+	// (POST /admin/templates)
+	AdminRegisterTemplate(ctx context.Context, request AdminRegisterTemplateRequestObject) (AdminRegisterTemplateResponseObject, error)
+	// AdminUpdateTemplate テンプレートの表示名と有効・無効を変更する（貸し手のみ）
+	// (PATCH /admin/templates/{templateId})
+	AdminUpdateTemplate(ctx context.Context, request AdminUpdateTemplateRequestObject) (AdminUpdateTemplateResponseObject, error)
 	// AdminListUsers 利用者の一覧（貸し手のみ）
 	// (GET /admin/users)
 	AdminListUsers(ctx context.Context, request AdminListUsersRequestObject) (AdminListUsersResponseObject, error)
@@ -5283,6 +7038,90 @@ func (sh *strictHandler) AdminListActionRequired(w http.ResponseWriter, r *http.
 	}
 }
 
+// AdminListComputeHosts operation middleware
+func (sh *strictHandler) AdminListComputeHosts(w http.ResponseWriter, r *http.Request) {
+	var request AdminListComputeHostsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.AdminListComputeHosts(ctx, request.(AdminListComputeHostsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AdminListComputeHosts")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AdminListComputeHostsResponseObject); ok {
+		if err := validResponse.VisitAdminListComputeHostsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AdminUpdateComputeHost operation middleware
+func (sh *strictHandler) AdminUpdateComputeHost(w http.ResponseWriter, r *http.Request, computeHostId ComputeHostId) {
+	var request AdminUpdateComputeHostRequestObject
+
+	request.ComputeHostId = computeHostId
+
+	var body AdminUpdateComputeHostJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.AdminUpdateComputeHost(ctx, request.(AdminUpdateComputeHostRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AdminUpdateComputeHost")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AdminUpdateComputeHostResponseObject); ok {
+		if err := validResponse.VisitAdminUpdateComputeHostResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AdminDeleteInstance operation middleware
+func (sh *strictHandler) AdminDeleteInstance(w http.ResponseWriter, r *http.Request, instanceId InstanceId, params AdminDeleteInstanceParams) {
+	var request AdminDeleteInstanceRequestObject
+
+	request.InstanceId = instanceId
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.AdminDeleteInstance(ctx, request.(AdminDeleteInstanceRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AdminDeleteInstance")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AdminDeleteInstanceResponseObject); ok {
+		if err := validResponse.VisitAdminDeleteInstanceResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // AdminListLendings operation middleware
 func (sh *strictHandler) AdminListLendings(w http.ResponseWriter, r *http.Request) {
 	var request AdminListLendingsRequestObject
@@ -5364,6 +7203,65 @@ func (sh *strictHandler) AdminGetLending(w http.ResponseWriter, r *http.Request,
 	}
 }
 
+// AdminUpdateLending operation middleware
+func (sh *strictHandler) AdminUpdateLending(w http.ResponseWriter, r *http.Request, lendingId LendingId) {
+	var request AdminUpdateLendingRequestObject
+
+	request.LendingId = lendingId
+
+	var body AdminUpdateLendingJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.AdminUpdateLending(ctx, request.(AdminUpdateLendingRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AdminUpdateLending")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AdminUpdateLendingResponseObject); ok {
+		if err := validResponse.VisitAdminUpdateLendingResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AdminListLendingInstances operation middleware
+func (sh *strictHandler) AdminListLendingInstances(w http.ResponseWriter, r *http.Request, lendingId LendingId) {
+	var request AdminListLendingInstancesRequestObject
+
+	request.LendingId = lendingId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.AdminListLendingInstances(ctx, request.(AdminListLendingInstancesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AdminListLendingInstances")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AdminListLendingInstancesResponseObject); ok {
+		if err := validResponse.VisitAdminListLendingInstancesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // AdminPauseLending operation middleware
 func (sh *strictHandler) AdminPauseLending(w http.ResponseWriter, r *http.Request, lendingId LendingId, params AdminPauseLendingParams) {
 	var request AdminPauseLendingRequestObject
@@ -5438,6 +7336,173 @@ func (sh *strictHandler) AdminTerminateLending(w http.ResponseWriter, r *http.Re
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(AdminTerminateLendingResponseObject); ok {
 		if err := validResponse.VisitAdminTerminateLendingResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AdminListOperations operation middleware
+func (sh *strictHandler) AdminListOperations(w http.ResponseWriter, r *http.Request, params AdminListOperationsParams) {
+	var request AdminListOperationsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.AdminListOperations(ctx, request.(AdminListOperationsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AdminListOperations")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AdminListOperationsResponseObject); ok {
+		if err := validResponse.VisitAdminListOperationsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AdminGetOperation operation middleware
+func (sh *strictHandler) AdminGetOperation(w http.ResponseWriter, r *http.Request, operationId OperationId) {
+	var request AdminGetOperationRequestObject
+
+	request.OperationId = operationId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.AdminGetOperation(ctx, request.(AdminGetOperationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AdminGetOperation")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AdminGetOperationResponseObject); ok {
+		if err := validResponse.VisitAdminGetOperationResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AdminRetryOperation operation middleware
+func (sh *strictHandler) AdminRetryOperation(w http.ResponseWriter, r *http.Request, operationId OperationId, params AdminRetryOperationParams) {
+	var request AdminRetryOperationRequestObject
+
+	request.OperationId = operationId
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.AdminRetryOperation(ctx, request.(AdminRetryOperationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AdminRetryOperation")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AdminRetryOperationResponseObject); ok {
+		if err := validResponse.VisitAdminRetryOperationResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AdminListTemplates operation middleware
+func (sh *strictHandler) AdminListTemplates(w http.ResponseWriter, r *http.Request) {
+	var request AdminListTemplatesRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.AdminListTemplates(ctx, request.(AdminListTemplatesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AdminListTemplates")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AdminListTemplatesResponseObject); ok {
+		if err := validResponse.VisitAdminListTemplatesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AdminRegisterTemplate operation middleware
+func (sh *strictHandler) AdminRegisterTemplate(w http.ResponseWriter, r *http.Request) {
+	var request AdminRegisterTemplateRequestObject
+
+	var body AdminRegisterTemplateJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.AdminRegisterTemplate(ctx, request.(AdminRegisterTemplateRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AdminRegisterTemplate")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AdminRegisterTemplateResponseObject); ok {
+		if err := validResponse.VisitAdminRegisterTemplateResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AdminUpdateTemplate operation middleware
+func (sh *strictHandler) AdminUpdateTemplate(w http.ResponseWriter, r *http.Request, templateId TemplateId) {
+	var request AdminUpdateTemplateRequestObject
+
+	request.TemplateId = templateId
+
+	var body AdminUpdateTemplateJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.AdminUpdateTemplate(ctx, request.(AdminUpdateTemplateRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AdminUpdateTemplate")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AdminUpdateTemplateResponseObject); ok {
+		if err := validResponse.VisitAdminUpdateTemplateResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

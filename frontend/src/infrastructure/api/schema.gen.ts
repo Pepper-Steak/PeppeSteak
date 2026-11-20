@@ -124,7 +124,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 作成できる Linux の種類 */
+        /**
+         * 作成できる Linux の種類
+         * @description 有効なテンプレートだけを返す。管理は `/admin/templates`。
+         */
         get: operations["listTemplates"];
         put?: never;
         post?: never;
@@ -141,7 +144,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 作成できる VM のサイズ */
+        /**
+         * 作成できる VM のサイズ
+         * @description サイズは
+         */
         get: operations["listSizes"];
         put?: never;
         post?: never;
@@ -453,6 +459,35 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
+        /**
+         * 貸出の期限・上限を変更する（貸し手のみ）
+         * @description 有効か一時停止中の貸出の期限と上限を変える。外部製品を変えないので同期で行う。
+         *     期限は未来の時刻だけ受け付ける（422 `lending.expires_at_not_future`）。期限を今すぐ切るときは終了を使う。
+         *     上限は現在の使用量と予約を下回れない（409 `lending.limits_below_usage`）。終了処理中・終了の貸出は 409 `lending.not_modifiable`。
+         *     上限は割当台帳と同じトランザクションで変える（D-18）。
+         */
+        patch: operations["adminUpdateLending"];
+        trace?: never;
+    };
+    "/admin/lendings/{lendingId}/instances": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lendingId: components["parameters"]["LendingId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * 貸出の VM の一覧（貸し手のみ）
+         * @description 終了した貸出に残っている VM とディスクも返す。貸出終了の画面で「残るディスク」を示すために使う。
+         */
+        get: operations["adminListLendingInstances"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
         patch?: never;
         trace?: never;
     };
@@ -531,6 +566,181 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/admin/instances/{instanceId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                instanceId: components["parameters"]["InstanceId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * 終了した貸出に残った VM とディスクを削除する（非同期、貸し手のみ）
+         * @description 終了した貸出の VM だけを対象とする。有効・一時停止中・終了処理中の貸出の VM は 409 `instance.lending_not_terminated`。
+         *     Operation の種類は `delete_instance`。削除を確認してから容量を解放し、IP を冷却中にする（D-46）。
+         *     保持期間を過ぎた VM を Worker が自動で消すかどうかは #26。
+         */
+        delete: operations["adminDeleteInstance"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/operations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * すべての借り手と Worker の操作履歴（貸し手のみ）
+         * @description 期限到来で Worker が作った終了など、依頼者のいない Operation も返す。新しい順に並べる。
+         */
+        get: operations["adminListOperations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/operations/{operationId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                operationId: components["parameters"]["OperationId"];
+            };
+            cookie?: never;
+        };
+        /** 任意の操作の進み具合（貸し手のみ） */
+        get: operations["adminGetOperation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/operations/{operationId}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                operationId: components["parameters"]["OperationId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 失敗した任意の操作を再試行する（非同期、貸し手のみ）
+         * @description 要対応の `operation_retry_limit_reached` から使う。再試行できる条件は借り手の再試行と同じ。
+         *     終了処理中・終了の貸出で、接続や公開を戻す Operation は再試行しても復活させない（PRD の貸出の終了）。
+         */
+        post: operations["adminRetryOperation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/compute-hosts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 提供ホストの容量・割当・状態の一覧（貸し手のみ）
+         * @description 提供ホストの登録（接続先と API token）は構築時に行い、この API では作らない。
+         */
+        get: operations["adminListComputeHosts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/compute-hosts/{computeHostId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                computeHostId: components["parameters"]["ComputeHostId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * 提供ホストの貸出容量と保守中を変更する（貸し手のみ）
+         * @description 貸出容量は D-89 の規則で貸し手が測った値を登録する。割当済みと予約の合計を下回れない（409 `compute_host.capacity_below_allocated`）。
+         *     保守中（D-49）のホストは新しい VM の配置先にしない。DB だけを変えるので同期で行う。
+         */
+        patch: operations["adminUpdateComputeHost"];
+        trace?: never;
+    };
+    "/admin/templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 無効にしたものを含むテンプレートの一覧（貸し手のみ） */
+        get: operations["adminListTemplates"];
+        put?: never;
+        /**
+         * 提供ホストに用意したテンプレートを登録する（貸し手のみ）
+         * @description クラスタ化しないので、ホストごとのテンプレートの VMID を組で登録する。
+         *     登録時に Proxmox を読み、各 VMID がテンプレートとして存在することを確かめる（422 `template.source_not_found`）。読むだけで外部を変えず、DB のトランザクションの外で行う。
+         *     登録のないホストには、そのテンプレートの VM を配置しない。
+         */
+        post: operations["adminRegisterTemplate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/templates/{templateId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                templateId: components["parameters"]["TemplateId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * テンプレートの表示名と有効・無効を変更する（貸し手のみ）
+         * @description 無効にしたテンプレートは `/catalog/templates` に出さず、新しい VM の作成に使えない。既存の VM は full clone なので影響しない（D-65）。
+         *     VM が参照するので削除はしない。
+         */
+        patch: operations["adminUpdateTemplate"];
         trace?: never;
     };
 }
@@ -653,6 +863,71 @@ export interface components {
             expiresAt: string;
             limits: components["schemas"]["Quota"];
         };
+        /** @description 変える項目だけを送る。少なくとも1つが必要。 */
+        UpdateLendingRequest: {
+            /** Format: date-time */
+            expiresAt?: string;
+            limits?: components["schemas"]["Quota"];
+        };
+        ComputeResources: {
+            cpuCores: number;
+            memoryMiB: number;
+            storageGiB: number;
+        };
+        /**
+         * @description online は配置先にできる。maintenance は貸し手が保守中にした（D-49）。unreachable は Proxmox API に届かない。
+         * @enum {string}
+         */
+        ComputeHostStatus: "online" | "maintenance" | "unreachable";
+        ComputeHost: {
+            id: string;
+            name: string;
+            status: components["schemas"]["ComputeHostStatus"];
+            capacity: components["schemas"]["ComputeResources"];
+            /** @description VM と作成中の予約が使っている量。停止中や終了後の VM も削除まで含める。 */
+            allocated: components["schemas"]["ComputeResources"];
+            /** @description Worker が読んだ thin pool の使用率。80% を超えると要対応に出る（D-65）。 */
+            storageUsagePercent?: number | null;
+            /** @description データセンターの Firewall が有効か。無効なホストは配置先から外す（D-62）。 */
+            datacenterFirewallEnabled?: boolean | null;
+            /** Format: date-time */
+            observedAt: string | null;
+        };
+        ComputeHostList: {
+            items: components["schemas"]["ComputeHost"][];
+        };
+        /** @description 変える項目だけを送る。少なくとも1つが必要。 */
+        UpdateComputeHostRequest: {
+            capacity?: components["schemas"]["ComputeResources"];
+            /** @description true で保守中にし、false で戻す。 */
+            maintenance?: boolean;
+        };
+        TemplateSource: {
+            computeHostId: string;
+            /** @description その提供ホストでのテンプレートの VMID。 */
+            vmid: number;
+        };
+        AdminTemplate: {
+            id: string;
+            name: string;
+            enabled: boolean;
+            sources: components["schemas"]["TemplateSource"][];
+            /** Format: date-time */
+            createdAt: string;
+        };
+        AdminTemplateList: {
+            items: components["schemas"]["AdminTemplate"][];
+        };
+        RegisterTemplateRequest: {
+            name: string;
+            /** @description 同じ提供ホストを2回指定しない。 */
+            sources: components["schemas"]["TemplateSource"][];
+        };
+        /** @description 変える項目だけを送る。少なくとも1つが必要。 */
+        UpdateTemplateRequest: {
+            name?: string;
+            enabled?: boolean;
+        };
         Template: {
             id: string;
             name: string;
@@ -741,15 +1016,20 @@ export interface components {
         OperationStatus: "pending" | "running" | "succeeded" | "failed";
         Operation: {
             id: string;
-            /** @enum {string} */
-            kind: "create_instance" | "start_instance" | "stop_instance" | "delete_instance" | "create_endpoint" | "delete_endpoint" | "pause_lending" | "resume_lending" | "terminate_lending";
+            kind: components["schemas"]["OperationKind"];
             targetId?: string;
+            /** @description 対象の貸出。貸し手向けの履歴で絞り込みと表示に使う。 */
+            lendingId?: string;
+            /** @description 依頼した利用者の ID。期限到来など Worker が作った Operation では null。 */
+            requestedBy?: string | null;
             status: components["schemas"]["OperationStatus"];
             steps: components["schemas"]["OperationStep"][];
             failureReason?: string | null;
             /** Format: date-time */
             createdAt: string;
         };
+        /** @enum {string} */
+        OperationKind: "create_instance" | "start_instance" | "stop_instance" | "delete_instance" | "create_endpoint" | "delete_endpoint" | "pause_lending" | "resume_lending" | "terminate_lending";
         OperationStep: {
             name: string;
             /** @enum {string} */
@@ -881,6 +1161,8 @@ export interface components {
         LendingId: string;
         UserId: string;
         ExternalIdentityId: string;
+        ComputeHostId: string;
+        TemplateId: string;
         /** @description 再送を識別するキー。同じキーと同じ内容なら同じ応答を返し、内容が違えば 422。 */
         IdempotencyKey: string;
     };
@@ -1635,6 +1917,65 @@ export interface operations {
             default: components["responses"]["DefaultProblem"];
         };
     };
+    adminUpdateLending: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lendingId: components["parameters"]["LendingId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateLendingRequest"];
+            };
+        };
+        responses: {
+            /** @description 変更後の貸出 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Lending"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+            default: components["responses"]["DefaultProblem"];
+        };
+    };
+    adminListLendingInstances: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lendingId: components["parameters"]["LendingId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description VM の一覧 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InstanceList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["DefaultProblem"];
+        };
+    };
     adminPauseLending: {
         parameters: {
             query?: never;
@@ -1727,6 +2068,249 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            default: components["responses"]["DefaultProblem"];
+        };
+    };
+    adminDeleteInstance: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description 再送を識別するキー。同じキーと同じ内容なら同じ応答を返し、内容が違えば 422。 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                instanceId: components["parameters"]["InstanceId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            202: components["responses"]["Accepted"];
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+            default: components["responses"]["DefaultProblem"];
+        };
+    };
+    adminListOperations: {
+        parameters: {
+            query?: {
+                lendingId?: string;
+                status?: components["schemas"]["OperationStatus"];
+                kind?: components["schemas"]["OperationKind"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 操作の一覧 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OperationList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            default: components["responses"]["DefaultProblem"];
+        };
+    };
+    adminGetOperation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                operationId: components["parameters"]["OperationId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 操作 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Operation"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["DefaultProblem"];
+        };
+    };
+    adminRetryOperation: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description 再送を識別するキー。同じキーと同じ内容なら同じ応答を返し、内容が違えば 422。 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                operationId: components["parameters"]["OperationId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            202: components["responses"]["Accepted"];
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+            default: components["responses"]["DefaultProblem"];
+        };
+    };
+    adminListComputeHosts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 提供ホストの一覧 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ComputeHostList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            default: components["responses"]["DefaultProblem"];
+        };
+    };
+    adminUpdateComputeHost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                computeHostId: components["parameters"]["ComputeHostId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateComputeHostRequest"];
+            };
+        };
+        responses: {
+            /** @description 変更後の提供ホスト */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ComputeHost"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+            default: components["responses"]["DefaultProblem"];
+        };
+    };
+    adminListTemplates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description テンプレートの一覧 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminTemplateList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            default: components["responses"]["DefaultProblem"];
+        };
+    };
+    adminRegisterTemplate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegisterTemplateRequest"];
+            };
+        };
+        responses: {
+            /** @description 登録した */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminTemplate"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+            default: components["responses"]["DefaultProblem"];
+        };
+    };
+    adminUpdateTemplate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                templateId: components["parameters"]["TemplateId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateTemplateRequest"];
+            };
+        };
+        responses: {
+            /** @description 変更後のテンプレート */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminTemplate"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Unprocessable"];
             default: components["responses"]["DefaultProblem"];
         };
     };

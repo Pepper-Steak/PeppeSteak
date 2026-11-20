@@ -128,6 +128,7 @@
 | D-88 | 8100 に置く検証用の入れ子の Proxmox の VM（D-70）は、2 vCPU・メモリ 8 GiB・ディスク 128 GiB とする。中には、本番（D-87）と同じサイズの検証用の管理 VM と踏み台、テンプレ… | [ADR](adr/d-88.md) |
 | D-89 | 提供ホストの貸出容量は、次の規則で貸し手が構築時に測って登録する。CPU はスレッド数の2倍までの vCPU とする。メモリは割り当て過ぎにせず、物理メモリからホスト用の 4 GiB を除く。ディスクは D-65 のと… | [ADR](adr/d-89.md) |
 | D-90 | 管理 UI 向け API は REST + JSON とし、`api/openapi.yaml` を正本にする。Go は oapi-codegen の strict server（標準の `net/http`）、Typ… | [ADR](adr/d-90.md) |
+| 2026-11-19-lender-management-api | 次を API に加える。 | [ADR](adr/2026-11-19-lender-management-api.md) |
 
 ## 未決事項
 
