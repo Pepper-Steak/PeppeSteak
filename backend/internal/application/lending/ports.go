@@ -29,14 +29,15 @@ type Transaction interface {
 	// Usage は割当台帳の予約・使用中・保留中を含む使用量を返す。
 	Usage(ctx context.Context, id domain.ID) (domain.Resources, error)
 	// FindReceipt は依頼者とキーで引く。未登録なら found=false。
-	// 応答は受付時の snapshot を返し、Worker の進捗によって変えない。
+	// Operation は受付時の snapshot を返し、Worker の進捗によって変えない。
 	FindReceipt(ctx context.Context, actorID, key string) (Receipt, bool, error)
-	// FindOperation は依頼者本人の操作だけを返す。他人の操作は ErrNotFound。
-	FindOperation(ctx context.Context, actorID, id string) (OperationView, error)
+	// FindOperation は依頼者を問わずに引く。未登録なら ErrOperationNotFound。
+	// 誰に返すかは application が借り手から判定する。
+	FindOperation(ctx context.Context, id string) (OperationRecord, error)
 	// HasPendingOperation は対象に pending/running の Operation があれば true。
 	HasPendingOperation(ctx context.Context, id domain.ID) (bool, error)
-	// AddReceipt は Operation と受付時の応答を保存する。
-	// (ActorID, Key) と Operation.ID の一意性を守る。
+	// AddReceipt は Operation と依頼キーを保存する。
+	// (Operation.ActorID, Key) と Operation.ID の一意性を守る。
 	AddReceipt(ctx context.Context, receipt Receipt) error
 }
 

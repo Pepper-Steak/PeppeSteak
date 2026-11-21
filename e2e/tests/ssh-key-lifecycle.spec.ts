@@ -1,5 +1,6 @@
 // biome-ignore lint/correctness/noUnresolvedImports: Playwright re-exports this type through its package declarations, which TypeScript resolves.
 import { type APIRequestContext, expect, test as it } from "@playwright/test";
+import { login, sameOriginHeaders } from "../fixtures/session.ts";
 
 const status = { ok: 200, created: 201, noContent: 204, notFound: 404 } as const;
 const authorizedKey =
@@ -21,30 +22,6 @@ const isSshKey = (value: unknown): value is SshKey =>
   typeof value.name === "string" &&
   "fingerprint" in value &&
   typeof value.fingerprint === "string";
-
-const login = async (
-  client: APIRequestContext,
-  userId: string,
-  origin: string,
-): Promise<string> => {
-  const response = await client.post(`/dev/login/${userId}`, {
-    headers: { origin, "sec-fetch-site": "same-origin" },
-  });
-  expect(response.status()).toBe(status.noContent);
-
-  const cookie = response.headers()["set-cookie"]?.split(";")[0];
-  if (cookie === undefined || !cookie.startsWith("__Host-session=")) {
-    throw new Error("development login did not return a session cookie");
-  }
-
-  return cookie;
-};
-
-const sameOriginHeaders = (session: string, origin: string): Record<string, string> => ({
-  cookie: session,
-  origin,
-  "sec-fetch-site": "same-origin",
-});
 
 const profileFor = async (
   client: APIRequestContext,

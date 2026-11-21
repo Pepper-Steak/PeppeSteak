@@ -34,7 +34,7 @@ Sec-Fetch-Site: same-origin
 Content-Type: application/json
 
 {
-  "borrowerId": "dev-alice",
+  "borrower": { "kind": "user", "id": "dev-alice" },
   "expiresAt": "2035-01-01T00:00:00Z",
   "limits": {
     "cpuCores": 2,
@@ -45,12 +45,16 @@ Content-Type: application/json
   }
 }
 
-### 本人の未終了貸出が1件なら200。paused・terminating・期限切れも対象。
-GET {{baseUrl}}/api/v1/me/lending
+### 使える借り手の一覧。本人と、所属が有効な組織を borrowers で返す。
+GET {{baseUrl}}/api/v1/me
 Cookie: __Host-session={{borrowerSession}}
 
-### 他人の貸出は返さない。この利用者の本人・有効な所属組織に貸出がなければ404。
-GET {{baseUrl}}/api/v1/me/lending
+### 借り手の未終了貸出。200。paused・terminating・期限切れも対象。未終了貸出がなければ404 lending.not_found。
+GET {{baseUrl}}/api/v1/borrowers/dev-alice/lending
+Cookie: __Host-session={{borrowerSession}}
+
+### 本人でも所属が有効な組織でもない借り手は、存在しない場合と同じ404 borrower.not_found。
+GET {{baseUrl}}/api/v1/borrowers/dev-alice/lending
 Cookie: __Host-session={{otherSession}}
 
 ### 貸し手の一覧。200 + items。空の一覧は items: []。
@@ -106,7 +110,7 @@ Origin: {{origin}}
 Sec-Fetch-Site: same-origin
 
 ### 未認証。401 auth.unauthenticated
-GET {{baseUrl}}/api/v1/me/lending
+GET {{baseUrl}}/api/v1/borrowers/dev-alice/lending
 
 ### 借り手が貸し手専用APIを呼ぶ。403 auth.owner_required
 GET {{baseUrl}}/api/v1/admin/lendings/{{lendingId}}
@@ -130,7 +134,7 @@ Origin: {{origin}}
 Sec-Fetch-Site: same-origin
 Content-Type: application/json
 
-{"borrowerId":"dev-bob","expiresAt":"2020-01-01T00:00:00Z","limits":{"cpuCores":1,"memoryMiB":1024,"storageGiB":20,"instanceCount":1,"publicNameCount":0}}
+{"borrower":{"kind":"user","id":"dev-bob"},"expiresAt":"2020-01-01T00:00:00Z","limits":{"cpuCores":1,"memoryMiB":1024,"storageGiB":20,"instanceCount":1,"publicNameCount":0}}
 
 ### 不正な上限。422 lending.invalid_limits
 POST {{baseUrl}}/api/v1/admin/lendings
@@ -139,7 +143,7 @@ Origin: {{origin}}
 Sec-Fetch-Site: same-origin
 Content-Type: application/json
 
-{"borrowerId":"dev-bob","expiresAt":"2035-01-01T00:00:00Z","limits":{"cpuCores":0,"memoryMiB":1024,"storageGiB":20,"instanceCount":1,"publicNameCount":0}}
+{"borrower":{"kind":"user","id":"dev-bob"},"expiresAt":"2035-01-01T00:00:00Z","limits":{"cpuCores":0,"memoryMiB":1024,"storageGiB":20,"instanceCount":1,"publicNameCount":0}}
 
 ### 0を許す項目でも省略は拒否する。422 request.required_field
 POST {{baseUrl}}/api/v1/admin/lendings
@@ -148,7 +152,7 @@ Origin: {{origin}}
 Sec-Fetch-Site: same-origin
 Content-Type: application/json
 
-{"borrowerId":"dev-bob","expiresAt":"2035-01-01T00:00:00Z","limits":{"cpuCores":1,"memoryMiB":1024,"storageGiB":20,"instanceCount":1}}
+{"borrower":{"kind":"user","id":"dev-bob"},"expiresAt":"2035-01-01T00:00:00Z","limits":{"cpuCores":1,"memoryMiB":1024,"storageGiB":20,"instanceCount":1}}
 
 ### JSONの構文エラー。400 request.malformed
 POST {{baseUrl}}/api/v1/admin/lendings
@@ -158,12 +162,12 @@ Sec-Fetch-Site: same-origin
 Content-Type: application/json
 
 ### 組織への貸出。承認済み組織なら201。不明・未承認なら404 borrower.not_found。
-# dev-aliceがこの組織に有効な所属を持ち、個人の未終了貸出も持つ場合、
-# GET /me/lending は409 lending.multiple_matches。所属失効・除外後は組織分を対象から外す。
+# dev-aliceがこの組織に有効な所属を持つ間は GET /borrowers/{{organizationId}}/lending で引ける。
+# 個人の貸出は GET /borrowers/dev-alice/lending で別に引く。所属失効・除外後は404 borrower.not_found。
 POST {{baseUrl}}/api/v1/admin/lendings
 Cookie: __Host-session={{ownerSession}}
 Origin: {{origin}}
 Sec-Fetch-Site: same-origin
 Content-Type: application/json
 
-{"borrowerId":"{{organizationId}}","expiresAt":"2035-01-01T00:00:00Z","limits":{"cpuCores":2,"memoryMiB":2048,"storageGiB":20,"instanceCount":2,"publicNameCount":1}}
+{"borrower":{"kind":"organization","id":"{{organizationId}}"},"expiresAt":"2035-01-01T00:00:00Z","limits":{"cpuCores":2,"memoryMiB":2048,"storageGiB":20,"instanceCount":2,"publicNameCount":1}}

@@ -615,6 +615,26 @@
       "reference": "2026-11-19-lender-management-api",
       "path": "docs/adr/2026-11-19-lender-management-api.md",
       "legacyId": null
+    },
+    {
+      "reference": "2026-11-20-borrower-scoped-api",
+      "path": "docs/adr/2026-11-20-borrower-scoped-api.md",
+      "legacyId": null
+    },
+    {
+      "reference": "2026-11-20-instance-lifecycle-and-keys",
+      "path": "docs/adr/2026-11-20-instance-lifecycle-and-keys.md",
+      "legacyId": null
+    },
+    {
+      "reference": "2026-11-20-operation-contract",
+      "path": "docs/adr/2026-11-20-operation-contract.md",
+      "legacyId": null
+    },
+    {
+      "reference": "2026-11-20-organization-api",
+      "path": "docs/adr/2026-11-20-organization-api.md",
+      "legacyId": null
     }
   ],
   "legacyQuestionIssues": [

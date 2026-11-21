@@ -129,6 +129,10 @@
 | D-89 | 提供ホストの貸出容量は、次の規則で貸し手が構築時に測って登録する。CPU はスレッド数の2倍までの vCPU とする。メモリは割り当て過ぎにせず、物理メモリからホスト用の 4 GiB を除く。ディスクは D-65 のと… | [ADR](adr/d-89.md) |
 | D-90 | 管理 UI 向け API は REST + JSON とし、`api/openapi.yaml` を正本にする。Go は oapi-codegen の strict server（標準の `net/http`）、Typ… | [ADR](adr/d-90.md) |
 | 2026-11-19-lender-management-api | 次を API に加える。 | [ADR](adr/2026-11-19-lender-management-api.md) |
+| 2026-11-20-borrower-scoped-api | - 借り手は、種別（`user` か `organization`）と ID の組で表す。貸出の応答と作成の要求は、この組を `borrower` に持つ。 | [ADR](adr/2026-11-20-borrower-scoped-api.md) |
+| 2026-11-20-instance-lifecycle-and-keys | - VM は、作成から削除までの段階（`lifecycle`）と、電源の希望する状態・観測した状態を別々に持つ。段階は `creating`・`awaiting_first_boot`・`ready`・`deletin… | [ADR](adr/2026-11-20-instance-lifecycle-and-keys.md) |
+| 2026-11-20-operation-contract | - Operation の状態は `pending`・`running`・`succeeded`・`failed`・`waiting_for_input`・`canceled` の6つとする。`failed` は再試行… | [ADR](adr/2026-11-20-operation-contract.md) |
+| 2026-11-20-organization-api | - 招待制の組織の申請は、`pending` の組織を作る操作（`POST /organizations`）とする。取り下げと却下は、その組織を消す。 | [ADR](adr/2026-11-20-organization-api.md) |
 
 ## 未決事項
 

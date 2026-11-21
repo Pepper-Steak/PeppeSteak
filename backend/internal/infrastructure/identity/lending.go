@@ -36,36 +36,41 @@ func (a *LendingAccess) GetMe(
 		return appidentity.MeView{}, fmt.Errorf("find lending caller: %w", err)
 	}
 
-	return appidentity.MeView{
-		ID:          string(user.ID()),
-		DisplayName: user.DisplayName(),
-		Role:        string(user.Role()),
-	}, nil
+	return appidentity.NewMeView(&user), nil
 }
 
-// ResolveBorrower accepts a registered individual. Organization resolution requires the
+// VerifyBorrower accepts a registered individual. Organization approval requires the
 // organization and membership infrastructure that is tracked separately in Issue #10.
-func (a *LendingAccess) ResolveBorrower(
+func (a *LendingAccess) VerifyBorrower(
 	ctx context.Context,
-	id string,
-) (appidentity.BorrowerReference, error) {
-	user, err := a.users.FindByID(ctx, domain.UserID(id))
+	borrower appidentity.BorrowerReference,
+) error {
+	if borrower.UserID == "" || borrower.OrganizationID != "" {
+		return apperror.NotFound("borrower.not_found")
+	}
+
+	_, err := a.users.FindByID(ctx, domain.UserID(borrower.UserID))
 	if errors.Is(err, domain.ErrUserNotFound) {
-		return appidentity.BorrowerReference{}, apperror.NotFound("borrower.not_found")
+		return apperror.NotFound("borrower.not_found")
 	}
 
 	if err != nil {
-		return appidentity.BorrowerReference{}, fmt.Errorf("find lending borrower: %w", err)
+		return fmt.Errorf("find lending borrower: %w", err)
 	}
 
-	return appidentity.BorrowerReference{UserID: string(user.ID()), OrganizationID: ""}, nil
+	return nil
 }
 
-// ActiveOrganizationIDs returns no memberships until identity membership storage is available.
-func (*LendingAccess) ActiveOrganizationIDs(
-	context.Context,
-	string,
-	time.Time,
-) ([]string, error) {
-	return []string{}, nil
+// ActingBorrower accepts only the caller as an individual borrower until identity
+// membership storage is available.
+func (*LendingAccess) ActingBorrower(
+	_ context.Context,
+	userID, borrowerID string,
+	_ time.Time,
+) (appidentity.BorrowerReference, error) {
+	if userID == "" || borrowerID != userID {
+		return appidentity.BorrowerReference{}, apperror.NotFound("borrower.not_found")
+	}
+
+	return appidentity.BorrowerReference{UserID: userID, OrganizationID: ""}, nil
 }

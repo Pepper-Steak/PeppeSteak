@@ -4,7 +4,6 @@ import (
 	"context"
 	"strings"
 
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/lending"
 )
@@ -21,7 +20,7 @@ func (s *Service) Create(
 	prepare := func() error {
 		var err error
 
-		reference, err = s.resolveBorrower(ctx, command.BorrowerID)
+		reference, err = s.verifyBorrower(ctx, command.Borrower)
 
 		return err
 	}
@@ -61,29 +60,57 @@ func (s *Service) Create(
 	return result, nil
 }
 
-func (s *Service) resolveBorrower(
+// verifyBorrower は種別と ID の形を確かめてから、identity に登録・承認を問い合わせる。
+func (s *Service) verifyBorrower(
 	ctx context.Context,
-	id string,
+	borrower BorrowerView,
 ) (identity.BorrowerReference, error) {
-	if strings.TrimSpace(id) == "" {
-		return identity.BorrowerReference{}, apperror.Invalid(
-			"borrowerId",
-			"lending.invalid_borrower",
-			"borrowerId is required",
+	reference, err := borrowerReference(borrower)
+	if err != nil {
+		return identity.BorrowerReference{}, err
+	}
+
+	err = s.access.VerifyBorrower(ctx, reference)
+	if err != nil {
+		return identity.BorrowerReference{}, err
+	}
+
+	return reference, nil
+}
+
+func borrowerReference(borrower BorrowerView) (identity.BorrowerReference, error) {
+	if strings.TrimSpace(borrower.ID) == "" {
+		return identity.BorrowerReference{}, invalidBorrower(
+			"borrower.id",
+			"borrower.id is required",
 		)
 	}
 
-	return s.access.ResolveBorrower(ctx, id)
+	switch borrower.Kind {
+	case identity.BorrowerKindUser:
+		return identity.BorrowerReference{UserID: borrower.ID, OrganizationID: ""}, nil
+	case identity.BorrowerKindOrganization:
+		return identity.BorrowerReference{UserID: "", OrganizationID: borrower.ID}, nil
+	default:
+		return identity.BorrowerReference{}, invalidBorrower(
+			"borrower.kind",
+			"borrower.kind must be user or organization",
+		)
+	}
+}
+
+func toBorrower(reference identity.BorrowerReference) (domain.Borrower, error) {
+	return domain.NewBorrower(
+		domain.UserID(reference.UserID),
+		domain.OrganizationID(reference.OrganizationID),
+	)
 }
 
 func (s *Service) newLending(
 	command CreateCommand,
 	reference identity.BorrowerReference,
 ) (domain.Lending, error) {
-	borrower, err := domain.NewBorrower(
-		domain.UserID(reference.UserID),
-		domain.OrganizationID(reference.OrganizationID),
-	)
+	borrower, err := toBorrower(reference)
 	if err != nil {
 		return domain.Lending{}, err
 	}

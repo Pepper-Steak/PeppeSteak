@@ -19,22 +19,22 @@ type Handler struct {
 // NewHandler は貸出ハンドラーを作る。保存 adapter の接続前は nil により 501 を返す。
 func NewHandler(service *app.Service) *Handler { return &Handler{service: service} }
 
-// GetMyLending は呼び出し元の未終了貸出を返す。
-func (h *Handler) GetMyLending(
+// GetBorrowerLending は呼び出し元が操作できる借り手の未終了貸出を返す。
+func (h *Handler) GetBorrowerLending(
 	ctx context.Context,
-	_ openapi.GetMyLendingRequestObject,
-) (openapi.GetMyLendingResponseObject, error) {
+	request openapi.GetBorrowerLendingRequestObject,
+) (openapi.GetBorrowerLendingResponseObject, error) {
 	caller, err := h.caller(ctx)
 	if err != nil {
 		return nil, err
 	}
 
-	view, err := h.service.GetMine(ctx, caller)
+	view, err := h.service.GetForBorrower(ctx, caller, request.BorrowerId)
 	if err != nil {
 		return nil, err
 	}
 
-	return openapi.GetMyLending200JSONResponse(toLending(&view)), nil
+	return openapi.GetBorrowerLending200JSONResponse(toLending(&view)), nil
 }
 
 // AdminListLendings は貸し手の貸出一覧を返す。
@@ -93,7 +93,11 @@ func (h *Handler) AdminCreateLending(
 	}
 
 	view, err := h.service.Create(ctx, caller, app.CreateCommand{
-		BorrowerID: request.Body.BorrowerId, ExpiresAt: request.Body.ExpiresAt,
+		Borrower: app.BorrowerView{
+			Kind: string(request.Body.Borrower.Kind),
+			ID:   request.Body.Borrower.Id,
+		},
+		ExpiresAt: request.Body.ExpiresAt,
 		Limits: app.ResourcesView{
 			CPUCores:        request.Body.Limits.CpuCores,
 			MemoryMiB:       request.Body.Limits.MemoryMiB,
@@ -148,7 +152,7 @@ func (h *Handler) AdminTerminateLending(
 	return openapi.AdminTerminateLending202JSONResponse{AcceptedJSONResponse: accepted}, nil
 }
 
-// GetOperation returns the state-change operation created by the current caller.
+// GetOperation は Operation の借り手として操作できる利用者と貸し手に進み具合を返す。
 func (h *Handler) GetOperation(
 	ctx context.Context,
 	request openapi.GetOperationRequestObject,
@@ -163,13 +167,7 @@ func (h *Handler) GetOperation(
 		return nil, err
 	}
 
-	targetID := view.TargetID
-
-	return openapi.GetOperation200JSONResponse(openapi.Operation{
-		Id: view.ID, Kind: openapi.OperationKind(view.Kind), TargetId: &targetID,
-		Status: openapi.OperationStatus(view.Status), CreatedAt: view.CreatedAt,
-		Steps: []openapi.OperationStep{}, FailureReason: nil,
-	}), nil
+	return openapi.GetOperation200JSONResponse(toOperation(&view)), nil
 }
 
 func (h *Handler) caller(ctx context.Context) (identity.Principal, error) {
@@ -204,20 +202,52 @@ func (h *Handler) change(
 
 	return openapi.AcceptedJSONResponse{
 		Headers: openapi.AcceptedResponseHeaders{Location: &location},
-		Body: openapi.Operation{
-			Id: view.ID, Kind: openapi.OperationKind(view.Kind), TargetId: &view.TargetID,
-			Status: openapi.OperationStatus(view.Status), CreatedAt: view.CreatedAt,
-			Steps: []openapi.OperationStep{}, FailureReason: nil,
-		},
+		Body:    toOperation(&view),
 	}, nil
+}
+
+func toOperation(view *app.OperationView) openapi.Operation {
+	steps := make([]openapi.OperationStep, 0, len(view.Steps))
+	for _, step := range view.Steps {
+		steps = append(steps, openapi.OperationStep{
+			Name:   openapi.OperationStepName(step.Name),
+			Status: openapi.OperationStepStatus(step.Status),
+		})
+	}
+
+	var requestedBy *string
+	if view.RequestedBy != "" {
+		requestedBy = &view.RequestedBy
+	}
+
+	return openapi.Operation{
+		Id:   view.ID,
+		Kind: openapi.OperationKind(view.Kind),
+		Target: openapi.OperationTarget{
+			Type: openapi.OperationTargetType(view.TargetType),
+			Id:   view.TargetID,
+		},
+		Borrower:    toBorrowerRef(view.Borrower),
+		LendingId:   view.LendingID,
+		RequestedBy: requestedBy,
+		Status:      openapi.OperationStatus(view.Status),
+		Steps:       steps,
+		Failure:     nil,
+		CreatedAt:   view.CreatedAt,
+		UpdatedAt:   view.UpdatedAt,
+	}
+}
+
+func toBorrowerRef(borrower app.BorrowerView) openapi.BorrowerRef {
+	return openapi.BorrowerRef{Kind: openapi.BorrowerKind(borrower.Kind), Id: borrower.ID}
 }
 
 func toLending(view *app.View) openapi.Lending {
 	return openapi.Lending{
-		Id:         view.ID,
-		BorrowerId: view.BorrowerID,
-		Status:     openapi.LendingStatus(view.Status),
-		ExpiresAt:  view.ExpiresAt,
+		Id:        view.ID,
+		Borrower:  toBorrowerRef(view.Borrower),
+		Status:    openapi.LendingStatus(view.Status),
+		ExpiresAt: view.ExpiresAt,
 		Limits: openapi.Quota{
 			CpuCores: view.Limits.CPUCores, MemoryMiB: view.Limits.MemoryMiB,
 			StorageGiB: view.Limits.StorageGiB, InstanceCount: view.Limits.InstanceCount,

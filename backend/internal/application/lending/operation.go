@@ -28,21 +28,83 @@ const (
 	maxKeyLength = 128
 )
 
-// OperationView は受付直後の Operation。段階の実行と進捗管理は Worker が担う。
-// この API では pending と空の steps を返す。
-type OperationView struct {
+// Operation の対象の種類と、受付直後の状態。API と同じ表記を使う。
+const (
+	targetLending    = "lending"
+	operationPending = "pending"
+)
+
+// OperationRecord は保存した Operation。借り手は対象の貸出から、段階は種類から決まる。
+type OperationRecord struct {
 	ID        string
+	ActorID   string
 	Kind      string
 	TargetID  string
 	Status    string
 	CreatedAt time.Time
 }
 
-// Receipt は依頼者・キーと受付時の応答の記録。Worker の進捗更新で応答を上書きしない。
+// OperationStepView は Operation の段階と、その進み具合。
+type OperationStepView struct {
+	Name   string
+	Status string
+}
+
+// OperationView は Operation の読み取り結果。段階の実行と進捗管理は Worker が担う。
+// Worker が進めるまで、Status と各段階は pending のまま、UpdatedAt は CreatedAt と同じになる。
+type OperationView struct {
+	ID          string
+	Kind        string
+	TargetType  string
+	TargetID    string
+	Borrower    BorrowerView
+	LendingID   string
+	RequestedBy string
+	Status      string
+	Steps       []OperationStepView
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+}
+
+// Receipt は依頼キーと受付時の Operation の記録。Worker の進捗更新で上書きしない。
+// 依頼者は Operation.ActorID で、依頼者とキーの組で一意になる。
 type Receipt struct {
-	ActorID   string
 	Key       string
-	Operation OperationView
+	Operation OperationRecord
+}
+
+// stepsOf は貸出の状態変更の段階を、実行する順に返す。
+// 順序は docs/architecture/architecture.md の処理の流れに従う。
+func stepsOf(kind string) []string {
+	switch Action(kind) {
+	case Pause:
+		return []string{"remove_routes", "block_bastion", "power_off_instances"}
+	case Resume:
+		return []string{"restore_power", "restore_routes", "allow_bastion"}
+	case Terminate:
+		return []string{
+			"remove_routes", "delete_dns_records", "block_bastion",
+			"power_off_instances", "start_cooldown",
+		}
+	default:
+		return nil
+	}
+}
+
+func operationView(record OperationRecord, lending domain.Lending) OperationView {
+	names := stepsOf(record.Kind)
+
+	steps := make([]OperationStepView, 0, len(names))
+	for _, name := range names {
+		steps = append(steps, OperationStepView{Name: name, Status: operationPending})
+	}
+
+	return OperationView{
+		ID: record.ID, Kind: record.Kind, TargetType: targetLending, TargetID: record.TargetID,
+		Borrower: borrowerView(lending.Borrower()), LendingID: string(lending.ID()),
+		RequestedBy: record.ActorID, Status: record.Status, Steps: steps,
+		CreatedAt: record.CreatedAt, UpdatedAt: record.CreatedAt,
+	}
 }
 
 // Change は同一依頼の再送を照合し、貸出と Operation を原子的に保存する。
@@ -73,17 +135,9 @@ func (s *Service) Change(
 		}
 
 		if found {
-			if receipt.Operation.Kind != string(action) || receipt.Operation.TargetID != id {
-				return apperror.Invalid(
-					"Idempotency-Key",
-					"request.idempotency_mismatch",
-					"key was used for a different request",
-				)
-			}
+			result, err = replay(ctx, tx, receipt.Operation, id, action)
 
-			result = receipt.Operation
-
-			return nil
+			return err
 		}
 
 		result, err = s.acceptChange(ctx, tx, caller, id, key, action)
@@ -100,6 +154,30 @@ func (s *Service) Change(
 	}
 
 	return result, nil
+}
+
+// replay は同じキーの再送に、受付時の Operation を返す。別の依頼に使われたキーは拒否する。
+func replay(
+	ctx context.Context,
+	tx Transaction,
+	accepted OperationRecord,
+	id string,
+	action Action,
+) (OperationView, error) {
+	if accepted.Kind != string(action) || accepted.TargetID != id {
+		return OperationView{}, apperror.Invalid(
+			"Idempotency-Key",
+			"request.idempotency_mismatch",
+			"key was used for a different request",
+		)
+	}
+
+	lending, err := tx.Find(ctx, domain.ID(id))
+	if err != nil {
+		return OperationView{}, err
+	}
+
+	return operationView(accepted, lending), nil
 }
 
 func (s *Service) acceptChange(
@@ -134,9 +212,9 @@ func (s *Service) acceptChange(
 		return OperationView{}, err
 	}
 
-	operation := OperationView{
-		ID: string(s.ids.NewOperationID()), Kind: string(action), TargetID: id,
-		Status: "pending", CreatedAt: now.UTC(),
+	operation := OperationRecord{
+		ID: string(s.ids.NewOperationID()), ActorID: caller.UserID, Kind: string(action),
+		TargetID: id, Status: operationPending, CreatedAt: now.UTC(),
 	}
 	if operation.ID == "" {
 		return OperationView{}, errInvalidOperationID
@@ -147,12 +225,12 @@ func (s *Service) acceptChange(
 		return OperationView{}, err
 	}
 
-	err = tx.AddReceipt(ctx, Receipt{ActorID: caller.UserID, Key: key, Operation: operation})
+	err = tx.AddReceipt(ctx, Receipt{Key: key, Operation: operation})
 	if err != nil {
 		return OperationView{}, err
 	}
 
-	return operation, nil
+	return operationView(operation, changed), nil
 }
 
 func changeLending(lending domain.Lending, action Action, now time.Time) (domain.Lending, error) {

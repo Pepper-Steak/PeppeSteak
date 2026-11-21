@@ -35,10 +35,22 @@ func (h *Handler) GetMe(
 		return nil, err
 	}
 
+	borrowers := make([]openapi.Borrower, 0, len(profile.Borrowers))
+	for _, borrower := range profile.Borrowers {
+		borrowers = append(borrowers, openapi.Borrower{
+			Kind:              openapi.BorrowerKind(borrower.Kind),
+			Id:                borrower.ID,
+			DisplayName:       borrower.DisplayName,
+			OrganizationAdmin: borrower.OrganizationAdmin,
+		})
+	}
+
 	return openapi.GetMe200JSONResponse{
-		Id:          profile.ID,
-		DisplayName: profile.DisplayName,
-		Role:        openapi.Role(profile.Role),
+		Id:                    profile.ID,
+		DisplayName:           profile.DisplayName,
+		Role:                  openapi.Role(profile.Role),
+		CanCreateOrganization: profile.CanCreateOrganization,
+		Borrowers:             borrowers,
 	}, nil
 }
 

@@ -171,22 +171,19 @@ func (tx *transaction) FindReceipt(
 	return receipt, found, tx.store.fail("find_receipt")
 }
 
-func (tx *transaction) FindOperation(
-	_ context.Context,
-	actorID, id string,
-) (app.OperationView, error) {
+func (tx *transaction) FindOperation(_ context.Context, id string) (app.OperationRecord, error) {
 	err := tx.store.fail("find_operation")
 	if err != nil {
-		return app.OperationView{}, err
+		return app.OperationRecord{}, err
 	}
 
-	for key, receipt := range tx.receipts {
-		if key[0] == actorID && receipt.Operation.ID == id {
+	for _, receipt := range tx.receipts {
+		if receipt.Operation.ID == id {
 			return receipt.Operation, nil
 		}
 	}
 
-	return app.OperationView{}, domain.ErrNotFound
+	return app.OperationRecord{}, app.ErrOperationNotFound
 }
 
 func (tx *transaction) HasPendingOperation(_ context.Context, id domain.ID) (bool, error) {
@@ -199,7 +196,7 @@ func (tx *transaction) AddReceipt(_ context.Context, receipt app.Receipt) error 
 		return err
 	}
 
-	key := [2]string{receipt.ActorID, receipt.Key}
+	key := [2]string{receipt.Operation.ActorID, receipt.Key}
 	if _, exists := tx.receipts[key]; exists {
 		return domain.ErrVersionConflict
 	}
@@ -240,31 +237,33 @@ func (a *Access) GetMe(_ context.Context, caller identity.Principal) (identity.M
 	return profile, a.Failure
 }
 
-// ResolveBorrower は登録された個人・承認済み組織だけを返す。
-func (a *Access) ResolveBorrower(_ context.Context, id string) (identity.BorrowerReference, error) {
-	borrower, found := a.Borrowers[id]
-	if !found {
-		return identity.BorrowerReference{}, apperror.NotFound("borrower.not_found")
+// VerifyBorrower は登録された個人・承認済み組織だけを受け入れる。
+func (a *Access) VerifyBorrower(_ context.Context, borrower identity.BorrowerReference) error {
+	registered, found := a.Borrowers[borrower.UserID+borrower.OrganizationID]
+	if !found || registered != borrower {
+		return apperror.NotFound("borrower.not_found")
 	}
 
-	return borrower, a.Failure
+	return a.Failure
 }
 
-// ActiveOrganizationIDs は有効期限前の所属を返す。
-func (a *Access) ActiveOrganizationIDs(
+// ActingBorrower は本人か、有効期限前の所属がある組織だけを返す。
+func (a *Access) ActingBorrower(
 	_ context.Context,
-	userID string,
+	userID, borrowerID string,
 	now time.Time,
-) ([]string, error) {
-	var result []string
+) (identity.BorrowerReference, error) {
+	if userID != "" && borrowerID == userID {
+		return identity.BorrowerReference{UserID: userID, OrganizationID: ""}, a.Failure
+	}
 
 	for _, membership := range a.Memberships[userID] {
-		if now.Before(membership.ValidUntil) {
-			result = append(result, membership.OrganizationID)
+		if membership.OrganizationID == borrowerID && now.Before(membership.ValidUntil) {
+			return identity.BorrowerReference{UserID: "", OrganizationID: borrowerID}, a.Failure
 		}
 	}
 
-	return result, a.Failure
+	return identity.BorrowerReference{}, apperror.NotFound("borrower.not_found")
 }
 
 // Clock はテストで指定した現在時刻を返す。

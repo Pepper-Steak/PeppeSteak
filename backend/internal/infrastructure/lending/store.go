@@ -208,15 +208,15 @@ func (t *transaction) FindReceipt(
 		FROM lending_operation_receipts WHERE actor_id = ? AND idempotency_key = ?`,
 		actorID, key,
 	).Scan(
-		&receipt.ActorID, &receipt.Key, &receipt.Operation.ID, &receipt.Operation.Kind,
+		&receipt.Operation.ActorID, &receipt.Key, &receipt.Operation.ID, &receipt.Operation.Kind,
 		&receipt.Operation.TargetID, &receipt.Operation.Status, &createdAt,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
 		return app.Receipt{
-			ActorID: "",
-			Key:     "",
-			Operation: app.OperationView{
+			Key: "",
+			Operation: app.OperationRecord{
 				ID:        "",
+				ActorID:   "",
 				Kind:      "",
 				TargetID:  "",
 				Status:    "",
@@ -241,30 +241,28 @@ func (t *transaction) FindReceipt(
 	return receipt, true, nil
 }
 
-func (t *transaction) FindOperation(
-	ctx context.Context,
-	actorID, id string,
-) (app.OperationView, error) {
+func (t *transaction) FindOperation(ctx context.Context, id string) (app.OperationRecord, error) {
 	var (
-		operation app.OperationView
+		operation app.OperationRecord
 		createdAt string
 	)
 
-	err := t.tx.QueryRowContext(ctx, `SELECT id, kind, target_id, status, created_at
-		FROM lending_operations WHERE actor_id = ? AND id = ?`, actorID, id).Scan(
-		&operation.ID, &operation.Kind, &operation.TargetID, &operation.Status, &createdAt,
+	err := t.tx.QueryRowContext(ctx, `SELECT id, actor_id, kind, target_id, status, created_at
+		FROM lending_operations WHERE id = ?`, id).Scan(
+		&operation.ID, &operation.ActorID, &operation.Kind, &operation.TargetID,
+		&operation.Status, &createdAt,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
-		return app.OperationView{}, domain.ErrNotFound
+		return app.OperationRecord{}, app.ErrOperationNotFound
 	}
 
 	if err != nil {
-		return app.OperationView{}, mapBusyError(fmt.Errorf("find lending operation: %w", err))
+		return app.OperationRecord{}, mapBusyError(fmt.Errorf("find lending operation: %w", err))
 	}
 
 	parsedTime, err := parseTime(createdAt)
 	if err != nil {
-		return app.OperationView{}, fmt.Errorf("parse lending operation time: %w", err)
+		return app.OperationRecord{}, fmt.Errorf("parse lending operation time: %w", err)
 	}
 
 	operation.CreatedAt = parsedTime
@@ -295,7 +293,7 @@ func (t *transaction) AddReceipt(ctx context.Context, receipt app.Receipt) error
 		`INSERT INTO lending_operations
 		(id, actor_id, kind, target_id, status, created_at) VALUES (?, ?, ?, ?, ?, ?)`,
 		operation.ID,
-		receipt.ActorID,
+		operation.ActorID,
 		operation.Kind,
 		operation.TargetID,
 		operation.Status,
@@ -312,7 +310,7 @@ func (t *transaction) AddReceipt(ctx context.Context, receipt app.Receipt) error
 	_, err = t.tx.ExecContext(ctx, `INSERT INTO lending_operation_receipts
 		(actor_id, idempotency_key, operation_id, kind, target_id, status, created_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?)`,
-		receipt.ActorID, receipt.Key, operation.ID, operation.Kind, operation.TargetID,
+		operation.ActorID, receipt.Key, operation.ID, operation.Kind, operation.TargetID,
 		operation.Status, createdAt,
 	)
 	if err != nil {

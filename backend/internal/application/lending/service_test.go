@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -65,8 +66,8 @@ func newFixture() fixture {
 		},
 		alice: identity.Principal{UserID: "alice", Role: "borrower"},
 		command: app.CreateCommand{
-			BorrowerID: "alice",
-			ExpiresAt:  clock.Time.Add(time.Hour),
+			Borrower:  individual("alice"),
+			ExpiresAt: clock.Time.Add(time.Hour),
 			Limits: app.ResourcesView{
 				CPUCores:        2,
 				MemoryMiB:       2048,
@@ -76,6 +77,14 @@ func newFixture() fixture {
 			},
 		},
 	}
+}
+
+func individual(id string) app.BorrowerView {
+	return app.BorrowerView{Kind: identity.BorrowerKindUser, ID: id}
+}
+
+func organization(id string) app.BorrowerView {
+	return app.BorrowerView{Kind: identity.BorrowerKindOrganization, ID: id}
 }
 
 func create(t *testing.T, env *fixture) app.View {
@@ -124,7 +133,8 @@ func TestCreateAndRead(t *testing.T) {
 	env := newFixture()
 
 	view := create(t, &env)
-	if view.Status != "active" || view.BorrowerID != "alice" || view.Limits != env.command.Limits ||
+	if view.Status != "active" || view.Borrower != individual("alice") ||
+		view.Limits != env.command.Limits ||
 		view.Usage != (app.ResourcesView{}) {
 		t.Fatalf("created = %+v", view)
 	}
@@ -140,10 +150,10 @@ func TestCreateAndRead(t *testing.T) {
 
 	env.store.Usages[domain.ID(view.ID)] = usage
 
-	got, err := env.service.GetMine(t.Context(), env.alice)
+	got, err := env.service.GetForBorrower(t.Context(), env.alice, "alice")
 	if err != nil || got.ID != view.ID || got.Usage.CPUCores != 1 ||
 		got.Usage.PublicNameCount != 1 {
-		t.Fatalf("mine = %+v, %v", got, err)
+		t.Fatalf("borrower lending = %+v, %v", got, err)
 	}
 
 	got, err = env.service.Get(t.Context(), env.owner, view.ID)
@@ -184,8 +194,14 @@ func TestCreateValidation(t *testing.T) {
 		edit func(*fixture)
 		code string
 	}{
-		{name: "empty borrower", edit: func(f *fixture) { f.command.BorrowerID = " " }, code: "lending.invalid_borrower"},
-		{name: "unknown borrower", edit: func(f *fixture) { f.command.BorrowerID = "unknown" }, code: "borrower.not_found"},
+		{name: "empty borrower", edit: func(f *fixture) { f.command.Borrower.ID = " " }, code: "lending.invalid_borrower"},
+		{name: "unknown kind", edit: func(f *fixture) { f.command.Borrower.Kind = "team" }, code: "lending.invalid_borrower"},
+		{name: "unknown borrower", edit: func(f *fixture) { f.command.Borrower.ID = "unknown" }, code: "borrower.not_found"},
+		{
+			name: "user as organization",
+			edit: func(f *fixture) { f.command.Borrower = organization("alice") },
+			code: "borrower.not_found",
+		},
 		{name: "expiry", edit: func(f *fixture) { f.command.ExpiresAt = f.clock.Time }, code: "lending.invalid_expiry"},
 		{name: "zero cpu", edit: func(f *fixture) { f.command.Limits.CPUCores = 0 }, code: "lending.invalid_limits"},
 		{
@@ -194,9 +210,9 @@ func TestCreateValidation(t *testing.T) {
 			code: "lending.invalid_limits",
 		},
 		{
-			name: "invalid identity reference",
+			name: "unregistered identity reference",
 			edit: func(f *fixture) { f.access.Borrowers["alice"] = identity.BorrowerReference{} },
-			code: "lending.invalid_borrower",
+			code: "borrower.not_found",
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -239,11 +255,12 @@ func TestDuplicateUnfinishedLending(t *testing.T) {
 	}
 }
 
-func TestMyLendingMembershipAndSelection(t *testing.T) {
+func TestBorrowerLendingMembershipAndSelection(t *testing.T) {
 	t.Parallel()
 
 	for _, test := range []struct {
 		name          string
+		borrowerID    string
 		personal      bool
 		organization  bool
 		member        bool
@@ -251,13 +268,19 @@ func TestMyLendingMembershipAndSelection(t *testing.T) {
 		terminated    bool
 		code          string
 	}{
-		{name: "none", code: "lending.not_found"},
-		{name: "personal", personal: true},
-		{name: "organization", organization: true, member: true},
-		{name: "outsider", organization: true, code: "lending.not_found"},
-		{name: "expired membership", organization: true, member: true, expiredMember: true, code: "lending.not_found"},
-		{name: "both", personal: true, organization: true, member: true, code: "lending.multiple_matches"},
-		{name: "terminated", personal: true, terminated: true, code: "lending.not_found"},
+		{name: "none", borrowerID: "alice", code: "lending.not_found"},
+		{name: "personal", borrowerID: "alice", personal: true},
+		{name: "organization", borrowerID: "lab", organization: true, member: true},
+		{name: "member without lending", borrowerID: "lab", member: true, code: "lending.not_found"},
+		{name: "outsider", borrowerID: "lab", organization: true, code: "borrower.not_found"},
+		{
+			name:       "expired membership",
+			borrowerID: "lab", organization: true, member: true, expiredMember: true,
+			code: "borrower.not_found",
+		},
+		{name: "both, personal", borrowerID: "alice", personal: true, organization: true, member: true},
+		{name: "both, organization", borrowerID: "lab", personal: true, organization: true, member: true},
+		{name: "terminated", borrowerID: "alice", personal: true, terminated: true, code: "lending.not_found"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
@@ -271,7 +294,7 @@ func TestMyLendingMembershipAndSelection(t *testing.T) {
 			}
 
 			if test.organization {
-				env.command.BorrowerID = "lab"
+				env.command.Borrower = organization("lab")
 				create(t, &env)
 			}
 
@@ -287,17 +310,41 @@ func TestMyLendingMembershipAndSelection(t *testing.T) {
 				}
 			}
 
-			view, err := env.service.GetMine(t.Context(), env.alice)
+			view, err := env.service.GetForBorrower(t.Context(), env.alice, test.borrowerID)
 			if test.code != "" {
 				assertCode(t, err, test.code)
-			} else if err != nil || view.ID == "" {
+
+				return
+			}
+
+			if err != nil || view.Borrower.ID != test.borrowerID {
 				t.Fatalf("view = %+v, %v", view, err)
 			}
 		})
 	}
 }
 
-func TestMyLendingIncludesPausedTerminatingAndExpired(t *testing.T) {
+func TestBorrowerLendingRejectsOtherBorrowers(t *testing.T) {
+	t.Parallel()
+
+	env := newFixture()
+	env.command.Borrower = individual("bob")
+	create(t, &env)
+
+	for _, caller := range []identity.Principal{env.alice, env.owner} {
+		_, err := env.service.GetForBorrower(t.Context(), caller, "bob")
+		assertCode(t, err, "borrower.not_found")
+	}
+
+	bob := identity.Principal{UserID: "bob", Role: "borrower"}
+
+	view, err := env.service.GetForBorrower(t.Context(), bob, "bob")
+	if err != nil || view.Borrower != individual("bob") {
+		t.Fatalf("own lending = %+v, %v", view, err)
+	}
+}
+
+func TestBorrowerLendingIncludesPausedTerminatingAndExpired(t *testing.T) {
 	t.Parallel()
 
 	for _, status := range []domain.Status{domain.Active, domain.Paused, domain.Terminating} {
@@ -309,9 +356,9 @@ func TestMyLendingIncludesPausedTerminatingAndExpired(t *testing.T) {
 			setStatus(t, &env, view.ID, status)
 			env.clock.Time = view.ExpiresAt
 
-			got, err := env.service.GetMine(t.Context(), env.alice)
+			got, err := env.service.GetForBorrower(t.Context(), env.alice, "alice")
 			if err != nil || got.ID != view.ID {
-				t.Fatalf("mine = %+v, %v", got, err)
+				t.Fatalf("borrower lending = %+v, %v", got, err)
 			}
 		})
 	}
@@ -386,9 +433,22 @@ func TestOperationReplayAndConflict(t *testing.T) {
 	view := create(t, &env)
 
 	first, err := env.service.Change(t.Context(), env.owner, view.ID, "pause-key", app.Pause)
-	if err != nil || first.Status != "pending" || first.TargetID != view.ID ||
-		first.Kind != "pause_lending" {
-		t.Fatalf("operation = %+v, %v", first, err)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want := app.OperationView{
+		ID: first.ID, Kind: "pause_lending", TargetType: "lending", TargetID: view.ID,
+		Borrower: individual("alice"), LendingID: view.ID, RequestedBy: "owner", Status: "pending",
+		Steps: []app.OperationStepView{
+			{Name: "remove_routes", Status: "pending"},
+			{Name: "block_bastion", Status: "pending"},
+			{Name: "power_off_instances", Status: "pending"},
+		},
+		CreatedAt: env.clock.Time, UpdatedAt: env.clock.Time,
+	}
+	if first.ID == "" || !reflect.DeepEqual(first, want) {
+		t.Fatalf("operation = %+v, want %+v", first, want)
 	}
 
 	if env.store.Lendings[domain.ID(view.ID)].Status() != domain.Paused {
@@ -401,7 +461,7 @@ func TestOperationReplayAndConflict(t *testing.T) {
 	env.clock.Time = view.ExpiresAt.Add(time.Hour)
 
 	replayed, err := env.service.Change(t.Context(), env.owner, view.ID, "pause-key", app.Pause)
-	if err != nil || replayed != first || len(env.store.Receipts) != 1 {
+	if err != nil || !reflect.DeepEqual(replayed, first) || len(env.store.Receipts) != 1 {
 		t.Fatalf("replay = %+v, %v", replayed, err)
 	}
 
@@ -416,6 +476,151 @@ func TestOperationReplayAndConflict(t *testing.T) {
 	env.access.Profiles["owner"] = identity.MeView{ID: "owner", Role: "borrower"}
 	_, err = env.service.Change(t.Context(), env.owner, view.ID, "pause-key", app.Pause)
 	assertCode(t, err, "auth.owner_required")
+}
+
+func TestOperationStepsFollowKind(t *testing.T) {
+	t.Parallel()
+
+	for _, test := range []struct {
+		action app.Action
+		paused bool
+		steps  []string
+	}{
+		{action: app.Pause, steps: []string{"remove_routes", "block_bastion", "power_off_instances"}},
+		{action: app.Resume, paused: true, steps: []string{"restore_power", "restore_routes", "allow_bastion"}},
+		{
+			action: app.Terminate,
+			steps: []string{
+				"remove_routes", "delete_dns_records", "block_bastion",
+				"power_off_instances", "start_cooldown",
+			},
+		},
+	} {
+		t.Run(string(test.action), func(t *testing.T) {
+			t.Parallel()
+
+			env := newFixture()
+			view := create(t, &env)
+
+			if test.paused {
+				setStatus(t, &env, view.ID, domain.Paused)
+			}
+
+			operation, err := env.service.Change(
+				t.Context(),
+				env.owner,
+				view.ID,
+				"steps-key",
+				test.action,
+			)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			names := make([]string, 0, len(operation.Steps))
+			for _, step := range operation.Steps {
+				if step.Status != "pending" {
+					t.Fatalf("step = %+v", step)
+				}
+
+				names = append(names, step.Name)
+			}
+
+			if !reflect.DeepEqual(names, test.steps) {
+				t.Fatalf("steps = %v, want %v", names, test.steps)
+			}
+		})
+	}
+}
+
+func TestOperationVisibleToBorrowerAndOwner(t *testing.T) {
+	t.Parallel()
+
+	env := newFixture()
+	personal := create(t, &env)
+	env.command.Borrower = organization("lab")
+	shared := create(t, &env)
+
+	personalOperation, err := env.service.Change(
+		t.Context(),
+		env.owner,
+		personal.ID,
+		"personal-key",
+		app.Pause,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	sharedOperation, err := env.service.Change(
+		t.Context(),
+		env.owner,
+		shared.ID,
+		"shared-key",
+		app.Pause,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	bob := identity.Principal{UserID: "bob", Role: "borrower"}
+	env.access.Memberships["bob"] = []lendingtest.Membership{
+		{OrganizationID: "lab", ValidUntil: env.clock.Time.Add(time.Hour)},
+	}
+
+	for _, test := range []struct {
+		name   string
+		caller identity.Principal
+		id     string
+		code   string
+	}{
+		{name: "owner", caller: env.owner, id: personalOperation.ID},
+		{name: "borrower", caller: env.alice, id: personalOperation.ID},
+		{name: "other borrower", caller: bob, id: personalOperation.ID, code: "operation.not_found"},
+		{name: "member", caller: bob, id: sharedOperation.ID},
+		{name: "non-member", caller: env.alice, id: sharedOperation.ID, code: "operation.not_found"},
+		{name: "missing", caller: env.owner, id: "missing", code: "operation.not_found"},
+		{name: "unauthenticated", id: personalOperation.ID, code: "auth.unauthenticated"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			got, getErr := env.service.GetOperation(t.Context(), test.caller, test.id)
+			if test.code != "" {
+				assertCode(t, getErr, test.code)
+
+				return
+			}
+
+			if getErr != nil || got.ID != test.id || got.RequestedBy != "owner" {
+				t.Fatalf("operation = %+v, %v", got, getErr)
+			}
+		})
+	}
+}
+
+func TestOperationHiddenWhenUserIDMatchesOrganizationID(t *testing.T) {
+	t.Parallel()
+
+	env := newFixture()
+	env.access.Borrowers["alice"] = identity.BorrowerReference{OrganizationID: "alice"}
+	env.command.Borrower = organization("alice")
+	shared := create(t, &env)
+
+	operation, err := env.service.Change(
+		t.Context(),
+		env.owner,
+		shared.ID,
+		"collision-key",
+		app.Pause,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// 利用者 alice は、同じ ID を持つ組織のメンバーではない。
+	_, err = env.service.GetOperation(t.Context(), env.alice, operation.ID)
+	assertCode(t, err, "operation.not_found")
 }
 
 func TestOperationStatesAndKeys(t *testing.T) {
@@ -605,7 +810,7 @@ func TestConcurrentCreateAndReplay(t *testing.T) {
 		t.Fatalf("created %d lendings", successes)
 	}
 
-	view, err := env.service.GetMine(t.Context(), env.alice)
+	view, err := env.service.GetForBorrower(t.Context(), env.alice, "alice")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -637,7 +842,7 @@ func TestConcurrentCreateAndReplay(t *testing.T) {
 			first = operation
 		}
 
-		if operation != first {
+		if !reflect.DeepEqual(operation, first) {
 			t.Errorf("responses differ: %+v / %+v", first, operation)
 		}
 	}
@@ -652,7 +857,7 @@ func TestKeyScopeAndConcurrentDifferentKeys(t *testing.T) {
 
 	env := newFixture()
 	first := create(t, &env)
-	env.command.BorrowerID = "bob"
+	env.command.Borrower = individual("bob")
 	second := create(t, &env)
 
 	_, err := env.service.Change(t.Context(), env.owner, first.ID, "same-key", app.Pause)
@@ -723,10 +928,10 @@ func TestReadAndCreateStorageErrors(t *testing.T) {
 			var err error
 
 			if stage == "add" || stage == "commit" {
-				env.command.BorrowerID = "bob"
+				env.command.Borrower = individual("bob")
 				_, err = env.service.Create(t.Context(), env.owner, env.command)
 			} else {
-				_, err = env.service.GetMine(t.Context(), env.alice)
+				_, err = env.service.GetForBorrower(t.Context(), env.alice, "alice")
 			}
 
 			if !errors.Is(err, errStorage) || len(env.store.Lendings) != 1 {
@@ -744,7 +949,7 @@ func TestMissingAndCanceled(t *testing.T) {
 	assertCode(t, err, "lending.not_found")
 	_, err = env.service.Change(t.Context(), env.owner, "missing", "test-key", app.Terminate)
 	assertCode(t, err, "lending.not_found")
-	_, err = env.service.GetMine(t.Context(), identity.Principal{})
+	_, err = env.service.GetForBorrower(t.Context(), identity.Principal{}, "alice")
 	assertCode(t, err, "auth.unauthenticated")
 
 	ctx, cancel := context.WithCancel(t.Context())

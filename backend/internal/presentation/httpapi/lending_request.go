@@ -49,23 +49,32 @@ func validateLendingFields(contents []byte) error {
 		return fmt.Errorf("decode lending fields: %w", err)
 	}
 
-	err = requireFields(fields, "", []string{"borrowerId", "expiresAt", "limits"})
+	err = requireFields(fields, "", []string{"borrower", "expiresAt", "limits"})
 	if err != nil {
 		return err
 	}
 
-	var limits map[string]json.RawMessage
-
-	err = json.Unmarshal(fields["limits"], &limits)
+	err = requireObjectFields(fields["borrower"], "borrower.", []string{"kind", "id"})
 	if err != nil {
-		return fmt.Errorf("decode lending limits: %w", err)
+		return err
 	}
 
-	return requireFields(
-		limits,
+	return requireObjectFields(
+		fields["limits"],
 		"limits.",
 		[]string{"cpuCores", "memoryMiB", "storageGiB", "instanceCount", "publicNameCount"},
 	)
+}
+
+func requireObjectFields(contents json.RawMessage, prefix string, names []string) error {
+	var fields map[string]json.RawMessage
+
+	err := json.Unmarshal(contents, &fields)
+	if err != nil {
+		return fmt.Errorf("decode lending %sfields: %w", prefix, err)
+	}
+
+	return requireFields(fields, prefix, names)
 }
 
 func requireFields(fields map[string]json.RawMessage, prefix string, names []string) error {

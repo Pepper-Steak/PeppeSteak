@@ -7,18 +7,23 @@ import (
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/lending"
 )
 
+// ErrOperationNotFound は Operation が保存されていないことを示す。保存の adapter が返す。
+var ErrOperationNotFound = errors.New("lending: operation not found")
+
 var errInvalidOperationID = errors.New("lending: ID generator returned an empty operation ID")
+
+func invalidBorrower(field, message string) error {
+	return apperror.Invalid(field, "lending.invalid_borrower", message)
+}
 
 func toError(err error) error {
 	switch {
 	case errors.Is(err, domain.ErrNotFound):
 		return apperror.NotFound("lending.not_found")
+	case errors.Is(err, ErrOperationNotFound):
+		return apperror.NotFound("operation.not_found")
 	case errors.Is(err, domain.ErrInvalidBorrower):
-		return apperror.Invalid(
-			"borrowerId",
-			"lending.invalid_borrower",
-			"specify one registered borrower",
-		)
+		return invalidBorrower("borrower", "specify one registered borrower")
 	case errors.Is(err, domain.ErrInvalidExpiry):
 		return apperror.Invalid(
 			"expiresAt",
