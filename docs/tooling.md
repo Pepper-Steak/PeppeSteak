@@ -21,6 +21,7 @@ D-14（[ADR](adr/d-14.md)）に従う。
   - 手書きの Ent schema と `scripts/` の出力は検査される。生成スクリプトの出力には標準ヘッダーを付ける。
   - `domain`・`application`・`presentation` が Ent を import できないことは depguard の許可リストで担保している。
 - Biome の domains で、react・vue・solid・svelte・qwik・next・reactNative・astro などをすべて `all` にしている。
+- `docs/design/` は claude.ai のモックとデザインシステムの写しで、デザインツールの書き方を含むため Biome の対象から外す。写しを直接直さず、正本を直してから写し直す（[画面の見本](design/README.md)）。
   - UI フレームワーク（#23）が決まったら、採用したものと実際に使うものだけに絞る。
   - 複数のフレームワークのルールを同時に有効にしたときの衝突は未検証。
 
