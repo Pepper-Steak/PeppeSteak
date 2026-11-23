@@ -3,7 +3,7 @@
 状態: 設計たたき台
 
 貸し手と借り手のための管理画面。処理の進み具合と、失敗した箇所が分かることを優先する。
-UI フレームワークは #23。層の配置は [DDD と依存関係](ddd.md) に従い、`main.ts` は依存の組み立てだけを行う。
+UI は React と Vite で作る（[ADR](../adr/2026-11-20-frontend-react-vite.md)、#23）。層の配置は [DDD と依存関係](ddd.md) に従い、`main.ts` は依存の組み立てだけを行う。
 ビルド結果は Backend のバイナリに埋め込み、API と同じ版で配る（D-52）。
 
 詳しい決まりは [UI の決まり](ui-guidelines.md)、画面ごとの状態と API は [画面ごとの仕様](screens.md) に置く。
@@ -30,6 +30,76 @@ UI フレームワークは #23。層の配置は [DDD と依存関係](ddd.md) 
 公開中の VM を停止するときは、影響する公開サービスを表示する。
 組織の申請の承認は、1つのフォームから承認と貸出の作成を続けて送る。貸出の作成が失敗したら、承認済みで貸出のない組織として表示し、貸出を付け直せるようにする。
 貸出の期限が近いときは、借り手のホームで知らせる。期限前の通知の方法は #26。
+
+## 実装の方針
+
+### 構成
+
+- React と Vite で、TSX を使った静的な SPA にする。`/console/` 以下を履歴で切り替え、Go の Backend は `/console/` 以下の未知のパスに `index.html` を返す。
+- ビルド結果は Backend のバイナリに埋め込む（D-52）。開発中は Vite の開発サーバーから `/api/v1` を Backend へ転送する。Backend の `Origin` の照合（[管理 UI 向け API](api.md)）は、開発用のオリジンを設定で許す。
+- 主な依存。版は導入時に公式の最新安定版を確かめて固定し、[開発ツール](../tooling.md) を更新する。
+  - React、React DOM、React Router（library mode）
+  - TanStack Query（取得と polling、再取得）
+  - openapi-fetch（`schema.gen.ts` の型を使う HTTP クライアント）
+  - 開発・テスト: Vitest、Testing Library、MSW
+- フォームのライブラリ、CSS フレームワーク（Tailwind など）、UI 部品集（MUI など）は入れない。部品はデザインシステムから作る。
+
+### 層とコンテキスト
+
+[DDD と依存関係](ddd.md) の4層に、API の tag と同じコンテキストで置く。
+
+| コンテキスト  | 主な画面                                                     |
+| ------------- | ------------------------------------------------------------ |
+| `identity`    | ログイン、招待の受け入れ、接続の鍵、組織、持ち主の切り替え   |
+| `lending`     | 借り手のホームの上限と期限、貸し手の借り手・登録・貸出の終了 |
+| `compute`     | VM の一覧・作成・詳細、提供ホスト、テンプレート              |
+| `publication` | Web で公開                                                   |
+| `operation`   | 操作履歴、処理履歴、要対応                                   |
+- `domain`: 画面の状態と値の意味。例: 期限の段階（通常・7 日以内・1 日以内）、公開名の形式、相対時間、状態の丸の種類。時刻は引数で受け取り、`Date.now()` を直接呼ばない。
+- `application`: ユースケースと port。例: 「VM を作成する」「公開を解除して元に戻す」。`Idempotency-Key` の生成と時刻は port で受け取る。
+- `infrastructure`: openapi-fetch での呼び出し、通信 DTO と application の DTO の変換、`crypto.randomUUID`・時計・クリップボードの adapter。
+- `presentation`: 画面、部品、TanStack Query のフック、ルーティング。application のユースケースと DTO だけを使う。
+- デザインシステムの部品は `presentation/ui/` に置く。業務の意味を持たない見た目の部品だけを置き、業務ルールを入れない。
+- `main.ts` は adapter を組み立てて注入し、React を起動するだけにする。
+- `tsconfig.json` と dependency-cruiser の対象に `.tsx` を加える。
+
+### 見た目
+
+- 「PeppeSteak デザインシステム」の `tokens.css` と `components/bundle.css` を取り込み、色・文字・余白は `var(--トークン名)` で参照する。値を直接書かない。
+- 部品は `ps-` で始まるクラスをそのまま当てる React の部品にする（Button、StatusPill、Card、PageHeader、NavRail、Notice、ConfirmPanel、InfoTip、Field、ChoiceCard、Switch、UsageBar、Stepper、CardTable、EmptyState）。
+- 画面ごとの配置は CSS Modules で書く。インラインの `style` は使わない。
+- アイコンは線の太さ 1.8 のアイコンセットを1つ選び、[UI の決まり](ui-guidelines.md) の意味に当てる。
+
+### 通信と状態
+
+- 取得は TanStack Query で行い、キャッシュのキーはコンテキストと対象の ID で決める。
+- 202 を返す操作は `Idempotency-Key` を付け、返った Operation を `getOperation` で polling する。間隔と打ち切りは画面ごとに決め、終わったら関係する一覧を取り直す。
+- エラーは RFC 9457 の `code` で分け、文言は presentation の対応表で決める。入力の問題（`errors[]`）は該当する欄に出す。401 はログイン画面、403 と 404 はエラー画面へ送る。
+- 持ち主（個人・組織）は URL ではなく画面の状態として持ち、選んだものをブラウザに覚える。API の対象の判定は Backend が行う。
+- 「元に戻す」は、直前の操作の逆の操作を 10 秒のあいだ出す（停止 → 起動、公開の解除 → 保留中の名前で登録し直す、期限の保存 → 元の期限で保存）。
+
+### テスト
+
+- `domain` と `application` は Vitest で、時刻と port を差し替えて確かめる。
+- 画面は Testing Library と MSW で、[画面ごとの仕様](screens.md) の状態（`設定名: 値`）ごとに表示を確かめる。これを受け入れ確認の項目にする。
+- 利用の流れは既存の Playwright の E2E で確かめる。最初は SSH 鍵の登録から削除まで（Backend 実装済み）。
+
+### 進め方
+
+画面・Backend・実機を最後にまとめて接続しない（[チーム開発の進め方](../development-plan.md)）。次の順に、1本ずつ通す。
+
+1. 土台: React・Vite・ルーティング・lint・型検査・依存方向の検査・ビルドと埋め込み
+2. デザインシステムの取り込みと部品
+3. API の土台（クライアント、エラー、`Idempotency-Key`、polling、MSW）
+4. 枠（メニュー、見出し、持ち主の切り替え、エラー画面）
+5. 接続の鍵（Backend 実装済み。最初の縦の1本）
+6. 借り手のホーム・VM・操作履歴
+7. Web で公開
+8. 貸し手の画面
+9. ログイン・招待の受け入れ
+10. 組織（Backend の対応状況に合わせて接続）
+
+API の契約が無い機能（最後の SSH 接続、招待リンクの一覧と取り消し）は、契約ができるまで画面に出さない。
 
 ## SSH 鍵と接続案内
 
