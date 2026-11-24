@@ -134,6 +134,7 @@
 | 2026-11-20-instance-lifecycle-and-keys | - VM は、作成から削除までの段階（`lifecycle`）と、電源の希望する状態・観測した状態を別々に持つ。段階は `creating`・`awaiting_first_boot`・`ready`・`deletin… | [ADR](adr/2026-11-20-instance-lifecycle-and-keys.md) |
 | 2026-11-20-operation-contract | - Operation の状態は `pending`・`running`・`succeeded`・`failed`・`waiting_for_input`・`canceled` の6つとする。`failed` は再試行… | [ADR](adr/2026-11-20-operation-contract.md) |
 | 2026-11-20-organization-api | - 招待制の組織の申請は、`pending` の組織を作る操作（`POST /organizations`）とする。取り下げと却下は、その組織を消す。 | [ADR](adr/2026-11-20-organization-api.md) |
+| 2026-11-24-frontend-container-presentational | `presentation/<コンテキスト>/` の画面は、コンテナ・プレゼンテーションパターンで2つに分ける。 | [ADR](adr/2026-11-24-frontend-container-presentational.md) |
 
 ## 未決事項
 
