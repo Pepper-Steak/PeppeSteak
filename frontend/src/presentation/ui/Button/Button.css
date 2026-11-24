@@ -1,0 +1,97 @@
+@layer ui {
+  .ps-button {
+    --button-bg: var(--surface-page);
+    --button-fg: var(--ink);
+    --button-border: transparent;
+
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-8);
+    min-block-size: var(--control-height);
+    padding-inline: var(--space-20);
+    border: var(--border-thick) solid var(--button-border);
+    border-radius: var(--radius-control);
+    background: var(--button-bg);
+    color: var(--button-fg);
+    font: inherit;
+    font-weight: var(--font-weight-medium);
+    text-decoration: none;
+    cursor: pointer;
+  }
+
+  .ps-button[data-variant="primary"] {
+    --button-bg: var(--accent);
+    --button-fg: var(--on-accent);
+
+    font-weight: var(--font-weight-bold);
+  }
+
+  .ps-button[data-variant="primary"][aria-busy="true"] {
+    --button-bg: var(--accent-pressed);
+
+    cursor: progress;
+  }
+
+  .ps-button[data-variant="on-tint"] {
+    --button-bg: var(--surface-card);
+  }
+
+  .ps-button[data-variant="danger"] {
+    --button-bg: var(--surface-card);
+    --button-fg: var(--status-error);
+    --button-border: var(--status-error);
+
+    font-weight: var(--font-weight-bold);
+  }
+
+  .ps-button[data-variant="text"],
+  .ps-button[data-variant="danger-text"] {
+    --button-bg: transparent;
+
+    padding-inline: 0;
+    font-size: var(--font-size-small);
+    font-weight: var(--font-weight-regular);
+    text-decoration: underline;
+    text-decoration-color: var(--ink-muted);
+    text-underline-offset: var(--space-4);
+  }
+
+  .ps-button[data-variant="danger-text"] {
+    --button-fg: var(--status-error);
+
+    text-decoration-color: currentcolor;
+  }
+
+  .ps-button[data-size="compact"] {
+    min-block-size: var(--control-height-compact);
+    padding-inline: var(--space-16);
+    border-radius: var(--radius-pill);
+    font-size: var(--font-size-small);
+  }
+
+  .ps-button[data-size="compact"][aria-pressed="true"] {
+    --button-bg: var(--ink);
+    --button-fg: var(--on-ink);
+  }
+
+  .ps-button:disabled {
+    --button-fg: var(--ink-muted);
+    --button-border: var(--border-input);
+
+    cursor: not-allowed;
+  }
+
+  .ps-button[data-variant="primary"]:disabled {
+    --button-bg: var(--fill);
+    --button-border: transparent;
+  }
+
+  .ps-button__spinner {
+    inline-size: var(--icon-size-small);
+    block-size: var(--icon-size-small);
+    border: var(--border-thick) solid currentcolor;
+    border-block-start-color: transparent;
+    border-radius: 50%;
+  }
+}

@@ -58,6 +58,18 @@
       }
     },
     {
+      "name": "ui-stays-generic",
+      "severity": "error",
+      "comment": "共通部品（presentation/ui）は業務の意味を持たない。画面・ユースケース・他の層に依存しない。",
+      "from": {
+        "path": "^frontend/src/presentation/ui/"
+      },
+      "to": {
+        "path": "^frontend/",
+        "pathNot": "^frontend/src/presentation/ui/"
+      }
+    },
+    {
       "name": "product-does-not-import-e2e",
       "severity": "error",
       "from": {
@@ -126,6 +138,11 @@
     "doNotFollow": {
       "path": "node_modules"
     },
-    "parser": "swc"
+    "parser": "swc",
+    "enhancedResolveOptions": {
+      "exportsFields": ["exports"],
+      "conditionNames": ["import", "module-sync", "default", "types"],
+      "mainFields": ["module", "main", "types"]
+    }
   }
 }

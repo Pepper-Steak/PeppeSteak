@@ -20,10 +20,21 @@ D-14（[ADR](adr/d-14.md)）に従う。
 - 生成コード（oapi-codegen と Ent）は標準ヘッダー（`Code generated ... DO NOT EDIT.`）で lint・整形の対象から外している（`exclusions.generated: strict`、2026-10-26）。
   - 手書きの Ent schema と `scripts/` の出力は検査される。生成スクリプトの出力には標準ヘッダーを付ける。
   - `domain`・`application`・`presentation` が Ent を import できないことは depguard の許可リストで担保している。
-- Biome の domains で、react・vue・solid・svelte・qwik・next・reactNative・astro などをすべて `all` にしている。
 - `docs/design/` は claude.ai のモックとデザインシステムの写しで、デザインツールの書き方を含むため Biome の対象から外す。写しを直接直さず、正本を直してから写し直す（[画面の見本](design/README.md)）。
-  - UI フレームワーク（#23）が決まったら、採用したものと実際に使うものだけに絞る。
-  - 複数のフレームワークのルールを同時に有効にしたときの衝突は未検証。
+
+## 2026-11-23 に変更した Biome と依存方向の検査の設定
+
+管理画面に React と Vite を入れたとき（[ADR](adr/2026-11-20-frontend-react-vite.md)）に、次のとおり変えた。
+
+| 変更                                                                                           | 理由                                                                                                                                                                                                |
+| ---------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| domains の astro・next・qwik・reactNative・solid・svelte・vue を `none` に                     | React と同時に有効にすると、Solid・Qwik のルール（props の分割代入の禁止、`className` の禁止など）が React の正しい書き方を誤りとする。採用した React だけを残した                                  |
+| `src/presentation/**` で `noSecrets` のしきい値を 60 に（ルートの `overrides`）                | 日本語の短い文言（「本文へ移動」など）が高エントロピーの秘密情報と誤検知される。トークンのような英数字の文字列は 60 でも検出する。子設定を継承するため、パスは子設定（`frontend/`）からの相対で書く |
+| `pnpm-lock.yaml` と `*.gen.css` を対象外に                                                     | lockfile は pnpm が書き、生成した CSS は `generate:tokens` が書く。`*.gen.ts` と同じ扱い                                                                                                            |
+| dependency-cruiser に `ui-stays-generic` を追加                       | 共通部品が画面やユースケースに依存しないことを保つ                                                                                                            |
+| dependency-cruiser の `enhancedResolveOptions` で `exports` と条件（`module-sync` など）を指定 | `main` を持たず `exports` だけで公開する React Router を解決するため                                                                                                                                |
+
+CSS Modules は使わない。`styles.foo` は TypeScript の `noPropertyAccessFromIndexSignature` と Biome の `useLiteralKeys` が互いに逆の書き方を求め、`import styles from` は `noUnresolvedImports` で落ちるため。代わりに `ps-` で始まるクラスを CSS のカスケードレイヤーに書く（[フロントエンド](architecture/frontend.md#見た目)）。
 
 ## 2026-10-26 に変更した golangci-lint のルール
 
@@ -47,31 +58,34 @@ D-14（[ADR](adr/d-14.md)）に従う。
 
 ## 設定の役割
 
-| ファイル                                | 担当                                                                                                                            |
-| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| ルート package.json                     | 共通の Biome / TypeScript / dependency-cruiser / SWC と全体コマンド。`lint:api`（Redocly）も lockfile に固定した CLI を実行する |
-| tools/api/package.json                  | 型生成 CLI を TypeScript 5 とともに独立した workspace に固定する。ルートの TypeScript 7 の型チェックとは依存を分ける            |
-| api/openapi.yaml                        | Frontend と Backend の契約の正本（D-90）。`backend/oapi-codegen.yaml` と `generate:api` が入力にする                            |
-| .node-version / package.json の engines | Node.js 26 の指定                                                                                                               |
-| pnpm-workspace.yaml / pnpm-lock.yaml    | frontend・e2e・tools/api・.github/scripts の依存解決と固定。lockfile はルートの一つだけ                                         |
-| frontend/package.json                   | ブラウザ側固有の依存と lint / format / typecheck                                                                                |
-| e2e/package.json                        | Playwright と Node の型、受入シナリオの実行                                                                                     |
-| .github/scripts/package.json            | GitHub Actions から読み込むスクリプトの型の依存と lint / format / typecheck                                                     |
-| ルート biome.json                       | 全ルールの error 化、formatter、Git ignore の利用                                                                               |
-| frontend/biome.json                     | ルートを継承し、ブラウザの global を指定                                                                                        |
-| e2e/biome.json                          | ルートを継承し、受入検証向け domain を明記                                                                                      |
-| tsconfig.base.json                      | TypeScript の strict な共通設定                                                                                                 |
-| frontend/tsconfig.json                  | DOM の型と Frontend の対象ファイル                                                                                              |
-| e2e/tsconfig.json                       | Node の型と E2E の対象ファイル                                                                                                  |
-| .github/scripts/tsconfig.json           | Node の型除去で実行できる構文への制限と、スクリプトの対象ファイル                                                               |
-| .dependency-cruiser.json                | Frontend と E2E の依存境界                                                                                                      |
-| ルート makefile                         | ワークスペース共通コマンドと Backend への委譲                                                                                   |
-| backend/makefile                        | Go の lint / format / test / build / run                                                                                        |
-| backend/golangci.yml                    | Go の全リンター、error 出力、DDD の import 制約                                                                                 |
-| ルート .gitignore                       | 環境・秘密情報・依存キャッシュ                                                                                                  |
-| 各 .gitignore                           | Frontend の build、Go の binary/DB、E2E の結果と認証状態                                                                        |
-| .vscode/settings.json                   | 保存時の整形と正しい lint 設定の参照                                                                                            |
-| AGENTS.md / PR template                 | DDD の実装・レビュー基準                                                                                                        |
+| ファイル                                        | 担当                                                                                                                              |
+| ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| ルート package.json                             | 共通の Biome / TypeScript / dependency-cruiser / SWC と全体コマンド。`lint:api`（Redocly）も lockfile に固定した CLI を実行する   |
+| tools/api/package.json                          | 型生成 CLI を TypeScript 5 とともに独立した workspace に固定する。ルートの TypeScript 7 の型チェックとは依存を分ける              |
+| api/openapi.yaml                                | Frontend と Backend の契約の正本（D-90）。`backend/oapi-codegen.yaml` と `generate:api` が入力にする                              |
+| .node-version / package.json の engines         | Node.js 26 の指定                                                                                                                 |
+| pnpm-workspace.yaml / pnpm-lock.yaml            | frontend・e2e・tools/api・.github/scripts の依存解決と固定。lockfile はルートの一つだけ                                           |
+| frontend/package.json                           | ブラウザ側固有の依存と dev / build / test / lint / format / typecheck                                                             |
+| frontend/vite.config.ts                         | `/console/` で配信する設定、開発時の `/api` の転送、Vitest（happy-dom）                                                           |
+| frontend/src/presentation/ui/tokens/tokens.json | 色・文字・余白などのデザインの値の正本。`generate:tokens` が CSS と TypeScript を生成する                                         |
+| scripts/design/                                 | トークンの生成とコントラストの確認（`generate-tokens.mjs`）、値の直書きの検査（`check-raw-values.mjs`）。`lint:design` で実行する |
+| e2e/package.json                                | Playwright と Node の型、受入シナリオの実行                                                                                       |
+| .github/scripts/package.json                    | GitHub Actions から読み込むスクリプトの型の依存と lint / format / typecheck                                                       |
+| ルート biome.json                               | 全ルールの error 化、formatter、Git ignore の利用                                                                                 |
+| frontend/biome.json                             | ルートを継承し、ブラウザの global を指定                                                                                          |
+| e2e/biome.json                                  | ルートを継承し、受入検証向け domain を明記                                                                                        |
+| tsconfig.base.json                              | TypeScript の strict な共通設定                                                                                                   |
+| frontend/tsconfig.json                          | DOM の型と Frontend の対象ファイル                                                                                                |
+| e2e/tsconfig.json                               | Node の型と E2E の対象ファイル                                                                                                    |
+| .github/scripts/tsconfig.json                   | Node の型除去で実行できる構文への制限と、スクリプトの対象ファイル                                                                 |
+| .dependency-cruiser.json                        | Frontend と E2E の依存境界                                                                                                        |
+| ルート makefile                                 | ワークスペース共通コマンドと Backend への委譲                                                                                     |
+| backend/makefile                                | Go の lint / format / test / build / run                                                                                          |
+| backend/golangci.yml                            | Go の全リンター、error 出力、DDD の import 制約                                                                                   |
+| ルート .gitignore                               | 環境・秘密情報・依存キャッシュ                                                                                                    |
+| 各 .gitignore                                   | Frontend の build、Go の binary/DB、E2E の結果と認証状態                                                                          |
+| .vscode/settings.json                           | 保存時の整形と正しい lint 設定の参照                                                                                              |
+| AGENTS.md / PR template                         | DDD の実装・レビュー基準                                                                                                          |
 
 `.gitkeep` は空ディレクトリを保持するための印。内容を書き込まない。
 Node のツールは workspace で共用し、Go は独立した module として管理する。
@@ -137,6 +151,7 @@ pnpm run format
 pnpm run build:backend
 ```
 
+`pnpm run check` は Frontend の部品のテスト（Vitest）と `lint:design` も含む。
 `make check` も全体の確認入口になる。
 `make -C backend check` で Go 側だけ、`pnpm --filter @peppesteak/frontend typecheck` で Frontend だけを確認できる。
 golangci-lint の config verify と整形の読み取り検査も lint に含まれる。
