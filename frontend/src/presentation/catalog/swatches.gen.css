@@ -1,0 +1,84 @@
+/* Generated from tokens.json by scripts/design/generate-tokens.mjs. Do not edit. */
+@layer screens {
+  [data-swatch="ink"] {
+    --swatch: var(--ink);
+  }
+  [data-swatch="ink-muted"] {
+    --swatch: var(--ink-muted);
+  }
+  [data-swatch="surface-page"] {
+    --swatch: var(--surface-page);
+  }
+  [data-swatch="surface-card"] {
+    --swatch: var(--surface-card);
+  }
+  [data-swatch="surface-selected"] {
+    --swatch: var(--surface-selected);
+  }
+  [data-swatch="line"] {
+    --swatch: var(--line);
+  }
+  [data-swatch="fill"] {
+    --swatch: var(--fill);
+  }
+  [data-swatch="border-input"] {
+    --swatch: var(--border-input);
+  }
+  [data-swatch="border-input-strong"] {
+    --swatch: var(--border-input-strong);
+  }
+  [data-swatch="accent"] {
+    --swatch: var(--accent);
+  }
+  [data-swatch="accent-pressed"] {
+    --swatch: var(--accent-pressed);
+  }
+  [data-swatch="on-accent"] {
+    --swatch: var(--on-accent);
+  }
+  [data-swatch="on-ink"] {
+    --swatch: var(--on-ink);
+  }
+  [data-swatch="status-ok"] {
+    --swatch: var(--status-ok);
+  }
+  [data-swatch="status-warn"] {
+    --swatch: var(--status-warn);
+  }
+  [data-swatch="status-error"] {
+    --swatch: var(--status-error);
+  }
+  [data-swatch="status-off"] {
+    --swatch: var(--status-off);
+  }
+  [data-swatch="tint-error"] {
+    --swatch: var(--tint-error);
+  }
+  [data-swatch="tint-warn"] {
+    --swatch: var(--tint-warn);
+  }
+  [data-swatch="nav-bg"] {
+    --swatch: var(--nav-bg);
+  }
+  [data-swatch="nav-active"] {
+    --swatch: var(--nav-active);
+  }
+  [data-swatch="nav-text"] {
+    --swatch: var(--nav-text);
+  }
+  [data-swatch="nav-meta"] {
+    --swatch: var(--nav-meta);
+  }
+  [data-swatch="nav-divider"] {
+    --swatch: var(--nav-divider);
+  }
+  [data-swatch="code-bg"] {
+    --swatch: var(--code-bg);
+  }
+  [data-swatch="code-text"] {
+    --swatch: var(--code-text);
+  }
+  [data-swatch="focus-ring"] {
+    --swatch: var(--focus-ring);
+  }
+}

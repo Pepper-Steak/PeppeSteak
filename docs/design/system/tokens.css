@@ -7,16 +7,16 @@
   --surface-selected: #F3F6FA;
   --line: #EEEEEE;
   --fill: #E8E8E8;
-  --border-input: #CFCFCF;
-  --border-input-strong: #A8A8A8;
+  --border-input: #8C8C8C;
+  --border-input-strong: #8C8C8C;
   --accent: #C2410C;
   --accent-pressed: #9A3412;
   --on-accent: #FFFFFF;
   --on-ink: #FFFFFF;
   --status-ok: #1F7A4D;
-  --status-warn: #D97706;
+  --status-warn: #B45309;
   --status-error: #B42318;
-  --status-off: #A8A8A8;
+  --status-off: #767676;
   --tint-error: #FDECEA;
   --tint-warn: #FEF3C7;
   --nav-bg: var(--ink);
@@ -30,13 +30,19 @@
   --shadow-tooltip: 0 6px 20px rgba(0, 0, 0, 0.18);
 }
 :root {
+  --space-2: 2px;
   --space-4: 4px;
+  --space-6: 6px;
   --space-8: 8px;
+  --space-10: 10px;
   --space-12: 12px;
+  --space-14: 14px;
   --space-16: 16px;
   --space-20: 20px;
   --space-24: 24px;
+  --space-28: 28px;
   --space-32: 32px;
+  --space-40: 40px;
   --radius-tag: 4px;
   --radius-control: 6px;
   --radius-card: 8px;
@@ -50,6 +56,21 @@
   --tooltip-width: 280px;
   --nav-width: 232px;
   --main-max-width: 1240px;
+  --border-thin: 1px;
+  --border-thick: 2px;
+  --focus-ring-width: 3px;
+  --focus-ring-offset: 2px;
+  --choice-min-width: 200px;
+  --choice-min-height: 96px;
+  --switch-width: 40px;
+  --switch-height: 24px;
+  --switch-thumb: 18px;
+  --switch-inset: 3px;
+  --usage-track: 6px;
+  --usage-min-width: 110px;
+  --tooltip-min-height: 68px;
+  --skeleton-line: 14px;
+  --step-line-min: 16px;
   --font-sans: "IBM Plex Sans JP", system-ui, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, monospace;
 }
