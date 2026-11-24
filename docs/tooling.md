@@ -31,7 +31,7 @@ D-14（[ADR](adr/d-14.md)）に従う。
 | domains の astro・next・qwik・reactNative・solid・svelte・vue を `none` に                     | React と同時に有効にすると、Solid・Qwik のルール（props の分割代入の禁止、`className` の禁止など）が React の正しい書き方を誤りとする。採用した React だけを残した                                  |
 | `src/presentation/**` で `noSecrets` のしきい値を 60 に（ルートの `overrides`）                | 日本語の短い文言（「本文へ移動」など）が高エントロピーの秘密情報と誤検知される。トークンのような英数字の文字列は 60 でも検出する。子設定を継承するため、パスは子設定（`frontend/`）からの相対で書く |
 | `pnpm-lock.yaml` と `*.gen.css` を対象外に                                                     | lockfile は pnpm が書き、生成した CSS は `generate:tokens` が書く。`*.gen.ts` と同じ扱い                                                                                                            |
-| dependency-cruiser に `ui-stays-generic` を追加                       | 共通部品が画面やユースケースに依存しないことを保つ                                                                                                            |
+| dependency-cruiser に `ui-stays-generic` と `catalog-is-dev-only` を追加                       | 共通部品が画面やユースケースに依存しないこと、部品の一覧を画面から読み込まないことを保つ                                                                                                            |
 | dependency-cruiser の `enhancedResolveOptions` で `exports` と条件（`module-sync` など）を指定 | `main` を持たず `exports` だけで公開する React Router を解決するため                                                                                                                                |
 
 CSS Modules は使わない。`styles.foo` は TypeScript の `noPropertyAccessFromIndexSignature` と Biome の `useLiteralKeys` が互いに逆の書き方を求め、`import styles from` は `noUnresolvedImports` で落ちるため。代わりに `ps-` で始まるクラスを CSS のカスケードレイヤーに書く（[フロントエンド](architecture/frontend.md#見た目)）。
@@ -151,6 +151,7 @@ pnpm run format
 pnpm run build:backend
 ```
 
+画面を作るときは `pnpm --filter @peppesteak/frontend dev` で開発サーバーを起動し、`http://localhost:5173/console/` を開く。部品の一覧は `/console/_ui`。
 `pnpm run check` は Frontend の部品のテスト（Vitest）と `lint:design` も含む。
 `make check` も全体の確認入口になる。
 `make -C backend check` で Go 側だけ、`pnpm --filter @peppesteak/frontend typecheck` で Frontend だけを確認できる。

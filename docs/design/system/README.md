@@ -1,4 +1,6 @@
-PeppeSteak の管理画面（借り手・貸し手）を作るためのルール集。色・文字・余白はすべて `tokens.json` の名前で指定し、部品は `components/bundle.css` のクラスで組む。画面の組み立て方と各画面の状態は、リポジトリの `docs/architecture/ui-guidelines.md` と `docs/architecture/screens.md` に書く。
+PeppeSteak の管理画面（借り手・貸し手）を作るためのルール集。色・文字・余白はすべて `tokens.json` の名前で指定し、部品は `components/bundle.css` のクラスで組む。
+
+**2026-11-23 から、値の正本はリポジトリの `frontend/src/presentation/ui/tokens/tokens.json`、部品の実装は `frontend/src/presentation/ui/`（React）。** このデザインシステムは見本と考え方の置き場で、値を変えるときはリポジトリを先に直し、ここを合わせる。画面の組み立て方と各画面の状態は、リポジトリの `docs/architecture/ui-guidelines.md` と `docs/architecture/screens.md` に書く。
 
 ## 言葉づかい
 
@@ -19,10 +21,7 @@ PeppeSteak の管理画面（借り手・貸し手）を作るためのルール
 - 取り消せない操作は `status-error` の文字リンク。確認の中の確定ボタンも塗らず、`surface-card` の地に `status-error` の文字と枠にする。主ボタンの `accent` と色が近いので、形で区別する。
 - エラーの帯は `tint-error`、注意の帯は `tint-warn`、案内は `surface-card` か `surface-page`。
 - 左のメニューは `nav-bg`。今いる項目は `nav-active`、文字は `nav-text`、補足は `nav-meta`。
-- 次の3つは、モックの値のまま枠線・印に必要な 3:1 に届いていない。実装時に濃くするかを決める。
-  - 入力欄の枠線（`border-input` 1.6:1、`border-input-strong` 2.4:1）
-  - `fill` の上の注意の丸（`status-warn` 2.6:1）
-  - `fill` の上の停止の丸（`status-off` 1.9:1）
+- 文字は地に対して 4.5:1、入力欄の枠線と状態の丸は 3:1 以上。2026-11-23 に、入力欄の枠線（`border-input` 3.4:1）、注意の丸（`status-warn`、`fill` の上 4.1:1）、停止の丸（`status-off`、`fill` の上 3.7:1）を濃くして満たした。「PeppeSteak 管理画面モック」の中の色は、濃くする前の値のまま。
 
 ## 文字
 
@@ -54,9 +53,7 @@ PeppeSteak の管理画面（借り手・貸し手）を作るためのルール
 ## アイコン
 
 - 線のアイコン。太さ 1.8、大きさ `icon-size` 18px（文中・ボタン内は `icon-size-small` 16px）、色は `currentColor`。
-- モックのアイコンはその場で描いた簡単な線画で、決まったアイコンセットはまだない。同じ太さの線アイコンのセットを1つ選び、次の意味に当てる。
-  - ホーム、VM、Web で公開、接続の鍵、操作履歴、組織、利用案内、借り手、提供ホスト、処理履歴
-  - ⓘ、チェック、時計、検索
+- アイコンセットは Lucide（2026-11-23 に決定）。意味の対応はリポジトリの `docs/architecture/ui-guidelines.md` の「アイコン」（ホーム `House`、VM `Server`、接続の鍵 `KeyRound`、Web で公開 `Globe`、履歴 `History`、ⓘ `Info` など）。モックのアイコンはその場で描いた線画のまま。
 - 状態をアイコンで表さない（警告の三角は使わない）。意味のあるアイコンには文字を添える。
 
 ## 部品
@@ -65,6 +62,6 @@ Button、StatusPill、Card、PageHeader、NavRail、Notice、ConfirmPanel、Info
 
 ## 使い方
 
-- UI フレームワークはまだ決まっていない（#23）。そのため部品は JavaScript を持たず、`tokens.css` の変数と `components/bundle.css` の `ps-` で始まるクラスだけで書いている。どのフレームワークでも、このクラスをそのまま当てるか、部品の中身として写せばよい。
+- 管理画面は React と Vite で作る（2026-11-20 の ADR）。実装の部品はリポジトリの `frontend/src/presentation/ui/` にあり、開発サーバーの `/console/_ui` で全部品の状態を見られる。ここの `components/bundle.css` は部品の見本で、クラス名は実装と同じではない。
 - 値を直接書かない。色・大きさ・余白は `var(--token)` で参照する。
 - 画面の見本は「PeppeSteak 管理画面モック」のデザイン。各画面のとりうる状態は、その中の「モックの見方」ページにある。

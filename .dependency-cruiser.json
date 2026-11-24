@@ -70,6 +70,18 @@
       }
     },
     {
+      "name": "catalog-is-dev-only",
+      "severity": "error",
+      "comment": "部品の一覧は開発用。画面から読み込まない（routes.tsx の開発時だけの読み込みを除く）。",
+      "from": {
+        "path": "^frontend/",
+        "pathNot": "^frontend/src/presentation/(catalog/|app/routes\\.tsx$)"
+      },
+      "to": {
+        "path": "^frontend/src/presentation/catalog/"
+      }
+    },
+    {
       "name": "product-does-not-import-e2e",
       "severity": "error",
       "from": {

@@ -3,7 +3,9 @@
 デザイン担当が claude.ai で作った「PeppeSteak 管理画面モック」と「PeppeSteak デザインシステム」の写し。実装する人と AI が、リポジトリの中だけで画面の見本を参照できるように置く。
 
 - 写した日: 2026-11-20（モックは版 1795163018、デザインシステムは版 1795140703）
-- 正本は claude.ai 側。写しを直接直さず、正本を直してから写し直す（「更新のしかた」）。
+  - 2026-11-24: デザインシステムの `system/tokens.json`・`system/tokens.css`・`system/README.md` を版 1795402225 に写し直した（コントラスト不足の3色を濃くし、余白と大きさのトークンを追加）。部品の見本（`system/components/`）とモックは 2026-11-20 のまま。
+- モックの正本は claude.ai 側。写しを直接直さず、正本を直してから写し直す（「更新のしかた」）。
+- **値（色・文字・余白）の正本はリポジトリの `frontend/src/presentation/ui/tokens/tokens.json`**、部品の実装は `frontend/src/presentation/ui/`（2026-11-23 から）。デザインシステムと `system/` の写しは見本として使い、値はここから写さない。モックの中の色は古い値のまま（入力欄の枠線・注意と停止の丸を濃くする前）。
 - カラー案のボード（`Color01`〜`Color10`）は過去の案なので写していない。
 
 ## 何をどの順に読むか
@@ -12,7 +14,7 @@
 
 1. [画面ごとの仕様](../architecture/screens.md) — 画面の目的、行き来、状態、使う API。**仕様の正本**。
 2. [UI の決まり](../architecture/ui-guidelines.md) — ボタン、確認の3段階、状態の表し方、言葉、日時など。
-3. [`system/README.md`](system/README.md) — 色・文字・余白のトークンと、部品のクラス。**見た目の正本**。各部品の使い方は `system/components/<部品>/README.md`。
+3. [共通部品とトークン](../../frontend/src/presentation/ui/README.md) — 画面を組む部品と、色・文字・余白のトークン。開発サーバーの `/console/_ui` で全部品の状態を見られる。デザインシステムの考え方は [`system/README.md`](system/README.md) と `system/components/<部品>/README.md`。
 4. `mock/<画面>.dc.html` — その画面の見本。配置と文言と状態の出し方を確かめるために使う。
 5. [フロントエンドの実装の方針](../architecture/frontend.md#実装の方針) と [ADR](../adr/2026-11-20-frontend-react-vite.md) — React・Vite での作り方。
 
@@ -34,7 +36,7 @@
 
 ## 写してはいけないもの
 
-- **インラインの `style` の値。** モックは値を直接書いている。実装では `system/tokens.css` の変数（`var(--accent)` など）と `system/components/bundle.css` のクラス（`ps-btn` など）で組む。
+- **インラインの `style` の値。** モックは値を直接書いている。実装では共通部品（`presentation/ui/`）と役割のトークン（`var(--accent)` など）で組む。`system/components/bundle.css` のクラス名（`ps-btn` など）は実装のクラス名と同じではない。
 - **仮のデータ。** `yamada`、`dev-box`、`2026-10-19 14:02` などの名前・日時・数値は例。実際の値は API から取る。
 - **モックの中だけの動き。** 検索・並べ替え・招待リンクの取り消しなど、見た目だけの部品がある。一覧は [`mock/MockGuide.dc.html`](mock/MockGuide.dc.html) の「見た目だけの部品」。
 - **API が無い機能。** 最後の SSH 接続、招待リンクの一覧と取り消し。`screens.md` で「API なし」と書いたものは、契約ができるまで画面に出さない。
@@ -84,6 +86,7 @@
 ## 更新のしかた
 
 1. claude.ai でモックかデザインシステムを直す。
-2. このフォルダーを写し直す。`mock/` には `project/` 以下の `.dc.html` と `canvas.json`（カラー案を除く）を、`system/` にはデザインシステムの `project/` 以下（`design-system.json` を除く）を置く。
-3. この README の「写した日」と版、画面とファイルの対応を更新する。
-4. 仕様が変わったなら、`screens.md` と `ui-guidelines.md` も同じ PR で直す。
+2. 値を変えたときは、先に `tokens.json` を直して `pnpm run generate:tokens` を実行し、部品を直す。
+3. このフォルダーを写し直す。`mock/` には `project/` 以下の `.dc.html` と `canvas.json`（カラー案を除く）を、`system/` にはデザインシステムの `project/` 以下（`design-system.json` を除く）を置く。
+4. この README の「写した日」と版、画面とファイルの対応を更新する。
+5. 仕様が変わったなら、`screens.md` と `ui-guidelines.md` も同じ PR で直す。

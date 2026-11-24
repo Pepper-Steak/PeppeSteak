@@ -37,11 +37,13 @@ UI は React と Vite で作る（[ADR](../adr/2026-11-20-frontend-react-vite.md
 
 - React と Vite で、TSX を使った静的な SPA にする。`/console/` 以下を履歴で切り替え、Go の Backend は `/console/` 以下の未知のパスに `index.html` を返す。
 - ビルド結果は Backend のバイナリに埋め込む（D-52）。開発中は Vite の開発サーバーから `/api/v1` を Backend へ転送する。Backend の `Origin` の照合（[管理 UI 向け API](api.md)）は、開発用のオリジンを設定で許す。
-- 主な依存。版は導入時に公式の最新安定版を確かめて固定し、[開発ツール](../tooling.md) を更新する。
+- 主な依存。版は導入時に公式の最新安定版を確かめて固定し、[開発ツール](../tooling.md) を更新する。導入済みの版は `frontend/package.json` を正とする。
   - React、React DOM、React Router（library mode）
   - TanStack Query（取得と polling、再取得）
   - openapi-fetch（`schema.gen.ts` の型を使う HTTP クライアント）
-  - 開発・テスト: Vitest、Testing Library、MSW
+  - アイコン: lucide-react（線の太さ 1.8）
+  - 開発・テスト: Vitest、Testing Library、happy-dom、MSW
+  - 導入済み（2026-11-23）: React、React DOM、React Router、Vite、Vitest、Testing Library、happy-dom、lucide-react。TanStack Query、openapi-fetch、MSW は API の土台で入れる。
 - フォームのライブラリ、CSS フレームワーク（Tailwind など）、UI 部品集（MUI など）は入れない。部品はデザインシステムから作る。
 
 ### 層とコンテキスト
@@ -55,20 +57,26 @@ UI は React と Vite で作る（[ADR](../adr/2026-11-20-frontend-react-vite.md
 | `compute`     | VM の一覧・作成・詳細、提供ホスト、テンプレート              |
 | `publication` | Web で公開                                                   |
 | `operation`   | 操作履歴、処理履歴、要対応                                   |
-- `domain`: 画面の状態と値の意味。例: 期限の段階（通常・7 日以内・1 日以内）、公開名の形式、相対時間、状態の丸の種類。時刻は引数で受け取り、`Date.now()` を直接呼ばない。
+- `domain`: 画面の状態と値の意味。例: 期限の段階（通常・7 日以内・1 日以内）、公開名の形式、状態の丸の種類。相対時間の表記は見た目の決まりなので、共通部品の `DateTime` が持つ。時刻は引数で受け取り、`Date.now()` を直接呼ばない。
 - `application`: ユースケースと port。例: 「VM を作成する」「公開を解除して元に戻す」。`Idempotency-Key` の生成と時刻は port で受け取る。
 - `infrastructure`: openapi-fetch での呼び出し、通信 DTO と application の DTO の変換、`crypto.randomUUID`・時計・クリップボードの adapter。
 - `presentation`: 画面、部品、TanStack Query のフック、ルーティング。application のユースケースと DTO だけを使う。
-- デザインシステムの部品は `presentation/ui/` に置く。業務の意味を持たない見た目の部品だけを置き、業務ルールを入れない。
+- デザインシステムの部品は `presentation/ui/` に置く。業務の意味を持たない見た目の部品だけを置き、業務ルールを入れない。`presentation/ui/` からほかのフォルダーを読み込むと、dependency-cruiser の `ui-stays-generic` で落ちる。
+- `presentation/app/` は起動とルーティング、`presentation/catalog/` は開発サーバーだけで出す部品の一覧（`/console/_ui`）。
 - `main.ts` は adapter を組み立てて注入し、React を起動するだけにする。
-- `tsconfig.json` と dependency-cruiser の対象に `.tsx` を加える。
 
 ### 見た目
 
-- 「PeppeSteak デザインシステム」の `tokens.css` と `components/bundle.css` を取り込み、色・文字・余白は `var(--トークン名)` で参照する。値を直接書かない。
-- 部品は `ps-` で始まるクラスをそのまま当てる React の部品にする（Button、StatusPill、Card、PageHeader、NavRail、Notice、ConfirmPanel、InfoTip、Field、ChoiceCard、Switch、UsageBar、Stepper、CardTable、EmptyState）。
-- 画面ごとの配置は CSS Modules で書く。インラインの `style` は使わない。
-- アイコンは線の太さ 1.8 のアイコンセットを1つ選び、[UI の決まり](ui-guidelines.md) の意味に当てる。
+部品とトークンの使い方は [`frontend/src/presentation/ui/README.md`](../../frontend/src/presentation/ui/README.md) にまとめた。要点は次のとおり。
+
+- 値の正本は `frontend/src/presentation/ui/tokens/tokens.json`。`pnpm run generate:tokens` で CSS の変数（`tokens.gen.css`）と TypeScript の名前（`tokens.gen.ts`）を作る。デザインシステム（claude.ai）は見本で、値を変えるときはリポジトリを先に直し、デザインシステムを合わせる。
+- 色は「基本の色 → 役割 → 部品の中の変数」の3段。画面と部品は役割の名前（`--ink`、`--accent` など）だけを使う。色を変えるときは `tokens.json` だけを直す。テーマは `[data-theme]` で切り替えられる形にしてある（今は light だけ）。
+- 文字と地のコントラストは `tokens.json` の組ごとに生成のときに計算し、足りなければ失敗する。
+- 部品は `presentation/ui/<部品>/` の React の部品（AppShell・NavRail、PageHeader、Section・Card・CardRow、Stack・Row、Heading・Text、Button・ButtonLink、StatusPill、Stepper、UsageBar、DateTime、Field・TextInput・Textarea・Select、ChoiceGroup、Switch、Notice、ConfirmPanel、InfoTip・Term、DataTable、ListState、Icon）。
+- CSS は `ps-` で始まるクラスを CSS のカスケードレイヤー（`tokens, base, ui, screens`）に書き、部品のファイルから読み込む。画面の配置は `@layer screens` に書く。CSS Modules は、Biome と TypeScript の厳しい設定（`useLiteralKeys` と `noPropertyAccessFromIndexSignature` など）と両立しないため使わない。
+- 値の直書き（色コード、`@media` 以外の px）、基本の色の直接参照、画面での `style` 属性は `pnpm run lint:design` で落ちる。
+- アイコンは Lucide（線の太さ 1.8、18px・文中は 16px）。意味の対応は [UI の決まり](ui-guidelines.md#アイコン)。
+- 文字は IBM Plex Sans JP と IBM Plex Mono を指定しているが、まだ読み込んでいない（入っていない環境では system-ui）。Backend に埋め込むため、外部の配信ではなく自前で置く方法を土台の作業で決める。
 
 ### 通信と状態
 
@@ -88,8 +96,8 @@ UI は React と Vite で作る（[ADR](../adr/2026-11-20-frontend-react-vite.md
 
 画面・Backend・実機を最後にまとめて接続しない（[チーム開発の進め方](../development-plan.md)）。次の順に、1本ずつ通す。
 
-1. 土台: React・Vite・ルーティング・lint・型検査・依存方向の検査・ビルドと埋め込み
-2. デザインシステムの取り込みと部品
+1. 土台: React・Vite・ルーティング・lint・型検査・依存方向の検査・ビルドと埋め込み（埋め込みと Backend の `/console/` 配信以外は済）
+2. デザインシステムの取り込みと部品（済: `presentation/ui/`）
 3. API の土台（クライアント、エラー、`Idempotency-Key`、polling、MSW）
 4. 枠（メニュー、見出し、持ち主の切り替え、エラー画面）
 5. 接続の鍵（Backend 実装済み。最初の縦の1本）
