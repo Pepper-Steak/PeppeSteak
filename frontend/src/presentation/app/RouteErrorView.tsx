@@ -1,0 +1,55 @@
+import type { ReactElement } from "react";
+import { Button, ButtonLink } from "../ui/Button/Button.tsx";
+import { Notice } from "../ui/Notice/Notice.tsx";
+import { PageHeader } from "../ui/PageHeader/PageHeader.tsx";
+import { Stack } from "../ui/Stack/Stack.tsx";
+import { Text } from "../ui/Text/Text.tsx";
+import "./app.css";
+
+const text = {
+  body: "再読み込みしても直らないときは、ホームから開き直してください。",
+  home: "ホームへ戻る",
+  reload: "再読み込み",
+  title: "画面を表示できませんでした",
+  what: "予期しない問題が起きました",
+} as const;
+
+const Detail = ({ detail }: { readonly detail: string | undefined }): ReactElement | null => {
+  if (detail === undefined) {
+    return null;
+  }
+  return <Text variant="code">{detail}</Text>;
+};
+
+export interface RouteErrorViewProps {
+  /** 原因の説明。開発サーバーでだけコンテナが渡す。本番では利用者に内部の情報を見せない。 */
+  readonly detail?: string;
+  readonly onReload: () => void;
+}
+
+/**
+ * 画面の描画や読み込みで、予期しない例外が起きたときの表示。
+ * 401・403・404 の「エラー画面」（screens.md）は API の土台で別に作る。
+ */
+export const RouteErrorView = ({ detail, onReload }: RouteErrorViewProps): ReactElement => (
+  <main className="ps-standalone">
+    <PageHeader title={text.title} />
+    <Stack>
+      <Notice
+        actions={
+          <Button onClick={onReload} variant="on-tint">
+            {text.reload}
+          </Button>
+        }
+        title={text.what}
+        tone="error"
+      >
+        {text.body}
+      </Notice>
+      <ButtonLink to="/" variant="text">
+        {text.home}
+      </ButtonLink>
+      <Detail detail={detail} />
+    </Stack>
+  </main>
+);

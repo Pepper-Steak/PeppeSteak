@@ -1,6 +1,6 @@
 import { createBrowserRouter, type DataRouter, type RouteObject } from "react-router";
 import { NotBuiltPage } from "./NotBuiltPage.tsx";
-import { RouteError } from "./RouteError.tsx";
+import { RouteErrorContainer } from "./RouteErrorContainer.tsx";
 
 const trailingSlash = /\/$/u;
 
@@ -27,9 +27,9 @@ const pageRoutes = (): RouteObject[] => {
   return productRoutes;
 };
 
-/** すべての画面を、予期しない例外の受け皿（RouteError）の下に置く。 */
+/** すべての画面を、予期しない例外の受け皿（RouteErrorContainer）の下に置く。 */
 export const appRoutes = (): RouteObject[] => [
-  { children: pageRoutes(), errorElement: <RouteError />, path: "/" },
+  { children: pageRoutes(), errorElement: <RouteErrorContainer />, path: "/" },
 ];
 
 /** basePath は Vite の base（import.meta.env.BASE_URL、例: /console/）。main.ts から渡す。 */
