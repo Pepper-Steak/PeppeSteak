@@ -70,11 +70,11 @@
       }
     },
     {
-      "name": "view-is-presentational",
+      "name": "presentational-uses-props-only",
       "severity": "error",
-      "comment": "画面の表示の部品（*View.tsx）は props だけから描く。取得・ユースケース・Router・コンテナ・フックはコンテナが扱う。",
+      "comment": "画面のプレゼンテーショナル部品（*Presentational.tsx）は props だけから描く。取得・ユースケース・Router・コンテナ・フックはコンテナが扱う。",
       "from": {
-        "path": "^frontend/src/presentation/.+View\\.tsx$"
+        "path": "^frontend/src/presentation/.+Presentational\\.tsx$"
       },
       "to": {
         "path": [

@@ -40,7 +40,7 @@ AI が資料を参照するときは、このファイルの指針を確認し�
 3. `docs/design/README.md`（モックとデザインシステムの読み方、画面とファイルの対応）
 4. `docs/architecture/frontend.md` の「実装の方針」と `docs/adr/2026-11-20-frontend-react-vite.md`
 
-- 画面はコンテナ・プレゼンテーションパターンで分ける（`docs/architecture/frontend.md` の「コンテナと表示の部品」）。コンテナ（`<画面>Container.tsx`）が取得・ユースケース・ルーティングを扱い、表示の部品（`<画面>View.tsx`）は props だけから描く。状態ごとのテストは表示の部品に props を渡して行う。
+- 画面はコンテナ・プレゼンテーションパターンで分ける（`docs/architecture/frontend.md` の「コンテナとプレゼンテーショナル部品」）。コンテナ（`<画面>Container.tsx`）が取得・ユースケース・ルーティングを扱い、プレゼンテーショナル部品（`<画面>Presentational.tsx`）は props だけから描く。状態ごとのテストはプレゼンテーショナル部品に props を渡して行う。
 - 画面は `frontend/src/presentation/ui/` の共通部品で組む。使い方は `frontend/src/presentation/ui/README.md`、見本は開発サーバーの `/console/_ui`。
 - 色・文字・余白は役割のトークン（`var(--accent)` など）で書く。値の正本は `frontend/src/presentation/ui/tokens/tokens.json` で、`docs/design/system/` の値は写さない。インラインの `style` と値の直書きはしない（`pnpm run lint:design`）。
 - 部品が足りないときは、画面の中で作らず `presentation/ui/` に足すか、Issue でデザイン担当に知らせる。

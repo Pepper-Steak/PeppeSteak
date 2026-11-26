@@ -50,7 +50,7 @@ pnpm run lint:design       # 生成物が最新か、コントラスト、値の
 | DataTable                          | `DataTable/`    | 表。720px 以下で1行ずつのカードになる                                               |
 | ListState                          | `ListState/`    | 一覧の4状態（読み込み中・0件・失敗・通常）                                          |
 | Icon                               | `Icon/`         | Lucide のアイコン（線の太さ 1.8）。意味のあるものだけ `label` を付ける              |
-- 部品は業務の意味を持たない。VM や借り手のような言葉と、API の型を入れない（dependency-cruiser の `ui-stays-generic` で、このフォルダーの外を読み込むと落ちる）。業務の意味を持つ部品は、各コンテキストの `presentation/<コンテキスト>/` に置き、ここの部品で組む。画面はコンテナと表示の部品（`*View.tsx`）に分け、ここの部品は表示の部品から使う（[フロントエンド](../../../../docs/architecture/frontend.md#コンテナと表示の部品)）。
+- 部品は業務の意味を持たない。VM や借り手のような言葉と、API の型を入れない（dependency-cruiser の `ui-stays-generic` で、このフォルダーの外を読み込むと落ちる）。業務の意味を持つ部品は、各コンテキストの `presentation/<コンテキスト>/` に置き、ここの部品で組む。画面はコンテナとプレゼンテーショナル部品（`*Presentational.tsx`）に分け、ここの部品はプレゼンテーショナル部品から使う（[フロントエンド](../../../../docs/architecture/frontend.md#コンテナとプレゼンテーショナル部品)）。
 - 部品の文言の既定値（「元に戻す」「やめる」など）は、ui-guidelines.md の言葉に合わせてある。
 
 ## CSS の書き方

@@ -21,7 +21,7 @@ const Detail = ({ detail }: { readonly detail: string | undefined }): ReactEleme
   return <Text variant="code">{detail}</Text>;
 };
 
-export interface RouteErrorViewProps {
+export interface RouteErrorPresentationalProps {
   /** 原因の説明。開発サーバーでだけコンテナが渡す。本番では利用者に内部の情報を見せない。 */
   readonly detail?: string;
   readonly onReload: () => void;
@@ -31,7 +31,10 @@ export interface RouteErrorViewProps {
  * 画面の描画や読み込みで、予期しない例外が起きたときの表示。
  * 401・403・404 の「エラー画面」（screens.md）は API の土台で別に作る。
  */
-export const RouteErrorView = ({ detail, onReload }: RouteErrorViewProps): ReactElement => (
+export const RouteErrorPresentational = ({
+  detail,
+  onReload,
+}: RouteErrorPresentationalProps): ReactElement => (
   <main className="ps-standalone">
     <PageHeader title={text.title} />
     <Stack>

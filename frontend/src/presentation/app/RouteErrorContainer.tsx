@@ -1,6 +1,6 @@
 import type { ReactElement } from "react";
 import { useRouteError } from "react-router";
-import { RouteErrorView } from "./RouteErrorView.tsx";
+import { RouteErrorPresentational } from "./RouteErrorPresentational.tsx";
 
 const reload = (): void => globalThis.location.reload();
 
@@ -8,7 +8,7 @@ const reload = (): void => globalThis.location.reload();
 export const RouteErrorContainer = (): ReactElement => {
   const error = useRouteError();
   if (import.meta.env.DEV) {
-    return <RouteErrorView detail={String(error)} onReload={reload} />;
+    return <RouteErrorPresentational detail={String(error)} onReload={reload} />;
   }
-  return <RouteErrorView onReload={reload} />;
+  return <RouteErrorPresentational onReload={reload} />;
 };

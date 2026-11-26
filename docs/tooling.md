@@ -32,7 +32,7 @@ D-14（[ADR](adr/d-14.md)）に従う。
 | `src/presentation/**` で `noSecrets` のしきい値を 60 に（ルートの `overrides`）                | 日本語の短い文言（「本文へ移動」など）が高エントロピーの秘密情報と誤検知される。トークンのような英数字の文字列は 60 でも検出する。子設定を継承するため、パスは子設定（`frontend/`）からの相対で書く |
 | `pnpm-lock.yaml` と `*.gen.css` を対象外に                                                     | lockfile は pnpm が書き、生成した CSS は `generate:tokens` が書く。`*.gen.ts` と同じ扱い                                                                                                            |
 | dependency-cruiser に `ui-stays-generic` と `catalog-is-dev-only` を追加                       | 共通部品が画面やユースケースに依存しないこと、部品の一覧を画面から読み込まないことを保つ                                                                                                            |
-| dependency-cruiser に `view-is-presentational` を追加（2026-11-24）                            | 画面の表示の部品（`*View.tsx`）が取得・ユースケース・Router に依存せず、props だけから描くことを保つ（[ADR](adr/2026-11-24-frontend-container-presentational.md)）                                  |
+| dependency-cruiser に `presentational-uses-props-only` を追加（2026-11-24）                    | 画面のプレゼンテーショナル部品（`*Presentational.tsx`）が取得・ユースケース・Router に依存せず、props だけから描くことを保つ（[ADR](adr/2026-11-24-frontend-container-presentational.md)）          |
 | dependency-cruiser の `enhancedResolveOptions` で `exports` と条件（`module-sync` など）を指定 | `main` を持たず `exports` だけで公開する React Router を解決するため                                                                                                                                |
 
 CSS Modules は使わない。`styles.foo` は TypeScript の `noPropertyAccessFromIndexSignature` と Biome の `useLiteralKeys` が互いに逆の書き方を求め、`import styles from` は `noUnresolvedImports` で落ちるため。代わりに `ps-` で始まるクラスを CSS のカスケードレイヤーに書く（[フロントエンド](architecture/frontend.md#見た目)）。

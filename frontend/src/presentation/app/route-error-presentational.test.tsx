@@ -3,19 +3,19 @@ import userEvent from "@testing-library/user-event";
 import type { ReactElement } from "react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { RouteErrorView } from "./RouteErrorView.tsx";
+import { RouteErrorPresentational } from "./RouteErrorPresentational.tsx";
 
 afterEach(cleanup);
 
-// ButtonLink が Router の中で描く必要があるため、表示の部品を Router で包むだけにする。
-const renderView = (view: ReactElement): void => {
+// ButtonLink が Router の中で描く必要があるため、プレゼンテーショナル部品を Router で包むだけにする。
+const renderInRouter = (view: ReactElement): void => {
   render(<RouterProvider router={createMemoryRouter([{ element: view, path: "/" }])} />);
 };
 
-describe("RouteErrorView", () => {
+describe("RouteErrorPresentational", () => {
   it("再読み込みとホームへの戻り先を出し、再読み込みを押すと onReload を呼ぶ", async () => {
     const onReload = vi.fn();
-    renderView(<RouteErrorView onReload={onReload} />);
+    renderInRouter(<RouteErrorPresentational onReload={onReload} />);
     expect(
       screen.getByRole("heading", { level: 1, name: "画面を表示できませんでした" }),
     ).toBeDefined();
@@ -26,10 +26,10 @@ describe("RouteErrorView", () => {
   });
 
   it("原因は渡したときだけ出す", () => {
-    renderView(<RouteErrorView detail="Error: 壊れた画面" onReload={vi.fn()} />);
+    renderInRouter(<RouteErrorPresentational detail="Error: 壊れた画面" onReload={vi.fn()} />);
     expect(screen.getByText("Error: 壊れた画面")).toBeDefined();
     cleanup();
-    renderView(<RouteErrorView onReload={vi.fn()} />);
+    renderInRouter(<RouteErrorPresentational onReload={vi.fn()} />);
     expect(screen.queryByText("Error: 壊れた画面")).toBeNull();
   });
 });

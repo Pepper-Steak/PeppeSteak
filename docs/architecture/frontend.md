@@ -65,30 +65,30 @@ UI は React と Vite で作る（[ADR](../adr/2026-11-20-frontend-react-vite.md
 - `presentation/app/` は起動とルーティング、`presentation/catalog/` は開発サーバーだけで出す部品の一覧（`/console/_ui`）。
 - `main.ts` は adapter を組み立てて注入し、React を起動するだけにする。
 
-### コンテナと表示の部品
+### コンテナとプレゼンテーショナル部品
 
 画面はコンテナ・プレゼンテーションパターンで分ける（[ADR](../adr/2026-11-24-frontend-container-presentational.md)）。
 
 ```text
 presentation/<コンテキスト>/<画面>/
-  <画面>Container.tsx     # コンテナ。ルートに登録する
-  use<対象>.ts            # TanStack Query のフック（コンテナだけが使う）
-  <画面>View.tsx          # 表示の部品。props だけから描く
-  <部分>View.tsx          # 画面の中の表示の部品（一覧の行、フォームなど）
-  <画面>.css              # @layer screens の配置
-  <画面>-view.test.tsx    # 表示の部品のテスト（screens.md の状態ごと）
-  <画面>-container.test.tsx # コンテナのテスト（MSW）
+  <画面>Container.tsx               # コンテナ。ルートに登録する
+  use<対象>.ts                      # TanStack Query のフック（コンテナだけが使う）
+  <画面>Presentational.tsx          # プレゼンテーショナル部品。props だけから描く
+  <部分>Presentational.tsx          # 画面の中のプレゼンテーショナル部品（一覧の行、フォームなど）
+  <画面>.css                        # @layer screens の配置
+  <画面>-presentational.test.tsx    # プレゼンテーショナル部品のテスト（screens.md の状態ごと）
+  <画面>-container.test.tsx         # コンテナのテスト（MSW）
 ```
 
-| 役割       | 担当すること                                                                                                                                                                                                    | しないこと                                                                               |
-| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| コンテナ   | フックでの取得と polling、application のユースケースの呼び出し、URL の引数と画面の移動、持ち主の選択、エラーの `code` から表示の状態への変換、application の DTO から表示の props への変換、表示の部品を1つ描く | マークアップ（`presentation/ui/` の部品を並べること）、CSS、文言の組み立て               |
-| 表示の部品 | props から `presentation/ui/` の部品で描く。操作は `onSubmit`・`onRetry` などのコールバックで返す。開閉・入力途中の値など、その部品の中で閉じる状態だけを持つ                                                   | 取得、ユースケース、Router（`react-router`）、TanStack Query、コンテナとフックの読み込み |
-- 表示の部品の props は、画面の状態を判別できる union にする（例: `{ state: "loading" } | { state: "empty" } | { state: "failed"; onRetry } | { state: "ready"; keys }`）。[画面ごとの仕様](screens.md) の `設定名: 値` と1対1にそろえ、ありえない組み合わせを型で作れないようにする。
-- 期限の段階のような業務の意味は domain の値で受け取り、表示の部品で計算しない。時刻は props で受け取り、`Date.now()` を呼ばない。
+| 役割                     | 担当すること                                                                                                                                                                                                                  | しないこと                                                                               |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| コンテナ                 | フックでの取得と polling、application のユースケースの呼び出し、URL の引数と画面の移動、持ち主の選択、エラーの `code` から表示の状態への変換、application の DTO から表示の props への変換、プレゼンテーショナル部品を1つ描く | マークアップ（`presentation/ui/` の部品を並べること）、CSS、文言の組み立て               |
+| プレゼンテーショナル部品 | props から `presentation/ui/` の部品で描く。操作は `onSubmit`・`onRetry` などのコールバックで返す。開閉・入力途中の値など、その部品の中で閉じる状態だけを持つ                                                                 | 取得、ユースケース、Router（`react-router`）、TanStack Query、コンテナとフックの読み込み |
+- プレゼンテーショナル部品の props は、画面の状態を判別できる union にする（例: `{ state: "loading" } | { state: "empty" } | { state: "failed"; onRetry } | { state: "ready"; keys }`）。[画面ごとの仕様](screens.md) の `設定名: 値` と1対1にそろえ、ありえない組み合わせを型で作れないようにする。
+- 期限の段階のような業務の意味は domain の値で受け取り、プレゼンテーショナル部品で計算しない。時刻は props で受け取り、`Date.now()` を呼ばない。
 - 画面の移動は `ButtonLink`・`PageHeader` の `back` などの共通部品で行う。移動先の組み立てや、操作の後の移動はコンテナが行う。
-- 表示の部品の制約は dependency-cruiser の `view-is-presentational` で検査する（`*View.tsx` から application、`react-router`、`@tanstack/react-query`、`openapi-fetch`、コンテナ、`use*.ts` を読み込むと落ちる）。
-- コンテナは薄く保つ。条件分岐が増えたら、変換を同じフォルダーの純粋な関数（`to<画面>ViewProps.ts` など）に出し、Vitest で確かめる。
+- プレゼンテーショナル部品の制約は dependency-cruiser の `presentational-uses-props-only` で検査する（`*Presentational.tsx` から application、`react-router`、`@tanstack/react-query`、`openapi-fetch`、コンテナ、`use*.ts` を読み込むと落ちる）。
+- コンテナは薄く保つ。条件分岐が増えたら、変換を同じフォルダーの純粋な関数（`to<画面>Props.ts` など）に出し、Vitest で確かめる。
 
 ### 見た目
 
@@ -114,8 +114,8 @@ presentation/<コンテキスト>/<画面>/
 ### テスト
 
 - `domain` と `application` は Vitest で、時刻と port を差し替えて確かめる。
-- 画面は Testing Library で、[画面ごとの仕様](screens.md) の状態（`設定名: 値`）ごとに、表示の部品へ props を渡して表示を確かめる。これを受け入れ確認の項目にする。
-- コンテナは MSW で、API の応答（成功・`code` ごとの失敗・202 と polling）から正しい状態の表示になることと、操作が正しいユースケースを呼ぶことを確かめる。状態の網羅は表示の部品のテストで行い、コンテナでは繰り返さない。
+- 画面は Testing Library で、[画面ごとの仕様](screens.md) の状態（`設定名: 値`）ごとに、プレゼンテーショナル部品へ props を渡して表示を確かめる。これを受け入れ確認の項目にする。
+- コンテナは MSW で、API の応答（成功・`code` ごとの失敗・202 と polling）から正しい状態の表示になることと、操作が正しいユースケースを呼ぶことを確かめる。状態の網羅はプレゼンテーショナル部品のテストで行い、コンテナでは繰り返さない。
 - 利用の流れは既存の Playwright の E2E で確かめる。最初は SSH 鍵の登録から削除まで（Backend 実装済み）。
 
 ### 進め方
