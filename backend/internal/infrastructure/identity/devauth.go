@@ -11,7 +11,7 @@ import (
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/identity"
 )
 
-// DevSessions is a development-only login that stands in for OIDC until the IdP is chosen (Q-01).
+// DevSessions is a development-only login that stands in for the production IdPs (D-77).
 // Anyone who can reach POST /dev/login/{userID} becomes that user, so main mounts it only
 // when explicitly enabled and bound to a loopback address. Sessions live in memory.
 type DevSessions struct {

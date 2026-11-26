@@ -1,0 +1,41 @@
+name: 調査・実機確認
+description: 機器や外部サービスについて確認することを記録します。
+title: "[Investigation] "
+labels: [investigation]
+body:
+  - type: input
+    id: target
+    attributes:
+      label: 対象
+      description: 機器、環境、外部サービスなどを記載してください。
+      placeholder: "例: OptiPlex 9020 / Route 53"
+    validations:
+      required: true
+  - type: textarea
+    id: purpose
+    attributes:
+      label: 確認したいこと
+      description: 調査の目的と、結果で判断したいことを記載してください。
+    validations:
+      required: true
+  - type: textarea
+    id: method
+    attributes:
+      label: 確認方法・対象範囲
+      description: 使う手順と環境を記載してください。実機では専用の検証用 VM・利用者・公開名を使い、個人用 VM は対象に含めないでください。
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: 結果・根拠
+      description: 実施後に分かったことと、ログ・出典・測定値を記録してください。
+    validations:
+      required: false
+  - type: textarea
+    id: completion
+    attributes:
+      label: 完了条件
+      description: どの結果を確認したら調査完了ですか？
+    validations:
+      required: true

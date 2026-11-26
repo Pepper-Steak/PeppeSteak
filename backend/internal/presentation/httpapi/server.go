@@ -4,6 +4,7 @@ import (
 	"context"
 
 	identityhandler "github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/identity"
+	lendinghandler "github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/lending"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/openapi"
 )
 
@@ -14,11 +15,76 @@ type Server struct {
 	openapi.Unimplemented
 
 	identity *identityhandler.Handler
+	lending  *lendinghandler.Handler
 }
 
 // NewServer collects the context handlers.
-func NewServer(identity *identityhandler.Handler) Server {
-	return Server{Unimplemented: openapi.Unimplemented{}, identity: identity}
+func NewServer(identity *identityhandler.Handler, lending *lendinghandler.Handler) Server {
+	return Server{Unimplemented: openapi.Unimplemented{}, identity: identity, lending: lending}
+}
+
+// GetBorrowerLending forwards to the lending handler.
+func (s Server) GetBorrowerLending(
+	ctx context.Context,
+	request openapi.GetBorrowerLendingRequestObject,
+) (openapi.GetBorrowerLendingResponseObject, error) {
+	return s.lending.GetBorrowerLending(ctx, request)
+}
+
+// AdminListLendings forwards to the lending handler.
+func (s Server) AdminListLendings(
+	ctx context.Context,
+	request openapi.AdminListLendingsRequestObject,
+) (openapi.AdminListLendingsResponseObject, error) {
+	return s.lending.AdminListLendings(ctx, request)
+}
+
+// AdminGetLending forwards to the lending handler.
+func (s Server) AdminGetLending(
+	ctx context.Context,
+	request openapi.AdminGetLendingRequestObject,
+) (openapi.AdminGetLendingResponseObject, error) {
+	return s.lending.AdminGetLending(ctx, request)
+}
+
+// AdminCreateLending forwards to the lending handler.
+func (s Server) AdminCreateLending(
+	ctx context.Context,
+	request openapi.AdminCreateLendingRequestObject,
+) (openapi.AdminCreateLendingResponseObject, error) {
+	return s.lending.AdminCreateLending(ctx, request)
+}
+
+// AdminPauseLending forwards to the lending handler.
+func (s Server) AdminPauseLending(
+	ctx context.Context,
+	request openapi.AdminPauseLendingRequestObject,
+) (openapi.AdminPauseLendingResponseObject, error) {
+	return s.lending.AdminPauseLending(ctx, request)
+}
+
+// AdminResumeLending forwards to the lending handler.
+func (s Server) AdminResumeLending(
+	ctx context.Context,
+	request openapi.AdminResumeLendingRequestObject,
+) (openapi.AdminResumeLendingResponseObject, error) {
+	return s.lending.AdminResumeLending(ctx, request)
+}
+
+// AdminTerminateLending forwards to the lending handler.
+func (s Server) AdminTerminateLending(
+	ctx context.Context,
+	request openapi.AdminTerminateLendingRequestObject,
+) (openapi.AdminTerminateLendingResponseObject, error) {
+	return s.lending.AdminTerminateLending(ctx, request)
+}
+
+// GetOperation forwards to the lending handler for persisted lending operations.
+func (s Server) GetOperation(
+	ctx context.Context,
+	request openapi.GetOperationRequestObject,
+) (openapi.GetOperationResponseObject, error) {
+	return s.lending.GetOperation(ctx, request)
 }
 
 // GetMe forwards to the identity handler.

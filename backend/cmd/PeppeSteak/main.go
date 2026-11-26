@@ -24,7 +24,9 @@ import (
 )
 
 // errListenNotLoopback prevents exposing the plain HTTP API without its local TLS proxy.
-var errListenNotLoopback = errors.New("-listen must be a loopback IP address; terminate external TLS at Caddy")
+var errListenNotLoopback = errors.New(
+	"-listen must be a loopback IP address; terminate external TLS at Caddy",
+)
 
 // errDevAuthNotLocal prevents enabling the user-selectable development login for public origins.
 var errDevAuthNotLocal = errors.New(
@@ -79,7 +81,12 @@ func parseConfig(args []string) (config, error) {
 	)
 
 	flags := flag.NewFlagSet("PeppeSteak", flag.ContinueOnError)
-	flags.StringVar(&cfg.listen, "listen", "127.0.0.1:8080", "loopback address of the management API behind the local TLS proxy")
+	flags.StringVar(
+		&cfg.listen,
+		"listen",
+		"127.0.0.1:8080",
+		"loopback address of the management API behind the local TLS proxy",
+	)
 	flags.StringVar(&cfg.databasePath, "db", "data/peppesteak.db", "path of the SQLite database")
 	flags.StringVar(
 		&trustedProxyCIDRs,

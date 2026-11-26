@@ -1,18 +1,15 @@
 // Issue のアサインと、Issue・プルリクへのコメントを通知する。
-import type { getOctokit } from "@actions/github";
 import { loginOf } from "./mentions.ts";
 import { commentMessage } from "./messages.ts";
-import type { IssueCommentCreatedPayload, IssuesPayload, Notifier } from "./notification-event.ts";
+import type {
+  IssueCommentCreatedPayload,
+  IssuesPayload,
+  Notifier,
+  PullRequestsApi,
+  Repository,
+} from "./notification-event.ts";
 
 type CommentedIssue = IssueCommentCreatedPayload["issue"];
-
-/** プルリクの取得に使う GitHub の REST API。 */
-export type PullRequestsApi = Pick<ReturnType<typeof getOctokit>["rest"]["pulls"], "get">;
-
-export interface Repository {
-  readonly owner: string;
-  readonly repo: string;
-}
 
 export const notifyIssueAssigned = async (
   payload: IssuesPayload,

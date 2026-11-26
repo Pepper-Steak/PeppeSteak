@@ -18,6 +18,7 @@ import (
 	"strings"
 	"testing"
 
+	applending "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/lending"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/database"
 	"golang.org/x/crypto/ssh"
 )
@@ -34,6 +35,12 @@ type apiClient struct {
 func newAPIClient(t *testing.T) *apiClient {
 	t.Helper()
 
+	return newAPIClientWithLending(t, nil)
+}
+
+func newAPIClientWithLending(t *testing.T, lendings *applending.Service) *apiClient {
+	t.Helper()
+
 	ctx := context.Background()
 
 	db, err := database.Open(ctx, filepath.Join(t.TempDir(), "api.db"))
@@ -45,7 +52,7 @@ func newAPIClient(t *testing.T) *apiClient {
 
 	cfg := config{listen: "127.0.0.1:0", databasePath: "", allowedOrigin: testOrigin, devAuth: true}
 
-	handler, _, err := newHandler(ctx, cfg, db, slog.New(slog.DiscardHandler))
+	handler, _, err := newHandlerWithLending(ctx, cfg, db, slog.New(slog.DiscardHandler), lendings)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -304,15 +311,38 @@ func TestAuthentication(t *testing.T) {
 			t.Errorf("Cache-Control = %q, want no-store", got)
 		}
 
+		type borrower struct {
+			Kind              string `json:"kind"`
+			ID                string `json:"id"`
+			DisplayName       string `json:"displayName"`
+			OrganizationAdmin bool   `json:"organizationAdmin"`
+		}
+
 		var profile struct {
-			ID   string `json:"id"`
-			Role string `json:"role"`
+			ID                    string     `json:"id"`
+			Role                  string     `json:"role"`
+			CanCreateOrganization bool       `json:"canCreateOrganization"`
+			Borrowers             []borrower `json:"borrowers"`
 		}
 
 		res.json(t, &profile)
 
 		if profile.ID != "dev-alice" || profile.Role != "borrower" {
 			t.Errorf("me = %+v", profile)
+		}
+
+		self := borrower{
+			Kind: "user", ID: "dev-alice", DisplayName: "dev-alice", OrganizationAdmin: false,
+		}
+		if len(profile.Borrowers) != 1 || profile.Borrowers[0] != self {
+			t.Errorf("borrowers = %+v, want only %+v", profile.Borrowers, self)
+		}
+
+		// 組織は未実装なので、申請できる立場と組織の管理者は false を省略せずに返す。
+		for _, field := range []string{`"canCreateOrganization":false`, `"organizationAdmin":false`} {
+			if !strings.Contains(string(res.body), field) {
+				t.Errorf("body %s does not contain %s", res.body, field)
+			}
 		}
 	})
 }
@@ -651,7 +681,7 @@ func TestOperationsWithoutHandlersAnswer501(t *testing.T) {
 
 	api := newAPIClient(t)
 
-	res := api.as(api.login("dev-alice"), http.MethodGet, "/instances", nil)
+	res := api.as(api.login("dev-alice"), http.MethodGet, "/borrowers/dev-alice/instances", nil)
 	requireProblem(t, res, http.StatusNotImplemented, "api.not_implemented")
 }
 

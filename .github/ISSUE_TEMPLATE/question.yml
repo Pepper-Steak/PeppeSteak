@@ -1,0 +1,34 @@
+name: 未決事項
+description: 仕様や運用で決める必要があることを記録します。
+title: "[Question] "
+labels: [question]
+body:
+  - type: textarea
+    id: question
+    attributes:
+      label: 決めたいこと
+      description: どの問いへの回答や判断が必要ですか？
+      placeholder: "例: SSH 公開鍵の登録上限を何件にするか"
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: 背景・制約
+      description: 関連する ADR、Issue、仕様、利用上の制約を記載してください。
+    validations:
+      required: true
+  - type: textarea
+    id: options
+    attributes:
+      label: 候補
+      description: 検討中の案と、それぞれの利点・懸念があれば記載してください。
+    validations:
+      required: false
+  - type: textarea
+    id: completion
+    attributes:
+      label: 完了条件
+      description: 何が分かれば判断を終えられますか？
+    validations:
+      required: true

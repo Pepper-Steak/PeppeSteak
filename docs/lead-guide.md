@@ -1,9 +1,9 @@
 # 総括のための全体ガイド（インフラ以外）
 
-更新日: 2026-11-07 / 対象: インフラ以外（Backend・Frontend・Worker・E2E・進行管理）を総括する人
+更新日: 2026-11-18 / 対象: インフラ以外（Backend・Frontend・Worker・E2E・進行管理）を総括する人
 
 この資料は既存の資料を読む順番と要点をまとめた**案内**であり、正本ではない。
-事実・決定・未決の状態は [decisions.md](decisions.md) だけが正本で、ここでは `D-xx`・`Q-xx` の ID で参照する。食い違ったら正本を優先し、この資料を直す。
+事実は [対象別の事実](decisions.md)、決定は ADR、未決事項は GitHub Issues が正本。この案内では既存の `D-xx` と Issue 番号で参照し、食い違ったら正本に合わせる。
 
 ---
 
@@ -39,7 +39,7 @@ flowchart LR
     D --> E[5. Web 公開<br/>名前.iaas.tukushityann.net を HTTPS で]
     E --> F[6. 貸出終了<br/>期限到来 or 貸し手の操作]
     D --> F
-    F -.->|ディスク削除は別操作 Q-10| G[残る資源の確認]
+    F -.->|ディスク削除は別操作 #26| G[残る資源の確認]
 ```
 
 完成の判定は [PRD の Acceptance Criteria](PRD.md#acceptance-criteria)。**E2E か実機で確認していない項目は完成扱いにしない。**
@@ -78,7 +78,7 @@ flowchart TB
     end
 
     subgraph Ext["外部サービス"]
-        IdP[OIDC IdP<br/>Q-01]
+        IdP[OIDC IdP<br/>D-77]
         R53[Route 53]
     end
 
@@ -98,12 +98,12 @@ flowchart TB
 
 | 接点                    | アプリ側が必要とするもの                                                           | 関連                                                           |
 | ----------------------- | ---------------------------------------------------------------------------------- | -------------------------------------------------------------- |
-| 照会専用入口            | 踏み台からの呼び出し方式・認証（mTLS など）・応答形式・上限時間                    | Q-05、[network.md の照会型の接続許可](architecture/network.md) |
-| ホスト鍵の受付口        | テンプレートの `phone_home` が送る内容と送信元 IP                                  | D-16、Q-21                                                     |
+| 照会専用入口            | 呼び出し方法、送信元確認、応答、処理時間の上限                                     | D-83、[network.md の照会型の接続許可](architecture/network.md) |
+| ホスト鍵の受付口        | テンプレートの `phone_home` が送る内容と送信元 IP                                  | D-16、#32                                                      |
 | Proxmox API             | token の権限、pool 名、ホストごとの CA、VMID の範囲、Firewall で生成する規則の中身 | D-60〜D-63                                                     |
-| VM テンプレートとサイズ | テンプレート ID、サイズ定義（CPU・メモリ・ディスク・`rate`・I/O 上限）             | Q-07、D-66                                                     |
+| VM テンプレートとサイズ | テンプレート ID、サイズ定義（CPU・メモリ・ディスク・`rate`・I/O 上限）             | #22、D-66                                                      |
 | Caddy                   | Admin API の場所、管理 UI・既存サービスの経路を含む設定の雛形                      | D-25、D-51                                                     |
-| Route 53                | IAM の権限範囲、ゾーン ID、TTL                                                     | D-19、Q-17                                                     |
+| Route 53                | IAM 主体と権限（D-56）、ゾーン ID は接続設定時に確認、TTL（D-84）                  | D-19                                                           |
 | 検証環境                | 入れ子の Proxmox、`stg.iaas.tukushityann.net:8443`、更新の手順                     | D-70〜D-72                                                     |
 | 秘密情報の渡し方        | systemd credentials のファイル名                                                   | D-54                                                           |
 | 起動時の処理            | `Type=notify` で `READY=1` を送る、SIGTERM で段階を保存して終える                  | D-48、D-52                                                     |
@@ -193,7 +193,7 @@ stateDiagram-v2
     予備 --> 予約: 同じ貸出の新しい VM（優先）
     予備 --> 冷却中: 貸出終了
     使用中 --> 冷却中: 貸出終了後に VM 削除を確認
-    冷却中 --> 空き: 冷却期間の経過（Q-06）
+    冷却中 --> 空き: 冷却期間の経過（#21）
 ```
 
 VM が Proxmox 上にある間は、停止中でも貸出終了後でも「使用中」のまま。
@@ -207,7 +207,7 @@ stateDiagram-v2
     保留 --> 使用中: 同じ貸出で再登録
     使用中 --> 冷却中: 貸出終了
     保留 --> 冷却中: 貸出終了
-    冷却中 --> [*]: 冷却期間の経過（Q-19）
+    冷却中 --> [*]: 冷却期間の経過（#30）
 ```
 
 保留中の名前も、公開名の数の上限に数える。
@@ -369,7 +369,7 @@ flowchart LR
 ```mermaid
 timeline
     title 工程の案（週）
-    1〜2週 : 決める・試す : Q-01〜Q-05・Q-08・Q-17 / API と状態モデルの合意 / 踏み台と Firewall を実機で小さく試す
+    1〜2週 : 決める・試す : #23・#24・#25・D-77・D-83・D-56・D-84 / API と状態モデルの合意 / 踏み台と Firewall を実機で小さく試す
     3〜5週 : 1台で貸出を通す : 登録→ログイン→鍵→VM 作成→SSH→起動停止→手動の終了
     6〜7週 : Web 公開 : CNAME と Caddy で公開・解除 / 外からの HTTPS / 公開名の保留
     8〜9週 : 複数ホストと期限 : 3台への配置 / 同時の作成依頼 / 期限による終了 / IP の予備と冷却
@@ -385,18 +385,18 @@ timeline
 
 ```mermaid
 flowchart TD
-    ID[identity<br/>SSH 鍵・ログイン] --> OIDC[OIDC ログインと招待<br/>Q-01]
+    ID[identity<br/>SSH 鍵・ログイン] --> OIDC[OIDC ログインと招待<br/>D-77]
     ID --> LEND[lending: Lending と割当台帳<br/>adminCreateLending・getMyLending]
     LEND --> OP[Operation と process manager の土台<br/>getOperation・retry]
-    OP --> FAKE[Proxmox・Caddy・Route 53 の fake adapter<br/>Q-16]
+    OP --> FAKE[Proxmox・Caddy・Route 53 の fake adapter<br/>#25]
     FAKE --> INST[compute: VM 作成・起動・停止・削除]
-    INST --> LOOK[照会専用入口<br/>Q-05]
-    INST --> HK[ホスト鍵の受付口<br/>Q-21]
+    INST --> LOOK[照会専用入口<br/>D-83]
+    INST --> HK[ホスト鍵の受付口<br/>#32]
     INST --> PUB[publication: 公開・解除]
     LEND --> TERM[貸出の終了・一時停止]
     INST --> TERM
     PUB --> TERM
-    FE[Frontend の土台<br/>Q-08] --> SCREENS[各画面]
+    FE[Frontend の土台<br/>#23] --> SCREENS[各画面]
     ID --> FE
     TERM --> E2E[E2E とデモシナリオ]
     SCREENS --> E2E
@@ -440,7 +440,7 @@ go run ./cmd/PeppeSteak -dev-auth -allowed-origin http://127.0.0.1:8080   # back
 ## 10. 総括として最初にやること
 
 1. 作業ツリーにある未コミットの変更の持ち主を確認する。
-2. `decisions.md` の Q-01・Q-08・Q-16 の決め方と期限を関係者と決め、記録する。
+2. 索引から未決 Issue #23・#25 を確認し、担当と期限を関係者と決める。
 3. インフラ担当と、3 の接点の表について「誰がいつ値を出すか」を合意する。
 4. 割当台帳と Operation の土台を誰が作るか決める（7.3 の依存の根元）。
 5. 最終デモ（[development-plan.md の最終デモ](development-plan.md#最終デモ)）から逆算して、E2E のシナリオ一覧を先に作る。

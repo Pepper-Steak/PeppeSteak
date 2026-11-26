@@ -10,11 +10,14 @@ import (
 	"net/textproto"
 
 	appidentity "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
+	applending "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/lending"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/identity"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/database"
 	infraidentity "github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/identity"
+	infralending "github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/lending"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/httpapi"
 	presidentity "github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/identity"
+	preslending "github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/lending"
 )
 
 // newHandler is the composition root: it migrates the database, builds each layer from the
@@ -25,20 +28,39 @@ func newHandler(
 	db *sql.DB,
 	logger *slog.Logger,
 ) (http.Handler, *appidentity.AuditService, error) {
+	return newHandlerWithLending(ctx, cfg, db, logger, nil)
+}
+
+func newHandlerWithLending(
+	ctx context.Context,
+	cfg config,
+	db *sql.DB,
+	logger *slog.Logger,
+	lendings *applending.Service,
+) (http.Handler, *appidentity.AuditService, error) {
 	migrations, err := infraidentity.Migrations()
 	if err != nil {
 		return nil, nil, fmt.Errorf("load identity migrations: %w", err)
 	}
 
-	err = database.Migrate(ctx, db, infraidentity.MigrationScope, migrations)
+	lendingMigrations, err := infralending.Migrations()
 	if err != nil {
-		return nil, nil, fmt.Errorf("migrate identity: %w", err)
+		return nil, nil, err
+	}
+
+	err = database.MigrateAll(ctx, db,
+		database.Migration{Scope: infraidentity.MigrationScope, Files: migrations},
+		database.Migration{Scope: infralending.MigrationScope, Files: lendingMigrations},
+	)
+	if err != nil {
+		return nil, nil, fmt.Errorf("migrate identity and lending: %w", err)
 	}
 
 	client := infraidentity.NewClient(db)
 	users := infraidentity.NewRepository(client)
 	auditRecorder := infraidentity.NewAuditRecorder(client)
 	auditLogger := appidentity.NewAuditService(auditRecorder, logger)
+
 	identityService := appidentity.NewService(
 		users,
 		infraidentity.SSHKeyParser{},
@@ -46,13 +68,25 @@ func newHandler(
 		infraidentity.RandomIDs{},
 		auditLogger,
 	)
+	if lendings == nil {
+		lendings = applending.NewService(
+			infralending.NewStore(db),
+			infraidentity.NewLendingAccess(users),
+			infraidentity.SystemClock{},
+			infralending.RandomIDs{},
+			auditLogger,
+		)
+	}
 
 	// Production IdP authentication and persistent session management are not implemented yet.
 	sessions := infraidentity.NewDevSessions(users, httpapi.SessionCookieName, cfg.allowedOrigin)
 
 	root := http.NewServeMux()
 	root.Handle("/api/v1/", httpapi.NewHandler(httpapi.Config{
-		Server:         httpapi.NewServer(presidentity.NewHandler(identityService)),
+		Server: httpapi.NewServer(
+			presidentity.NewHandler(identityService),
+			preslending.NewHandler(lendings),
+		),
 		Authenticator:  sessions,
 		AuditLogger:    auditLogger,
 		TrustedProxies: cfg.trustedProxies,

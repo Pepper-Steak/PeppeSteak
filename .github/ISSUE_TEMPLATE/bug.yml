@@ -1,0 +1,33 @@
+name: 不具合
+description: 期待どおりに動作しない問題を記録します。
+title: "[Bug] "
+labels: [bug]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: 発生したこと
+      description: 問題の内容と影響を記載してください。
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: 再現手順
+      description: 発生までの操作や入力を順に記載してください。
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 期待する動作
+      description: 本来どう動くべきかを記載してください。
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: 環境・ログ
+      description: 関連する版、環境、エラー、ログを記載してください。秘密情報は含めないでください。
+    validations:
+      required: false

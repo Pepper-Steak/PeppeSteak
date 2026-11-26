@@ -11,7 +11,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** ログイン中の利用者 */
+        /**
+         * ログイン中の利用者と、借り手として操作できる対象
+         * @description `borrowers` は本人と、所属が有効な組織を返す。画面はここから持ち主の切り替えの候補を作り、
+         *     選んだ項目の `id` を `/borrowers/{borrowerId}/...` に使う。貸出がない借り手も含む。
+         */
         get: operations["getMe"];
         put?: never;
         post?: never;
@@ -49,7 +53,7 @@ export interface paths {
         put?: never;
         /**
          * 招待を受け入れてログイン中の外部 ID を紐付ける
-         * @description 招待リンクを開いた利用者が IdP でログインした後に呼び出す。
+         * @description 招待リンクを開いた利用者が IdP でログインした後に呼び出す。組織への招待なら、その組織に加わる。
          *     発行元（iss）と主体（sub）、表示名は、認証済みセッションの検証結果からサーバーが取得する。
          *     リクエストで外部 ID を指定しない。招待トークンは一度だけ使え、発行から72時間で失効する。
          */
@@ -97,15 +101,25 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/me/lending": {
+    "/borrowers/{borrowerId}/lending": {
         parameters: {
             query?: never;
             header?: never;
-            path?: never;
+            path: {
+                /**
+                 * @description `GET /me` の `borrowers[].id`。本人か、所属が有効な組織に限る。
+                 *     それ以外は、存在しない場合と同じ 404 `borrower.not_found` を返す。
+                 */
+                borrowerId: components["parameters"]["BorrowerId"];
+            };
             cookie?: never;
         };
-        /** 自分の貸出（上限・使用量・期限） */
-        get: operations["getMyLending"];
+        /**
+         * 借り手の貸出（上限・使用量・期限）
+         * @description 借り手の未終了の貸出を返す。期限切れ・一時停止・終了処理中も含む。借り手ごとに同時に有効な貸出は1つ（D-10）。
+         *     操作できない借り手は 404 `borrower.not_found`、未終了の貸出がなければ 404 `lending.not_found`。
+         */
+        get: operations["getBorrowerLending"];
         put?: never;
         post?: never;
         delete?: never;
@@ -121,7 +135,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 作成できる Linux の種類 */
+        /**
+         * 作成できる Linux の種類
+         * @description 有効なテンプレートだけを返す。管理は `/admin/templates`。
+         */
         get: operations["listTemplates"];
         put?: never;
         post?: never;
@@ -138,7 +155,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 作成できる VM のサイズ */
+        /**
+         * 作成できる VM のサイズ
+         * @description サイズは
+         */
         get: operations["listSizes"];
         put?: never;
         post?: never;
@@ -148,17 +168,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/instances": {
+    "/borrowers/{borrowerId}/instances": {
         parameters: {
             query?: never;
             header?: never;
-            path?: never;
+            path: {
+                /**
+                 * @description `GET /me` の `borrowers[].id`。本人か、所属が有効な組織に限る。
+                 *     それ以外は、存在しない場合と同じ 404 `borrower.not_found` を返す。
+                 */
+                borrowerId: components["parameters"]["BorrowerId"];
+            };
             cookie?: never;
         };
-        /** 自分の VM の一覧 */
+        /** 借り手の VM の一覧 */
         get: operations["listInstances"];
         put?: never;
-        /** VM を作成する（非同期） */
+        /**
+         * 借り手の貸出に VM を作成する（非同期）
+         * @description パスの借り手の貸出の上限から資源を予約し、`lifecycle` が `creating` の VM と Operation を返す。
+         *     VM に入れる SSH 公開鍵は要求で指定しない。個人の借り手なら本人、組織ならその時点で所属が有効なメンバー全員の、登録済みの鍵を入れる（D-81）。
+         *     貸出が有効でない、上限か提供ホストの容量を超える場合は 409。
+         */
         post: operations["createInstance"];
         delete?: never;
         options?: never;
@@ -179,11 +210,21 @@ export interface paths {
         get: operations["getInstance"];
         put?: never;
         post?: never;
-        /** VM を削除する（非同期） */
+        /**
+         * VM を削除する（非同期）
+         * @description `lifecycle` を `deleting` にして Operation を返す。削除を確認すると、VM は一覧と詳細から消える。
+         *     作成が途中で止まった VM（`creating`）も削除できる。公開サービスの扱いと、ディスク・容量を解放する条件は #29。
+         */
         delete: operations["deleteInstance"];
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * VM の鍵の照会のオン・オフを切り替える
+         * @description 鍵の照会（D-81）を切り替える。管理 DB だけを変え、外部製品を変えないので同期で行う。
+         *     オフにすると、VM 向けの受付口はその VM に何も返さなくなる。作成時に入れた鍵は VM に残る。
+         *     貸出が有効でない場合と、`lifecycle` が `deleting` の場合は 409。
+         */
+        patch: operations["updateInstance"];
         trace?: never;
     };
     "/instances/{instanceId}/start": {
@@ -197,7 +238,11 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** VM を起動する（非同期） */
+        /**
+         * VM を起動する（非同期）
+         * @description 希望する状態を `running` にして Operation を返す。
+         *     `lifecycle` が `ready` でない、進行中の Operation がある、貸出が有効でない場合は 409。
+         */
         post: operations["startInstance"];
         delete?: never;
         options?: never;
@@ -216,7 +261,11 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** VM を停止する（非同期） */
+        /**
+         * VM を停止する（非同期）
+         * @description 希望する状態を `stopped` にして Operation を返す。
+         *     `lifecycle` が `ready` でない、進行中の Operation がある、貸出が有効でない場合は 409。
+         */
         post: operations["stopInstance"];
         delete?: never;
         options?: never;
@@ -243,14 +292,20 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/public-names": {
+    "/borrowers/{borrowerId}/public-names": {
         parameters: {
             query?: never;
             header?: never;
-            path?: never;
+            path: {
+                /**
+                 * @description `GET /me` の `borrowers[].id`。本人か、所属が有効な組織に限る。
+                 *     それ以外は、存在しない場合と同じ 404 `borrower.not_found` を返す。
+                 */
+                borrowerId: components["parameters"]["BorrowerId"];
+            };
             cookie?: never;
         };
-        /** 自分の公開名（使用中・保留） */
+        /** 借り手の公開名（使用中・保留） */
         get: operations["listPublicNames"];
         put?: never;
         post?: never;
@@ -260,17 +315,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/endpoints": {
+    "/borrowers/{borrowerId}/endpoints": {
         parameters: {
             query?: never;
             header?: never;
-            path?: never;
+            path: {
+                /**
+                 * @description `GET /me` の `borrowers[].id`。本人か、所属が有効な組織に限る。
+                 *     それ以外は、存在しない場合と同じ 404 `borrower.not_found` を返す。
+                 */
+                borrowerId: components["parameters"]["BorrowerId"];
+            };
             cookie?: never;
         };
-        /** 自分の公開サービスの一覧 */
+        /** 借り手の公開サービスの一覧 */
         get: operations["listEndpoints"];
         put?: never;
-        /** Web 公開を登録する（非同期） */
+        /**
+         * 借り手の VM に Web 公開を登録する（非同期）
+         * @description 公開する VM と公開名は、パスの借り手のものに限る。
+         */
         post: operations["createEndpoint"];
         delete?: never;
         options?: never;
@@ -298,14 +362,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/operations": {
+    "/borrowers/{borrowerId}/operations": {
         parameters: {
             query?: never;
             header?: never;
-            path?: never;
+            path: {
+                /**
+                 * @description `GET /me` の `borrowers[].id`。本人か、所属が有効な組織に限る。
+                 *     それ以外は、存在しない場合と同じ 404 `borrower.not_found` を返す。
+                 */
+                borrowerId: components["parameters"]["BorrowerId"];
+            };
             cookie?: never;
         };
-        /** 自分の操作履歴 */
+        /**
+         * 借り手の操作履歴
+         * @description 借り手の貸出・VM・公開サービスを対象とする Operation を、新しい順に返す。
+         *     貸し手や Worker が始めたもの（一時停止、期限到来による終了など）も含む。
+         */
         get: operations["listOperations"];
         put?: never;
         post?: never;
@@ -324,7 +398,11 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** 操作の進み具合 */
+        /**
+         * 操作の進み具合
+         * @description Operation の借り手として操作できる利用者と、貸し手に返す。
+         *     それ以外には、存在しない場合と同じ 404 `operation.not_found` を返す。
+         */
         get: operations["getOperation"];
         put?: never;
         post?: never;
@@ -345,8 +423,179 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 失敗した操作を再試行する（非同期） */
+        /**
+         * 止まった操作を再試行する（非同期）
+         * @description `failed` か `waiting_for_input` の Operation を、止まった段階から同じ Operation として再開する。
+         *     新しい Operation は作らず、応答は同じ ID の Operation。確認済みの段階はやり直さない。
+         *     それ以外の状態は 409 `operation.not_retryable`。
+         *     再試行できるのは、Operation の借り手として操作できる利用者と貸し手。貸し手は、要対応からどの借り手の Operation も再試行できる。
+         *     貸出を対象とする Operation（一時停止・再開・終了）は貸し手だけが再試行でき、貸し手でない利用者には 403 `auth.owner_required` を返す。
+         *     終了処理中・終了の貸出で接続や公開を戻す段階は進めず、Worker が `canceled` にする（PRD の貸出の終了）。
+         */
         post: operations["retryOperation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/organizations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 自分が所属する組織と、自分が申請中の組織
+         * @description 所属が有効な組織と、自分が申請して承認を待っている組織を返す。貸し手は `/admin/organizations` を使う。
+         */
+        get: operations["listOrganizations"];
+        put?: never;
+        /**
+         * 招待制の組織を申請する
+         * @description 名前・目的・Google のアカウントの扱いの希望を出して申請する（D-79）。申請した人が最初の組織の管理者になる（D-82）。
+         *     承認されるまで貸出も招待も使えない。申請は貸し手の要対応に出て、30日で自動で取り下げになる。
+         *     組織を作れない立場の利用者は 403 `organization.creation_not_allowed`、申請中の組織が既にあれば 409 `organization.application_exists`。
+         */
+        post: operations["applyOrganization"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/organizations/{organizationId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organizationId: components["parameters"]["OrganizationId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * 組織の詳細
+         * @description 所属が有効なメンバー、申請した本人、貸し手に返す。それ以外は 404 `organization.not_found`。
+         */
+        get: operations["getOrganization"];
+        put?: never;
+        post?: never;
+        /**
+         * 承認前の申請を取り下げる
+         * @description 申請した本人だけが行える。取り下げた申請は組織として残さず、監査の記録に残す（D-79）。承認済みの組織は 409 `organization.already_approved`。
+         */
+        delete: operations["withdrawOrganizationApplication"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/organizations/{organizationId}/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organizationId: components["parameters"]["OrganizationId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * 組織のメンバーと所属の経路
+         * @description 所属が有効なメンバーと貸し手に返す。所属が切れたメンバーも、経路が残っている間は `active` を false にして返す。
+         */
+        get: operations["listOrganizationMembers"];
+        put?: never;
+        /**
+         * GitHub のアカウントを招待制の組織に加える
+         * @description `GET /organizations/{organizationId}/github-users/{username}` で確かめた GitHub のアカウントを、数値の ID で加える（D-58）。
+         *     組織の管理者と貸し手が行える。それ以外のメンバーは 403 `organization.admin_required`。
+         *     承認前の組織は 409 `organization.not_approved`、GitHub の Org 連携の組織は 409 `organization.invitation_not_supported`。
+         */
+        post: operations["addOrganizationMember"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/organizations/{organizationId}/members/{userId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organizationId: components["parameters"]["OrganizationId"];
+                userId: components["parameters"]["UserId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * メンバーを組織から外す
+         * @description 組織の管理者と貸し手が行える。本人は自分を外して組織を抜けられる。
+         *     Workspace のドメインの経路で入った人は除外として記録し、ログインしても加えない（D-78）。
+         *     最後の組織の管理者は外せない（409 `organization.last_admin`）。
+         *     GitHub の Org の経路だけで入った人は GitHub の側で外す（409 `organization.member_managed_by_github`）。
+         *     GitHub の Org 連携の組織に招待の経路で残っている人は、貸し手だけが外せる（D-80）。
+         */
+        delete: operations["removeOrganizationMember"];
+        options?: never;
+        head?: never;
+        /**
+         * 組織の管理者に指名する、または解除する
+         * @description 組織の管理者と貸し手が行える（D-82）。指名できるのは、組織を作れる立場のメンバーに限る（422 `organization.member_not_eligible`）。
+         *     最後の組織の管理者は解除できない（409 `organization.last_admin`）。貸し手は、組織の管理者がいなくなった組織の復旧に使う。
+         *     GitHub の Org 連携の組織は組織の管理者を持たない（409 `organization.admin_not_supported`）。
+         */
+        patch: operations["updateOrganizationMember"];
+        trace?: never;
+    };
+    "/organizations/{organizationId}/invitations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organizationId: components["parameters"]["OrganizationId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 招待制の組織への招待リンクを発行する
+         * @description 組織の管理者と貸し手が行える（D-58、D-82）。招待先の利用者は発行時に決まり、リンクは一度だけ使え、72時間で失効する。
+         *     受け取った人が `POST /invitations/accept` で受け入れると、組織に加わる。
+         *     承認前の組織と、組織の管理者がいない組織は 409。GitHub の Org 連携の組織は 409 `organization.invitation_not_supported`。
+         */
+        post: operations["createOrganizationInvitation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/organizations/{organizationId}/github-users/{username}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organizationId: components["parameters"]["OrganizationId"];
+                /** @description GitHub のユーザー名。 */
+                username: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * GitHub のユーザー名から、加える相手を確かめる
+         * @description 組織の管理者と貸し手が行える。GitHub の `GET /users/{username}` を読み、数値の ID・表示名・アバターを返す（D-58）。
+         *     画面で相手を確かめてから、返した ID で `POST /organizations/{organizationId}/members` を呼ぶ。
+         *     見つからなければ 404 `github_user.not_found`。
+         */
+        get: operations["lookupGitHubUser"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -423,7 +672,11 @@ export interface paths {
         /** 貸出の一覧（貸し手のみ） */
         get: operations["adminListLendings"];
         put?: never;
-        /** 借り手に上限と期限を設定して貸し出す（貸し手のみ） */
+        /**
+         * 借り手に上限と期限を設定して貸し出す（貸し手のみ）
+         * @description 登録済みの個人または承認済み組織を借り手とし、未来の期限と上限を設定する。貸出の作成は同期で行う。
+         *     借り手が存在しないか未承認なら 404 `borrower.not_found`、借り手に未終了の貸出があれば 409 `lending.already_exists`。
+         */
         post: operations["adminCreateLending"];
         delete?: never;
         options?: never;
@@ -442,6 +695,57 @@ export interface paths {
         };
         /** 貸出の詳細（貸し手のみ） */
         get: operations["adminGetLending"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * 貸出の期限・上限を変更する（貸し手のみ）
+         * @description 有効か一時停止中の貸出の期限と上限を変える。外部製品を変えないので同期で行う。
+         *     期限は未来の時刻だけ受け付ける（422 `lending.expires_at_not_future`）。期限を今すぐ切るときは終了を使う。
+         *     上限は現在の使用量と予約を下回れない（409 `lending.limits_below_usage`）。終了処理中・終了の貸出は 409 `lending.not_modifiable`。
+         *     上限は割当台帳と同じトランザクションで変える（D-18）。
+         */
+        patch: operations["adminUpdateLending"];
+        trace?: never;
+    };
+    "/admin/lendings/{lendingId}/instances": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lendingId: components["parameters"]["LendingId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * 貸出の VM の一覧（貸し手のみ）
+         * @description 終了した貸出に残っている VM とディスクも返す。貸出終了の画面で「残るディスク」を示すために使う。
+         */
+        get: operations["adminListLendingInstances"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/lendings/{lendingId}/endpoints": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lendingId: components["parameters"]["LendingId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * 貸出の公開サービスの一覧（貸し手のみ）
+         * @description 貸出の終了や一時停止の前に、失われる公開を示すために使う。
+         */
+        get: operations["adminListLendingEndpoints"];
         put?: never;
         post?: never;
         delete?: never;
@@ -507,6 +811,149 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/organizations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * すべての組織と申請の一覧（貸し手のみ）
+         * @description 承認を待つ申請と、組織ごとの人数を含む。
+         */
+        get: operations["adminListOrganizations"];
+        put?: never;
+        /**
+         * GitHub の Org 連携の組織を作る（貸し手のみ）
+         * @description GitHub App のインストール先（`GET /admin/github-installations`）から Org を選んで作る（D-80）。Org は数値の ID で連携する。
+         *     作っただけでは貸出は付かない。貸出は `POST /admin/lendings` で付け、付けるとすぐに Org を同期する。
+         *     その Org が別の組織に連携済みなら 409 `organization.github_org_already_linked`、インストール先になければ 422 `github_org.not_installed`。
+         */
+        post: operations["adminCreateGitHubOrganization"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/organizations/{organizationId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organizationId: components["parameters"]["OrganizationId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * 招待制の組織の Google のアカウントの扱いを変える（貸し手のみ）
+         * @description 「招待した人だけ」か「Workspace 全体」とそのドメイン、「Workspace 全体」から入った人が組織を作れるかを変える（D-78）。
+         *     変更は既にいるメンバーにも及ぶ（D-79）。ドメインが別の組織で使われていれば 409 `organization.workspace_domain_already_linked`。
+         *     GitHub の Org 連携の組織は 409 `organization.workspace_not_supported`。
+         */
+        patch: operations["adminUpdateOrganization"];
+        trace?: never;
+    };
+    "/admin/organizations/{organizationId}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organizationId: components["parameters"]["OrganizationId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 組織の申請を承認する（貸し手のみ）
+         * @description Google のアカウントの扱いを決めて、申請中の組織を承認済みにする（D-78、D-79）。組織の状態と設定だけを変えるので同期で行う。
+         *     貸出は作らない。上限と期限は、続けて `POST /admin/lendings` で付ける貸出で決める。貸出が付くまで、組織は資源を使えない。
+         *     承認済みの組織は 409 `organization.already_approved`。
+         */
+        post: operations["adminApproveOrganization"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/organizations/{organizationId}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organizationId: components["parameters"]["OrganizationId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 組織の申請を却下する（貸し手のみ）
+         * @description 却下した申請は組織として残さず、監査の記録に残す（D-79）。承認済みの組織は 409 `organization.already_approved`。
+         */
+        post: operations["adminRejectOrganization"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/organizations/{organizationId}/github-conversion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organizationId: components["parameters"]["OrganizationId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * GitHub の Org 連携に変えたときに外れる人を確かめる（貸し手のみ）
+         * @description 「Workspace 全体」から入った人は外れ、組織の管理者の役割と使っていない招待はなくなる（D-80）。何も変えない。
+         */
+        get: operations["adminPreviewGitHubConversion"];
+        put?: never;
+        /**
+         * 招待制の組織を GitHub の Org 連携の組織に変える（貸し手のみ）
+         * @description 招待で入っていた人は残り、貸し手だけが外せるようになる。逆向きには変えられない（D-80）。
+         *     承認前の組織と、既に GitHub の Org 連携の組織は 409。
+         */
+        post: operations["adminConvertOrganizationToGitHub"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/github-installations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * GitHub App のインストール先の一覧（貸し手のみ）
+         * @description GitHub を読み、Org の数値の ID と今の名前を返す。連携済みの Org には組織の ID を付ける（D-80）。
+         */
+        get: operations["adminListGitHubInstallations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/action-required": {
         parameters: {
             query?: never;
@@ -517,6 +964,7 @@ export interface paths {
         /**
          * 要対応の一覧（貸し手のみ）
          * @description D-50 に定める Operation、公開、状態のずれ、提供ホスト、Worker、秘密情報、Firewall、ストレージの要対応を返す。
+         *     組織の申請（D-79）、組織の管理者がいない組織（D-82）、GitHub の Org の同期の失敗と連携切れ（D-80）も返す。
          */
         get: operations["adminListActionRequired"];
         put?: never;
@@ -525,6 +973,140 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/admin/instances/{instanceId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                instanceId: components["parameters"]["InstanceId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * 終了した貸出に残った VM とディスクを削除する（非同期、貸し手のみ）
+         * @description 終了した貸出の VM だけを対象とする。有効・一時停止中・終了処理中の貸出の VM は 409 `instance.lending_not_terminated`。
+         *     Operation の種類は `delete_instance`。削除を確認してから容量を解放し、IP を冷却中にする（D-46）。
+         *     保持期間を過ぎた VM を Worker が自動で消すかどうかは #26。
+         */
+        delete: operations["adminDeleteInstance"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/operations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * すべての借り手と Worker の操作履歴（貸し手のみ）
+         * @description 期限到来で Worker が作った終了など、依頼者のいない Operation も返す。新しい順に並べる。
+         *     個別の照会と再試行は、借り手と同じ `/operations/{operationId}` を使う。
+         */
+        get: operations["adminListOperations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/compute-hosts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 提供ホストの容量・割当・状態の一覧（貸し手のみ）
+         * @description 提供ホストの登録（接続先と API token）は構築時に行い、この API では作らない。
+         */
+        get: operations["adminListComputeHosts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/compute-hosts/{computeHostId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                computeHostId: components["parameters"]["ComputeHostId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * 提供ホストの貸出容量と保守中を変更する（貸し手のみ）
+         * @description 貸出容量は D-89 の規則で貸し手が測った値を登録する。割当済みと予約の合計を下回れない（409 `compute_host.capacity_below_allocated`）。
+         *     保守中（D-49）のホストは新しい VM の配置先にしない。DB だけを変えるので同期で行う。
+         */
+        patch: operations["adminUpdateComputeHost"];
+        trace?: never;
+    };
+    "/admin/templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 無効にしたものを含むテンプレートの一覧（貸し手のみ） */
+        get: operations["adminListTemplates"];
+        put?: never;
+        /**
+         * 提供ホストに用意したテンプレートを登録する（貸し手のみ）
+         * @description クラスタ化しないので、ホストごとのテンプレートの VMID を組で登録する。
+         *     登録時に Proxmox を読み、各 VMID がテンプレートとして存在することを確かめる（422 `template.source_not_found`）。読むだけで外部を変えず、DB のトランザクションの外で行う。
+         *     登録のないホストには、そのテンプレートの VM を配置しない。
+         */
+        post: operations["adminRegisterTemplate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/templates/{templateId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                templateId: components["parameters"]["TemplateId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * テンプレートの表示名と有効・無効を変更する（貸し手のみ）
+         * @description 無効にしたテンプレートは `/catalog/templates` に出さず、新しい VM の作成に使えない。既存の VM は full clone なので影響しない（D-65）。
+         *     VM が参照するので削除はしない。
+         */
+        patch: operations["adminUpdateTemplate"];
         trace?: never;
     };
 }
@@ -554,6 +1136,31 @@ export interface components {
             id: string;
             displayName: string;
             role: components["schemas"]["Role"];
+            /** @description 招待制の組織を申請できる立場か（D-79）。申請中の組織があるかどうかは含めない。 */
+            canCreateOrganization: boolean;
+            /** @description 借り手として操作できる対象。先頭は本人で、所属が有効な組織が続く。 */
+            borrowers: components["schemas"]["Borrower"][];
+        };
+        /**
+         * @description user は個人（1人の利用者）、organization は組織（D-10）。
+         * @enum {string}
+         */
+        BorrowerKind: "user" | "organization";
+        /** @description 借り手への参照。`kind` が `id` の種類を決める。 */
+        BorrowerRef: {
+            kind: components["schemas"]["BorrowerKind"];
+            /** @description user なら利用者の ID、organization なら組織の ID。 */
+            id: string;
+        };
+        /** @description 呼び出し元が借り手として操作できる対象。 */
+        Borrower: {
+            kind: components["schemas"]["BorrowerKind"];
+            /** @description `/borrowers/{borrowerId}/...` の `borrowerId` に使う。 */
+            id: string;
+            /** @description 個人は利用者の表示名、組織は組織の名前。 */
+            displayName: string;
+            /** @description 組織の借り手で、呼び出し元がその組織の管理者なら true（D-82）。個人では false。 */
+            organizationAdmin: boolean;
         };
         User: {
             id: string;
@@ -594,6 +1201,144 @@ export interface components {
             user: components["schemas"]["User"];
             invitation: components["schemas"]["InvitationLink"];
         };
+        /**
+         * @description invitation は招待制の組織（D-79）、github_org は GitHub の Org 連携の組織（D-80）。
+         * @enum {string}
+         */
+        OrganizationKind: "invitation" | "github_org";
+        /**
+         * @description pending は承認を待つ申請、approved は承認済み。却下・取り下げた申請は残らない。
+         * @enum {string}
+         */
+        OrganizationStatus: "pending" | "approved";
+        /** @description 招待制の組織での Google のアカウントの扱い（D-78）。 */
+        GoogleAccountPolicy: {
+            /**
+             * @description invited_only は招待した人だけ。workspace は、ドメインが一致する Workspace のアカウントが、ログインしたときに招待なしで加わる。
+             * @enum {string}
+             */
+            mode: "invited_only" | "workspace";
+            /**
+             * @description mode が workspace のときに必要。1つのドメインを workspace にできる組織は1つだけ。
+             * @example example.ac.jp
+             */
+            domain?: string;
+        };
+        GitHubOrgRef: {
+            /** @description GitHub の Org の数値の ID を文字列で表す。連携はこの ID で行う。 */
+            id: string;
+            /** @description インストール先の一覧から読んだ今の名前。 */
+            name: string;
+        };
+        Organization: {
+            id: string;
+            kind: components["schemas"]["OrganizationKind"];
+            name: string;
+            /** @description 招待制の組織の申請で書いた目的。 */
+            purpose?: string;
+            status: components["schemas"]["OrganizationStatus"];
+            /** @description 招待制の組織を申請した利用者の ID。 */
+            applicantId?: string;
+            /** @description 招待制の組織だけが持つ。pending の間は申請した人の希望、approved では貸し手が決めた扱い。 */
+            googleAccounts?: components["schemas"]["GoogleAccountPolicy"];
+            /** @description 「Workspace 全体」から入った人が組織を作れるか（D-78）。既定は false。 */
+            workspaceMembersCanCreateOrganizations?: boolean;
+            /** @description GitHub の Org 連携の組織だけが持つ。 */
+            githubOrg?: components["schemas"]["GitHubOrgRef"];
+            /** @description 所属が有効なメンバーの人数。 */
+            memberCount: number;
+            /**
+             * Format: date-time
+             * @description 申請した時刻。GitHub の Org 連携の組織では作成した時刻。
+             */
+            createdAt: string;
+        };
+        OrganizationList: {
+            items: components["schemas"]["Organization"][];
+        };
+        ApplyOrganizationRequest: {
+            name: string;
+            purpose: string;
+            /** @description Google のアカウントの扱いの希望。貸し手が承認のときに決める。 */
+            googleAccounts: components["schemas"]["GoogleAccountPolicy"];
+        };
+        ApproveOrganizationRequest: {
+            googleAccounts: components["schemas"]["GoogleAccountPolicy"];
+            workspaceMembersCanCreateOrganizations: boolean;
+        };
+        /** @description 変える項目だけを送る。少なくとも1つが必要。 */
+        UpdateOrganizationRequest: {
+            googleAccounts?: components["schemas"]["GoogleAccountPolicy"];
+            workspaceMembersCanCreateOrganizations?: boolean;
+        };
+        CreateGitHubOrganizationRequest: {
+            /** @description `GET /admin/github-installations` が返した Org の数値の ID。 */
+            githubOrgId: string;
+        };
+        /**
+         * @description 所属の経路。invitation は外されるまで、github_org は確かめてから24時間、workspace_domain は最後のログインから7日の間だけ有効（D-78、D-80）。
+         * @enum {string}
+         */
+        MembershipRoute: "invitation" | "github_org" | "workspace_domain";
+        OrganizationMembership: {
+            route: components["schemas"]["MembershipRoute"];
+            /** @description この経路の所属が今有効か。 */
+            active: boolean;
+            /**
+             * Format: date-time
+             * @description github_org と workspace_domain で、所属を最後に確かめた時刻。invitation では null。
+             */
+            verifiedAt: string | null;
+        };
+        OrganizationMember: {
+            userId: string;
+            displayName: string;
+            organizationAdmin: boolean;
+            /** @description 有効な経路が1つでもあれば true。 */
+            active: boolean;
+            /** @description 同じ人が複数の経路で所属することがある。 */
+            memberships: components["schemas"]["OrganizationMembership"][];
+        };
+        OrganizationMemberList: {
+            items: components["schemas"]["OrganizationMember"][];
+        };
+        AddOrganizationMemberRequest: {
+            /** @description `GitHubUser.id`。ユーザー名ではなく数値の ID で登録する。 */
+            githubUserId: string;
+        };
+        UpdateOrganizationMemberRequest: {
+            organizationAdmin: boolean;
+        };
+        OrganizationInvitation: {
+            /** @description 招待先として登録した利用者の ID。 */
+            userId: string;
+            displayName: string;
+            invitation: components["schemas"]["InvitationLink"];
+        };
+        GitHubUser: {
+            /** @description GitHub のアカウントの数値の ID を文字列で表す。 */
+            id: string;
+            login: string;
+            name?: string | null;
+            /** Format: uri */
+            avatarUrl: string;
+        };
+        GitHubInstallation: {
+            githubOrg: components["schemas"]["GitHubOrgRef"];
+            /** @description この Org を連携している組織の ID。未連携なら null。 */
+            organizationId: string | null;
+        };
+        GitHubInstallationList: {
+            items: components["schemas"]["GitHubInstallation"][];
+        };
+        GitHubConversionPreview: {
+            /** @description Workspace のドメインの経路だけで入っていて、変更で外れる人。 */
+            removedMembers: components["schemas"]["OrganizationMember"][];
+            /** @description 役割がなくなる組織の管理者の人数。 */
+            organizationAdminCount: number;
+            /** @description 無効になる、使っていない招待の数。 */
+            unusedInvitationCount: number;
+        };
         SSHKey: {
             id: string;
             name: string;
@@ -630,7 +1375,7 @@ export interface components {
         };
         Lending: {
             id: string;
-            borrowerId: string;
+            borrower: components["schemas"]["BorrowerRef"];
             status: components["schemas"]["LendingStatus"];
             /** Format: date-time */
             expiresAt: string;
@@ -641,10 +1386,76 @@ export interface components {
             items: components["schemas"]["Lending"][];
         };
         CreateLendingRequest: {
-            borrowerId: string;
+            /** @description 登録済みの個人か、承認済みの組織。 */
+            borrower: components["schemas"]["BorrowerRef"];
             /** Format: date-time */
             expiresAt: string;
             limits: components["schemas"]["Quota"];
+        };
+        /** @description 変える項目だけを送る。少なくとも1つが必要。 */
+        UpdateLendingRequest: {
+            /** Format: date-time */
+            expiresAt?: string;
+            limits?: components["schemas"]["Quota"];
+        };
+        ComputeResources: {
+            cpuCores: number;
+            memoryMiB: number;
+            storageGiB: number;
+        };
+        /**
+         * @description online は配置先にできる。maintenance は貸し手が保守中にした（D-49）。unreachable は Proxmox API に届かない。
+         * @enum {string}
+         */
+        ComputeHostStatus: "online" | "maintenance" | "unreachable";
+        ComputeHost: {
+            id: string;
+            name: string;
+            status: components["schemas"]["ComputeHostStatus"];
+            capacity: components["schemas"]["ComputeResources"];
+            /** @description VM と作成中の予約が使っている量。停止中や終了後の VM も削除まで含める。 */
+            allocated: components["schemas"]["ComputeResources"];
+            /** @description Worker が読んだ thin pool の使用率。80% を超えると要対応に出る（D-65）。 */
+            storageUsagePercent?: number | null;
+            /** @description データセンターの Firewall が有効か。無効なホストは配置先から外す（D-62）。 */
+            datacenterFirewallEnabled?: boolean | null;
+            /** Format: date-time */
+            observedAt: string | null;
+        };
+        ComputeHostList: {
+            items: components["schemas"]["ComputeHost"][];
+        };
+        /** @description 変える項目だけを送る。少なくとも1つが必要。 */
+        UpdateComputeHostRequest: {
+            capacity?: components["schemas"]["ComputeResources"];
+            /** @description true で保守中にし、false で戻す。 */
+            maintenance?: boolean;
+        };
+        TemplateSource: {
+            computeHostId: string;
+            /** @description その提供ホストでのテンプレートの VMID。 */
+            vmid: number;
+        };
+        AdminTemplate: {
+            id: string;
+            name: string;
+            enabled: boolean;
+            sources: components["schemas"]["TemplateSource"][];
+            /** Format: date-time */
+            createdAt: string;
+        };
+        AdminTemplateList: {
+            items: components["schemas"]["AdminTemplate"][];
+        };
+        RegisterTemplateRequest: {
+            name: string;
+            /** @description 同じ提供ホストを2回指定しない。 */
+            sources: components["schemas"]["TemplateSource"][];
+        };
+        /** @description 変える項目だけを送る。少なくとも1つが必要。 */
+        UpdateTemplateRequest: {
+            name?: string;
+            enabled?: boolean;
         };
         Template: {
             id: string;
@@ -663,19 +1474,43 @@ export interface components {
         SizeList: {
             items: components["schemas"]["Size"][];
         };
-        /** @enum {string} */
-        PowerState: "running" | "stopped" | "unknown";
+        /**
+         * @description 作成から削除までの段階。電源の状態とは別に持つ。
+         *     creating は作成の Operation が VM を作り、起動を確認するまで。Operation が止まっても creating のまま残り、止まった理由は Operation が持つ。
+         *     awaiting_first_boot は起動を確認し、VM が送るホスト鍵を待っている。受け取れなかった場合の扱いは #32。
+         *     ready はホスト鍵を記録済み。deleting は削除の Operation が進行中。
+         * @enum {string}
+         */
+        InstanceLifecycle: "creating" | "awaiting_first_boot" | "ready" | "deleting";
+        /**
+         * @description 借り手が最後に選んだ電源の状態（D-47）。作成した VM は running から始まる。
+         * @enum {string}
+         */
+        DesiredPowerState: "running" | "stopped";
+        /**
+         * @description Worker が Proxmox から読んだ電源の状態。読めていないときは unknown。
+         * @enum {string}
+         */
+        ObservedPowerState: "running" | "stopped" | "unknown";
         Instance: {
             id: string;
             name: string;
+            borrower: components["schemas"]["BorrowerRef"];
+            lendingId: string;
             templateId: string;
             sizeId: string;
             ipAddress?: string;
-            desiredState: components["schemas"]["PowerState"];
-            observedState: components["schemas"]["PowerState"];
+            lifecycle: components["schemas"]["InstanceLifecycle"];
+            /** @description 鍵の照会（D-81）がオンか。オンの VM には、後から加わったメンバーや登録し直した鍵でも入れる。 */
+            keyLookupEnabled: boolean;
+            /** @description 貸出の一時停止で止まっている間も、借り手が最後に選んだ状態を保つ（D-68）。 */
+            desiredState: components["schemas"]["DesiredPowerState"];
+            observedState: components["schemas"]["ObservedPowerState"];
             /** Format: date-time */
             observedAt: string | null;
             activeOperationId?: string | null;
+            /** Format: date-time */
+            createdAt: string;
         };
         InstanceList: {
             items: components["schemas"]["Instance"][];
@@ -684,7 +1519,14 @@ export interface components {
             name: string;
             templateId: string;
             sizeId: string;
-            sshKeyIds: string[];
+            /**
+             * @description 鍵の照会（D-81）。省略するとオン。
+             * @default true
+             */
+            keyLookupEnabled: boolean;
+        };
+        UpdateInstanceRequest: {
+            keyLookupEnabled: boolean;
         };
         Connection: {
             bastionHost: string;
@@ -697,22 +1539,35 @@ export interface components {
             /** @description VM のホスト鍵 fingerprint。VM から未受信の場合は null。 */
             instanceHostKeyFingerprint: string | null;
             /**
-             * @description preparing は接続情報の準備中。ready は踏み台と VM の fingerprint が両方取得済み。host_key_unknown は VM の接続情報が利用可能だが VM fingerprint を未受信で instanceHostKeyFingerprint が null の状態。未受信時の接続可否は Q-21 に従う。
+             * @description preparing は接続情報の準備中。ready は踏み台と VM の fingerprint が両方取得済み。host_key_unknown は VM の接続情報が利用可能だが VM fingerprint を未受信で instanceHostKeyFingerprint が null の状態。未受信時の接続可否は
              * @enum {string}
              */
             status: "preparing" | "ready" | "host_key_unknown";
         };
         /**
-         * @description 名前の登録中 → 経路設定中 → 証明書の準備中 → 利用可能
+         * @description 公開を構成する DNS・経路・TLS のそれぞれの状態。
+         *     pending は未反映か確認前、ready は反映を確認済み、failed は反映か確認に失敗して止まっている。
          * @enum {string}
          */
-        EndpointStatus: "registering_name" | "configuring_route" | "preparing_certificate" | "available" | "failed";
+        EndpointPartState: "pending" | "ready" | "failed";
+        /**
+         * @description `dns`・`route`・`tls` がすべて `ready` のとき利用可能。
+         *     登録・解除の途中経過は `activeOperationId` の Operation の段階で示す。
+         */
         Endpoint: {
             id: string;
             publicName: string;
             instanceId: string;
             port: number;
-            status: components["schemas"]["EndpointStatus"];
+            /** @description Route 53 の CNAME。ready は変更が反映済み（`INSYNC`）。 */
+            dns: components["schemas"]["EndpointPartState"];
+            /** @description Caddy の経路。貸出の一時停止中は外すので pending になる。 */
+            route: components["schemas"]["EndpointPartState"];
+            /** @description Caddy がその公開名の証明書を取得済みか。 */
+            tls: components["schemas"]["EndpointPartState"];
+            /** Format: date-time */
+            observedAt: string | null;
+            activeOperationId?: string | null;
         };
         EndpointList: {
             items: components["schemas"]["Endpoint"][];
@@ -730,23 +1585,76 @@ export interface components {
         PublicNameList: {
             items: components["schemas"]["PublicName"][];
         };
+        /**
+         * @description pending は受け付けて Worker の着手を待つ。running は段階を実行中で、一時的な失敗の再試行を含む。
+         *     succeeded はすべての段階を確認した。failed は再試行の上限に達して止まった。
+         *     waiting_for_input は入力や設定の不備で止まり、原因を直した後の再試行を待つ。
+         *     canceled は貸出の終了などで、残りの段階を進めずに打ち切った。
+         *     再試行できるのは failed と waiting_for_input だけ。
+         * @enum {string}
+         */
+        OperationStatus: "pending" | "running" | "succeeded" | "failed" | "waiting_for_input" | "canceled";
         /** @enum {string} */
-        OperationStatus: "pending" | "running" | "succeeded" | "failed";
+        OperationKind: "create_instance" | "start_instance" | "stop_instance" | "delete_instance" | "create_endpoint" | "delete_endpoint" | "pause_lending" | "resume_lending" | "terminate_lending";
+        /** @description Operation の対象。種類は Operation の `kind` から決まる。 */
+        OperationTarget: {
+            /** @enum {string} */
+            type: "lending" | "instance" | "endpoint";
+            id: string;
+        };
+        /**
+         * @description 段階の名前。種類ごとの段階と順序は次のとおり（docs/architecture/architecture.md の処理の流れ）。
+         *     - create_instance: clone_template → configure_cloud_init → configure_firewall → power_on → await_host_key
+         *     - start_instance: power_on
+         *     - stop_instance: power_off
+         *     - create_endpoint: allow_port → create_dns_record → apply_route → await_certificate
+         *     - delete_endpoint: remove_route → delete_dns_record → revoke_port
+         *     - pause_lending: remove_routes → block_bastion → power_off_instances
+         *     - resume_lending: restore_power → restore_routes → allow_bastion
+         *     - terminate_lending: remove_routes → delete_dns_records → block_bastion → power_off_instances → start_cooldown
+         *     delete_instance の段階は #29、await_host_key で受け取れなかった場合の扱いは #32 で決める。
+         * @enum {string}
+         */
+        OperationStepName: "clone_template" | "configure_cloud_init" | "configure_firewall" | "power_on" | "await_host_key" | "power_off" | "allow_port" | "create_dns_record" | "apply_route" | "await_certificate" | "remove_route" | "delete_dns_record" | "revoke_port" | "remove_routes" | "block_bastion" | "power_off_instances" | "restore_power" | "restore_routes" | "allow_bastion" | "delete_dns_records" | "start_cooldown";
+        OperationStep: {
+            name: components["schemas"]["OperationStepName"];
+            /**
+             * @description canceled の Operation では、進めなかった段階が pending のまま残る。
+             * @enum {string}
+             */
+            status: "pending" | "running" | "succeeded" | "failed";
+        };
+        /** @description Operation が止まった段階と理由。外部製品のエラー本文は含めず、ログにだけ残す。 */
+        OperationFailure: {
+            step: components["schemas"]["OperationStepName"];
+            /**
+             * @description Problem の `code` と同じ形の安定した識別子。Frontend はこれで表示を決める。
+             * @example compute_host.unreachable
+             */
+            code: string;
+        };
         Operation: {
             id: string;
-            /** @enum {string} */
-            kind: "create_instance" | "start_instance" | "stop_instance" | "delete_instance" | "create_endpoint" | "delete_endpoint" | "pause_lending" | "resume_lending" | "terminate_lending";
-            targetId?: string;
+            kind: components["schemas"]["OperationKind"];
+            target: components["schemas"]["OperationTarget"];
+            /** @description 対象を持つ借り手。この借り手として操作できる利用者が Operation を見られる。 */
+            borrower: components["schemas"]["BorrowerRef"];
+            /** @description 対象が属する貸出。 */
+            lendingId: string;
+            /** @description 依頼した利用者の ID。期限到来など Worker が始めた Operation では null。 */
+            requestedBy: string | null;
             status: components["schemas"]["OperationStatus"];
+            /** @description 種類ごとに決まった段階を、実行する順に並べる。 */
             steps: components["schemas"]["OperationStep"][];
-            failureReason?: string | null;
+            /** @description failed・waiting_for_input・canceled のときに止まった段階と理由。それ以外は null。 */
+            failure: components["schemas"]["OperationFailure"] | null;
             /** Format: date-time */
             createdAt: string;
-        };
-        OperationStep: {
-            name: string;
-            /** @enum {string} */
-            status: "pending" | "running" | "succeeded" | "failed";
+            /**
+             * Format: date-time
+             * @description 状態か段階が最後に変わった時刻。
+             */
+            updatedAt: string;
         };
         OperationList: {
             items: components["schemas"]["Operation"][];
@@ -757,7 +1665,7 @@ export interface components {
         ActionRequiredItem: {
             id: string;
             /** @enum {string} */
-            reason: "operation_retry_limit_reached" | "operation_waiting_for_input" | "publication_certificate_unavailable" | "state_drift_unrecoverable" | "compute_host_unreachable" | "worker_stopped" | "secret_expiring" | "datacenter_firewall_disabled" | "storage_usage_high";
+            reason: "operation_retry_limit_reached" | "operation_waiting_for_input" | "publication_certificate_unavailable" | "state_drift_unrecoverable" | "compute_host_unreachable" | "worker_stopped" | "secret_expiring" | "datacenter_firewall_disabled" | "storage_usage_high" | "organization_application_pending" | "organization_without_admin" | "github_org_sync_failed" | "github_org_link_lost";
             summary: string;
             /** @description 表示に必要な補足。秘密情報そのものは含めない。 */
             details?: string;
@@ -767,7 +1675,7 @@ export interface components {
         };
         ActionRequiredTarget: {
             /** @enum {string} */
-            type: "operation" | "endpoint" | "resource" | "compute_host" | "worker" | "secret" | "storage";
+            type: "operation" | "endpoint" | "resource" | "compute_host" | "worker" | "secret" | "storage" | "organization";
             id?: string | null;
             name?: string | null;
         };
@@ -800,7 +1708,7 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
-        /** @description 受け付けた。進み具合は Location の Operation で確認する。 */
+        /** @description 受け付けた。応答は受付時点の Operation。進み具合は Location の Operation で確認する。 */
         Accepted: {
             headers: {
                 /** @description /api/v1/operations/{operationId} */
@@ -820,7 +1728,7 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
-        /** @description 要求を拒否した（Origin 不一致、権限なし） */
+        /** @description 権限がなく拒否した（Origin 不一致、貸し手専用の操作、見えている組織で組織の管理者だけが行える操作） */
         Forbidden: {
             headers: {
                 [name: string]: unknown;
@@ -829,7 +1737,7 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
-        /** @description 存在しない、または他の利用者の資源 */
+        /** @description 存在しない、または呼び出し元が操作できない借り手とその資源 */
         NotFound: {
             headers: {
                 [name: string]: unknown;
@@ -867,6 +1775,12 @@ export interface components {
         };
     };
     parameters: {
+        OrganizationId: string;
+        /**
+         * @description `GET /me` の `borrowers[].id`。本人か、所属が有効な組織に限る。
+         *     それ以外は、存在しない場合と同じ 404 `borrower.not_found` を返す。
+         */
+        BorrowerId: string;
         SSHKeyId: string;
         InstanceId: string;
         EndpointId: string;
@@ -874,6 +1788,8 @@ export interface components {
         LendingId: string;
         UserId: string;
         ExternalIdentityId: string;
+        ComputeHostId: string;
+        TemplateId: string;
         /** @description 再送を識別するキー。同じキーと同じ内容なら同じ応答を返し、内容が違えば 422。 */
         IdempotencyKey: string;
     };
@@ -1030,11 +1946,17 @@ export interface operations {
             default: components["responses"]["DefaultProblem"];
         };
     };
-    getMyLending: {
+    getBorrowerLending: {
         parameters: {
             query?: never;
             header?: never;
-            path?: never;
+            path: {
+                /**
+                 * @description `GET /me` の `borrowers[].id`。本人か、所属が有効な組織に限る。
+                 *     それ以外は、存在しない場合と同じ 404 `borrower.not_found` を返す。
+                 */
+                borrowerId: components["parameters"]["BorrowerId"];
+            };
             cookie?: never;
         };
         requestBody?: never;
@@ -1101,7 +2023,13 @@ export interface operations {
         parameters: {
             query?: never;
             header?: never;
-            path?: never;
+            path: {
+                /**
+                 * @description `GET /me` の `borrowers[].id`。本人か、所属が有効な組織に限る。
+                 *     それ以外は、存在しない場合と同じ 404 `borrower.not_found` を返す。
+                 */
+                borrowerId: components["parameters"]["BorrowerId"];
+            };
             cookie?: never;
         };
         requestBody?: never;
@@ -1116,6 +2044,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
             default: components["responses"]["DefaultProblem"];
         };
     };
@@ -1126,7 +2055,13 @@ export interface operations {
                 /** @description 再送を識別するキー。同じキーと同じ内容なら同じ応答を返し、内容が違えば 422。 */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
             };
-            path?: never;
+            path: {
+                /**
+                 * @description `GET /me` の `borrowers[].id`。本人か、所属が有効な組織に限る。
+                 *     それ以外は、存在しない場合と同じ 404 `borrower.not_found` を返す。
+                 */
+                borrowerId: components["parameters"]["BorrowerId"];
+            };
             cookie?: never;
         };
         requestBody: {
@@ -1138,6 +2073,7 @@ export interface operations {
             202: components["responses"]["Accepted"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             422: components["responses"]["Unprocessable"];
             default: components["responses"]["DefaultProblem"];
@@ -1187,6 +2123,39 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+            default: components["responses"]["DefaultProblem"];
+        };
+    };
+    updateInstance: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                instanceId: components["parameters"]["InstanceId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateInstanceRequest"];
+            };
+        };
+        responses: {
+            /** @description 変更後の VM */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Instance"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
             default: components["responses"]["DefaultProblem"];
         };
     };
@@ -1263,7 +2232,13 @@ export interface operations {
         parameters: {
             query?: never;
             header?: never;
-            path?: never;
+            path: {
+                /**
+                 * @description `GET /me` の `borrowers[].id`。本人か、所属が有効な組織に限る。
+                 *     それ以外は、存在しない場合と同じ 404 `borrower.not_found` を返す。
+                 */
+                borrowerId: components["parameters"]["BorrowerId"];
+            };
             cookie?: never;
         };
         requestBody?: never;
@@ -1278,6 +2253,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
             default: components["responses"]["DefaultProblem"];
         };
     };
@@ -1285,7 +2261,13 @@ export interface operations {
         parameters: {
             query?: never;
             header?: never;
-            path?: never;
+            path: {
+                /**
+                 * @description `GET /me` の `borrowers[].id`。本人か、所属が有効な組織に限る。
+                 *     それ以外は、存在しない場合と同じ 404 `borrower.not_found` を返す。
+                 */
+                borrowerId: components["parameters"]["BorrowerId"];
+            };
             cookie?: never;
         };
         requestBody?: never;
@@ -1300,6 +2282,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
             default: components["responses"]["DefaultProblem"];
         };
     };
@@ -1310,7 +2293,13 @@ export interface operations {
                 /** @description 再送を識別するキー。同じキーと同じ内容なら同じ応答を返し、内容が違えば 422。 */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
             };
-            path?: never;
+            path: {
+                /**
+                 * @description `GET /me` の `borrowers[].id`。本人か、所属が有効な組織に限る。
+                 *     それ以外は、存在しない場合と同じ 404 `borrower.not_found` を返す。
+                 */
+                borrowerId: components["parameters"]["BorrowerId"];
+            };
             cookie?: never;
         };
         requestBody: {
@@ -1322,6 +2311,7 @@ export interface operations {
             202: components["responses"]["Accepted"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             422: components["responses"]["Unprocessable"];
             default: components["responses"]["DefaultProblem"];
@@ -1377,7 +2367,13 @@ export interface operations {
         parameters: {
             query?: never;
             header?: never;
-            path?: never;
+            path: {
+                /**
+                 * @description `GET /me` の `borrowers[].id`。本人か、所属が有効な組織に限る。
+                 *     それ以外は、存在しない場合と同じ 404 `borrower.not_found` を返す。
+                 */
+                borrowerId: components["parameters"]["BorrowerId"];
+            };
             cookie?: never;
         };
         requestBody?: never;
@@ -1392,6 +2388,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
             default: components["responses"]["DefaultProblem"];
         };
     };
@@ -1443,6 +2440,287 @@ export interface operations {
             default: components["responses"]["DefaultProblem"];
         };
     };
+    listOrganizations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 組織の一覧 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrganizationList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            default: components["responses"]["DefaultProblem"];
+        };
+    };
+    applyOrganization: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApplyOrganizationRequest"];
+            };
+        };
+        responses: {
+            /** @description 申請した */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Organization"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+            default: components["responses"]["DefaultProblem"];
+        };
+    };
+    getOrganization: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organizationId: components["parameters"]["OrganizationId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 組織 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Organization"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["DefaultProblem"];
+        };
+    };
+    withdrawOrganizationApplication: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organizationId: components["parameters"]["OrganizationId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 取り下げた */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            default: components["responses"]["DefaultProblem"];
+        };
+    };
+    listOrganizationMembers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organizationId: components["parameters"]["OrganizationId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description メンバーの一覧 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrganizationMemberList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["DefaultProblem"];
+        };
+    };
+    addOrganizationMember: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organizationId: components["parameters"]["OrganizationId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddOrganizationMemberRequest"];
+            };
+        };
+        responses: {
+            /** @description 加えた */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrganizationMember"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+            default: components["responses"]["DefaultProblem"];
+        };
+    };
+    removeOrganizationMember: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organizationId: components["parameters"]["OrganizationId"];
+                userId: components["parameters"]["UserId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 外した */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            default: components["responses"]["DefaultProblem"];
+        };
+    };
+    updateOrganizationMember: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organizationId: components["parameters"]["OrganizationId"];
+                userId: components["parameters"]["UserId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateOrganizationMemberRequest"];
+            };
+        };
+        responses: {
+            /** @description 変更後のメンバー */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrganizationMember"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+            default: components["responses"]["DefaultProblem"];
+        };
+    };
+    createOrganizationInvitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organizationId: components["parameters"]["OrganizationId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateUserInvitationRequest"];
+            };
+        };
+        responses: {
+            /** @description 招待リンクを発行した */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrganizationInvitation"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+            default: components["responses"]["DefaultProblem"];
+        };
+    };
+    lookupGitHubUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organizationId: components["parameters"]["OrganizationId"];
+                /** @description GitHub のユーザー名。 */
+                username: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description GitHub のアカウント */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitHubUser"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["DefaultProblem"];
+        };
+    };
     adminListUsers: {
         parameters: {
             query?: never;
@@ -1462,7 +2740,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
-            404: components["responses"]["NotFound"];
+            403: components["responses"]["Forbidden"];
             default: components["responses"]["DefaultProblem"];
         };
     };
@@ -1490,7 +2768,6 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             422: components["responses"]["Unprocessable"];
             default: components["responses"]["DefaultProblem"];
@@ -1566,7 +2843,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
-            404: components["responses"]["NotFound"];
+            403: components["responses"]["Forbidden"];
             default: components["responses"]["DefaultProblem"];
         };
     };
@@ -1621,6 +2898,92 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["DefaultProblem"];
+        };
+    };
+    adminUpdateLending: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lendingId: components["parameters"]["LendingId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateLendingRequest"];
+            };
+        };
+        responses: {
+            /** @description 変更後の貸出 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Lending"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+            default: components["responses"]["DefaultProblem"];
+        };
+    };
+    adminListLendingInstances: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lendingId: components["parameters"]["LendingId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description VM の一覧 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InstanceList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["DefaultProblem"];
+        };
+    };
+    adminListLendingEndpoints: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lendingId: components["parameters"]["LendingId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 公開サービスの一覧 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EndpointList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             default: components["responses"]["DefaultProblem"];
         };
@@ -1640,10 +3003,12 @@ export interface operations {
         requestBody?: never;
         responses: {
             202: components["responses"]["Accepted"];
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
             default: components["responses"]["DefaultProblem"];
         };
     };
@@ -1662,10 +3027,12 @@ export interface operations {
         requestBody?: never;
         responses: {
             202: components["responses"]["Accepted"];
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
             default: components["responses"]["DefaultProblem"];
         };
     };
@@ -1684,10 +3051,239 @@ export interface operations {
         requestBody?: never;
         responses: {
             202: components["responses"]["Accepted"];
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+            default: components["responses"]["DefaultProblem"];
+        };
+    };
+    adminListOrganizations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 組織の一覧 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrganizationList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            default: components["responses"]["DefaultProblem"];
+        };
+    };
+    adminCreateGitHubOrganization: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateGitHubOrganizationRequest"];
+            };
+        };
+        responses: {
+            /** @description 作成した */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Organization"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+            default: components["responses"]["DefaultProblem"];
+        };
+    };
+    adminUpdateOrganization: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organizationId: components["parameters"]["OrganizationId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateOrganizationRequest"];
+            };
+        };
+        responses: {
+            /** @description 変更後の組織 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Organization"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+            default: components["responses"]["DefaultProblem"];
+        };
+    };
+    adminApproveOrganization: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organizationId: components["parameters"]["OrganizationId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApproveOrganizationRequest"];
+            };
+        };
+        responses: {
+            /** @description 承認した組織 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Organization"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+            default: components["responses"]["DefaultProblem"];
+        };
+    };
+    adminRejectOrganization: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organizationId: components["parameters"]["OrganizationId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 却下した */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            default: components["responses"]["DefaultProblem"];
+        };
+    };
+    adminPreviewGitHubConversion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organizationId: components["parameters"]["OrganizationId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 変更で失われるもの */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitHubConversionPreview"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            default: components["responses"]["DefaultProblem"];
+        };
+    };
+    adminConvertOrganizationToGitHub: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organizationId: components["parameters"]["OrganizationId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateGitHubOrganizationRequest"];
+            };
+        };
+        responses: {
+            /** @description 変更後の組織 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Organization"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+            default: components["responses"]["DefaultProblem"];
+        };
+    };
+    adminListGitHubInstallations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description インストール先の一覧 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitHubInstallationList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             default: components["responses"]["DefaultProblem"];
         };
     };
@@ -1711,6 +3307,199 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            default: components["responses"]["DefaultProblem"];
+        };
+    };
+    adminDeleteInstance: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description 再送を識別するキー。同じキーと同じ内容なら同じ応答を返し、内容が違えば 422。 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                instanceId: components["parameters"]["InstanceId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            202: components["responses"]["Accepted"];
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+            default: components["responses"]["DefaultProblem"];
+        };
+    };
+    adminListOperations: {
+        parameters: {
+            query?: {
+                lendingId?: string;
+                status?: components["schemas"]["OperationStatus"];
+                kind?: components["schemas"]["OperationKind"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 操作の一覧 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OperationList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            default: components["responses"]["DefaultProblem"];
+        };
+    };
+    adminListComputeHosts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 提供ホストの一覧 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ComputeHostList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            default: components["responses"]["DefaultProblem"];
+        };
+    };
+    adminUpdateComputeHost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                computeHostId: components["parameters"]["ComputeHostId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateComputeHostRequest"];
+            };
+        };
+        responses: {
+            /** @description 変更後の提供ホスト */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ComputeHost"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+            default: components["responses"]["DefaultProblem"];
+        };
+    };
+    adminListTemplates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description テンプレートの一覧 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminTemplateList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            default: components["responses"]["DefaultProblem"];
+        };
+    };
+    adminRegisterTemplate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegisterTemplateRequest"];
+            };
+        };
+        responses: {
+            /** @description 登録した */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminTemplate"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+            default: components["responses"]["DefaultProblem"];
+        };
+    };
+    adminUpdateTemplate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                templateId: components["parameters"]["TemplateId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateTemplateRequest"];
+            };
+        };
+        responses: {
+            /** @description 変更後のテンプレート */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminTemplate"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Unprocessable"];
             default: components["responses"]["DefaultProblem"];
         };
     };

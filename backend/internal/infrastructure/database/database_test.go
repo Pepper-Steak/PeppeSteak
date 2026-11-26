@@ -12,6 +12,53 @@ import (
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/database"
 )
 
+func TestMigrateAllAcceptsWiredContextScopes(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+
+	db, err := database.Open(ctx, filepath.Join(t.TempDir(), "management.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() { _ = db.Close() })
+
+	identityMigrations := fstest.MapFS{
+		"0001_init.sql": &fstest.MapFile{
+			Data: []byte("CREATE TABLE identity_rows (id TEXT PRIMARY KEY);"),
+		},
+	}
+	lendingMigrations := fstest.MapFS{
+		"0001_init.sql": &fstest.MapFile{
+			Data: []byte("CREATE TABLE lending_rows (id TEXT PRIMARY KEY);"),
+		},
+	}
+
+	err = database.MigrateAll(ctx, db,
+		database.Migration{Scope: "identity", Files: identityMigrations},
+		database.Migration{Scope: "lending", Files: lendingMigrations},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, table := range []string{"identity_rows", "lending_rows"} {
+		var exists int
+
+		err = db.QueryRowContext(ctx,
+			"SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?)", table,
+		).Scan(&exists)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if exists != 1 {
+			t.Errorf("migration table %q was not created", table)
+		}
+	}
+}
+
 func TestMigrateBacksUpBeforeChangingExistingData(t *testing.T) {
 	t.Parallel()
 

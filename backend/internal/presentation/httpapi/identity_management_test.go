@@ -14,6 +14,7 @@ import (
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity/identitytest"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/httpapi"
 	presentation "github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/identity"
+	lendinghandler "github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/lending"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/openapi"
 )
 
@@ -83,7 +84,10 @@ func TestIdentityManagementHTTP(t *testing.T) {
 
 	handler := httpapi.NewHandler(
 		httpapi.Config{
-			Server:         httpapi.NewServer(presentation.NewHandlerWithManagement(nil, service)),
+			Server: httpapi.NewServer(
+				presentation.NewHandlerWithManagement(nil, service),
+				lendinghandler.NewHandler(nil),
+			),
 			Authenticator:  managementAuthenticator{},
 			AuditLogger:    nil,
 			TrustedProxies: nil,

@@ -66,7 +66,11 @@ func TestParseTrustedProxyConfiguration(t *testing.T) {
 func TestRunRejectsNonLoopbackListener(t *testing.T) {
 	t.Parallel()
 
-	err := run(context.Background(), []string{"-listen", "0.0.0.0:8080"}, slog.New(slog.DiscardHandler))
+	err := run(
+		context.Background(),
+		[]string{"-listen", "0.0.0.0:8080"},
+		slog.New(slog.DiscardHandler),
+	)
 	if !errors.Is(err, errListenNotLoopback) {
 		t.Fatalf("run error = %v, want %v", err, errListenNotLoopback)
 	}
@@ -113,14 +117,22 @@ func TestRequireDirectLoopbackRejectsPublicHost(t *testing.T) {
 	handler := requireDirectLoopback(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
 		nextCalled = true
 	}))
-	request := httptest.NewRequest(http.MethodPost, "http://api.example.test/dev/login/dev-alice", http.NoBody)
+	request := httptest.NewRequest(
+		http.MethodPost,
+		"http://api.example.test/dev/login/dev-alice",
+		http.NoBody,
+	)
 	request.RemoteAddr = "127.0.0.1:43210"
 	response := httptest.NewRecorder()
 
 	handler.ServeHTTP(response, request)
 
 	if response.Code != http.StatusNotFound || nextCalled {
-		t.Fatalf("status = %d, next called = %t; want 404 without reaching login", response.Code, nextCalled)
+		t.Fatalf(
+			"status = %d, next called = %t; want 404 without reaching login",
+			response.Code,
+			nextCalled,
+		)
 	}
 }
 

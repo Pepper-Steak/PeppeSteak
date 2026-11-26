@@ -5,14 +5,14 @@
 
 ## 必要なツール
 
-| ツール        | バージョン          | 用途                            |
-| ------------- | ------------------- | ------------------------------- |
-| Git           | 使用中の安定版      | ソースの取得と変更管理          |
-| Node.js       | 26                  | Frontend / E2E と共通開発ツール |
-| pnpm          | 12.9.1              | workspace の依存解決            |
-| Go            | 1.27.4 以上         | Backend のビルドと検証          |
-| golangci-lint | 2.14.0              | Go の lint と整形               |
-| GNU Make      | 使用中の安定版      | Backend とルートの共通コマンド  |
+| ツール        | バージョン     | 用途                            |
+| ------------- | -------------- | ------------------------------- |
+| Git           | 使用中の安定版 | ソースの取得と変更管理          |
+| Node.js       | 26             | Frontend / E2E と共通開発ツール |
+| pnpm          | 12.9.1         | workspace の依存解決            |
+| Go            | 1.27.4 以上    | Backend のビルドと検証          |
+| golangci-lint | 2.14.0         | Go の lint と整形               |
+| GNU Make      | 使用中の安定版 | Backend とルートの共通コマンド  |
 
 Windows は各ツールの実行ファイルを PATH に通す。GNU Make は MSYS2 等で用意する。
 Biome・TypeScript 7・dependency-cruiser・SWC・Playwright は `pnpm install` でリポジトリ固有の固定バージョンを導入する。
@@ -57,7 +57,8 @@ Go 側だけは `make -C backend check`、Frontend 側だけは `pnpm --filter @
 新しい外部ライブラリは利用する package に追加し、lockfile を更新する。
 
 ## 実装を始める前の未決事項
-実装に必要な未決事項は [前提と決定の記録](decisions.md) の Q-08（UI・ルーティング・DB）、Q-16（E2E・CI・開発用 adapter）などで確認する。
+
+実装に必要な未決事項は [事実・決定・未決事項の索引](decisions.md) から GitHub Issue #23（UI・ルーティング・DB）、#25（E2E・CI・開発用 adapter）などを確認する。
 環境変数が必要になったら一覧と `.env.example` を追加する。
 
 本物の token・秘密鍵・認証状態は Git に登録しない。
