@@ -374,6 +374,7 @@ func TestSuccessfulSSHKeyChangesAreAudited(t *testing.T) {
 			Action:     "ssh_key.register",
 			Target:     "ssh_key/" + key.Fingerprint(),
 			Result:     "success",
+			Reason:     "normal",
 		},
 		{
 			OccurredAt: time.Date(2026, 10, 26, 9, 0, 0, 0, time.UTC),
@@ -384,6 +385,7 @@ func TestSuccessfulSSHKeyChangesAreAudited(t *testing.T) {
 			Action:     "ssh_key.delete",
 			Target:     "ssh_key/" + key.Fingerprint(),
 			Result:     "success",
+			Reason:     "normal",
 		},
 	} {
 		if events[index] != want {

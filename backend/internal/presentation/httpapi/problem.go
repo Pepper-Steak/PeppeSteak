@@ -25,6 +25,7 @@ var statusByKind = map[apperror.Kind]int{ //nolint:gochecknoglobals // read-only
 	apperror.KindNotFound:        http.StatusNotFound,
 	apperror.KindConflict:        http.StatusConflict,
 	apperror.KindUnavailable:     http.StatusNotImplemented,
+	apperror.KindGone:            http.StatusGone,
 }
 
 // writeProblem writes an RFC 9457 response. Frontend code switches on Code, not on the text.

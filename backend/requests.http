@@ -9,6 +9,10 @@
 @otherSession = dev-bobのログイン応答のcookie値
 @lendingId = 作成応答のid
 @organizationId = 承認済み組織のid
+@identitySession = 検証済みセッションのcookie値
+@userId = 招待先の利用者ID
+@externalIdentityId = 紐付けID
+@invitationToken = 発行された招待トークン
 
 ### 開発用ログイン。204 の Set-Cookie から値を上記変数へ設定する。
 POST {{baseUrl}}/dev/login/dev-owner
@@ -171,3 +175,83 @@ Sec-Fetch-Site: same-origin
 Content-Type: application/json
 
 {"borrower":{"kind":"organization","id":"{{organizationId}}"},"expiresAt":"2035-01-01T00:00:00Z","limits":{"cpuCores":2,"memoryMiB":2048,"storageGiB":20,"instanceCount":2,"publicNameCount":1}}
+
+### 認証・利用者管理 API のリクエスト例
+# 実DB・IdP・セッションのPort接続はIssue #10で行う。
+# 通常の開発起動では管理用Portが未接続のため501となる。
+# 以下はPort接続後に使用する例。トークンやcookieを実値にしたファイルを共有しない。
+
+### 正常系：貸し手による利用者一覧（200、subjectは返さない）
+GET {{baseUrl}}/api/v1/admin/users
+Cookie: __Host-session={{identitySession}}
+
+### 正常系：借り手登録と最初の招待発行（201、トークンは発行時だけ表示）
+POST {{baseUrl}}/api/v1/admin/users
+Cookie: __Host-session={{identitySession}}
+Origin: {{origin}}
+Sec-Fetch-Site: same-origin
+Content-Type: application/json
+
+{"displayName":"検証用の借り手"}
+
+### 正常系：既存利用者への追加招待（201）
+POST {{baseUrl}}/api/v1/admin/users/{{userId}}/invitations
+Cookie: __Host-session={{identitySession}}
+Origin: {{origin}}
+Sec-Fetch-Site: same-origin
+
+### 正常系：IdP認証後の招待受諾（204）。issuer/subjectは本文に指定しない
+# 同じトークンの再送、または発行から72時間経過後の受諾は410。
+POST {{baseUrl}}/api/v1/invitations/accept
+Cookie: __Host-session={{identitySession}}
+Origin: {{origin}}
+Sec-Fetch-Site: same-origin
+Content-Type: application/json
+
+{"token":"{{invitationToken}}"}
+
+### 正常系：外部IDの解除（204、対象利用者の全セッションを失効）
+# 対象利用者に属さない紐付けIDを指定すると404。
+DELETE {{baseUrl}}/api/v1/admin/users/{{userId}}/external-identities/{{externalIdentityId}}
+Cookie: __Host-session={{identitySession}}
+Origin: {{origin}}
+Sec-Fetch-Site: same-origin
+
+### 正常系：ログアウト（204、サーバー側失効とcookie削除）
+POST {{baseUrl}}/api/v1/auth/logout
+Cookie: __Host-session={{identitySession}}
+Origin: {{origin}}
+Sec-Fetch-Site: same-origin
+
+### 異常系：未認証の一覧照会（401）
+GET {{baseUrl}}/api/v1/admin/users
+
+### 異常系：空の表示名（422）。借り手のcookieなら管理APIは403
+POST {{baseUrl}}/api/v1/admin/users
+Cookie: __Host-session={{identitySession}}
+Origin: {{origin}}
+Sec-Fetch-Site: same-origin
+Content-Type: application/json
+
+{"displayName":""}
+
+### 異常系：存在しない招待（404）。別の利用者に登録済みの外部IDなら409
+POST {{baseUrl}}/api/v1/invitations/accept
+Cookie: __Host-session={{identitySession}}
+Origin: {{origin}}
+Sec-Fetch-Site: same-origin
+Content-Type: application/json
+
+{"token":"unknown-invitation-token-at-least-32-characters"}
+
+### 異常系：存在しない利用者への招待発行（404）
+POST {{baseUrl}}/api/v1/admin/users/not-found/invitations
+Cookie: __Host-session={{identitySession}}
+Origin: {{origin}}
+Sec-Fetch-Site: same-origin
+
+### 異常系：異なるOriginからのログアウト（403、セッションを変更しない）
+POST {{baseUrl}}/api/v1/auth/logout
+Cookie: __Host-session={{identitySession}}
+Origin: https://other.example
+Sec-Fetch-Site: cross-site
