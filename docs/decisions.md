@@ -41,6 +41,7 @@
 | F-34 | 提供ホスト | 貸し手の回答: PeppeSteak の機器に UPS はない | [開く](facts/hosts/provided-hosts.md#f-34) |
 | F-35 | Route 53 | 権威サーバ（`ns-879.awsdns-45.net`）への問い合わせで確認: 既存 DDNS が更新するゾーン頂点の A の TTL は 300 | [開く](facts/dns/route53.md#f-35) |
 | F-36 | 提供ホスト | 貸し手の回答: 提供ホスト3台（9020・3070・8100）のディスクはすべて SSD。9020 の容量は未確認 | [開く](facts/hosts/provided-hosts.md#f-36) |
+| 認証・利用者管理のユースケース | 認証・利用者管理 API | 2026-11-26、ログアウト、招待受諾、利用者一覧、個人の利用者登録と招待発行、既存利用者への招待発行、外部 ID 解除の Domain・Application・Presentation を実装した。貸し手専用 A… | [開く](facts/identity-api.md) |
 
 ## 決定
 

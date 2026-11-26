@@ -9,6 +9,52 @@
 @otherSession = dev-bobのログイン応答のcookie値
 @lendingId = 作成応答のid
 @organizationId = 承認済み組織のid
+@userId = 招待先利用者のid
+@externalIdentityId = 利用者一覧に含まれる外部IDのid
+@invitationToken = 発行された招待トークン
+@verifiedSession = IdPで認証済みのセッションcookie値
+
+### 利用者一覧（貸し手のみ200）。借り手なら403 auth.owner_required、cookieなしなら401。
+GET {{baseUrl}}/api/v1/admin/users
+Cookie: __Host-session={{ownerSession}}
+
+### 借り手登録と個人招待の発行（201）。空の表示名は422。
+POST {{baseUrl}}/api/v1/admin/users
+Cookie: __Host-session={{ownerSession}}
+Origin: {{origin}}
+Sec-Fetch-Site: same-origin
+Content-Type: application/json
+
+{"displayName":"検証用の利用者"}
+
+### 既存利用者に外部IDを追加する招待（201）。存在しない利用者は404。
+POST {{baseUrl}}/api/v1/admin/users/{{userId}}/invitations
+Cookie: __Host-session={{ownerSession}}
+Origin: {{origin}}
+Sec-Fetch-Site: same-origin
+
+### 招待受諾（204）。組織APIから発行されたトークンなら組織にも参加する。
+# 未知のトークンは404、期限切れ・使用済みは410、外部ID重複・参加不可の組織は409。
+# 組織ID・外部IDは本文で指定しない。実adapter接続前は501。
+POST {{baseUrl}}/api/v1/invitations/accept
+Cookie: __Host-session={{verifiedSession}}
+Origin: {{origin}}
+Sec-Fetch-Site: same-origin
+Content-Type: application/json
+
+{"token":"{{invitationToken}}"}
+
+### 外部ID解除（204）。対象利用者の全セッションを失効。他人の紐付けIDは404。
+DELETE {{baseUrl}}/api/v1/admin/users/{{userId}}/external-identities/{{externalIdentityId}}
+Cookie: __Host-session={{ownerSession}}
+Origin: {{origin}}
+Sec-Fetch-Site: same-origin
+
+### ログアウト（204）。サーバー側の失効成功後にcookieを削除する。
+POST {{baseUrl}}/api/v1/auth/logout
+Cookie: __Host-session={{verifiedSession}}
+Origin: {{origin}}
+Sec-Fetch-Site: same-origin
 
 ### 開発用ログイン。204 の Set-Cookie から値を上記変数へ設定する。
 POST {{baseUrl}}/dev/login/dev-owner
