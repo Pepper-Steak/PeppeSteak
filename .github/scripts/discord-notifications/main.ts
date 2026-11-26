@@ -2,15 +2,16 @@
 // actions/github-script が Node の型除去でこのファイルを読み込み、依存を渡して呼ぶ。
 // 実行時の import はこのディレクトリの .ts だけで、依存のインストールは不要。
 import { DiscordWebhook } from "./discord-webhook.ts";
-import type { PullRequestsApi, Repository } from "./issue-notifications.ts";
 import { notifyIssueAssigned, notifyIssueComment } from "./issue-notifications.ts";
 import { Mentions } from "./mentions.ts";
-import type { NotificationEvent, Notifier } from "./notification-event.ts";
-import {
-  notifyPullRequest,
-  notifyReviewComment,
-  notifyReviewSubmitted,
-} from "./pull-request-notifications.ts";
+import type {
+  NotificationEvent,
+  Notifier,
+  PullRequestsApi,
+  Repository,
+} from "./notification-event.ts";
+import { notifyPullRequest } from "./pull-request-notifications.ts";
+import { notifyReviewSubmitted } from "./review-notifications.ts";
 
 /** github-script の引数と実行環境から、通知に使うものだけを受け取る。 */
 export interface NotifierDependencies {
@@ -36,10 +37,7 @@ export const notifyDiscord = async (dependencies: NotifierDependencies): Promise
       await notifyPullRequest(context.payload, notifier);
       break;
     case "pull_request_review":
-      await notifyReviewSubmitted(context.payload, notifier);
-      break;
-    case "pull_request_review_comment":
-      await notifyReviewComment(context.payload, notifier);
+      await notifyReviewSubmitted(context.payload, github.rest.pulls, context.repo, notifier);
       break;
     case "issue_comment":
       await notifyIssueComment(context.payload, github.rest.pulls, context.repo, notifier);
