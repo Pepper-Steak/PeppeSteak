@@ -7,6 +7,9 @@ interface WebhookDependencies {
   readonly webhookUrl: string | undefined;
 }
 
+/** Discord が1件のメッセージで受け付ける本文の文字数。 */
+export const DISCORD_CONTENT_LIMIT = 2000;
+
 export class DiscordWebhook {
   readonly #dependencies: WebhookDependencies;
   readonly #mentions: Mentions;

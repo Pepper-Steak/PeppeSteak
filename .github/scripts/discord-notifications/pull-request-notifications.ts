@@ -1,18 +1,10 @@
-// プルリクの作成・レビュー依頼・マージ・レビュー・差分へのコメントを通知する。
-import { isCopilot, loginOf, UNKNOWN_LOGIN } from "./mentions.ts";
-import { commentMessage, truncate } from "./messages.ts";
-import type {
-  Notifier,
-  PullRequestPayload,
-  ReviewCommentCreatedPayload,
-  ReviewSubmittedPayload,
-} from "./notification-event.ts";
+// プルリクの作成・レビュー依頼・マージを通知する。
+import { isCopilot, loginOf } from "./mentions.ts";
+import type { Notifier, PullRequestPayload } from "./notification-event.ts";
 
 type ReviewRequestedPayload = Extract<PullRequestPayload, { action: "review_requested" }>;
 type ClosedPayload = Extract<PullRequestPayload, { action: "closed" }>;
 type PullRequest = PullRequestPayload["pull_request"];
-
-const REVIEW_SNIPPET_LIMIT = 200;
 
 /** レビューを依頼された利用者。チームは login を持たないため含めない。 */
 export const requestedReviewers = (pullRequest: PullRequest): string[] =>
@@ -104,50 +96,4 @@ export const notifyPullRequest = async (
     default:
       break;
   }
-};
-
-export const reviewSnippet = (body: string): string => {
-  if (body === "") {
-    return "";
-  }
-  return `\n> ${truncate(body, REVIEW_SNIPPET_LIMIT).replaceAll("\n", "\n> ")}`;
-};
-
-/** 自分のプルリクへのレビューは通知しない。 */
-export const notifyReviewSubmitted = async (
-  { pull_request: pullRequest, review }: ReviewSubmittedPayload,
-  { mentions, webhook }: Notifier,
-): Promise<void> => {
-  const reviewer = loginOf(review.user);
-  const author = loginOf(pullRequest.user);
-  if (author !== UNKNOWN_LOGIN && author === reviewer) {
-    return;
-  }
-  const body = (review.body ?? "").trim();
-  const mentioned = mentions.inBody(body);
-  const message = [
-    `💬 ${mentions.of(author)} ${reviewer}がプルリクをレビューしました！ (${review.state.toUpperCase()})`,
-    `[**${pullRequest.title}**](${pullRequest.html_url}#pullrequestreview-${review.id})`,
-    reviewSnippet(body),
-    mentions.line(mentioned),
-  ]
-    .filter((line): boolean => line !== "")
-    .join("\n");
-  await webhook.post(message, [author, ...mentioned]);
-};
-
-export const notifyReviewComment = async (
-  { comment, pull_request: pullRequest }: ReviewCommentCreatedPayload,
-  { mentions, webhook }: Notifier,
-): Promise<void> => {
-  const { mentioned, message } = commentMessage(
-    {
-      body: comment.body,
-      heading: `💬 ${loginOf(comment.user)}がプルリクの差分にコメントしました`,
-      title: pullRequest.title,
-      url: comment.html_url,
-    },
-    mentions,
-  );
-  await webhook.post(message, mentioned);
 };

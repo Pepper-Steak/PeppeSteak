@@ -3,10 +3,9 @@ name: Discord Notifications
 on:
   pull_request:
     types: [opened, ready_for_review, review_requested, reopened, closed]
+  # 差分へのコメントはレビューの送信と同時に届くため、pull_request_review でまとめて通知する。
   pull_request_review:
     types: [submitted]
-  pull_request_review_comment:
-    types: [created]
   issue_comment:
     types: [created]
   issues:
