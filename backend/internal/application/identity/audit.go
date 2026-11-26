@@ -37,6 +37,9 @@ func NewAuditService(recorder AuditRecorder, logger *slog.Logger) *AuditService 
 func (s *AuditService) Record(ctx context.Context, original *AuditEvent) {
 	event := *original
 	event.Target = TruncateAuditTarget(event.Target)
+	if event.Result == "success" && event.Reason == "" {
+		event.Reason = "normal"
+	}
 
 	auditCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), auditRecordTimeout)
 	defer cancel()
