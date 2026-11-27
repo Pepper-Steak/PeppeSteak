@@ -45,10 +45,14 @@ const futureText = (value: Date, now: Date): string => {
  * 相対時間。ui-guidelines.md の「日時」に従う。
  * 過去: 60 分未満は「◯ 分前」、同じ日は「◯ 時間前」、前日は「昨日」、それより前は「◯ 日前」。
  * 未来（期限など）: 「あと ◯ 分」「あと ◯ 時間」「明日」「あと ◯ 日」。
+ * 出来事の時刻が 1 分未満だけ先なら、時計のずれとして扱う。
  */
-export const relativeTimeText = (value: Date, now: Date): string => {
-  if (value.getTime() > now.getTime()) {
+export const relativeTimeText = (value: Date, now: Date, kind: DateTimeKind = "event"): string => {
+  const ahead = value.getTime() - now.getTime();
+  if (ahead > 0 && (kind === "deadline" || ahead >= millisecondsPerMinute)) {
     return futureText(value, now);
   }
   return pastText(value, now);
 };
+
+export type DateTimeKind = "event" | "deadline";

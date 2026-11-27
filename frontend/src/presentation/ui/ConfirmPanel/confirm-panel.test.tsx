@@ -1,5 +1,6 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type { ReactElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { a11yViolations } from "../testing/a11y.ts";
 import { ConfirmPanel } from "./ConfirmPanel.tsx";
@@ -10,6 +11,15 @@ const facts = [
   { detail: "VM の中身", lost: true, term: "消えるもの" },
   { detail: "接続の鍵", term: "残るもの" },
 ] as const;
+
+const openLabel = "確認を開く";
+
+const viewWithTrigger = (panel?: ReactElement): ReactElement => (
+  <>
+    <button type="button">{openLabel}</button>
+    {panel}
+  </>
+);
 
 describe("ConfirmPanel", () => {
   it("段階 2 はすぐに確定できる", async () => {
@@ -58,6 +68,53 @@ describe("ConfirmPanel", () => {
     rerender(<ConfirmPanel {...props} requireName="team-b" />);
     expect(screen.getByLabelText("名前の確認")).toHaveProperty("value", "");
     expect(screen.getByRole("button", { name: "終了する" })).toHaveProperty("disabled", true);
+  });
+});
+
+describe("ConfirmPanel を閉じる操作", () => {
+  it.each(["{Escape}", "やめる", "削除する"])("%s で閉じると元のボタンに戻る", async (action) => {
+    const { rerender } = render(viewWithTrigger());
+    const trigger = screen.getByRole("button", { name: openLabel });
+    trigger.focus();
+    const close = (): void => rerender(viewWithTrigger());
+    rerender(
+      viewWithTrigger(
+        <ConfirmPanel
+          confirmLabel="削除する"
+          facts={facts}
+          onCancel={close}
+          onConfirm={close}
+          title="削除しますか"
+        />,
+      ),
+    );
+    if (action === "{Escape}") {
+      await userEvent.keyboard(action);
+    } else {
+      await userEvent.click(screen.getByRole("button", { name: action }));
+    }
+    expect(screen.queryByRole("region", { name: "削除しますか" })).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  it.each([{ isComposing: true }, { keyCode: 229 }])("変換中の Esc では閉じない (%j)", (init) => {
+    const onCancel = vi.fn();
+    render(
+      <ConfirmPanel
+        confirmLabel="終了する"
+        facts={facts}
+        onCancel={onCancel}
+        onConfirm={vi.fn()}
+        requireName="team-a"
+        title="終了しますか"
+      />,
+    );
+    const input = screen.getByLabelText("名前の確認");
+    input.focus();
+    fireEvent.change(input, { target: { value: "入力中" } });
+    fireEvent.keyDown(input, { key: "Escape", ...init });
+    expect(onCancel).not.toHaveBeenCalled();
+    expect(input).toHaveProperty("value", "入力中");
   });
 });
 

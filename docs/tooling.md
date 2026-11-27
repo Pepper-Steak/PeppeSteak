@@ -26,14 +26,16 @@ D-14（[ADR](adr/d-14.md)）に従う。
 
 管理画面に React と Vite を入れたとき（[ADR](adr/2026-11-20-frontend-react-vite.md)）に、次のとおり変えた。
 
-| 変更                                                                                           | 理由                                                                                                                                                                                                |
-| ---------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| domains の astro・next・qwik・reactNative・solid・svelte・vue を `none` に                     | React と同時に有効にすると、Solid・Qwik のルール（props の分割代入の禁止、`className` の禁止など）が React の正しい書き方を誤りとする。採用した React だけを残した                                  |
-| `src/presentation/**` で `noSecrets` のしきい値を 60 に（ルートの `overrides`）                | 日本語の短い文言（「本文へ移動」など）が高エントロピーの秘密情報と誤検知される。トークンのような英数字の文字列は 60 でも検出する。子設定を継承するため、パスは子設定（`frontend/`）からの相対で書く |
-| `pnpm-lock.yaml` と `*.gen.css` を対象外に                                                     | lockfile は pnpm が書き、生成した CSS は `generate:tokens` が書く。`*.gen.ts` と同じ扱い                                                                                                            |
-| dependency-cruiser に `ui-stays-generic` と `catalog-is-dev-only` を追加                       | 共通部品が画面やユースケースに依存しないこと、部品の一覧を画面から読み込まないことを保つ                                                                                                            |
-| dependency-cruiser に `presentational-uses-props-only` を追加（2026-11-24）                    | 画面のプレゼンテーショナル部品（`*Presentational.tsx`）が取得・ユースケース・Router に依存せず、props だけから描くことを保つ（[ADR](adr/2026-11-24-frontend-container-presentational.md)）          |
-| dependency-cruiser の `enhancedResolveOptions` で `exports` と条件（`module-sync` など）を指定 | `main` を持たず `exports` だけで公開する React Router を解決するため                                                                                                                                |
+| 変更                                                                                           | 理由                                                                                                                                                                                       |
+| ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| domains の astro・next・qwik・reactNative・solid・svelte・vue を `none` に                     | React と同時に有効にすると、Solid・Qwik のルール（props の分割代入の禁止、`className` の禁止など）が React の正しい書き方を誤りとする。採用した React だけを残した                         |
+| `src/presentation/**` で `noSecrets` のしきい値を 60 に（ルートの `overrides`）                | 日本語の短い文言（「本文へ移動」など）の誤検知を抑える。しきい値を上げると秘密情報の検出率も下がる。子設定を継承するため、パスは子設定（`frontend/`）からの相対で書く                      |
+| `pnpm-lock.yaml` と `*.gen.css` を対象外に                                                     | lockfile は pnpm が書き、生成した CSS は `generate:tokens` が書く。`*.gen.ts` と同じ扱い                                                                                                   |
+| dependency-cruiser に `ui-stays-generic` と `catalog-is-dev-only` を追加                       | 共通部品が画面やユースケースに依存しないこと、部品の一覧を画面から読み込まないことを保つ                                                                                                   |
+| dependency-cruiser に `presentational-uses-props-only` を追加（2026-11-24）                    | 画面のプレゼンテーショナル部品（`*Presentational.tsx`）が取得・ユースケース・Router に依存せず、props だけから描くことを保つ（[ADR](adr/2026-11-24-frontend-container-presentational.md)） |
+| dependency-cruiser の `enhancedResolveOptions` で `exports` と条件（`module-sync` など）を指定 | `main` を持たず `exports` だけで公開する React Router を解決するため                                                                                                                       |
+
+[PR #60 のレビューでの測定](https://github.com/Pepper-Steak/PeppeSteak/pull/60#discussion_r4703026525)では、Biome 2.6.3 でしきい値を既定の 41 から 60 に上げると、既存コードの誤検知は 102 件から 0 件になった。一方、形式ごとに 20 個のテスト用トークンを置いた結果、60 では GitHub の `ghp_` トークンと JWT を約半数、AWS のシークレットアクセスキー・Stripe トークン・ランダムな英数字列を 25〜30% しか検出しなかった。16 進のキーは検出せず、AWS のアクセスキー ID と Slack トークンは測定した全件を検出した。検出率はこのサンプルでの目安。
 
 CSS Modules は使わない。`styles.foo` は TypeScript の `noPropertyAccessFromIndexSignature` と Biome の `useLiteralKeys` が互いに逆の書き方を求め、`import styles from` は `noUnresolvedImports` で落ちるため。代わりに `ps-` で始まるクラスを CSS のカスケードレイヤーに書く（[フロントエンド](architecture/frontend.md#見た目)）。
 

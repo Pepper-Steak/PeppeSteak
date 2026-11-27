@@ -35,8 +35,9 @@
   }
 
   .ps-tip__bubble {
+    --tip-gap: var(--space-6);
     position: absolute;
-    inset-block-start: calc(100% + var(--space-6));
+    inset-block-start: calc(100% + var(--tip-gap));
     inset-inline-start: calc(var(--space-12) * -1);
     z-index: 20;
     display: flex;
@@ -54,10 +55,16 @@
     line-height: var(--line-height-small);
     text-align: start;
     text-decoration: none;
+    transform: translateX(var(--tip-shift, 0));
   }
 
-  .ps-tip__bubble[data-side="end"] {
-    inset-inline: auto calc(var(--space-12) * -1);
+  /* 説明へマウスを移す間も、アンカーの子要素の上を通る。 */
+  .ps-tip__bubble::before {
+    position: absolute;
+    inset-block-end: 100%;
+    inset-inline: 0;
+    block-size: var(--tip-gap);
+    content: "";
   }
 
   .ps-tip__bubble[hidden] {

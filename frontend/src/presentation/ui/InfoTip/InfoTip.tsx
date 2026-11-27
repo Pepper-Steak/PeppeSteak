@@ -11,8 +11,6 @@ import {
 import { Icon } from "../Icon/Icon.tsx";
 import "./InfoTip.css";
 
-type BubbleSide = "start" | "end";
-
 /** 開いている間だけ、Esc と外側を押したときに閉じる。 */
 const useDismiss = (
   open: boolean,
@@ -42,27 +40,25 @@ const useDismiss = (
   }, [open, anchor, setOpen]);
 };
 
-/** 右に収まらないときは、吹き出しを右端にそろえる。 */
-const useBubbleSide = (
-  open: boolean,
-  anchor: HTMLElement | null,
-  bubble: HTMLElement | null,
-): BubbleSide => {
-  const [side, setSide] = useState<BubbleSide>("start");
+/** 吹き出しの左右を測り、表示領域からはみ出す分だけ戻す。 */
+const useBubblePosition = (open: boolean, bubble: HTMLElement | null): void => {
   useLayoutEffect(() => {
-    if (!open || anchor === null || bubble === null) {
+    if (!open || bubble === null) {
       return;
     }
-    const fits =
-      anchor.getBoundingClientRect().left + bubble.offsetWidth <=
-      document.documentElement.clientWidth;
-    if (fits) {
-      setSide("start");
-      return;
-    }
-    setSide("end");
-  }, [open, anchor, bubble]);
-  return side;
+
+    const align = (): void => {
+      bubble.style.removeProperty("--tip-shift");
+      const { left, right } = bubble.getBoundingClientRect();
+      const viewportWidth = document.documentElement.clientWidth;
+      const shift = Math.max(0, -left) - Math.max(0, right - viewportWidth);
+      bubble.style.setProperty("--tip-shift", `${String(shift)}px`);
+    };
+
+    align();
+    window.addEventListener("resize", align);
+    return (): void => window.removeEventListener("resize", align);
+  }, [open, bubble]);
 };
 
 interface MouseHover {
@@ -103,7 +99,7 @@ const TipAnchor = ({ className, tip, label, children }: TipAnchorProps): ReactEl
   const show = (): void => setOpen(true);
   const hide = (): void => setOpen(false);
   useDismiss(open, anchor, setOpen);
-  const side = useBubbleSide(open, anchor, bubble);
+  useBubblePosition(open, bubble);
   const hover = mouseHover(setOpen);
   return (
     <span
@@ -123,14 +119,7 @@ const TipAnchor = ({ className, tip, label, children }: TipAnchorProps): ReactEl
       >
         {children}
       </button>
-      <span
-        className="ps-tip__bubble"
-        data-side={side}
-        hidden={!open}
-        id={tipId}
-        ref={setBubble}
-        role="tooltip"
-      >
+      <span className="ps-tip__bubble" hidden={!open} id={tipId} ref={setBubble} role="tooltip">
         {tip}
       </span>
     </span>

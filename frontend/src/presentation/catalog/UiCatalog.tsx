@@ -139,7 +139,7 @@ const Status = (): ReactElement => (
       </Row>
       <Row>
         <DateTime now={now} value={ago(threeMinutes)} />
-        <DateTime now={now} value={later(2 * day)} />
+        <DateTime kind="deadline" now={now} value={later(2 * day)} />
         <DateTime now={now} value={ago(thirtyDays)} />
       </Row>
     </Card>

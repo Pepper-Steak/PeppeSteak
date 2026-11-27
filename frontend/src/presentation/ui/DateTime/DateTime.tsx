@@ -1,6 +1,6 @@
 import type { ReactElement } from "react";
 
-import { relativeTimeText } from "./relativeTimeText.ts";
+import { type DateTimeKind, relativeTimeText } from "./relativeTimeText.ts";
 
 const padWidth = 2;
 const unknownText = "不明";
@@ -20,6 +20,8 @@ export interface DateTimeProps {
   readonly value: Date;
   /** 相対時間の基準。画面では useNow で1分ごとに進む現在時刻を渡す。 */
   readonly now: Date;
+  /** 期限まで 1 分未満のときも「あと 1 分」と出す場合は deadline を渡す。 */
+  readonly kind?: DateTimeKind | undefined;
   /** time は一覧の更新時刻（`14:02`）だけに使う。 */
   readonly variant?: DateTimeVariant | undefined;
 }
@@ -28,7 +30,7 @@ export interface DateTimeProps {
  * `2026-10-19 13:52（10 分前）` の形で出す。年から書き、相対時間を添える。
  * 日時として読めない値は、画面を落とさずに「不明」と出す。
  */
-export const DateTime = ({ value, now, variant = "full" }: DateTimeProps): ReactElement => {
+export const DateTime = ({ value, now, kind, variant = "full" }: DateTimeProps): ReactElement => {
   if (!isValid(value)) {
     return <span>{unknownText}</span>;
   }
@@ -40,6 +42,8 @@ export const DateTime = ({ value, now, variant = "full" }: DateTimeProps): React
     return <time dateTime={value.toISOString()}>{absolute}</time>;
   }
   return (
-    <time dateTime={value.toISOString()}>{`${absolute}（${relativeTimeText(value, now)}）`}</time>
+    <time
+      dateTime={value.toISOString()}
+    >{`${absolute}（${relativeTimeText(value, now, kind)}）`}</time>
   );
 };

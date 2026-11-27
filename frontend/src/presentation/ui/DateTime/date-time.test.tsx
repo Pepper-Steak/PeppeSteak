@@ -18,6 +18,8 @@ describe("relativeTimeText", () => {
     [new Date("2026-11-23T06:00"), "3 時間前"],
     [new Date("2026-11-22T23:00"), "昨日"],
     [new Date("2026-11-20T09:00"), "3 日前"],
+    [new Date("2026-11-23T09:00:05"), "1 分前"],
+    [new Date("2026-11-23T09:01"), "あと 1 分"],
     [new Date("2026-11-23T09:30"), "あと 30 分"],
     [new Date("2026-11-24T08:00"), "明日"],
     [new Date("2026-11-30T09:00"), "あと 7 日"],
@@ -37,6 +39,11 @@ describe("DateTime", () => {
   it("一覧の更新時刻は時刻だけ", () => {
     render(<DateTime now={now} value={new Date("2026-11-23T08:50")} variant="time" />);
     expect(screen.getByText("08:50")).toBeDefined();
+  });
+
+  it("期限まで 1 分未満でも『あと 1 分』と出す", () => {
+    render(<DateTime kind="deadline" now={now} value={new Date("2026-11-23T09:00:05")} />);
+    expect(screen.getByText("2026-11-23 09:00（あと 1 分）")).toBeDefined();
   });
 
   it("日時として読めない値は、画面を落とさずに「不明」と出す", () => {

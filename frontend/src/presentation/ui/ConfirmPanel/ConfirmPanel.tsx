@@ -6,6 +6,7 @@ import "./ConfirmPanel.css";
 
 const cancelLabel = "やめる";
 const headingTag = { 2: "h2", 3: "h3", 4: "h4" } as const;
+const imeKeyCode = 229;
 
 /** 名前の欄に入っている文字。確認する名前が変わったら、前の入力は使わない。 */
 const typedFor = (typedName: TypedName, requireName: string | undefined): string => {
@@ -30,10 +31,20 @@ const useTypedName = (requireName: string | undefined): [string, (text: string) 
 /** 開いたときにパネルへフォーカスを移す。パネルの中にフォーカスがあるときだけ、Esc でやめる。 */
 const usePanelFocus = (panel: RefObject<HTMLElement | null>, cancel: () => void): void => {
   useEffect(() => {
+    const previousFocus = document.activeElement;
     panel.current?.focus();
+    return (): void => {
+      if (previousFocus instanceof HTMLElement && previousFocus.isConnected) {
+        previousFocus.focus();
+      }
+    };
   }, [panel]);
   useEffect(() => {
     const handleKey = (event: KeyboardEvent): void => {
+      // Safari では変換を終えるキーで isComposing が先に false になることがある。
+      if (event.isComposing || event.keyCode === imeKeyCode) {
+        return;
+      }
       if (event.key === "Escape" && panel.current?.contains(document.activeElement) === true) {
         cancel();
       }
