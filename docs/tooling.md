@@ -80,7 +80,7 @@ CSS Modules は使わない。`styles.foo` は TypeScript の `noPropertyAccessF
 | .node-version / package.json の engines         | Node.js 26 の指定                                                                                                                 |
 | pnpm-workspace.yaml / pnpm-lock.yaml            | frontend・e2e・tools/api・.github/scripts の依存解決と固定。lockfile はルートの一つだけ                                           |
 | frontend/package.json                           | ブラウザ側固有の依存と dev / build / test / lint / format / typecheck                                                             |
-| frontend/vite.config.ts                         | `/console/` で配信する設定、開発時の `/api` の転送、Vitest（happy-dom）                                                           |
+| frontend/vite.config.ts                         | `/console/` で配信する設定、Backend の埋め込み先への出力、開発時の `/api` と `/dev` の転送、Vitest（happy-dom）                   |
 | frontend/src/presentation/ui/tokens/tokens.json | 色・文字・余白などのデザインの値の正本。`generate:tokens` が CSS と TypeScript を生成する                                         |
 | scripts/design/                                 | トークンの生成とコントラストの確認（`generate-tokens.mjs`）、値の直書きの検査（`check-raw-values.mjs`）。`lint:design` で実行する |
 | e2e/package.json                                | Playwright と Node の型、受入シナリオの実行                                                                                       |
@@ -164,7 +164,7 @@ pnpm run format
 pnpm run build:backend
 ```
 
-画面を作るときは `pnpm --filter @peppesteak/frontend dev` で開発サーバーを起動し、`http://localhost:5173/console/` を開く。部品の一覧は `/console/_ui`。
+画面を作るときは Backend を `-dev-auth -allowed-origin http://127.0.0.1:5173` で起動し、`pnpm --filter @peppesteak/frontend dev` で開発サーバーを起動して `http://127.0.0.1:5173/console/` を開く。開発ログインは、ブラウザーの開発者ツールのコンソールで `await fetch("/dev/login/dev-alice", { method: "POST" })` を実行する（`Origin` と `Sec-Fetch-Site: same-origin` はブラウザーが付ける）。開発用の利用者は `dev-owner`、`dev-alice`、`dev-bob`。Backend に埋め込んだ画面を確かめるときは `pnpm run build` でフロントエンドと Backend を続けてビルドする。部品の一覧は `/console/_ui`。
 `pnpm run check` は Frontend の部品のテスト（Vitest）と `lint:design` も含む。
 `make check` も全体の確認入口になる。
 `make -C backend check` で Go 側だけ、`pnpm --filter @peppesteak/frontend typecheck` で Frontend だけを確認できる。

@@ -36,7 +36,12 @@ UI は React と Vite で作る（[ADR](../adr/2026-11-20-frontend-react-vite.md
 ### 構成
 
 - React と Vite で、TSX を使った静的な SPA にする。`/console/` 以下を履歴で切り替え、Go の Backend は `/console/` 以下の未知のパスに `index.html` を返す。
-- ビルド結果は Backend のバイナリに埋め込む（D-52）。開発中は Vite の開発サーバーから `/api/v1` を Backend へ転送する。Backend の `Origin` の照合（[管理 UI 向け API](api.md)）は、開発用のオリジンを設定で許す。
+- ビルド結果は Backend のバイナリに埋め込む（D-52）。開発中は Vite の開発サーバーから `/api` と `/dev` を Backend へ転送する。Backend の `Origin` の照合（[管理 UI 向け API](api.md)）は、開発用のオリジンを設定で許す。
+- ビルドの出力先は `backend/internal/presentation/console/web/dist`（Git の管理外）で、Backend が `go:embed` で取り込む。未ビルドでも Go のビルドとテストは通る。ビルドは `pnpm run build`（フロントエンド、Backend の順）。
+- `/console/` 以下は、存在するファイルをそのまま返し、存在しないパスには `index.html` を 200 で返す。ただし `assets/` 以下は、ハッシュ付きの bundle に HTML を返すと MIME の誤りで原因が分かりにくくなるため、404 にする。ディレクトリは一覧しない。`/api/v1/` とは別に扱い、API の 404 は Problem のまま返す。
+- 未ビルドの Backend は、`/console/` 以下に 503 と、`pnpm run build:frontend` を促す文面を返し、起動時に警告を記録する。
+- `/console/` の応答には、同一オリジンだけを許す `Content-Security-Policy`、`nosniff`、`Referrer-Policy: same-origin` を付ける。`assets/` は `immutable` で長期にキャッシュし、`index.html` などは `no-cache` にする。
+- 開発の手順: `backend/` で `go run ./cmd/PeppeSteak -dev-auth -allowed-origin http://127.0.0.1:5173` を起動し、`pnpm --filter @peppesteak/frontend dev` を起動して `http://127.0.0.1:5173/console/` を開き、開発者ツールのコンソールで `await fetch("/dev/login/dev-alice", { method: "POST" })` を実行してログインする。Backend の `/dev/` は IP ホストの直接の要求だけを受けるため、`localhost` ではなく `127.0.0.1` を使う。
 - 主な依存。版は導入時に公式の最新安定版を確かめて固定し、[開発ツール](../tooling.md) を更新する。導入済みの版は `frontend/package.json` を正とする。
   - React、React DOM、React Router（library mode）
   - TanStack Query（取得と polling、再取得）
@@ -123,7 +128,7 @@ presentation/<コンテキスト>/<画面>/
 
 画面・Backend・実機を最後にまとめて接続しない（[チーム開発の進め方](../development-plan.md)）。次の順に、1本ずつ通す。
 
-1. 土台: React・Vite・ルーティング・lint・型検査・依存方向の検査・ビルドと埋め込み（埋め込みと Backend の `/console/` 配信以外は済）
+1. 土台: React・Vite・ルーティング・lint・型検査・依存方向の検査・ビルドと埋め込み（済）
 2. デザインシステムの取り込みと部品（済: `presentation/ui/`）
 3. API の土台（クライアント、エラー、`Idempotency-Key`、polling、MSW）
 4. 枠（メニュー、見出し、持ち主の切り替え、エラー画面）

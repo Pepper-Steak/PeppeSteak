@@ -8,12 +8,17 @@ export default defineConfig({
   base: "/console/",
   plugins: [react()],
   server: {
+    // Backend の /dev/ は IP ホストの直接ループバックだけを受けるため、localhost ではなく IP で待ち受ける。
+    host: "127.0.0.1",
     proxy: {
       "/api": { target: backendOrigin, changeOrigin: false },
+      // ^ で始まるキーは正規表現として扱われ、/dev/ 以下だけを転送する。
+      "^/dev/": { target: backendOrigin, changeOrigin: false },
     },
   },
   build: {
-    outDir: "dist",
+    // Backend が go:embed で取り込むディレクトリ（outDir は frontend/ からの相対）。
+    outDir: "../backend/internal/presentation/console/web/dist",
     emptyOutDir: true,
   },
   test: {
