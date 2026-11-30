@@ -55,6 +55,7 @@ func managementHTTP() (http.Handler, *identitytest.Store) {
 			Server: httpapi.NewServer(
 				presentation.NewHandlerWithManagement(nil, service),
 				nil,
+				nil,
 			),
 			Authenticator:  managementAuth{store: store},
 			AuditLogger:    nil,
