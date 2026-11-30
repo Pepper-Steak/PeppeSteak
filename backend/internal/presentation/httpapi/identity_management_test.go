@@ -305,18 +305,58 @@ func TestManagementHTTPInvalidRequests(t *testing.T) {
 	for _, test := range []struct {
 		method, path, body string
 		status             int
+		code               string
 	}{
-		{"POST", "/admin/users", `{"displayName":""}`, 422},
-		{"POST", "/admin/users", `{"displayName":" "}`, 422},
-		{"POST", "/admin/users", "{", 400},
-		{"POST", "/admin/users/missing/invitations", "", 404},
-		{"DELETE", "/admin/users/missing/external-identities/missing", "", 404},
-		{"POST", "/invitations/accept", `{"token":"unknown-invitation-token-at-least-32-characters"}`, 404},
+		{"POST", "/admin/users", `{"displayName":""}`, 422, ""},
+		{"POST", "/admin/users", `{"displayName":" "}`, 422, ""},
+		{"POST", "/admin/users", "{", 400, ""},
+		{"POST", "/admin/users/missing/invitations", "", 404, ""},
+		{"DELETE", "/admin/users/missing/external-identities/missing", "", 404, ""},
+		{
+			"POST",
+			"/invitations/accept",
+			`{"token":"unknown-invitation-token-at-least-32-characters"}`,
+			404,
+			"invitation.not_found",
+		},
+		{"POST", "/invitations/accept", `{}`, 422, "request.required_field"},
+		{"POST", "/invitations/accept", `{"token":null}`, 422, "request.required_field"},
+		{"POST", "/invitations/accept", `{"token":123}`, 400, ""},
+		{"POST", "/invitations/accept", `{"token":""}`, 422, "invitation.invalid_token"},
+		{
+			"POST",
+			"/invitations/accept",
+			`{"token":"1234567890123456789012345678901"}`,
+			422,
+			"invitation.invalid_token",
+		},
+		{
+			"POST",
+			"/invitations/accept",
+			`{"token":"あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほま"}`,
+			422,
+			"invitation.invalid_token",
+		},
+		{
+			"POST",
+			"/invitations/accept",
+			`{"token":"あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみ"}`,
+			404,
+			"invitation.not_found",
+		},
+		{
+			"POST",
+			"/invitations/accept",
+			`{"token":"12345678901234567890123456789012"}`,
+			404,
+			"invitation.not_found",
+		},
 	} {
-		managementStatus(
-			t,
-			managementRequest(t, handler, test.method, test.path, test.body, "owner"),
-			test.status,
-		)
+		response := managementRequest(t, handler, test.method, test.path, test.body, "owner")
+		managementStatus(t, response, test.status)
+
+		if test.code != "" && !strings.Contains(response.Body.String(), `"code":"`+test.code+`"`) {
+			t.Fatalf("wrong code for %s %s: %s", test.method, test.path, response.Body)
+		}
 	}
 }
