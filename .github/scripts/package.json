@@ -14,7 +14,6 @@
   },
   "devDependencies": {
     "@actions/github": "9.1.1",
-    "@octokit/openapi-webhooks-types": "12.2.0",
-    "@types/node": "26.6.6"
+    "@octokit/openapi-webhooks-types": "12.2.0"
   }
 }

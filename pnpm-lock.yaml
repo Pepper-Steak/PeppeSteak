@@ -175,6 +175,9 @@ importers:
       '@swc/core':
         specifier: 1.16.20
         version: 1.16.20
+      '@types/node':
+        specifier: 26.6.6
+        version: 26.6.6
       dependency-cruiser:
         specifier: 18.7.0
         version: 18.7.0
@@ -193,18 +196,12 @@ importers:
       '@octokit/openapi-webhooks-types':
         specifier: 12.2.0
         version: 12.2.0
-      '@types/node':
-        specifier: 26.6.6
-        version: 26.6.6
 
   e2e:
     devDependencies:
       '@playwright/test':
         specifier: 1.63.0
         version: 1.63.0
-      '@types/node':
-        specifier: 26.6.4
-        version: 26.6.4
 
   frontend:
     dependencies:
@@ -686,9 +683,6 @@ packages:
 
   '@types/estree@1.0.10':
     resolution: {integrity: sha512-lTyOMnOcmRBzdCv6/4zUZCrEhV0xrqQiUZBZtVcbmLHBXKLnN8q89v/wKRF/Q0HbwVsqbIG3o5HDoFl9sduM+g==}
-
-  '@types/node@26.6.4':
-    resolution: {integrity: sha512-ldVPDCzj7fsaGZrLB0NuHuTvJcsNasysBAqMolr/cgxrLd1xbqxIr3XJiPnHHJUCxj5sNF1vnRj9aWnrVh5Jcg==}
 
   '@types/node@26.6.6':
     resolution: {integrity: sha512-MzQj+8Kx3XI40OmUAE6Qoh58ZMNstNNMwn2nfd3qWsfe7nDNSqJNzes4njhz6AHwrSHOffSLwXU6yb474Q4aog==}
@@ -1875,10 +1869,6 @@ snapshots:
   '@types/deep-eql@4.0.2': {}
 
   '@types/estree@1.0.10': {}
-
-  '@types/node@26.6.4':
-    dependencies:
-      undici-types: 8.9.0
 
   '@types/node@26.6.6':
     dependencies:
