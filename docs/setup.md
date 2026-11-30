@@ -65,6 +65,4 @@ Go 側だけは `make -C backend check`、Frontend 側だけは `pnpm --filter @
 
 ## E2E
 
-`pnpm --filter @peppesteak/e2e install:browsers` で Chromium を用意する。
-アプリケーションと専用のテストデータ、`*.spec.ts` が揃った後に `pnpm run test:e2e` を実行する。
-テストデータと実行方法は [E2E](../e2e/README.md)を参照する。
+`pnpm run test:e2e` で実行する。ブラウザーのインストールは不要。対象と仕組みは [E2E](../e2e/README.md)を参照する。
