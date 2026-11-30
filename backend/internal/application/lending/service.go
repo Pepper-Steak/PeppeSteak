@@ -38,8 +38,10 @@ func (s *Service) GetForBorrower(
 	caller identity.Principal,
 	borrowerID string,
 ) (View, error) {
-	var result View
-	var reference identity.BorrowerReference
+	var (
+		result    View
+		reference identity.BorrowerReference
+	)
 
 	prepare := func() error {
 		var err error

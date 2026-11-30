@@ -9,8 +9,9 @@ import (
 )
 
 const (
-	maxSSHKeyNameRunes = 64
-	maxSSHKeysPerUser  = 10
+	maxDisplayNameRunes = 64
+	maxSSHKeyNameRunes  = 64
+	maxSSHKeysPerUser   = 10
 )
 
 // Role は貸し手と借り手を区別する。
@@ -56,16 +57,27 @@ type User struct {
 	displayName string
 	role        Role
 	keys        []SSHKey
+	identities  []ExternalIdentity
 	version     int
 }
 
 // NewUser は初期 version 1 の利用者を作る。
 func NewUser(id UserID, displayName string, role Role) (User, error) {
-	if id == "" || displayName == "" || (role != RoleOwner && role != RoleBorrower) {
+	if id == "" || strings.TrimSpace(displayName) == "" ||
+		utf8.RuneCountInString(displayName) > maxDisplayNameRunes ||
+		strings.IndexFunc(displayName, unicode.IsControl) >= 0 ||
+		(role != RoleOwner && role != RoleBorrower) {
 		return User{}, ErrInvalidUser
 	}
 
-	return User{id: id, displayName: displayName, role: role, keys: nil, version: 1}, nil
+	return User{
+		id:          id,
+		displayName: displayName,
+		role:        role,
+		keys:        nil,
+		identities:  nil,
+		version:     1,
+	}, nil
 }
 
 // RestoreUser は保存済みの利用者を再構築する。Repository だけが呼ぶ。
@@ -75,6 +87,7 @@ func RestoreUser(id UserID, displayName string, role Role, keys []SSHKey, versio
 		displayName: displayName,
 		role:        role,
 		keys:        slices.Clone(keys),
+		identities:  nil,
 		version:     version,
 	}
 }
@@ -118,6 +131,7 @@ func (u *User) AddSSHKey(id SSHKeyID, name string, key SSHPublicKey, now time.Ti
 			return ErrDuplicateSSHKey
 		}
 	}
+
 	if len(u.keys) >= maxSSHKeysPerUser {
 		return ErrSSHKeyLimitExceeded
 	}

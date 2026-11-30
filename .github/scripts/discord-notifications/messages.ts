@@ -19,13 +19,13 @@ export const truncate = (text: string, limit: number): string => {
   return `${text.slice(0, limit)}…`;
 };
 
-/** 本文の先頭を Discord の引用にする。本文が空なら空文字。 */
-export const quotedPreview = (body: string): string => {
+/** 本文の先頭 limit 文字を Discord の引用にする。本文が空なら空文字。 */
+export const quotedPreview = (body: string, limit = COMMENT_PREVIEW_LIMIT): string => {
   const trimmed = body.trim();
   if (trimmed === "") {
     return "";
   }
-  return truncate(trimmed, COMMENT_PREVIEW_LIMIT)
+  return truncate(trimmed, limit)
     .split("\n")
     .map((line): string => `> ${line}`)
     .join("\n");
