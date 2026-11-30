@@ -55,7 +55,7 @@ export const DataTable = <Row,>({
                 key={column.key}
                 role="cell"
               >
-                {column.cell(row)}
+                <div className="ps-table__value">{column.cell(row)}</div>
               </td>
             ))}
           </tr>

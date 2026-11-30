@@ -44,6 +44,23 @@ describe("NavRail", () => {
     expect(screen.getByRole("link", { name: "VM" })).toBeDefined();
   });
 
+  it("フッターに渡したログアウト操作を使える", async () => {
+    const logout = vi.fn();
+    const label = "ログアウト";
+    inRouter(
+      nav({
+        footer: (
+          <button onClick={logout} type="button">
+            {label}
+          </button>
+        ),
+        footerInfo: "利用者",
+      }),
+    );
+    await userEvent.click(screen.getByRole("button", { name: label }));
+    expect(logout).toHaveBeenCalledOnce();
+  });
+
   it("持ち主は2つ以上のときだけ切り替えを出す", async () => {
     const onChange = vi.fn();
     const option = (value: string): { readonly label: string; readonly value: string } => ({

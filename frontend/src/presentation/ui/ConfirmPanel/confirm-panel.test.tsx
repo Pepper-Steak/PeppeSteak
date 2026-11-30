@@ -68,6 +68,9 @@ describe("ConfirmPanel", () => {
     rerender(<ConfirmPanel {...props} requireName="team-b" />);
     expect(screen.getByLabelText("名前の確認")).toHaveProperty("value", "");
     expect(screen.getByRole("button", { name: "終了する" })).toHaveProperty("disabled", true);
+    rerender(<ConfirmPanel {...props} requireName="team-a" />);
+    expect(screen.getByLabelText("名前の確認")).toHaveProperty("value", "");
+    expect(screen.getByRole("button", { name: "終了する" })).toHaveProperty("disabled", true);
   });
 });
 

@@ -90,10 +90,16 @@
       text-align: start;
       /* 読み上げは列見出しで行うので、写しの文字は読ませない（代替テキストを空にする）。 */
       content: attr(data-label) / "";
+      overflow-wrap: anywhere;
     }
 
     .ps-table td:first-child::before {
       content: none;
+    }
+
+    .ps-table__value {
+      min-inline-size: 0;
+      overflow-wrap: anywhere;
     }
   }
 }

@@ -32,6 +32,19 @@ describe("InfoTip", () => {
     expect(screen.queryByRole("tooltip")).toBeNull();
   });
 
+  it("フォーカスがある間はマウスが離れても説明を表示する", async () => {
+    render(<InfoTip label="公開名とは" tip={tip} />);
+    const user = userEvent.setup();
+    const button = screen.getByRole("button", { name: "公開名とは" });
+    await user.tab();
+    await user.hover(button);
+    await user.unhover(button);
+    expect(document.activeElement).toBe(button);
+    expect(screen.getByRole("tooltip").textContent).toBe(tip);
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("tooltip")).toBeNull();
+  });
+
   it("外側を押すと閉じる", async () => {
     render(
       <>

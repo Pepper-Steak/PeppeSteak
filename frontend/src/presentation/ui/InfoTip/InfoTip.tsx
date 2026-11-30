@@ -15,7 +15,7 @@ import "./InfoTip.css";
 const useDismiss = (
   isOpen: boolean,
   anchor: HTMLElement | undefined,
-  setOpen: (isOpen: boolean) => void,
+  dismiss: () => void,
 ): void => {
   useEffect(() => {
     if (!isOpen) {
@@ -23,12 +23,12 @@ const useDismiss = (
     }
     const handleKey = (event: KeyboardEvent): void => {
       if (event.key === "Escape") {
-        setOpen(false);
+        dismiss();
       }
     };
     const handlePointer = (event: globalThis.PointerEvent): void => {
       if (!(event.target instanceof Node && anchor?.contains(event.target) === true)) {
-        setOpen(false);
+        dismiss();
       }
     };
     document.addEventListener("keydown", handleKey);
@@ -37,7 +37,7 @@ const useDismiss = (
       document.removeEventListener("keydown", handleKey);
       document.removeEventListener("pointerdown", handlePointer);
     };
-  }, [isOpen, anchor, setOpen]);
+  }, [isOpen, anchor, dismiss]);
 };
 
 /** 吹き出しの左右を測り、表示領域からはみ出す分だけ戻す。 */
@@ -80,6 +80,27 @@ const mouseHover = (setOpen: (isOpen: boolean) => void): MouseHover => ({
   },
 });
 
+interface TipVisibility {
+  readonly activate: () => void;
+  readonly deactivate: () => void;
+  readonly hover: MouseHover;
+  readonly isOpen: boolean;
+}
+
+const useTipVisibility = (anchor: HTMLElement | undefined): TipVisibility => {
+  const [isHovered, setHovered] = useState(false);
+  const [isActivated, setActivated] = useState(false);
+  const isOpen = isHovered || isActivated;
+  const activate = (): void => setActivated(true);
+  const deactivate = (): void => setActivated(false);
+  const dismiss = (): void => {
+    setHovered(false);
+    deactivate();
+  };
+  useDismiss(isOpen, anchor, dismiss);
+  return { activate, deactivate, hover: mouseHover(setHovered), isOpen };
+};
+
 interface TipAnchorProps {
   readonly className: "ps-tip" | "ps-term";
   readonly tip: string;
@@ -89,18 +110,14 @@ interface TipAnchorProps {
 
 /**
  * マウスを乗せる・キーボードで選ぶ・押す（タップ）のどれでも説明を出す。
- * Esc、外側を押す、フォーカスが外れる、マウスが離れると閉じる。吹き出しの上にマウスを移しても消えない。
+ * Esc と外側を押す操作で閉じる。フォーカスかホバーが続く間は表示を保つ。
  */
 const TipAnchor = ({ className, tip, label, children }: TipAnchorProps): ReactElement => {
   const tipId = useId();
-  const [isOpen, setOpen] = useState(false);
   const [anchor, setAnchor] = useState<HTMLSpanElement | null>();
   const [bubble, setBubble] = useState<HTMLSpanElement | null>();
-  const show = (): void => setOpen(true);
-  const hide = (): void => setOpen(false);
-  useDismiss(isOpen, anchor ?? undefined, setOpen);
+  const { activate, deactivate, hover, isOpen } = useTipVisibility(anchor ?? undefined);
   useBubblePosition(isOpen, bubble ?? undefined);
-  const hover = mouseHover(setOpen);
   return (
     <span
       className="ps-tip-anchor"
@@ -112,9 +129,9 @@ const TipAnchor = ({ className, tip, label, children }: TipAnchorProps): ReactEl
         aria-describedby={tipId}
         aria-label={label}
         className={className}
-        onBlur={hide}
-        onClick={show}
-        onFocus={show}
+        onBlur={deactivate}
+        onClick={activate}
+        onFocus={activate}
         type="button"
       >
         {children}
