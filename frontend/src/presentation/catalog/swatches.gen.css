@@ -1,4 +1,4 @@
-/* Generated from tokens.json by scripts/design/generate-tokens.mjs. Do not edit. */
+/* Generated from tokens.json by scripts/design/generate-tokens.mts. Do not edit. */
 @layer screens {
   [data-swatch="ink"] {
     --swatch: var(--ink);

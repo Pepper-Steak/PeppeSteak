@@ -8,6 +8,19 @@
 import { readdir, readFile } from "node:fs/promises";
 import { relative, resolve, sep } from "node:path";
 import process from "node:process";
+import { groupOf, readTokens } from "./token-source.mts";
+
+interface Finding {
+  readonly line: string;
+  readonly number: number;
+  readonly reason: string;
+}
+
+interface Problem extends Finding {
+  readonly path: string;
+}
+
+type Palette = ReadonlySet<string>;
 
 const root = resolve(import.meta.dirname, "../..");
 const presentation = resolve(root, "frontend/src/presentation");
@@ -27,12 +40,12 @@ const reasons = {
   pixel: "大きさはトークン（var(--…)）で書く",
   // biome-ignore lint/security/noSecrets: 利用者向けの案内文で、秘密情報ではない。
   style: "画面では style を使わず、共通部品とクラスで組む",
-};
+} as const;
 
-const listFiles = async (directory) => {
+const listFiles = async (directory: string): Promise<string[]> => {
   const entries = await readdir(directory, { withFileTypes: true });
   const nested = await Promise.all(
-    entries.map((entry) => {
+    entries.map((entry): Promise<string[]> | string[] => {
       const path = resolve(directory, entry.name);
       if (entry.isDirectory()) {
         return listFiles(path);
@@ -43,80 +56,89 @@ const listFiles = async (directory) => {
   return nested.flat();
 };
 
-const paletteNames = async () => {
-  const tokens = JSON.parse(await readFile(tokenSource, "utf8"));
+const paletteNames = async (): Promise<Palette> => {
+  const tokens = await readTokens(tokenSource);
   return new Set(
     tokens.color.tokens
-      .filter((token) => typeof token.value === "string" && token.value.startsWith("#"))
-      .map((token) => token.name),
+      .filter((token): boolean => typeof token.value === "string" && token.value.startsWith("#"))
+      .map((token): string => token.name),
   );
 };
 
-const findInLines = (text, reason, matches) =>
+const findInLines = (
+  text: string,
+  reason: string,
+  isProblem: (line: string) => boolean,
+): Finding[] =>
   text
     .split("\n")
-    .map((line, index) => ({ line, number: index + 1, reason }))
-    .filter(({ line }) => matches(line));
+    .map((line, index): Finding => ({ line, number: index + 1, reason }))
+    .filter(({ line }): boolean => isProblem(line));
 
-const cssProblems = (text, palette) => {
-  const withoutComments = text.replace(commentPattern, (comment) => comment.replace(/[^\n]/gu, ""));
-  const colors = findInLines(withoutComments, reasons.color, (line) => colorLiteral.test(line));
+const paletteProblems = (text: string, palette: Palette): Finding[] =>
+  findInLines(text, reasons.palette, (line): boolean =>
+    line.matchAll(variableReference).some((match): boolean => {
+      const name = groupOf(match, "name");
+      return name !== undefined && palette.has(name);
+    }),
+  );
+
+const cssProblems = (text: string, palette: Palette): Finding[] => {
+  const withoutComments = text.replace(commentPattern, (comment): string =>
+    comment.replace(/[^\n]/gu, ""),
+  );
+  const colors = findInLines(withoutComments, reasons.color, (line): boolean =>
+    colorLiteral.test(line),
+  );
   const pixels = findInLines(
     withoutComments,
     reasons.pixel,
-    (line) => pixelLiteral.test(line) && !line.trimStart().startsWith("@media"),
+    (line): boolean => pixelLiteral.test(line) && !line.trimStart().startsWith("@media"),
   );
   return [...colors, ...pixels, ...paletteProblems(withoutComments, palette)];
 };
 
-const paletteProblems = (text, palette) =>
-  findInLines(text, reasons.palette, (line) =>
-    line.matchAll(variableReference).some((match) => palette.has(match.groups?.name)),
-  );
-
-const styleProblems = (path, text) => {
+const styleProblems = (path: string, text: string): Finding[] => {
   if (path.startsWith(uiDirectory + sep)) {
     return [];
   }
-  return findInLines(text, reasons.style, (line) => styleAttribute.test(line));
+  return findInLines(text, reasons.style, (line): boolean => styleAttribute.test(line));
 };
 
-const tsxProblems = (path, text, palette) => [
+const tsxProblems = (path: string, text: string, palette: Palette): Finding[] => [
   ...styleProblems(path, text),
   ...paletteProblems(text, palette),
 ];
 
-const problemsFor = async (path, palette) => {
-  const text = await readFile(path, "utf8");
+const findingsFor = (path: string, text: string, palette: Palette): Finding[] => {
   if (path.endsWith(".gen.css") || path.endsWith(".gen.ts")) {
     return [];
   }
   if (path.endsWith(".css")) {
-    return cssProblems(text, palette).map(({ line, number, reason }) => ({
-      line,
-      number,
-      reason,
-      path,
-    }));
+    return cssProblems(text, palette);
   }
   if (path.endsWith(".tsx")) {
-    return tsxProblems(path, text, palette).map(({ line, number, reason }) => ({
-      line,
-      number,
-      reason,
-      path,
-    }));
+    return tsxProblems(path, text, palette);
   }
   return [];
 };
 
-const main = async () => {
+const problemsFor = async (path: string, palette: Palette): Promise<Problem[]> => {
+  const text = await readFile(path, "utf8");
+  return findingsFor(path, text, palette).map(
+    ({ line, number, reason }): Problem => ({ line, number, reason, path }),
+  );
+};
+
+const main = async (): Promise<void> => {
   const palette = await paletteNames();
   const files = await listFiles(presentation);
-  const problems = (await Promise.all(files.map((path) => problemsFor(path, palette)))).flat();
+  const problems = (
+    await Promise.all(files.map((path): Promise<Problem[]> => problemsFor(path, palette)))
+  ).flat();
   if (problems.length > 0) {
     const lines = problems.map(
-      (problem) =>
+      (problem): string =>
         `${relative(root, problem.path)}:${problem.number}: ${problem.reason}\n  ${problem.line.trim()}`,
     );
     throw new Error(`Raw design values found:\n${lines.join("\n")}`);
@@ -124,7 +146,14 @@ const main = async () => {
   process.stdout.write("No raw design values in presentation.\n");
 };
 
-main().catch((error) => {
-  process.stderr.write(`${String(error.message ?? error)}\n`);
+const messageOf = (error: unknown): string => {
+  if (error instanceof Error) {
+    return error.message;
+  }
+  return String(error);
+};
+
+main().catch((error: unknown): void => {
+  process.stderr.write(`${messageOf(error)}\n`);
   process.exitCode = 1;
 });

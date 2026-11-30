@@ -24,6 +24,7 @@ D-14（[ADR](adr/d-14.md)）に従う。
 | `frontend/src/presentation/ui/tokens/tokens.json` | デザインの値の正本。`generate:tokens` が CSS と型を生成し、`lint:design` が検査する |
 | `biome.jsonc` | 全ルールの有効化。子の `biome.jsonc` は実行環境の違いだけを扱う |
 | `.dependency-cruiser.json` | Frontend と E2E の依存方向 |
+| `scripts/tsconfig.json` | 開発用スクリプト（`.mts`）の型検査。ビルドせず Node の型除去で実行するため、`erasableSyntaxOnly` で変換が要る構文を禁じる |
 | `backend/golangci.yml` | Go の全リンターと DDD の import 制約 |
 | `.github/workflows/` | Discord への通知、Claude Code、資料の索引の検査 |
 
