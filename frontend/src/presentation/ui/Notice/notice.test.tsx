@@ -24,7 +24,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-describe("Notice", () => {
+describe("Notice の取り消し", () => {
   it("元に戻すは決まった秒数だけ出る", () => {
     render(
       <Notice
@@ -35,6 +35,18 @@ describe("Notice", () => {
     );
     expect(screen.getByRole("button", { name: undoName })).toBeDefined();
     advance(windowSeconds);
+    expect(screen.queryByRole("button", { name: undoName })).toBeNull();
+  });
+
+  it("タイマーの実行が遅れても締切を過ぎたら元に戻せない", () => {
+    const onUndo = vi.fn();
+    render(
+      <Notice title="停止しました" tone="success" undo={{ onUndo, seconds: windowSeconds }} />,
+    );
+    const button = screen.getByRole("button", { name: undoName });
+    vi.setSystemTime(Date.now() + windowSeconds * tick);
+    act(() => button.click());
+    expect(onUndo).not.toHaveBeenCalled();
     expect(screen.queryByRole("button", { name: undoName })).toBeNull();
   });
 
@@ -61,7 +73,9 @@ describe("Notice", () => {
     rerender(<Notice title="db-01 を停止しました" tone="success" undo={{ onUndo: vi.fn() }} />);
     expect(screen.getByText("あと 10 秒")).toBeDefined();
   });
+});
 
+describe("Notice の表示", () => {
   it("失敗は alert として読み上げる", () => {
     render(<Notice title="作成できませんでした" tone="error" />);
     expect(screen.getByRole("alert").textContent).toContain("作成できませんでした");
@@ -78,7 +92,7 @@ describe("Notice", () => {
 });
 
 describe("通知の読み上げ", () => {
-  it("通知を出す前に作った読み上げ領域に、タイトルと取り消し操作を伝える", () => {
+  it("通知を出す前に作った読み上げ領域に、タイトルと取り消し操作を伝える", async () => {
     const { rerender } = render(<StatusAnnouncements>{undefined}</StatusAnnouncements>);
     const status = screen.getByRole("status");
     expect(status.textContent).toBe("");
@@ -87,9 +101,23 @@ describe("通知の読み上げ", () => {
         <Notice title="停止しました" tone="success" undo={{ onUndo: vi.fn() }} />
       </StatusAnnouncements>,
     );
+    await act(() => Promise.resolve());
     expect(screen.getByRole("status")).toBe(status);
     expect(status.textContent).toBe("停止しました。元に戻すボタンを使えます。");
     advance(1);
     expect(status.textContent).toBe("停止しました。元に戻すボタンを使えます。");
+  });
+
+  it("同時に表示した通知の内容をすべて読み上げ領域に反映する", async () => {
+    render(
+      <StatusAnnouncements>
+        <Notice title="停止しました" tone="success" undo={{ onUndo: vi.fn() }} />
+        <Notice title="貸出の期限まであと 3 日です" tone="warn" />
+      </StatusAnnouncements>,
+    );
+    await act(() => Promise.resolve());
+    expect(screen.getByRole("status").textContent).toBe(
+      "停止しました。元に戻すボタンを使えます。 貸出の期限まであと 3 日です",
+    );
   });
 });

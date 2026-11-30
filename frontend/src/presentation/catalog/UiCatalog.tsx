@@ -225,12 +225,16 @@ const Choices = (): ReactElement => {
 };
 
 const Notices = (): ReactElement => {
-  const [title, setTitle] = useState<string>(sample.stopped);
-  const undo = (): void => setTitle(sample.cancelDone);
+  const [hasUndone, setUndone] = useState(false);
+  const undo = (): void => setUndone(true);
+  let stoppedNotice = <Notice title={sample.stopped} tone="success" undo={{ onUndo: undo }} />;
+  if (hasUndone) {
+    stoppedNotice = <Notice title={sample.cancelDone} tone="success" />;
+  }
   return (
     <Section title="Notice">
       <Stack>
-        <Notice title={title} tone="success" undo={{ onUndo: undo }} />
+        {stoppedNotice}
         <Notice title="作成できませんでした" tone="error">
           {sample.noCapacity}
         </Notice>

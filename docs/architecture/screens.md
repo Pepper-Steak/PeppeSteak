@@ -150,8 +150,8 @@ flowchart LR
   - `fetch: ok` / `unknown`: 状態を取得できないときは「不明」と最終取得時刻。
   - `ssh: recent` / `never`: 最後の SSH 接続の時刻。
   - `lending: paused`: 起動・停止を押せない理由を帯で出す。
-- 操作: 停止はすぐ実行して「元に戻す」。削除は確認（消えるもの・残るもの）。停止するときは影響する公開を示す。
-- API: `getInstance`、`getInstanceConnection`、`startInstance`、`stopInstance`、`deleteInstance`、`listEndpoints`。鍵の照会のオン・オフ（D-81）は `updateInstance`。
+- 操作: 停止はすぐ依頼し、停止の Operation が `succeeded` になるまで進行状態を示す。停止の完了を確認したら10秒間「元に戻す」を出し、押したら新しい `Idempotency-Key` で起動を依頼する。停止するときは影響する公開を示す。削除は確認（消えるもの・残るもの）。
+- API: `getInstance`、`getInstanceConnection`、`startInstance`、`stopInstance`、`getOperation`、`deleteInstance`、`listEndpoints`。鍵の照会のオン・オフ（D-81）は `updateInstance`。
 - API なし: 最後の SSH 接続の時刻。
 - 未決: ホスト鍵不明のときに接続してよいか（#32）。
 
@@ -162,8 +162,8 @@ flowchart LR
   - 登録の段階（名前の登録中 → 経路設定中 → 証明書の準備中 → 利用可能）。公開したばかりの名前は最大 5 分つながらないことがあると添える（D-84）。
   - 一覧の4状態。
   - `lending: paused`。
-- 操作: 解除はすぐ実行して「元に戻す」（保留中の名前で登録し直す）。ポートは番号を入力する。
-- API: `listEndpoints`、`createEndpoint`、`getEndpoint`、`deleteEndpoint`、`listPublicNames`。
+- 操作: 解除はすぐ依頼し、解除の完了と公開名が保留中であることを確認して「元に戻す」を出す。押したら同じ名前・対象 VM・ポートで登録し直す。ポートは番号を入力する。
+- API: `listEndpoints`、`createEndpoint`、`getEndpoint`、`deleteEndpoint`、`getOperation`、`listPublicNames`。
 
 ### 接続の鍵
 
@@ -225,7 +225,10 @@ flowchart LR
 - 目的: 借り手を登録して招待リンクを発行し、上限と期限を決めて貸し出す。
 - 操作: 使いみちのひな型（授業の課題用・研究用・自分で決める）を選ぶと、期限と上限が入る。メールアドレスは聞かず、誰に渡すかのメモを書く。登録後にリンクとコピーボタン、失効の日時（72 時間）を出す。
 - 状態: `draft: none` / `leaving` / `restored`。
-- API: `adminCreateUserInvitation` で利用者を登録してリンクを受け取り、続けて `adminCreateLending` で貸し出す（2 回の呼び出しを1つの操作に見せる）。
+- API: `adminCreateUserInvitation` で利用者を登録してリンクを受け取り、続けて返された `user.id` を使って `adminCreateLending` を呼ぶ。最初の送信は1つの操作に見せる。
+- 貸出を作れなかった場合は、招待が発行済みであることと失敗理由を示す。同じ画面では借り手 ID・招待情報・入力を保持し、期限や上限を直して貸出作成だけを再試行できる。貸出作成の応答が確認できなかった場合は、`adminListLendings` でその借り手の貸出を確認してから再試行する。
+- 画面を離れた後は、`adminListUsers` と `adminListLendings` から登録済みの個人の借り手と貸出の有無を確認し、対象を選んで貸出作成から再開する。招待発行の応答が確認できなかった場合も、利用者の一覧を確認してから次の操作を選ぶ。
+- 招待トークンは表示中の画面のメモリに保持する。リンクを失い、外部 ID がまだ紐付いていない利用者には、対象を確認して `adminCreateUserInvitationForExistingUser` で新しいリンクを発行する。以前のリンクは失効または使用済みになるまで有効な場合があることを示す。
 - 未決: ひな型の中身は仮。
 
 ### 提供ホスト

@@ -145,7 +145,6 @@
 
     .ps-nav__list {
       flex-direction: row;
-      order: 3;
       inline-size: 100%;
       overflow-x: auto;
     }

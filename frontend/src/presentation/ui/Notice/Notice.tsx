@@ -6,15 +6,26 @@ const defaultUndoSeconds = 10;
 const defaultUndoLabel = "元に戻す";
 const tickMilliseconds = 1000;
 
-const useCountdown = (seconds: number): number => {
-  const [left, setLeft] = useState(seconds);
+const remainingSeconds = (deadline: number): number =>
+  Math.max(0, Math.ceil((deadline - Date.now()) / tickMilliseconds));
+
+const useCountdown = (deadline: number, isActive: boolean): number => {
+  const [left, setLeft] = useState(() => remainingSeconds(deadline));
   useEffect(() => {
-    if (left <= 0) {
+    if (!isActive) {
       return;
     }
-    const timer = setTimeout(() => setLeft(left - 1), tickMilliseconds);
-    return (): void => clearTimeout(timer);
-  }, [left]);
+    const update = (): void => {
+      const remaining = remainingSeconds(deadline);
+      setLeft(remaining);
+      if (remaining === 0) {
+        clearInterval(timer);
+      }
+    };
+    const timer = setInterval(update, tickMilliseconds);
+    update();
+    return (): void => clearInterval(timer);
+  }, [deadline, isActive]);
   return left;
 };
 
@@ -23,14 +34,19 @@ const hasContent = (node: ReactNode): boolean =>
 
 /** 押すか時間が切れると消える。残りの秒数は毎秒変わるので、読み上げには出さない。 */
 const Undo = ({ undo }: { readonly undo: NoticeUndo }): ReactElement | undefined => {
-  const left = useCountdown(undo.seconds ?? defaultUndoSeconds);
+  const [deadline] = useState(
+    () => Date.now() + (undo.seconds ?? defaultUndoSeconds) * tickMilliseconds,
+  );
   const [used, setUsed] = useState(false);
+  const left = useCountdown(deadline, !used);
   if (used || left <= 0) {
     return undefined;
   }
   const handleUndo = (): void => {
     setUsed(true);
-    undo.onUndo();
+    if (Date.now() < deadline) {
+      undo.onUndo();
+    }
   };
   return (
     <>

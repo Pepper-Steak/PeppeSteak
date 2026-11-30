@@ -17,6 +17,13 @@ const renderCatalog = (): HTMLElement =>
   ).container;
 
 describe("UiCatalog", () => {
+  it("停止を取り消したら完了通知から元に戻すボタンが消える", async () => {
+    renderCatalog();
+    await userEvent.click(screen.getByRole("button", { name: "元に戻す" }));
+    expect(screen.getByText("停止をやめました")).toBeDefined();
+    expect(screen.queryByRole("button", { name: "元に戻す" })).toBeNull();
+  });
+
   it("すべての部品を並べた状態で、ARIA の誤りがない", async () => {
     const container = renderCatalog();
     expect(await a11yViolations(container)).toStrictEqual([]);
