@@ -134,6 +134,7 @@ linters:
     exhaustive:
       check:
         - switch
+        # 0.15.0 で map から改名された。2.15.0 の config verify は map を拒否する。
         - mapliteral
     cyclop:
       max-complexity: 15
@@ -144,6 +145,7 @@ linters:
       enable-all: true
       settings:
         hugeParam:
+          # 不変の集約・Value Object は値渡しにする。
           sizeThreshold: 128
     govet:
       enable-all: true
@@ -215,6 +217,7 @@ linters:
         - set-status
   exclusions:
     rules:
+      # 表形式のテストは長く、同じ文字列を繰り返す。
       - path: _test\.go
         linters:
           - cyclop
@@ -225,6 +228,8 @@ linters:
         linters:
           - revive
         text: "^(cognitive-complexity|cyclomatic|function-length):"
+    # 標準ヘッダー（Code generated ... DO NOT EDIT.）を持つ生成ファイルだけを外す。
+    # 生成スクリプトの出力には標準ヘッダーを付ける。手書きの Ent schema は検査する。
     generated: strict
 
 formatters:

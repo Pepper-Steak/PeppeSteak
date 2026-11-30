@@ -24,7 +24,7 @@ SWC の native cache でアクセス権のエラーが出る Windows 環境で�
 $env:SWC_NATIVE_BINDING_CACHE = Join-Path $env:USERPROFILE '.peppesteak-swc-cache'
 ```
 
-設定の役割とバージョンの根拠は [開発ツール](tooling.md)を参照する。
+設定ファイルの役割は [開発ツール](tooling.md)を参照する。
 
 ## 初回の確認
 

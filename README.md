@@ -29,7 +29,7 @@ DNS は Route 53 で完結させ、公開・解除では Worker が公開名の 
 | [画面の見本](docs/design/README.md) | モックとデザインシステムの写し、読み方、画面とファイルの対応 |
 | [チーム開発の進め方](docs/development-plan.md) | 担当領域、段階的な実装、統合・検証の方針 |
 | [DDD と依存関係](docs/architecture/ddd.md) | コンテキスト、集約、層の依存方向、非同期処理 |
-| [開発ツール](docs/tooling.md) | 設定の役割、固定バージョン、lint・型検査・ビルド |
+| [開発ツール](docs/tooling.md) | lint の方針、設定ファイルの役割、コマンド |
 | [セットアップ](docs/setup.md) | ローカル開発環境の準備と最初の確認 |
 
 PRD とアーキテクチャ全体から読む。決定は ADR、未決事項はリンク先の GitHub Issue で確認する。

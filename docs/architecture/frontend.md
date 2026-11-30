@@ -37,7 +37,7 @@ UI は React と Vite で作る（[ADR](../adr/2026-11-20-frontend-react-vite.md
 
 - React と Vite で、TSX を使った静的な SPA にする。`/console/` 以下を履歴で切り替え、Go の Backend は `/console/` 以下の未知のパスに `index.html` を返す。
 - ビルド結果は Backend のバイナリに埋め込む（D-52）。開発中は Vite の開発サーバーから `/api/v1` を Backend へ転送する。Backend の `Origin` の照合（[管理 UI 向け API](api.md)）は、開発用のオリジンを設定で許す。
-- 主な依存。版は導入時に公式の最新安定版を確かめて固定し、[開発ツール](../tooling.md) を更新する。導入済みの版は `frontend/package.json` を正とする。
+- 主な依存。版は導入時に公式の最新安定版を確かめて固定する。導入済みの版は `frontend/package.json` を正とする。
   - React、React DOM、React Router（library mode）
   - TanStack Query（取得と polling、再取得）
   - openapi-fetch（`schema.gen.ts` の型を使う HTTP クライアント）
