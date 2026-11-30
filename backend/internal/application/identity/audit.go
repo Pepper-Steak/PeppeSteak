@@ -36,6 +36,7 @@ func NewAuditService(recorder AuditRecorder, logger *slog.Logger) *AuditService 
 // The caller's event is not modified.
 func (s *AuditService) Record(ctx context.Context, original *AuditEvent) {
 	event := *original
+
 	event.Target = TruncateAuditTarget(event.Target)
 	if event.Result == "success" && event.Reason == "" {
 		event.Reason = "normal"
