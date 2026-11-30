@@ -88,8 +88,8 @@ interface TipVisibility {
 }
 
 const useTipVisibility = (anchor: HTMLElement | undefined): TipVisibility => {
-  const [isHovered, setHovered] = useState(false);
-  const [isActivated, setActivated] = useState(false);
+  const [isHovered, setHovered] = useState<boolean>(false);
+  const [isActivated, setActivated] = useState<boolean>(false);
   const isOpen = isHovered || isActivated;
   const activate = (): void => setActivated(true);
   const deactivate = (): void => setActivated(false);

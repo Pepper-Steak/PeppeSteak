@@ -118,6 +118,9 @@ presentation/<コンテキスト>/<画面>/
 - 画面は Testing Library で、[画面ごとの仕様](screens.md) の状態（`設定名: 値`）ごとに、プレゼンテーショナル部品へ props を渡して表示を確かめる。これを受け入れ確認の項目にする。
 - コンテナは MSW で、API の応答（成功・`code` ごとの失敗・202 と polling）から正しい状態の表示になることと、操作が正しいユースケースを呼ぶことを確かめる。状態の網羅はプレゼンテーショナル部品のテストで行い、コンテナでは繰り返さない。
 - 利用の流れは既存の Playwright の E2E で確かめる。最初は SSH 鍵の登録から削除まで（Backend 実装済み）。
+- テストは `describe` の中に書き、`beforeEach` などの共通の前後処理を使わない（`useTopLevelDescribe`・`noTestHooks`）。描画の後片付けは、Vitest の `globals` があるときに Testing Library が自分で登録する。偽の時計は、使うテストの中で `fakeTimersDuringTest()`（`presentation/ui/testing/`）を呼ぶ。
+- `describe` の題名は日本語の文で書く。部品名の文字列は `useDescribeFunctionTitle` が関数を渡すよう求め、関数を渡すと `useValidTestTitle` が誤りとし、英字の大文字で始めると `useLowercaseTestTitle` が誤りとする。
+- モックの呼び出しは `toHaveBeenCalledExactlyOnceWith(…)` などで、回数と引数を一緒に確かめる（`useCalledWith`）。
 
 ### 進め方
 

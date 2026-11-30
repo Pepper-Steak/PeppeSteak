@@ -62,7 +62,7 @@ export const isForkPullRequest = async (
   return data.head.repo?.fork === true;
 };
 
-export const subjectOf = (issue: CommentedIssue): string => {
+export const subjectOf = (issue: CommentedIssue): "Issue" | "プルリク" => {
   if (issue.pull_request === undefined) {
     return "Issue";
   }

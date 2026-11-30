@@ -79,4 +79,7 @@ pnpm run lint:design       # 生成物が最新か、コントラスト、値の
 - JSX の属性に関数を直接書かない（`noJsxPropsBind`）。部品の中で `const handleClick = …` を作って渡す。
 - 書き出し（`export`）はファイルの最後にまとめる（`useExportsLast`）。部品のファイルからは部品と型だけを書き出す。
 - 省略できる属性は `?: T | undefined` にする（`exactOptionalPropertyTypes`）。
-- 日本語の文字列が「秘密情報」と誤検知されないよう、`src/presentation` では `noSecrets` のしきい値を上げている（ルートの `biome.json`）。
+- 日本語の文字列が「秘密情報」と誤検知されないよう、`src/presentation` では `noSecrets` のしきい値を上げている（ルートの `biome.jsonc`）。
+- 真偽値の state は `useState<boolean>(false)` と型を書く（`useStrictBooleanExpressions`）。Biome は `useState` の型引数を推論できず、書かないと型が定まらない値として扱う。
+- `useRef` の変数は `…Ref`、`useId` の変数は `…Id` で終わる名前にする（`useReactNamingConvention`）。
+- `ps-visually-hidden` など `base/base.css` のクラスを使う部品は、`base/base.css` を読み込む（`noUndeclaredClasses`）。ただし `StatusAnnouncements` は読み込まない。`App.tsx` が `tokens.gen.css` より先に読み込むため、ここで読み込むとカスケードレイヤーの順序（`tokens.gen.css` の先頭の宣言）が変わる。

@@ -1,15 +1,13 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { RouteErrorContainer } from "./RouteErrorContainer.tsx";
-
-afterEach(cleanup);
 
 const broken = (): never => {
   throw new Error("壊れた画面");
 };
 
-describe("RouteErrorContainer", () => {
+describe("エラー画面への切り替え", () => {
   it("画面の読み込みで例外が起きると、エラーの表示に切り替え、開発サーバーでは原因を渡す", async () => {
     const silence = vi.spyOn(console, "error").mockImplementation(vi.fn());
     render(

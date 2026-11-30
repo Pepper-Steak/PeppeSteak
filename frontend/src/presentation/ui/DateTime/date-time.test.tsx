@@ -1,18 +1,14 @@
-import { act, cleanup, render, renderHook, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { act, render, renderHook, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import { fakeTimersDuringTest } from "../testing/fake-timers.ts";
 import { DateTime } from "./DateTime.tsx";
 import { relativeTimeText } from "./relativeTimeText.ts";
 import { useNow } from "./useNow.ts";
 
-afterEach(() => {
-  cleanup();
-  vi.useRealTimers();
-});
-
 const now = new Date("2026-11-23T09:00");
 const minute = 60_000;
 
-describe("relativeTimeText", () => {
+describe("相対時間の文言", () => {
   it.each([
     [new Date("2026-11-23T08:50"), "10 分前"],
     [new Date("2026-11-23T06:00"), "3 時間前"],
@@ -28,7 +24,7 @@ describe("relativeTimeText", () => {
   });
 });
 
-describe("DateTime", () => {
+describe("日時の表示", () => {
   it("年から書き、相対時間を添える", () => {
     const value = new Date("2026-11-23T08:50");
     render(<DateTime now={now} value={value} />);
@@ -57,9 +53,9 @@ describe("DateTime", () => {
   });
 });
 
-describe("useNow", () => {
+describe("現在時刻の読み直し", () => {
   it("時計の関数が変わっても更新時刻を延ばさず、最新の関数を使う", () => {
-    vi.useFakeTimers();
+    fakeTimersDuringTest();
     const second = 1000;
     const later = new Date(now.getTime() + minute);
     const { result, rerender } = renderHook(({ time }) => useNow(() => time), {
@@ -73,7 +69,7 @@ describe("useNow", () => {
   });
 
   it("決まった間隔ごとに、時計から現在時刻を読み直す", () => {
-    vi.useFakeTimers();
+    fakeTimersDuringTest();
     let current = now;
     const clock = (): Date => current;
     const { result } = renderHook(() => useNow(clock));

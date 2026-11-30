@@ -1,11 +1,9 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { a11yViolations } from "../ui/testing/a11y.ts";
 import { UiCatalog } from "./UiCatalog.tsx";
-
-afterEach(cleanup);
 
 const renderCatalog = (): HTMLElement =>
   render(
@@ -16,7 +14,7 @@ const renderCatalog = (): HTMLElement =>
     />,
   ).container;
 
-describe("UiCatalog", () => {
+describe("部品の見本", () => {
   it("停止を取り消したら完了通知から元に戻すボタンが消える", async () => {
     renderCatalog();
     await userEvent.click(screen.getByRole("button", { name: "元に戻す" }));

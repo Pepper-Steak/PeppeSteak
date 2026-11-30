@@ -37,7 +37,7 @@ const Undo = ({ undo }: { readonly undo: NoticeUndo }): ReactElement | undefined
   const [deadline] = useState(
     () => Date.now() + (undo.seconds ?? defaultUndoSeconds) * tickMilliseconds,
   );
-  const [used, setUsed] = useState(false);
+  const [used, setUsed] = useState<boolean>(false);
   const left = useCountdown(deadline, !used);
   if (used || left <= 0) {
     return undefined;

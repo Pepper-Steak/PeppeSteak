@@ -2,6 +2,7 @@ import type { LucideIcon } from "lucide-react";
 import { type ChangeEvent, type ReactElement, type ReactNode, useId } from "react";
 import { NavLink } from "react-router";
 import { Icon } from "../Icon/Icon.tsx";
+import "../base/base.css";
 import "./AppShell.css";
 
 const minimumOwners = 2;

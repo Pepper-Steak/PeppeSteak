@@ -52,11 +52,11 @@ const paletteNames = async () => {
   );
 };
 
-const findInLines = (text, reason, test) =>
+const findInLines = (text, reason, matches) =>
   text
     .split("\n")
     .map((line, index) => ({ line, number: index + 1, reason }))
-    .filter(({ line }) => test(line));
+    .filter(({ line }) => matches(line));
 
 const cssProblems = (text, palette) => {
   const withoutComments = text.replace(commentPattern, (comment) => comment.replace(/[^\n]/gu, ""));

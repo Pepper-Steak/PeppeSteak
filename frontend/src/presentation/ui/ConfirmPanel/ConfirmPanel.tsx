@@ -89,7 +89,7 @@ export const ConfirmPanel = ({
   headingLevel = 3,
 }: ConfirmPanelProps): ReactElement => {
   const titleId = useId();
-  const panel = useRef<HTMLElement>(null);
+  const panelRef = useRef<HTMLElement>(null);
   const [typed, handleType] = useTypedName(requireName);
   const isLocked = requireName !== undefined && typed.trim() !== requireName;
   const Heading = headingTag[headingLevel];
@@ -98,9 +98,9 @@ export const ConfirmPanel = ({
       onCancel();
     }
   };
-  usePanelFocus(panel, cancel);
+  usePanelFocus(panelRef, cancel);
   return (
-    <section aria-labelledby={titleId} className="ps-confirm" ref={panel} tabIndex={-1}>
+    <section aria-labelledby={titleId} className="ps-confirm" ref={panelRef} tabIndex={-1}>
       <Heading className="ps-confirm__title" id={titleId}>
         {title}
       </Heading>

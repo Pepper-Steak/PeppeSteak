@@ -1,5 +1,6 @@
 // biome-ignore-all lint/a11y/noRedundantRoles: 720px 以下で display を変えると Safari が表の役割を捨てるため、役割を明示して表として読ませる。
 import type { ReactElement, ReactNode } from "react";
+import "../base/base.css";
 import "./DataTable.css";
 
 export interface DataColumn<Row> {

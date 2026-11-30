@@ -1,17 +1,15 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { a11yViolations } from "../testing/a11y.ts";
 import { ChoiceGroup } from "./ChoiceGroup.tsx";
-
-afterEach(cleanup);
 
 const choices = [
   { badge: "おすすめ", body: "Web サイトや API を動かす。", title: "Web サービス", value: "web" },
   { body: "ビルドやテストを走らせる。", title: "作業用", value: "work" },
 ] as const;
 
-describe("ChoiceGroup", () => {
+describe("用途から選ぶカード", () => {
   it("1つだけ選べるラジオボタンとして読ませ、用途の説明をつなぐ", async () => {
     const { container } = render(
       <ChoiceGroup choices={choices} legend="何に使いますか" onChange={vi.fn()} value="web" />,

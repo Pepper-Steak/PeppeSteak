@@ -1,13 +1,11 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { Switch } from "./Switch.tsx";
-
-afterEach(cleanup);
 
 const labelPattern = /鍵の照会/u;
 
-describe("Switch", () => {
+describe("オン・オフの切り替え", () => {
   it("押すと反対の状態を渡す", async () => {
     const onChange = vi.fn();
     render(<Switch checked={false} label="鍵の照会" onChange={onChange} />);

@@ -1,5 +1,6 @@
-import { act, cleanup, render, screen } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import { fakeTimersDuringTest } from "../testing/fake-timers.ts";
 import { Notice } from "./Notice.tsx";
 import { StatusAnnouncements } from "./StatusAnnouncements.tsx";
 
@@ -15,17 +16,9 @@ const advance = (seconds: number): void => {
   }
 };
 
-beforeEach(() => {
-  vi.useFakeTimers();
-});
-
-afterEach(() => {
-  cleanup();
-  vi.useRealTimers();
-});
-
-describe("Notice の取り消し", () => {
+describe("通知を取り消せる期限", () => {
   it("元に戻すは決まった秒数だけ出る", () => {
+    fakeTimersDuringTest();
     render(
       <Notice
         title="停止しました"
@@ -39,6 +32,7 @@ describe("Notice の取り消し", () => {
   });
 
   it("タイマーの実行が遅れても締切を過ぎたら元に戻せない", () => {
+    fakeTimersDuringTest();
     const onUndo = vi.fn();
     render(
       <Notice title="停止しました" tone="success" undo={{ onUndo, seconds: windowSeconds }} />,
@@ -50,22 +44,8 @@ describe("Notice の取り消し", () => {
     expect(screen.queryByRole("button", { name: undoName })).toBeNull();
   });
 
-  it("残りの秒数は毎秒変わるので、読み上げの対象にしない", () => {
-    render(<Notice title="停止しました" tone="success" undo={{ onUndo: vi.fn() }} />);
-    expect(screen.getByText("あと 10 秒").getAttribute("aria-hidden")).toBe("true");
-  });
-
-  it("元に戻すは一度押すと消え、二度は呼ばない", () => {
-    const onUndo = vi.fn();
-    render(<Notice title="停止しました" tone="success" undo={{ onUndo }} />);
-    act(() => {
-      screen.getByRole("button", { name: undoName }).click();
-    });
-    expect(onUndo).toHaveBeenCalledOnce();
-    expect(screen.queryByRole("button", { name: undoName })).toBeNull();
-  });
-
   it("別の操作の通知に変わると、秒数を数え直す", () => {
+    fakeTimersDuringTest();
     const { rerender } = render(
       <Notice title="web-01 を停止しました" tone="success" undo={{ onUndo: vi.fn() }} />,
     );
@@ -75,13 +55,34 @@ describe("Notice の取り消し", () => {
   });
 });
 
-describe("Notice の表示", () => {
+describe("通知の取り消しの操作", () => {
+  it("残りの秒数は毎秒変わるので、読み上げの対象にしない", () => {
+    fakeTimersDuringTest();
+    render(<Notice title="停止しました" tone="success" undo={{ onUndo: vi.fn() }} />);
+    expect(screen.getByText("あと 10 秒").getAttribute("aria-hidden")).toBe("true");
+  });
+
+  it("元に戻すは一度押すと消え、二度は呼ばない", () => {
+    fakeTimersDuringTest();
+    const onUndo = vi.fn();
+    render(<Notice title="停止しました" tone="success" undo={{ onUndo }} />);
+    act(() => {
+      screen.getByRole("button", { name: undoName }).click();
+    });
+    expect(onUndo).toHaveBeenCalledExactlyOnceWith();
+    expect(screen.queryByRole("button", { name: undoName })).toBeNull();
+  });
+});
+
+describe("通知の表示", () => {
   it("失敗は alert として読み上げる", () => {
+    fakeTimersDuringTest();
     render(<Notice title="作成できませんでした" tone="error" />);
     expect(screen.getByRole("alert").textContent).toContain("作成できませんでした");
   });
 
   it("本文が空なら、本文の段落を出さない", () => {
+    fakeTimersDuringTest();
     const { container } = render(
       <Notice title="公開まで最大 5 分かかります" tone="note">
         {undefined}
@@ -93,6 +94,7 @@ describe("Notice の表示", () => {
 
 describe("通知の読み上げ", () => {
   it("通知を出す前に作った読み上げ領域に、タイトルと取り消し操作を伝える", async () => {
+    fakeTimersDuringTest();
     const { rerender } = render(<StatusAnnouncements>{undefined}</StatusAnnouncements>);
     const status = screen.getByRole("status");
     expect(status.textContent).toBe("");
@@ -109,6 +111,7 @@ describe("通知の読み上げ", () => {
   });
 
   it("同時に表示した通知の内容をすべて読み上げ領域に反映する", async () => {
+    fakeTimersDuringTest();
     render(
       <StatusAnnouncements>
         <Notice title="停止しました" tone="success" undo={{ onUndo: vi.fn() }} />
