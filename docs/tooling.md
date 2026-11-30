@@ -179,18 +179,19 @@ Go の雛形に振る舞いのテストはなく、`go test` はビルド可能�
 
 ## Claude Code の GitHub Actions
 
-Claude GitHub App をリポジトリに入れ、2つの workflow から Claude Code を動かす。
+Claude GitHub App をリポジトリに入れ、2つの workflow から Claude Code を動かす。どちらも App（`claude[bot]`）として GitHub を操作し、コメント・ブランチ・コミットを作れる。
 
 - 認証には Claude のサブスクリプションの利用枠を使う。`claude setup-token` で作ったトークンを、リポジトリの Actions の秘密情報 `CLAUDE_CODE_OAUTH_TOKEN` に登録する。トークンは1年で切れる。
 - どちらの workflow も、起動した人ではなくトークンを作った人の利用枠を使う。その人の Claude・Claude Code の利用と枠を共有する。Max・Ultra・Team プランに付く月額の API クレジットは GitHub Action の実行には使えない（[公式のヘルプ](https://support.claude.com/en/articles/17154008-monthly-api-credits-for-max-and-team-plans)）。
+- App の認証は、workflow ファイルが既定ブランチの版と一致しないと実行を止める。workflow を変えるプルリクの中では、マージするまでその workflow は動かない。止まった実行のチェックは成功と表示される。
 
 ### プルリクの自動レビュー
 
 `.github/workflows/claude-code-review.yml` が、プルリクを開いたとき・push したとき・下書きを解除したとき・開き直したときに、Claude Code でレビューする。下書きと fork からのプルリクはレビューしない。
 
-- auto モード（`--permission-mode auto`）で動かし、ツールの可否は安全性の判定に任せる。push は `GITHUB_TOKEN` の権限（`contents: read`）でできない。
+- auto モード（`--permission-mode auto`）で動かし、ツールの可否は安全性の判定に任せる。App のトークンは push もできるため、push を止めるのも判定に任せている。
 - `--allowedTools` には inline コメントの MCP だけを書く。action はこの MCP を、`--allowedTools` に名前があるときだけ起動する。
-- 投稿は Claude GitHub App ではなく `GITHUB_TOKEN` で行い、`github-actions[bot]` の名前で付く。このトークンのイベントは workflow を起動しないため、レビューは Discord に通知されない。
+- 差分へのコメントは1件ずつ付き、GitHub はそのたびにレビューの送信を送る。Discord には、レビューの送信ごとではなく、実行が終わったときに `discord_notifications.yml` が、その実行で `claude[bot]` が付けた差分へのコメントを1件にまとめて通知する。行に結び付かない指摘のコメントは、ほかのコメントと同じく通知する。
 - 同じプルリクのレビューは1件ずつ実行する。push のたびにレビューする。prompt で、これまでの指摘を読んで同じ指摘を繰り返さないよう指示している。
 - 観点と書き方は workflow の `prompt` に書く。観点の正本は `AGENTS.md` と [レビューの観点](lead-guide.md#8-レビューの観点) で、prompt はそれらを読ませる。
 
@@ -198,6 +199,4 @@ Claude GitHub App をリポジトリに入れ、2つの workflow から Claude C
 
 `.github/workflows/claude.yml` は、Issue・プルリクのコメント、差分へのコメント、レビュー、Issue の本文・タイトルに `@claude` があると動く。起動できるのは、リポジトリに書き込み権限のある利用者だけ。
 
-- Claude GitHub App として動き、コメント・ブランチ・コミットを作れる。
-- 返信は `claude[bot]` のコメントになり、ほかのコメントと同じく Discord に通知される。
-- App の認証は、workflow ファイルが既定ブランチの版と一致しないと実行を止める。`claude.yml` を変えるプルリクの中では、マージするまで `@claude` は動かない。
+- 返信は `claude[bot]` のコメントになり、ほかのコメントと同じく Discord に通知される。この実行で付いた差分へのコメントは通知しない。

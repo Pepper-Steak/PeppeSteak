@@ -18,6 +18,11 @@ export const loginOf = (account: Account | null | undefined): string =>
 
 export const isCopilot = (login: string): boolean => COPILOT_LOGINS.has(login.toLowerCase());
 
+/** Claude GitHub App として投稿したときの login。 */
+export const CLAUDE_LOGIN = "claude[bot]";
+
+export const isClaude = (login: string): boolean => login.toLowerCase() === CLAUDE_LOGIN;
+
 /** 重複と空文字を除き、最初に現れた順を保つ。 */
 export const unique = (values: readonly string[]): string[] =>
   [...new Set(values)].filter((value): boolean => value !== "");

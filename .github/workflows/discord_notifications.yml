@@ -10,6 +10,10 @@ on:
     types: [created]
   issues:
     types: [opened, assigned]
+  # Claude のレビューは差分へのコメントを1件ずつ付けるため、レビューの実行が終わったときにまとめて通知する。
+  workflow_run:
+    workflows: [Claude Code Review]
+    types: [completed]
 
 permissions:
   contents: read

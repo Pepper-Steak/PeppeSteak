@@ -1,8 +1,7 @@
 name: Claude Code Review
 
-# プルリクを Claude Code がレビューし、差分の行とプルリクにコメントする。
-# 投稿は Claude GitHub App ではなく GITHUB_TOKEN で行う。このトークンが起こすイベントは
-# workflow を起動しないため、差分へのコメントごとに Discord へ通知されることがない。
+# プルリクを Claude Code がレビューし、Claude GitHub App（claude[bot]）として差分の行とプルリクにコメントする。
+# 差分へのコメントは1件ずつ付くため、Discord には discord_notifications.yml が実行の終わりにまとめて通知する。
 on:
   pull_request:
     types: [opened, synchronize, ready_for_review, reopened]
@@ -19,10 +18,12 @@ jobs:
     if: github.event.pull_request.draft == false && github.event.pull_request.head.repo.fork != true
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    # Claude は App のトークンで GitHub を操作する。GITHUB_TOKEN は checkout と、App のトークンとの交換に使う。
     permissions:
       contents: read
+      id-token: write
       issues: read
-      pull-requests: write
+      pull-requests: read
 
     steps:
       - name: Checkout repository
@@ -38,8 +39,7 @@ jobs:
         with:
           # Claude のサブスクリプションの利用枠を使う。枠はトークンを作った人の Claude・Claude Code の利用と共有する。
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          github_token: ${{ secrets.GITHUB_TOKEN }}
-          # auto モードにし、ツールの可否は安全性の判定に任せる。push は GITHUB_TOKEN の contents: read でできない。
+          # auto モードにし、ツールの可否は安全性の判定に任せる。
           # inline コメントの MCP は --allowedTools に名前があるときだけ起動するため、これだけを書く。
           claude_args: |
             --model claude-opus-5-5
