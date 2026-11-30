@@ -9,12 +9,14 @@ import (
 	"net/http"
 	"net/textproto"
 
+	appcompute "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/compute"
 	appidentity "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	applending "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/lending"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/identity"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/database"
 	infraidentity "github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/identity"
 	infralending "github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/lending"
+	prescompute "github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/compute"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/httpapi"
 	presidentity "github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/identity"
 	preslending "github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/lending"
@@ -86,6 +88,8 @@ func newHandlerWithLending(
 		Server: httpapi.NewServer(
 			presidentity.NewHandler(identityService),
 			preslending.NewHandler(lendings),
+			// #10 connects the #51 registry; #22 supplies approved fixed size definitions.
+			prescompute.NewHandler(appcompute.NewCatalog(nil, nil)),
 		),
 		Authenticator:  sessions,
 		AuditLogger:    auditLogger,
