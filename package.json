@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "description": "PeppeSteak の共通開発ツールとワークスペースの実行入口",
-  "packageManager": "pnpm@12.15.0",
+  "packageManager": "pnpm@12.23.0",
   "engines": {
     "node": ">=26.0.0 <27",
     "pnpm": ">=12.9.1 <13"
@@ -33,10 +33,10 @@
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.9",
-    "@redocly/cli": "2.71.0",
-    "@swc/core": "1.16.20",
-    "@types/node": "26.6.6",
-    "dependency-cruiser": "18.7.0",
+    "@redocly/cli": "2.84.0",
+    "@swc/core": "1.16.22",
+    "@types/node": "26.6.11",
+    "dependency-cruiser": "18.9.0",
     "npm-check-updates": "^23.1.1",
     "typescript": "7.0.2"
   }
