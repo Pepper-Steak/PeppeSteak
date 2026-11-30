@@ -4,7 +4,6 @@
   "extends": ["../biome.json"],
   "linter": {
     "domains": {
-      "qwik": "none",
       "playwright": "all",
       "test": "all"
     },

@@ -1,0 +1,105 @@
+@layer ui {
+  .ps-table-wrap {
+    overflow-x: auto;
+    border-radius: var(--radius-card);
+    background: var(--surface-card);
+  }
+
+  .ps-table {
+    inline-size: 100%;
+    border-collapse: collapse;
+    font-size: var(--font-size-small);
+  }
+
+  .ps-table caption {
+    padding-block: var(--space-12) 0;
+    padding-inline: var(--space-20);
+    font-weight: var(--font-weight-medium);
+    text-align: start;
+  }
+
+  .ps-table th {
+    padding-block: var(--space-12);
+    padding-inline: var(--space-16);
+    border-block-end: var(--border-thin) solid var(--line);
+    color: var(--ink-muted);
+    font-weight: var(--font-weight-medium);
+    text-align: start;
+    white-space: nowrap;
+  }
+
+  .ps-table td {
+    padding-block: var(--space-14);
+    padding-inline: var(--space-16);
+    border-block-end: var(--border-thin) solid var(--line);
+    vertical-align: top;
+  }
+
+  .ps-table th:first-child,
+  .ps-table td:first-child {
+    padding-inline-start: var(--space-20);
+  }
+
+  .ps-table td:first-child {
+    font-weight: var(--font-weight-medium);
+  }
+
+  .ps-table tr:last-child td {
+    border-block-end: 0;
+  }
+
+  .ps-table [data-align="end"] {
+    font-variant-numeric: tabular-nums;
+    text-align: end;
+  }
+
+  @media (max-width: 720px) {
+    /* 見出しは見た目から外すが、読み上げの列見出しとして残す。 */
+    .ps-table thead {
+      position: absolute;
+      inline-size: var(--border-thin);
+      block-size: var(--border-thin);
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+
+    .ps-table tr {
+      display: block;
+      padding-block: var(--space-8);
+      border-block-end: var(--border-thin) solid var(--line);
+    }
+
+    .ps-table tr:last-child {
+      border-block-end: 0;
+    }
+
+    .ps-table td {
+      display: flex;
+      justify-content: space-between;
+      gap: var(--space-12);
+      padding-block: var(--space-6);
+      padding-inline: var(--space-20);
+      border: 0;
+      text-align: end;
+    }
+
+    .ps-table td::before {
+      color: var(--ink-muted);
+      font-weight: var(--font-weight-regular);
+      text-align: start;
+      /* 読み上げは列見出しで行うので、写しの文字は読ませない（代替テキストを空にする）。 */
+      content: attr(data-label) / "";
+      overflow-wrap: anywhere;
+    }
+
+    .ps-table td:first-child::before {
+      content: none;
+    }
+
+    .ps-table__value {
+      min-inline-size: 0;
+      overflow-wrap: anywhere;
+    }
+  }
+}

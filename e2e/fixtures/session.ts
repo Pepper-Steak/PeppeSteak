@@ -1,4 +1,3 @@
-// biome-ignore lint/correctness/noUnresolvedImports: Playwright re-exports this type through its package declarations, which TypeScript resolves.
 import { type APIRequestContext, expect } from "@playwright/test";
 
 const noContent = 204;

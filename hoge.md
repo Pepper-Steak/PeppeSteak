@@ -1,3 +1,5 @@
+# 不採用になった選定メモ（DNS と証明書）
+
 この用途なら、第一候補は **PowerDNS Authoritative + Caddy** にします。
 
 | 役割          | 推奨                       | 理由                                                                                                                                                                               |
@@ -50,7 +52,7 @@ CaddyがTLS証明書取得
 
 Caddyも単なる設定ファイル型ではなく、`localhost:2019`のAdmin APIが本体の設定インターフェースです。設定更新はzero-downtimeで、無効な設定なら既存設定へrollbackされます。 [Caddy Web Server](https://caddyserver.com/docs/api?utm_source=chatgpt.com)
 
-### Traefikとの比較
+## Traefikとの比較
 
 Docker/Kubernetes主体なら **PowerDNS + Traefik** もかなり良いです。TraefikはDocker labelやKubernetes、Consul、etcdなどを監視して自動的にrouteを生成する設計です。 [Traefik Labs Docs](https://doc.traefik.io/traefik/v3.5/reference/install-configuration/providers/overview/?utm_source=chatgpt.com)
 
