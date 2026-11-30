@@ -18,6 +18,9 @@ export default defineConfig({
   },
   test: {
     environment: "happy-dom",
+    // Testing Library は、全体の afterEach があるときに各テストの後の cleanup を自分で登録する。
+    // テストのファイルは vitest から明示的に import し、全体の関数には頼らない（noTestGlobals）。
+    globals: true,
     include: ["src/**/*.test.ts", "src/**/*.test.tsx"],
   },
 });

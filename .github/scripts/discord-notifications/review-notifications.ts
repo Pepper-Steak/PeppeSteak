@@ -2,7 +2,7 @@
 // GitHub は差分へのコメントをレビューの送信と同時に1件ずつ送るため、コメントごとには通知しない。
 import { DISCORD_CONTENT_LIMIT } from "./discord-webhook.ts";
 import type { Mentions } from "./mentions.ts";
-import { isClaude, loginOf, UNKNOWN_LOGIN } from "./mentions.ts";
+import { isClaude, isSameUser, loginOf } from "./mentions.ts";
 import { commentMessage, quotedPreview, truncate } from "./messages.ts";
 import type {
   Notifier,
@@ -123,12 +123,9 @@ export const singleCommentOf = (
   return comments[0];
 };
 
-export const isOwnReview = (author: string, reviewer: string): boolean =>
-  author !== UNKNOWN_LOGIN && author === reviewer;
-
 /** 通知の1行目の主語。自分のプルリクへのレビューでは作成者を呼ばない。 */
 export const actorOf = (author: string, reviewer: string, mentions: Mentions): string => {
-  if (isOwnReview(author, reviewer)) {
+  if (isSameUser(author, reviewer)) {
     return reviewer;
   }
   return `${mentions.of(author)} ${reviewer}`;
@@ -186,7 +183,7 @@ export const notifyReviewSubmitted = async (
     return;
   }
   const comments = await reviewCommentsOf(payload, pulls, repository);
-  if (isOwnReview(author, reviewer) && comments.length === 0) {
+  if (isSameUser(author, reviewer) && comments.length === 0) {
     return;
   }
   const actor = actorOf(author, reviewer, mentions);

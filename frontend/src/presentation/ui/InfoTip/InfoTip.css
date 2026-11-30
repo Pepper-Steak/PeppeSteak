@@ -36,6 +36,8 @@
 
   .ps-tip__bubble {
     --tip-gap: var(--space-6);
+    /* はみ出す分だけ戻す量。開いたときに useBubblePosition が要素へ直接設定する。 */
+    --tip-shift: 0;
     position: absolute;
     inset-block-start: calc(100% + var(--tip-gap));
     inset-inline-start: calc(var(--space-12) * -1);
@@ -55,7 +57,7 @@
     line-height: var(--line-height-small);
     text-align: start;
     text-decoration: none;
-    transform: translateX(var(--tip-shift, 0));
+    transform: translateX(var(--tip-shift));
   }
 
   /* 説明へマウスを移す間も、アンカーの子要素の上を通る。 */

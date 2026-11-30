@@ -1,6 +1,7 @@
 import { Check, Circle, CircleDot } from "lucide-react";
 import type { ReactElement } from "react";
 import { Icon } from "../Icon/Icon.tsx";
+import "../base/base.css";
 import "./Stepper.css";
 
 const iconByState = { done: Check, later: Circle, now: CircleDot } as const;

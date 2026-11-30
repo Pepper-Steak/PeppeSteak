@@ -1,11 +1,9 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { PageHeader } from "./PageHeader.tsx";
 
-afterEach(cleanup);
-
-describe("PageHeader", () => {
+describe("画面の見出し", () => {
   it("戻り先と持ち主は、渡したときだけ出す", () => {
     const { unmount } = render(
       <RouterProvider

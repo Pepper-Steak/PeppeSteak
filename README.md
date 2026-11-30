@@ -14,23 +14,23 @@ DNS は Route 53 で完結させ、公開・解除では Worker が公開名の 
 
 ## 設計資料
 
-| 資料                                                    | 内容                                                                                                                                                          |
-| ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [構想・初期スコープ](docs/PRD.md)                       | 誰に何を提供するか、初期機能、完成条件                                                                                                                        |
-| [事実・決定・未決事項の索引](docs/decisions.md)         | 対象別の事実、ADR、GitHub Issues への入口                                                                                                                     |
-| [資料の追加・更新方法](docs/README.md)                  | 事実・決定・Issue の追加、索引の更新、PR の進め方                                                                                                             |
-| [アーキテクチャ全体](docs/architecture/architecture.md) | 構成、リソース、処理の流れ、公開名と DNS                                                                                                                      |
-| [インフラ構成](docs/architecture/infrastructure.md)     | 配置、貸出容量、提供ホストの準備、検証環境、HTTPS、IdP の登録、管理 VM の配置と更新、秘密情報、ログと記録、悪用への対応、保存・復旧、再起動と停電、停止の影響 |
-| [ネットワーク構成](docs/architecture/network.md)        | VLAN、通信制御、Proxmox Firewall、踏み台                                                                                                                      |
-| [バックエンド](docs/architecture/backend.md)            | API、Worker、照会専用入口、外部製品との連携                                                                                                                   |
-| [フロントエンド](docs/architecture/frontend.md)         | 画面、接続案内、状態の表示                                                                                                                                    |
-| [UI の決まり](docs/architecture/ui-guidelines.md)       | 配置、ボタンと確認の段階、状態とお知らせ、入力、言葉、日時、一覧、アクセシビリティ                                                                            |
-| [画面ごとの仕様](docs/architecture/screens.md)          | 各画面の目的、行き来、とりうる状態、使う API、未決事項                                                                                                        |
-| [画面の見本](docs/design/README.md)                     | モックとデザインシステムの写し、読み方、画面とファイルの対応                                                                                                  |
-| [チーム開発の進め方](docs/development-plan.md)          | 担当領域、段階的な実装、統合・検証の方針                                                                                                                      |
-| [DDD と依存関係](docs/architecture/ddd.md)              | コンテキスト、集約、層の依存方向、非同期処理                                                                                                                  |
-| [開発ツール](docs/tooling.md)                           | 設定の役割、固定バージョン、lint・型検査・ビルド                                                                                                              |
-| [セットアップ](docs/setup.md)                           | ローカル開発環境の準備と最初の確認                                                                                                                            |
+| 資料 | 内容 |
+| --- | --- |
+| [構想・初期スコープ](docs/PRD.md) | 誰に何を提供するか、初期機能、完成条件 |
+| [事実・決定・未決事項の索引](docs/decisions.md) | 対象別の事実、ADR、GitHub Issues への入口 |
+| [資料の追加・更新方法](docs/README.md) | 事実・決定・Issue の追加、索引の更新、PR の進め方 |
+| [アーキテクチャ全体](docs/architecture/architecture.md) | 構成、リソース、処理の流れ、公開名と DNS |
+| [インフラ構成](docs/architecture/infrastructure.md) | 配置、貸出容量、提供ホストの準備、検証環境、HTTPS、IdP の登録、管理 VM の配置と更新、秘密情報、ログと記録、悪用への対応、保存・復旧、再起動と停電、停止の影響 |
+| [ネットワーク構成](docs/architecture/network.md) | VLAN、通信制御、Proxmox Firewall、踏み台 |
+| [バックエンド](docs/architecture/backend.md) | API、Worker、照会専用入口、外部製品との連携 |
+| [フロントエンド](docs/architecture/frontend.md) | 画面、接続案内、状態の表示 |
+| [UI の決まり](docs/architecture/ui-guidelines.md) | 配置、ボタンと確認の段階、状態とお知らせ、入力、言葉、日時、一覧、アクセシビリティ |
+| [画面ごとの仕様](docs/architecture/screens.md) | 各画面の目的、行き来、とりうる状態、使う API、未決事項 |
+| [画面の見本](docs/design/README.md) | モックとデザインシステムの写し、読み方、画面とファイルの対応 |
+| [チーム開発の進め方](docs/development-plan.md) | 担当領域、段階的な実装、統合・検証の方針 |
+| [DDD と依存関係](docs/architecture/ddd.md) | コンテキスト、集約、層の依存方向、非同期処理 |
+| [開発ツール](docs/tooling.md) | lint の方針、設定ファイルの役割、コマンド |
+| [セットアップ](docs/setup.md) | ローカル開発環境の準備と最初の確認 |
 
 PRD とアーキテクチャ全体から読む。決定は ADR、未決事項はリンク先の GitHub Issue で確認する。
 

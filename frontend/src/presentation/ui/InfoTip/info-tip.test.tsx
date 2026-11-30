@@ -1,16 +1,14 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { a11yViolations } from "../testing/a11y.ts";
 import { InfoTip, Term } from "./InfoTip.tsx";
-
-afterEach(cleanup);
 
 const tip = "公開の名前";
 const body = "本文";
 const term = "公開名";
 
-describe("InfoTip", () => {
+describe("ⓘ の説明", () => {
   it("押すと説明が出て、Esc で閉じる", async () => {
     const { container } = render(<InfoTip label="公開名とは" tip={tip} />);
     const button = screen.getByRole("button", { name: "公開名とは" });
@@ -58,7 +56,7 @@ describe("InfoTip", () => {
   });
 });
 
-describe("Term", () => {
+describe("本文の中の用語", () => {
   it("用語の名前に説明の文を混ぜない", async () => {
     render(<Term tip={tip}>{term}</Term>);
     await userEvent.click(screen.getByRole("button", { name: term }));

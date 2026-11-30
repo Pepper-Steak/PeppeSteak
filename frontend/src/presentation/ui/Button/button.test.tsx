@@ -1,18 +1,16 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { Button } from "./Button.tsx";
-
-afterEach(cleanup);
 
 const label = "作成";
 
-describe("Button", () => {
+describe("ボタン", () => {
   it("押すと onClick を呼ぶ", async () => {
     const onClick = vi.fn();
     render(<Button onClick={onClick}>{label}</Button>);
     await userEvent.click(screen.getByRole("button", { name: "作成" }));
-    expect(onClick).toHaveBeenCalledOnce();
+    expect(onClick).toHaveBeenCalledExactlyOnceWith();
   });
 
   it("結果待ちのあいだは押しても何もせず、押せないことを読み上げに伝える", async () => {
@@ -54,6 +52,6 @@ describe("Button", () => {
     );
     screen.getByRole("form").addEventListener("submit", onSubmit);
     await userEvent.click(screen.getByRole("button", { name: "作成" }));
-    expect(onSubmit).toHaveBeenCalledOnce();
+    expect(onSubmit).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ type: "submit" }));
   });
 });

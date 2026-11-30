@@ -7,9 +7,9 @@ export const StatusAnnouncements = ({
   readonly children: ReactNode;
 }): ReactElement => {
   const [status, setStatus] = useState({ id: 0, text: "" });
-  const pending = useRef(new Set<string>());
+  const pendingRef = useRef(new Set<string>());
   const announce = useCallback((text: string): void => {
-    const messages = pending.current;
+    const messages = pendingRef.current;
     if (messages.size === 0) {
       // 同じ描画で表示された通知をまとめ、常設の読み上げ領域へ一度に反映する。
       queueMicrotask(() => {

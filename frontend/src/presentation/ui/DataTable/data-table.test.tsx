@@ -1,9 +1,7 @@
-import { cleanup, render, screen, within } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { render, screen, within } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
 import { a11yViolations } from "../testing/a11y.ts";
 import { DataTable } from "./DataTable.tsx";
-
-afterEach(cleanup);
 
 interface Vm {
   readonly name: string;
@@ -27,7 +25,7 @@ const renderTable = (): HTMLElement =>
     />,
   ).container;
 
-describe("DataTable", () => {
+describe("表", () => {
   it("狭い画面でも列の名前が分かるよう、各セルに列の名前を持つ", () => {
     renderTable();
     const table = screen.getByRole("table", { name: "VM の一覧" });

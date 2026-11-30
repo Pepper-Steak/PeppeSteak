@@ -1,12 +1,10 @@
-import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { render, screen } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
 import { Section } from "./Card.tsx";
-
-afterEach(cleanup);
 
 const regionName = /^Web で公開\s*（Publication）$/u;
 
-describe("Section", () => {
+describe("見出し付きのまとまり", () => {
   it("まとまりの名前を見出しにつなぎ、技術名も含める", () => {
     render(
       <Section description="ここに並びます。" techName="Publication" title="Web で公開">

@@ -1,6 +1,6 @@
 # 総括のための全体ガイド（インフラ以外）
 
-更新日: 2026-11-18 / 対象: インフラ以外（Backend・Frontend・Worker・E2E・進行管理）を総括する人
+対象: インフラ以外（Backend・Frontend・Worker・E2E・進行管理）を総括する人
 
 この資料は既存の資料を読む順番と要点をまとめた**案内**であり、正本ではない。
 事実は [対象別の事実](decisions.md)、決定は ADR、未決事項は GitHub Issues が正本。この案内では既存の `D-xx` と Issue 番号で参照し、食い違ったら正本に合わせる。
@@ -9,18 +9,18 @@
 
 ## 1. 読む順番
 
-| 順   | 資料                                                                                        | 読む目的                                               |
-| ---- | ------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
-| 1    | [PRD](PRD.md)                                                                               | 何を作り、何ができたら完成か（Acceptance Criteria）    |
-| 2    | [アーキテクチャ](architecture/architecture.md)                                              | 構成、主なリソース、処理の流れ                         |
-| 3    | [DDD と依存関係](architecture/ddd.md)                                                       | コンテキスト、集約、不変条件、層の依存方向             |
-| 4    | [管理 UI 向け API](architecture/api.md) と `api/openapi.yaml`                               | Frontend と Backend の契約、エラーと status の規約     |
-| 5    | [バックエンド](architecture/backend.md)                                                     | Worker、認証・セッション、外部製品との連携、管理データ |
-| 6    | [フロントエンド](architecture/frontend.md)                                                  | 画面一覧と状態の表示                                   |
-| 7    | [`backend/AGENTS.md`](../backend/AGENTS.md)                                                 | 操作を1つ足す手順（AI にもこれを読ませる）             |
-| 8    | [開発ツール](tooling.md)・[セットアップ](setup.md)                                          | lint 方針とコマンド                                    |
-| 9    | [チーム開発の進め方](development-plan.md)                                                   | 担当と工程の案                                         |
-| 参考 | [インフラ構成](architecture/infrastructure.md)・[ネットワーク構成](architecture/network.md) | インフラ担当との境界を理解するときだけ                 |
+| 順 | 資料 | 読む目的 |
+| --- | --- | --- |
+| 1 | [PRD](PRD.md) | 何を作り、何ができたら完成か（Acceptance Criteria） |
+| 2 | [アーキテクチャ](architecture/architecture.md) | 構成、主なリソース、処理の流れ |
+| 3 | [DDD と依存関係](architecture/ddd.md) | コンテキスト、集約、不変条件、層の依存方向 |
+| 4 | [管理 UI 向け API](architecture/api.md) と `api/openapi.yaml` | Frontend と Backend の契約、エラーと status の規約 |
+| 5 | [バックエンド](architecture/backend.md) | Worker、認証・セッション、外部製品との連携、管理データ |
+| 6 | [フロントエンド](architecture/frontend.md) | 画面一覧と状態の表示 |
+| 7 | [`backend/AGENTS.md`](../backend/AGENTS.md) | 操作を1つ足す手順（AI にもこれを読ませる） |
+| 8 | [開発ツール](tooling.md)・[セットアップ](setup.md) | lint 方針とコマンド |
+| 9 | [チーム開発の進め方](development-plan.md) | 担当と工程の案 |
+| 参考 | [インフラ構成](architecture/infrastructure.md)・[ネットワーク構成](architecture/network.md) | インフラ担当との境界を理解するときだけ |
 
 `hoge.md` と `self hosted IaaS.md` は過去のメモなので、要件の根拠にしない。
 
@@ -96,17 +96,17 @@ flowchart TB
 
 アプリの実装がインフラ側の値・仕様に依存する箇所。早めに「誰がいつ決めるか」を合わせる。
 
-| 接点                    | アプリ側が必要とするもの                                                           | 関連                                                           |
-| ----------------------- | ---------------------------------------------------------------------------------- | -------------------------------------------------------------- |
-| 照会専用入口            | 呼び出し方法、送信元確認、応答、処理時間の上限                                     | D-83、[network.md の照会型の接続許可](architecture/network.md) |
-| ホスト鍵の受付口        | テンプレートの `phone_home` が送る内容と送信元 IP                                  | D-16、#32                                                      |
-| Proxmox API             | token の権限、pool 名、ホストごとの CA、VMID の範囲、Firewall で生成する規則の中身 | D-60〜D-63                                                     |
-| VM テンプレートとサイズ | テンプレート ID、サイズ定義（CPU・メモリ・ディスク・`rate`・I/O 上限）             | #22、D-66                                                      |
-| Caddy                   | Admin API の場所、管理 UI・既存サービスの経路を含む設定の雛形                      | D-25、D-51                                                     |
-| Route 53                | IAM 主体と権限（D-56）、ゾーン ID は接続設定時に確認、TTL（D-84）                  | D-19                                                           |
-| 検証環境                | 入れ子の Proxmox、`stg.iaas.tukushityann.net:8443`、更新の手順                     | D-70〜D-72                                                     |
-| 秘密情報の渡し方        | systemd credentials のファイル名                                                   | D-54                                                           |
-| 起動時の処理            | `Type=notify` で `READY=1` を送る、SIGTERM で段階を保存して終える                  | D-48、D-52                                                     |
+| 接点 | アプリ側が必要とするもの | 関連 |
+| --- | --- | --- |
+| 照会専用入口 | 呼び出し方法、送信元確認、応答、処理時間の上限 | D-83、[network.md の照会型の接続許可](architecture/network.md) |
+| ホスト鍵の受付口 | テンプレートの `phone_home` が送る内容と送信元 IP | D-16、#32 |
+| Proxmox API | token の権限、pool 名、ホストごとの CA、VMID の範囲、Firewall で生成する規則の中身 | D-60〜D-63 |
+| VM テンプレートとサイズ | テンプレート ID、サイズ定義（CPU・メモリ・ディスク・`rate`・I/O 上限） | #22、D-66 |
+| Caddy | Admin API の場所、管理 UI・既存サービスの経路を含む設定の雛形 | D-25、D-51 |
+| Route 53 | IAM 主体と権限（D-56）、ゾーン ID は接続設定時に確認、TTL（D-84） | D-19 |
+| 検証環境 | 入れ子の Proxmox、`stg.iaas.tukushityann.net:8443`、更新の手順 | D-70〜D-72 |
+| 秘密情報の渡し方 | systemd credentials のファイル名 | D-54 |
+| 起動時の処理 | `Type=notify` で `READY=1` を送る、SIGTERM で段階を保存して終える | D-48、D-52 |
 
 ---
 
@@ -154,16 +154,16 @@ flowchart LR
 
 正本は [ddd.md の集約と不変条件](architecture/ddd.md#集約と不変条件)。レビューで一番見るべきところ。
 
-| 集約             | 一言でいうと                                                                                                    |
-| ---------------- | --------------------------------------------------------------------------------------------------------------- |
-| Lending          | 有効でない貸出では、作成・起動・公開を受け付けない。一時停止と再開は貸し手だけ                                  |
+| 集約 | 一言でいうと |
+| --- | --- |
+| Lending | 有効でない貸出では、作成・起動・公開を受け付けない。一時停止と再開は貸し手だけ |
 | AllocationLedger | 予約中も含めて、借り手の上限とホストの容量を超えない。IP は重複させない。予備・冷却のルールを守る（D-15、D-46） |
-| Host             | 保守中と、Firewall が有効と確かめられていないホストには配置しない                                               |
-| Instance         | 決めた状態遷移だけを許す。ホスト鍵は1回だけ記録できる                                                           |
-| PublicName       | 予約名は使わない。使用中・保留・冷却中の名前を他の貸出へ渡さない                                                |
-| Endpoint         | 自分の Instance と、自分の貸出が持つ公開名だけを使う                                                            |
-| User             | 鍵は Ed25519 だけ。fingerprint と外部 ID は全利用者の間で一意                                                   |
-| Invitation       | 1回だけ使え、72時間で失効する                                                                                   |
+| Host | 保守中と、Firewall が有効と確かめられていないホストには配置しない |
+| Instance | 決めた状態遷移だけを許す。ホスト鍵は1回だけ記録できる |
+| PublicName | 予約名は使わない。使用中・保留・冷却中の名前を他の貸出へ渡さない |
+| Endpoint | 自分の Instance と、自分の貸出が持つ公開名だけを使う |
+| User | 鍵は Ed25519 だけ。fingerprint と外部 ID は全利用者の間で一意 |
+| Invitation | 1回だけ使え、72時間で失効する |
 
 ### 4.3 状態遷移
 
@@ -300,13 +300,13 @@ flowchart TB
     dom[domain/&lt;context&gt;<br/>集約・不変条件・標準ライブラリだけ]
 ```
 
-| 書きたいこと                                                | 置く場所         |
-| ----------------------------------------------------------- | ---------------- |
-| 「この値は不正」「この状態からは遷移できない」              | domain           |
-| 「この人はこの対象を操作してよいか」「Tx の範囲」「再試行」 | application      |
-| SQL、外部 API、鍵の解析、乱数、時計                         | infrastructure   |
-| JSON と DTO の変換、HTTP status                             | presentation     |
-| 依存の組み立て、フラグ、秘密情報の読み込み                  | `cmd/PeppeSteak` |
+| 書きたいこと | 置く場所 |
+| --- | --- |
+| 「この値は不正」「この状態からは遷移できない」 | domain |
+| 「この人はこの対象を操作してよいか」「Tx の範囲」「再試行」 | application |
+| SQL、外部 API、鍵の解析、乱数、時計 | infrastructure |
+| JSON と DTO の変換、HTTP status | presentation |
+| 依存の組み立て、フラグ、秘密情報の読み込み | `cmd/PeppeSteak` |
 
 Frontend（`frontend/src/{domain,application,infrastructure,presentation}`）と E2E も同じ考え方。依存方向は depguard（Go）と dependency-cruiser（TS）で機械的に検査される。
 
@@ -327,14 +327,14 @@ flowchart LR
 
 ### API の規約で必ず守ること
 
-| 規約       | 内容                                                                              |
-| ---------- | --------------------------------------------------------------------------------- |
-| 他人の資源 | 403 ではなく **404**（存在を漏らさない）                                          |
-| 呼び出し元 | cookie のセッションから決める。本文や URL の利用者 ID を信用しない                |
-| CSRF       | GET 以外は `Origin` 完全一致と `Sec-Fetch-Site: same-origin` を middleware で検査 |
-| 非同期     | 外部製品を変える操作は 202 + Operation、`Idempotency-Key` 必須                    |
-| エラー     | RFC 9457 problem+json。Frontend は `code` で表示を決める                          |
-| 状態       | `desiredState` と `observedState`・`observedAt` を分ける                          |
+| 規約 | 内容 |
+| --- | --- |
+| 他人の資源 | 403 ではなく **404**（存在を漏らさない） |
+| 呼び出し元 | cookie のセッションから決める。本文や URL の利用者 ID を信用しない |
+| CSRF | GET 以外は `Origin` 完全一致と `Sec-Fetch-Site: same-origin` を middleware で検査 |
+| 非同期 | 外部製品を変える操作は 202 + Operation、`Idempotency-Key` 必須 |
+| エラー | RFC 9457 problem+json。Frontend は `code` で表示を決める |
+| 状態 | `desiredState` と `observedState`・`observedAt` を分ける |
 
 ---
 

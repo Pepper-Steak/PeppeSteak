@@ -3,11 +3,14 @@ import "./Text.css";
 
 const headingTag = { 1: "h1", 2: "h2" } as const;
 
-const textTag = (variant: TextVariant): "code" | "span" => {
-  if (variant === "code") {
-    return "code";
-  }
-  return "span";
+/** code だけを code 要素にし、ほかは span で包む。 */
+const textTag: Readonly<Record<TextVariant, "code" | "span">> = {
+  body: "span",
+  code: "code",
+  figure: "span",
+  muted: "span",
+  small: "span",
+  strong: "span",
 };
 
 export interface HeadingProps {
@@ -37,7 +40,7 @@ export interface TextProps {
 }
 
 export const Text = ({ children, variant = "body" }: TextProps): ReactElement => {
-  const Tag = textTag(variant);
+  const Tag = textTag[variant];
   return (
     <Tag className="ps-text" data-variant={variant}>
       {children}

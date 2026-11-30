@@ -7,7 +7,7 @@
 ## 事実
 
 | ID / 見出し | 対象 | 内容 | 記録 |
-| ----------- | ---- | ---- | ---- |
+| --- | --- | --- | --- |
 | F-01 | プロジェクト | 目的は、自身の計算資源を他人へ容易かつセキュアに貸し出すこと | [開く](facts/project.md#f-01) |
 | F-02 | プロジェクト | ある程度の開発経験がある学生5人が、約3か月のチーム開発カリキュラムとして作る。Codex Pro・Claude MAX 等を用いたコーディングを前提とする | [開く](facts/project.md#f-02) |
 | F-03 | プロジェクト | 利用者は自分と信頼できる少人数 | [開く](facts/project.md#f-03) |
@@ -45,7 +45,7 @@
 ## 決定
 
 | ID / ファイル名 | 決定 | 記録 |
-| --------------- | ---- | ---- |
+| --- | --- | --- |
 | D-01 | Backend は Go、Frontend は TypeScript。管理アプリはモジュラーモノリスとし、identity / lending / compute / publication の4コンテキストで DDD… | [ADR](adr/d-01.md) |
 | D-02 | 踏み台の接続許可は照会型。sshd の `AuthorizedKeysCommand` が認証のたびに管理 VM へ問い合わせ、踏み台には鍵も許可も置かない | [ADR](adr/d-02.md) |
 | D-03 | DNS は Route 53 の `tukushityann.net` ゾーンで完結させる。自宅に権威 DNS を置かない | [ADR](adr/d-03.md) |
@@ -141,7 +141,7 @@
 未決事項の本文・議論・状態は GitHub Issue を正本にします。旧 Q-ID は移行時の参照用です。
 
 | 旧 ID | GitHub Issue |
-| ----- | ------------ |
+| --- | --- |
 | Q-06 | [#21](https://github.com/Pepper-Steak/PeppeSteak/issues/21) |
 | Q-07 | [#22](https://github.com/Pepper-Steak/PeppeSteak/issues/22) |
 | Q-08 | [#23](https://github.com/Pepper-Steak/PeppeSteak/issues/23) |

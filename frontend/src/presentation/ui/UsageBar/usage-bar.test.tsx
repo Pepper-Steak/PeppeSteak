@@ -1,11 +1,9 @@
-import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { render, screen } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
 import { a11yViolations } from "../testing/a11y.ts";
 import { UsageBar } from "./UsageBar.tsx";
 
-afterEach(cleanup);
-
-describe("UsageBar", () => {
+describe("上限に対する使用量", () => {
   it("使用量を meter で表し、「使用 / 上限」を読み上げる", async () => {
     const { container } = render(<UsageBar label="CPU" limit={8} unit="コア" used={6} />);
     const meter = screen.getByRole("meter", { name: "CPU" });

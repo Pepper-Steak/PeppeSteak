@@ -1,16 +1,14 @@
-import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
 import { Field } from "./Field.tsx";
 import { TextInput } from "./TextInput.tsx";
-
-afterEach(cleanup);
 
 const describedTexts = (element: HTMLElement): (string | null | undefined)[] =>
   (element.getAttribute("aria-describedby") ?? "")
     .split(" ")
     .map((id) => document.querySelector(`#${CSS.escape(id)}`)?.textContent);
 
-describe("Field", () => {
+describe("入力欄", () => {
   it("ラベル・説明・エラーを入力欄につなぐ", () => {
     render(
       <Field error="形式が違います。" hint="半角の英数字。" label="VM の名前">
@@ -64,7 +62,7 @@ describe("Field", () => {
     expect(input.getAttribute("autocapitalize")).toBe("off");
   });
 
-  it("Field の外に置いた入力欄は、ラベルが無いので描画を止める", () => {
+  it("外側に Field が無い入力欄は、ラベルが無いので描画を止める", () => {
     const silence = vi.spyOn(console, "error").mockImplementation(vi.fn());
     expect(() => render(<TextInput onChange={vi.fn()} value="" />)).toThrow("Field の中");
     silence.mockRestore();

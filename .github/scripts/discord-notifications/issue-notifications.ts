@@ -1,5 +1,6 @@
 // Issue のアサインと、Issue・プルリクへのコメントを通知する。
-import { loginOf } from "./mentions.ts";
+import type { Mentions } from "./mentions.ts";
+import { isFirstAdded, isSameUser, loginOf } from "./mentions.ts";
 import { commentMessage } from "./messages.ts";
 import type {
   IssueCommentCreatedPayload,
@@ -11,6 +12,22 @@ import type {
 
 type CommentedIssue = IssueCommentCreatedPayload["issue"];
 
+/** アサインの対象者。アサインした本人は「自分」と呼び、ほかの対象者だけを呼ぶ。 */
+export const assigneesOf = (
+  assigner: string,
+  assignees: readonly string[],
+  mentions: Mentions,
+): string => {
+  const others = mentions.ofAll(assignees.filter((login): boolean => !isSameUser(login, assigner)));
+  if (!assignees.some((login): boolean => isSameUser(login, assigner))) {
+    return others;
+  }
+  if (others === "") {
+    return "自分";
+  }
+  return `自分と${others}`;
+};
+
 export const notifyIssueAssigned = async (
   payload: IssuesPayload,
   { mentions, webhook }: Notifier,
@@ -20,13 +37,12 @@ export const notifyIssueAssigned = async (
   }
   const { issue } = payload;
   const assignees = issue.assignees.map(loginOf);
-  const batched = mentions.batch(payload.assignee?.login, assignees);
-  if (batched === undefined) {
+  if (!isFirstAdded(payload.assignee?.login, assignees)) {
     return;
   }
   const assigner = loginOf(payload.sender);
   const message = [
-    `📌 ${mentions.of(assigner)}が${batched}にIssueをアサインしました！`,
+    `📌 ${mentions.of(assigner)}が${assigneesOf(assigner, assignees, mentions)}にIssueをアサインしました！`,
     `[**${issue.title}**](${issue.html_url})`,
   ].join("\n");
   await webhook.post(message, [assigner, ...assignees]);
@@ -46,7 +62,7 @@ export const isForkPullRequest = async (
   return data.head.repo?.fork === true;
 };
 
-export const subjectOf = (issue: CommentedIssue): string => {
+export const subjectOf = (issue: CommentedIssue): "Issue" | "プルリク" => {
   if (issue.pull_request === undefined) {
     return "Issue";
   }

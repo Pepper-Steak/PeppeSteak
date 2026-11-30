@@ -62,7 +62,7 @@ export const ChoiceGroup = ({
   value,
   onChange,
 }: ChoiceGroupProps): ReactElement => {
-  const name = useId();
+  const nameId = useId();
   return (
     <fieldset className="ps-choices">
       <legend className="ps-choices__legend">{legend}</legend>
@@ -70,7 +70,7 @@ export const ChoiceGroup = ({
         <ChoiceCard
           choice={choice}
           key={choice.value}
-          name={name}
+          name={nameId}
           onChange={onChange}
           selected={choice.value === value}
         />
