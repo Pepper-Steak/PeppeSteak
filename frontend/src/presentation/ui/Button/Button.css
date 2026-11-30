@@ -93,5 +93,18 @@
     border: var(--border-thick) solid currentcolor;
     border-block-start-color: transparent;
     border-radius: 50%;
+    animation: ps-button-spin var(--spinner-duration) linear infinite;
+  }
+
+  @keyframes ps-button-spin {
+    to {
+      transform: rotate(1turn);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .ps-button__spinner {
+      animation: none;
+    }
   }
 }

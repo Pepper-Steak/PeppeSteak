@@ -1,7 +1,5 @@
-import { Globe, History, House, KeyRound, Server } from "lucide-react";
 import { type ReactElement, useState } from "react";
 import { AppShell } from "../ui/AppShell/AppShell.tsx";
-import { NavRail } from "../ui/AppShell/NavRail.tsx";
 import { Button, ButtonLink } from "../ui/Button/Button.tsx";
 import { Card, CardRow, Section } from "../ui/Card/Card.tsx";
 import { ChoiceGroup } from "../ui/ChoiceGroup/ChoiceGroup.tsx";
@@ -22,6 +20,7 @@ import { Stepper } from "../ui/Stepper/Stepper.tsx";
 import { Switch } from "../ui/Switch/Switch.tsx";
 import { Text } from "../ui/Text/Text.tsx";
 import { UsageBar } from "../ui/UsageBar/UsageBar.tsx";
+import { CatalogNav } from "./CatalogNav.tsx";
 import { Swatches } from "./Swatches.tsx";
 import "./UiCatalog.css";
 
@@ -379,38 +378,9 @@ const Confirms = (): ReactElement => {
   );
 };
 
-const navItems = [
-  { end: true, icon: House, label: "ホーム", to: "/" },
-  { icon: Server, label: "VM", to: "/vms" },
-  { icon: KeyRound, label: "接続の鍵", to: "/ssh-keys" },
-  { icon: Globe, label: "Web で公開", to: "/publications" },
-  { count: { label: "要対応", value: 2 }, icon: History, label: "部品の一覧", to: "/_ui" },
-] as const;
-
-const CatalogNav = (): ReactElement => {
-  const [owner, setOwner] = useState("me");
-  return (
-    <NavRail
-      brand="PeppeSteak"
-      footer={<span>{sample.user}</span>}
-      items={navItems}
-      label="メニュー"
-      owner={{
-        label: "表示する持ち主",
-        onChange: setOwner,
-        options: [
-          { label: "自分", value: "me" },
-          { label: "team-a", value: "team-a" },
-        ],
-        value: owner,
-      }}
-    />
-  );
-};
-
 /** 共通部品の一覧（開発サーバーの /console/_ui）。部品を足したら、ここにすべての状態を並べる。 */
 export const UiCatalog = (): ReactElement => (
-  <AppShell nav={<CatalogNav />}>
+  <AppShell nav={<CatalogNav user={sample.user} />}>
     <div className="ps-catalog">
       <PageHeader
         actions={

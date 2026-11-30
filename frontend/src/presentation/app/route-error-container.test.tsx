@@ -29,7 +29,19 @@ describe("RouteErrorContainer", () => {
     expect(
       await screen.findByRole("heading", { level: 1, name: "画面を表示できませんでした" }),
     ).toBeDefined();
-    expect(screen.getByText("Error: 壊れた画面")).toBeDefined();
+    expect(screen.getByText("壊れた画面")).toBeDefined();
     silence.mockRestore();
+  });
+
+  it("一致するルートがないときは HTTP 404 を表示する", async () => {
+    render(
+      <RouterProvider
+        router={createMemoryRouter([{ errorElement: <RouteErrorContainer />, path: "/" }], {
+          initialEntries: ["/missing"],
+        })}
+      />,
+    );
+    expect(await screen.findByText("画面の読み込みが失敗しました（HTTP 404）")).toBeDefined();
+    expect(screen.getByText("Not Found")).toBeDefined();
   });
 });

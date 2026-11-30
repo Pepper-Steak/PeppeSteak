@@ -13,12 +13,12 @@ import "./InfoTip.css";
 
 /** 開いている間だけ、Esc と外側を押したときに閉じる。 */
 const useDismiss = (
-  open: boolean,
-  anchor: HTMLElement | null,
-  setOpen: (open: boolean) => void,
+  isOpen: boolean,
+  anchor: HTMLElement | undefined,
+  setOpen: (isOpen: boolean) => void,
 ): void => {
   useEffect(() => {
-    if (!open) {
+    if (!isOpen) {
       return;
     }
     const handleKey = (event: KeyboardEvent): void => {
@@ -37,13 +37,13 @@ const useDismiss = (
       document.removeEventListener("keydown", handleKey);
       document.removeEventListener("pointerdown", handlePointer);
     };
-  }, [open, anchor, setOpen]);
+  }, [isOpen, anchor, setOpen]);
 };
 
 /** 吹き出しの左右を測り、表示領域からはみ出す分だけ戻す。 */
-const useBubblePosition = (open: boolean, bubble: HTMLElement | null): void => {
+const useBubblePosition = (isOpen: boolean, bubble: HTMLElement | undefined): void => {
   useLayoutEffect(() => {
-    if (!open || bubble === null) {
+    if (!isOpen || bubble === undefined) {
       return;
     }
 
@@ -58,7 +58,7 @@ const useBubblePosition = (open: boolean, bubble: HTMLElement | null): void => {
     align();
     window.addEventListener("resize", align);
     return (): void => window.removeEventListener("resize", align);
-  }, [open, bubble]);
+  }, [isOpen, bubble]);
 };
 
 interface MouseHover {
@@ -67,7 +67,7 @@ interface MouseHover {
 }
 
 /** マウスだけ、乗せると開いて離すと閉じる。タッチは押したとき（click）に開く。 */
-const mouseHover = (setOpen: (open: boolean) => void): MouseHover => ({
+const mouseHover = (setOpen: (isOpen: boolean) => void): MouseHover => ({
   onPointerEnter: (event: PointerEvent<HTMLElement>): void => {
     if (event.pointerType === "mouse") {
       setOpen(true);
@@ -93,13 +93,13 @@ interface TipAnchorProps {
  */
 const TipAnchor = ({ className, tip, label, children }: TipAnchorProps): ReactElement => {
   const tipId = useId();
-  const [open, setOpen] = useState(false);
-  const [anchor, setAnchor] = useState<HTMLSpanElement | null>(null);
-  const [bubble, setBubble] = useState<HTMLSpanElement | null>(null);
+  const [isOpen, setOpen] = useState(false);
+  const [anchor, setAnchor] = useState<HTMLSpanElement | null>();
+  const [bubble, setBubble] = useState<HTMLSpanElement | null>();
   const show = (): void => setOpen(true);
   const hide = (): void => setOpen(false);
-  useDismiss(open, anchor, setOpen);
-  useBubblePosition(open, bubble);
+  useDismiss(isOpen, anchor ?? undefined, setOpen);
+  useBubblePosition(isOpen, bubble ?? undefined);
   const hover = mouseHover(setOpen);
   return (
     <span
@@ -119,7 +119,7 @@ const TipAnchor = ({ className, tip, label, children }: TipAnchorProps): ReactEl
       >
         {children}
       </button>
-      <span className="ps-tip__bubble" hidden={!open} id={tipId} ref={setBubble} role="tooltip">
+      <span className="ps-tip__bubble" hidden={!isOpen} id={tipId} ref={setBubble} role="tooltip">
         {tip}
       </span>
     </span>

@@ -14,16 +14,24 @@ const text = {
   what: "予期しない問題が起きました",
 } as const;
 
-const Detail = ({ detail }: { readonly detail: string | undefined }): ReactElement | null => {
+const errorTitle = (status: number | undefined): string => {
+  if (status === undefined) {
+    return text.what;
+  }
+  return `画面の読み込みが失敗しました（HTTP ${String(status)}）`;
+};
+
+const Detail = ({ detail }: { readonly detail: string | undefined }): ReactElement | undefined => {
   if (detail === undefined) {
-    return null;
+    return undefined;
   }
   return <Text variant="code">{detail}</Text>;
 };
 
 export interface RouteErrorPresentationalProps {
   /** 原因の説明。開発サーバーでだけコンテナが渡す。本番では利用者に内部の情報を見せない。 */
-  readonly detail?: string;
+  readonly detail?: string | undefined;
+  readonly status?: number | undefined;
   readonly onReload: () => void;
 }
 
@@ -34,6 +42,7 @@ export interface RouteErrorPresentationalProps {
 export const RouteErrorPresentational = ({
   detail,
   onReload,
+  status,
 }: RouteErrorPresentationalProps): ReactElement => (
   <main className="ps-standalone">
     <PageHeader title={text.title} />
@@ -44,7 +53,7 @@ export const RouteErrorPresentational = ({
             {text.reload}
           </Button>
         }
-        title={text.what}
+        title={errorTitle(status)}
         tone="error"
       >
         {text.body}

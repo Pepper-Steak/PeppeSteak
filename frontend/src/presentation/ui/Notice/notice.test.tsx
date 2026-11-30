@@ -1,6 +1,7 @@
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Notice } from "./Notice.tsx";
+import { StatusAnnouncements } from "./StatusAnnouncements.tsx";
 
 const windowSeconds = 2;
 const tick = 1000;
@@ -39,8 +40,7 @@ describe("Notice", () => {
 
   it("残りの秒数は毎秒変わるので、読み上げの対象にしない", () => {
     render(<Notice title="停止しました" tone="success" undo={{ onUndo: vi.fn() }} />);
-    const status = screen.getByRole("status");
-    expect(status.querySelector('[aria-hidden="true"]')?.textContent).toBe("あと 10 秒");
+    expect(screen.getByText("あと 10 秒").getAttribute("aria-hidden")).toBe("true");
   });
 
   it("元に戻すは一度押すと消え、二度は呼ばない", () => {
@@ -59,7 +59,7 @@ describe("Notice", () => {
     );
     advance(windowSeconds);
     rerender(<Notice title="db-01 を停止しました" tone="success" undo={{ onUndo: vi.fn() }} />);
-    expect(screen.getByRole("status").textContent).toContain("あと 10 秒");
+    expect(screen.getByText("あと 10 秒")).toBeDefined();
   });
 
   it("失敗は alert として読み上げる", () => {
@@ -68,11 +68,28 @@ describe("Notice", () => {
   });
 
   it("本文が空なら、本文の段落を出さない", () => {
-    render(
+    const { container } = render(
       <Notice title="公開まで最大 5 分かかります" tone="note">
-        {null}
+        {undefined}
       </Notice>,
     );
-    expect(screen.getByRole("status").querySelector("p")).toBeNull();
+    expect(container.querySelector("p")).toBeNull();
+  });
+});
+
+describe("通知の読み上げ", () => {
+  it("通知を出す前に作った読み上げ領域に、タイトルと取り消し操作を伝える", () => {
+    const { rerender } = render(<StatusAnnouncements>{undefined}</StatusAnnouncements>);
+    const status = screen.getByRole("status");
+    expect(status.textContent).toBe("");
+    rerender(
+      <StatusAnnouncements>
+        <Notice title="停止しました" tone="success" undo={{ onUndo: vi.fn() }} />
+      </StatusAnnouncements>,
+    );
+    expect(screen.getByRole("status")).toBe(status);
+    expect(status.textContent).toBe("停止しました。元に戻すボタンを使えます。");
+    advance(1);
+    expect(status.textContent).toBe("停止しました。元に戻すボタンを使えます。");
   });
 });

@@ -8,6 +8,7 @@
     "node": ">=26.0.0 <27",
     "pnpm": ">=12.9.1 <13"
   },
+  "cpu": [],
   "scripts": {
     "check": "pnpm run check:generated && pnpm run lint && pnpm run typecheck && pnpm run test:frontend && pnpm run test:backend",
     "check:generated": "make -C backend check-generated && sh scripts/check-api-types.sh",
@@ -34,7 +35,7 @@
     "ncu:up": "npm-check-updates --workspaces --peer --upgrade"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.3",
+    "@biomejs/biome": "2.6.9",
     "@redocly/cli": "2.71.0",
     "@swc/core": "1.16.20",
     "dependency-cruiser": "18.7.0",

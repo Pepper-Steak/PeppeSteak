@@ -45,9 +45,9 @@ export const Field = ({ label, hint, error, ok, children }: FieldProps): ReactEl
   const id = useId();
   const hintId = idIf(`${id}-hint`, hint);
   const errorId = idIf(`${id}-error`, error);
-  const okId = idIf(`${id}-ok`, ok);
+  const okId = `${id}-ok`;
   const control: FieldControl = {
-    describedBy: describedBy([hintId, errorId, okId]),
+    describedBy: describedBy([hintId, errorId, idIf(okId, ok)]),
     id,
     invalid: error !== undefined,
   };
@@ -67,11 +67,9 @@ export const Field = ({ label, hint, error, ok, children }: FieldProps): ReactEl
           {error}
         </p>
       )}
-      {ok !== undefined && (
-        <p className="ps-field__message" data-tone="ok" id={okId} role="status">
-          {ok}
-        </p>
-      )}
+      <p className="ps-field__message" data-tone="ok" id={okId} role="status">
+        {ok}
+      </p>
     </div>
   );
 };

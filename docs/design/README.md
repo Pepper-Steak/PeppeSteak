@@ -24,15 +24,15 @@
 
 `mock/*.dc.html` はデザインツール専用の書き方で、ブラウザでそのまま開いても正しく表示されない。中身は次のように読む。
 
-| 書き方 | 意味 |
-| --- | --- |
-| `<x-dc>` の中の HTML | 画面の見た目。配置、文言、部品の並び |
-| `<sc-if value="{{x}}">…</sc-if>` | `x` が真のときだけ表示する |
-| `<sc-for list="{{xs}}" as="x">…</sc-for>` | `xs` の要素ごとに繰り返す |
-| `{{name}}` | 下のスクリプトの `renderVals()` が返す値を差し込む |
+| 書き方                                      | 意味                                                              |
+| ------------------------------------------- | ----------------------------------------------------------------- |
+| `<x-dc>` の中の HTML                        | 画面の見た目。配置、文言、部品の並び                              |
+| `<sc-if value="{{x}}">…</sc-if>`            | `x` が真のときだけ表示する                                        |
+| `<sc-for list="{{xs}}" as="x">…</sc-for>`   | `xs` の要素ごとに繰り返す                                         |
+| `{{name}}`                                  | 下のスクリプトの `renderVals()` が返す値を差し込む                |
 | `<script type="text/x-dc">` の `data-props` | その画面の**状態の設定**。`screens.md` の `設定名: 値` と同じ名前 |
-| `renderVals()` | 状態ごとに表示を変える計算。各状態で何が変わるかが分かる |
-| `onClick="{{fn}}"` | 押したときの動き（モックの中だけの仮の動き） |
+| `renderVals()`                              | 状態ごとに表示を変える計算。各状態で何が変わるかが分かる          |
+| `onClick="{{fn}}"`                          | 押したときの動き（モックの中だけの仮の動き）                      |
 
 ## 写してはいけないもの
 
@@ -46,42 +46,42 @@
 
 ### 公開側
 
-| 画面 | モック | screens.md の節 | 状態の設定（最初の値がふだん） |
-| --- | --- | --- | --- |
-| 紹介ページ | [`mock/Landing.dc.html`](mock/Landing.dc.html) | 公開側 › 紹介 | — |
-| ログイン | [`mock/Login.dc.html`](mock/Login.dc.html) | 公開側 › ログイン | `state`: normal / unregistered / excluded |
-| 招待の受け入れ | [`mock/Invite.dc.html`](mock/Invite.dc.html) | 公開側 › 招待の受け入れ | `state`: personal / organization / expired / used |
-| エラー画面（ログイン切れ・権限なし・見つからない） | [`mock/ErrorStates.dc.html`](mock/ErrorStates.dc.html) | 公開側 › エラー画面 | `kind`: session / forbidden / notfound |
+| 画面                                               | モック                                                 | screens.md の節         | 状態の設定（最初の値がふだん）                    |
+| -------------------------------------------------- | ------------------------------------------------------ | ----------------------- | ------------------------------------------------- |
+| 紹介ページ                                         | [`mock/Landing.dc.html`](mock/Landing.dc.html)         | 公開側 › 紹介           | —                                                 |
+| ログイン                                           | [`mock/Login.dc.html`](mock/Login.dc.html)             | 公開側 › ログイン       | `state`: normal / unregistered / excluded         |
+| 招待の受け入れ                                     | [`mock/Invite.dc.html`](mock/Invite.dc.html)           | 公開側 › 招待の受け入れ | `state`: personal / organization / expired / used |
+| エラー画面（ログイン切れ・権限なし・見つからない） | [`mock/ErrorStates.dc.html`](mock/ErrorStates.dc.html) | 公開側 › エラー画面     | `kind`: session / forbidden / notfound            |
 
 ### 借り手
 
-| 画面 | モック | screens.md の節 | 状態の設定（最初の値がふだん） |
-| --- | --- | --- | --- |
-| 借り手のホーム | [`mock/Main.dc.html`](mock/Main.dc.html) | 借り手 › ホーム | `done`: none / created / published / failed<br>`owner`: personal / org<br>`lending`: active / paused<br>`next`: publish / retry<br>`stage`: normal / soon / urgent |
-| 借り手のホーム（はじめて） | [`mock/Start.dc.html`](mock/Start.dc.html) | 借り手 › はじめに | `from`: invite / login<br>`owner`: personal / org |
-| VM の一覧 | [`mock/VmList.dc.html`](mock/VmList.dc.html) | 借り手 › VM の一覧 | `owner`: personal / org |
-| VM の作成 | [`mock/VmCreate.dc.html`](mock/VmCreate.dc.html) | 借り手 › VM の作成 | `lending`: active / paused<br>`owner`: personal / org |
-| VM の作成（空きがないとき） | [`mock/VmCreateError.dc.html`](mock/VmCreateError.dc.html) | 借り手 › VM の作成 | `lending`: active / paused<br>`owner`: personal / org |
-| VM の詳細と接続案内 | [`mock/VmDetail.dc.html`](mock/VmDetail.dc.html) | 借り手 › VM の詳細と接続案内 | `ssh`: recent / never<br>`lending`: active / paused<br>`owner`: personal / org<br>`conn`: ready / preparing / host_key_unknown<br>`fetch`: ok / unknown |
-| Web で公開（公開サービス） | [`mock/Publications.dc.html`](mock/Publications.dc.html) | 借り手 › Web で公開 | `lending`: active / paused<br>`owner`: personal / org<br>`list`: normal / empty / loading / error |
-| 接続の鍵（SSH 公開鍵） | [`mock/SshKeys.dc.html`](mock/SshKeys.dc.html) | 借り手 › 接続の鍵 | — |
-| 操作履歴 | [`mock/Operations.dc.html`](mock/Operations.dc.html) | 借り手 › 操作履歴 | `owner`: personal / org<br>`list`: normal / empty / loading / error |
-| 組織 | [`mock/Org.dc.html`](mock/Org.dc.html) | 借り手 › 組織 | `draft`: none / leaving / restored<br>`role`: admin / member<br>`org`: active / none / pending |
-| 利用案内 | [`mock/Guide.dc.html`](mock/Guide.dc.html) | 借り手 › 利用案内 | — |
+| 画面                        | モック                                                     | screens.md の節              | 状態の設定（最初の値がふだん）                                                                                                                                     |
+| --------------------------- | ---------------------------------------------------------- | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 借り手のホーム              | [`mock/Main.dc.html`](mock/Main.dc.html)                   | 借り手 › ホーム              | `done`: none / created / published / failed<br>`owner`: personal / org<br>`lending`: active / paused<br>`next`: publish / retry<br>`stage`: normal / soon / urgent |
+| 借り手のホーム（はじめて）  | [`mock/Start.dc.html`](mock/Start.dc.html)                 | 借り手 › はじめに            | `from`: invite / login<br>`owner`: personal / org                                                                                                                  |
+| VM の一覧                   | [`mock/VmList.dc.html`](mock/VmList.dc.html)               | 借り手 › VM の一覧           | `owner`: personal / org                                                                                                                                            |
+| VM の作成                   | [`mock/VmCreate.dc.html`](mock/VmCreate.dc.html)           | 借り手 › VM の作成           | `lending`: active / paused<br>`owner`: personal / org                                                                                                              |
+| VM の作成（空きがないとき） | [`mock/VmCreateError.dc.html`](mock/VmCreateError.dc.html) | 借り手 › VM の作成           | `lending`: active / paused<br>`owner`: personal / org                                                                                                              |
+| VM の詳細と接続案内         | [`mock/VmDetail.dc.html`](mock/VmDetail.dc.html)           | 借り手 › VM の詳細と接続案内 | `ssh`: recent / never<br>`lending`: active / paused<br>`owner`: personal / org<br>`conn`: ready / preparing / host_key_unknown<br>`fetch`: ok / unknown            |
+| Web で公開（公開サービス）  | [`mock/Publications.dc.html`](mock/Publications.dc.html)   | 借り手 › Web で公開          | `lending`: active / paused<br>`owner`: personal / org<br>`list`: normal / empty / loading / error                                                                  |
+| 接続の鍵（SSH 公開鍵）      | [`mock/SshKeys.dc.html`](mock/SshKeys.dc.html)             | 借り手 › 接続の鍵            | —                                                                                                                                                                  |
+| 操作履歴                    | [`mock/Operations.dc.html`](mock/Operations.dc.html)       | 借り手 › 操作履歴            | `owner`: personal / org<br>`list`: normal / empty / loading / error                                                                                                |
+| 組織                        | [`mock/Org.dc.html`](mock/Org.dc.html)                     | 借り手 › 組織                | `draft`: none / leaving / restored<br>`role`: admin / member<br>`org`: active / none / pending                                                                     |
+| 利用案内                    | [`mock/Guide.dc.html`](mock/Guide.dc.html)                 | 借り手 › 利用案内            | —                                                                                                                                                                  |
 
 ### 貸し手
 
-| 画面 | モック | screens.md の節 | 状態の設定（最初の値がふだん） |
-| --- | --- | --- | --- |
-| 貸し手のホーム | [`mock/LenderAdmin.dc.html`](mock/LenderAdmin.dc.html) | 貸し手 › ホーム | — |
-| 要対応 | [`mock/LenderActions.dc.html`](mock/LenderActions.dc.html) | 貸し手 › 要対応 | — |
-| 借り手の一覧 | [`mock/LenderBorrowers.dc.html`](mock/LenderBorrowers.dc.html) | 貸し手 › 借り手 | `list`: normal / empty / loading / error |
-| 借り手の登録 | [`mock/LenderRegister.dc.html`](mock/LenderRegister.dc.html) | 貸し手 › 借り手の登録 | `draft`: none / leaving / restored |
-| 提供ホスト | [`mock/LenderHosts.dc.html`](mock/LenderHosts.dc.html) | 貸し手 › 提供ホスト | `list`: normal / empty / loading / error |
-| 貸出の終了 | [`mock/LendingEnd.dc.html`](mock/LendingEnd.dc.html) | 貸し手 › 貸出の終了 | `view`: confirm / running |
-| 貸し手の処理履歴 | [`mock/LenderHistory.dc.html`](mock/LenderHistory.dc.html) | 貸し手 › 処理履歴 | `list`: normal / empty / loading / error |
-| 組織（貸し手） | [`mock/LenderOrgs.dc.html`](mock/LenderOrgs.dc.html) | 貸し手 › 組織（貸し手） | — |
-| 貸し手の利用案内 | [`mock/LenderGuide.dc.html`](mock/LenderGuide.dc.html) | 貸し手 › 利用案内（貸し手） | — |
+| 画面             | モック                                                         | screens.md の節             | 状態の設定（最初の値がふだん）           |
+| ---------------- | -------------------------------------------------------------- | --------------------------- | ---------------------------------------- |
+| 貸し手のホーム   | [`mock/LenderAdmin.dc.html`](mock/LenderAdmin.dc.html)         | 貸し手 › ホーム             | —                                        |
+| 要対応           | [`mock/LenderActions.dc.html`](mock/LenderActions.dc.html)     | 貸し手 › 要対応             | —                                        |
+| 借り手の一覧     | [`mock/LenderBorrowers.dc.html`](mock/LenderBorrowers.dc.html) | 貸し手 › 借り手             | `list`: normal / empty / loading / error |
+| 借り手の登録     | [`mock/LenderRegister.dc.html`](mock/LenderRegister.dc.html)   | 貸し手 › 借り手の登録       | `draft`: none / leaving / restored       |
+| 提供ホスト       | [`mock/LenderHosts.dc.html`](mock/LenderHosts.dc.html)         | 貸し手 › 提供ホスト         | `list`: normal / empty / loading / error |
+| 貸出の終了       | [`mock/LendingEnd.dc.html`](mock/LendingEnd.dc.html)           | 貸し手 › 貸出の終了         | `view`: confirm / running                |
+| 貸し手の処理履歴 | [`mock/LenderHistory.dc.html`](mock/LenderHistory.dc.html)     | 貸し手 › 処理履歴           | `list`: normal / empty / loading / error |
+| 組織（貸し手）   | [`mock/LenderOrgs.dc.html`](mock/LenderOrgs.dc.html)           | 貸し手 › 組織（貸し手）     | —                                        |
+| 貸し手の利用案内 | [`mock/LenderGuide.dc.html`](mock/LenderGuide.dc.html)         | 貸し手 › 利用案内（貸し手） | —                                        |
 
 ## 更新のしかた
 

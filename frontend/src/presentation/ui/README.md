@@ -53,6 +53,9 @@ pnpm run lint:design       # 生成物が最新か、コントラスト、値の
 - 部品は業務の意味を持たない。VM や借り手のような言葉と、API の型を入れない（dependency-cruiser の `ui-stays-generic` で、このフォルダーの外を読み込むと落ちる）。業務の意味を持つ部品は、各コンテキストの `presentation/<コンテキスト>/` に置き、ここの部品で組む。画面はコンテナとプレゼンテーショナル部品（`*Presentational.tsx`）に分け、ここの部品はプレゼンテーショナル部品から使う（[フロントエンド](../../../../docs/architecture/frontend.md#コンテナとプレゼンテーショナル部品)）。
 - 部品の文言の既定値（「元に戻す」「やめる」など）は、ui-guidelines.md の言葉に合わせてある。
 
+- `NavRail` の `footerInfo` には利用者名などを、`footer` には狭い画面でも使うログアウトなどの操作を渡す。
+- `Notice` の `undo` は `tone="success"` で使う。成功・注意・案内の読み上げは、アプリのルートに常設する `StatusAnnouncements` に送る。
+
 ## CSS の書き方
 
 - クラスは `ps-<部品>`、`ps-<部品>__<部分>`。種類と状態は `data-*` 属性（`data-variant`、`data-tone`）か ARIA 属性（`aria-pressed`、`aria-busy`）で切り替える。

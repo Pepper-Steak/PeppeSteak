@@ -22,10 +22,10 @@ describe("Stepper", () => {
       "証明書の発行（進行中）",
       "公開（これから）",
     ]);
-    expect(items.map((item) => item.getAttribute("aria-current"))).toStrictEqual([
-      null,
+    expect(items.map((item) => item.getAttribute("aria-current") ?? undefined)).toStrictEqual([
+      undefined,
       "step",
-      null,
+      undefined,
     ]);
   });
 });

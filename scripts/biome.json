@@ -3,9 +3,6 @@
   "root": false,
   "extends": ["../biome.json"],
   "linter": {
-    "domains": {
-      "qwik": "none"
-    },
     "rules": {
       "correctness": {
         "noNodejsModules": "off",

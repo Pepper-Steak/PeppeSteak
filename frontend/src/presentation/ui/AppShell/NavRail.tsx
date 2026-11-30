@@ -18,10 +18,10 @@ const OwnerSwitcher = ({
   owner,
 }: {
   readonly owner: NavOwnerSwitch | undefined;
-}): ReactElement | null => {
+}): ReactElement | undefined => {
   const id = useId();
   if (owner === undefined || owner.options.length < minimumOwners) {
-    return null;
+    return undefined;
   }
   const handleChange = (event: ChangeEvent<HTMLSelectElement>): void =>
     owner.onChange(event.target.value);
@@ -69,11 +69,20 @@ export interface NavRailProps {
   readonly items: readonly NavItem[];
   /** 持ち主が2つ以上のときだけ出る。 */
   readonly owner?: NavOwnerSwitch | undefined;
-  /** 利用者の名前、ログアウトなど。 */
+  /** 利用者名・料金など、広い画面だけに表示する情報。 */
+  readonly footerInfo?: ReactNode | undefined;
+  /** ログアウトなどの操作。狭い画面でも表示する。 */
   readonly footer?: ReactNode | undefined;
 }
 
-export const NavRail = ({ brand, label, items, owner, footer }: NavRailProps): ReactElement => (
+export const NavRail = ({
+  brand,
+  label,
+  items,
+  owner,
+  footer,
+  footerInfo,
+}: NavRailProps): ReactElement => (
   <nav aria-label={label} className="ps-nav">
     <span className="ps-nav__brand">{brand}</span>
     <OwnerSwitcher owner={owner} />
@@ -88,6 +97,9 @@ export const NavRail = ({ brand, label, items, owner, footer }: NavRailProps): R
         </li>
       ))}
     </ul>
-    <div className="ps-nav__foot">{footer}</div>
+    <div className="ps-nav__foot">
+      {footerInfo !== undefined && <div className="ps-nav__foot-info">{footerInfo}</div>}
+      {footer !== undefined && <div className="ps-nav__foot-actions">{footer}</div>}
+    </div>
   </nav>
 );

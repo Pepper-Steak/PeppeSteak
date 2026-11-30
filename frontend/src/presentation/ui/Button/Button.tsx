@@ -2,15 +2,15 @@ import type { MouseEvent, ReactElement, ReactNode } from "react";
 import { Link } from "react-router";
 import "./Button.css";
 
-const Spinner = ({ busy }: { readonly busy: boolean }): ReactElement | null => {
+const Spinner = ({ busy }: { readonly busy: boolean }): ReactElement | undefined => {
   if (!busy) {
-    return null;
+    return undefined;
   }
   return <span aria-hidden="true" className="ps-button__spinner" />;
 };
 
-const buttonType = (submit: boolean): "submit" | "button" => {
-  if (submit) {
+const buttonType = (shouldSubmit: boolean): "submit" | "button" => {
+  if (shouldSubmit) {
     return "submit";
   }
   return "button";
@@ -67,6 +67,7 @@ export const Button = ({
       className="ps-button"
       data-size={size}
       data-variant={variant}
+      // biome-ignore lint/nursery/noDisabledAttribute: 無効時はブラウザ標準の操作・送信の制御を使う。
       disabled={disabled}
       onClick={handleClick}
       type={buttonType(submit)}

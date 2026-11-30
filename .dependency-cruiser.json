@@ -98,6 +98,18 @@
       }
     },
     {
+      "name": "catalog-is-loaded-dynamically",
+      "severity": "error",
+      "comment": "routes.tsx の開発用カタログは dynamic import で読み込む。",
+      "from": {
+        "path": "^frontend/src/presentation/app/routes\\.tsx$"
+      },
+      "to": {
+        "path": "^frontend/src/presentation/catalog/",
+        "dependencyTypesNot": ["dynamic-import"]
+      }
+    },
+    {
       "name": "product-does-not-import-e2e",
       "severity": "error",
       "from": {

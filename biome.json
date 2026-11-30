@@ -12,7 +12,8 @@
       "!**/*.gen.ts",
       "!**/*.gen.css",
       "!docs/decisions.md",
-      "!docs/design",
+      "!docs/design/mock",
+      "!docs/design/system",
       "!pnpm-lock.yaml"
     ]
   },
@@ -27,7 +28,7 @@
     "enabled": true,
     "domains": {
       "astro": "none",
-      "drizzle": "all",
+      "drizzle": "none",
       "next": "none",
       "playwright": "all",
       "project": "all",
@@ -36,9 +37,9 @@
       "reactNative": "none",
       "solid": "none",
       "svelte": "none",
-      "tailwind": "all",
+      "tailwind": "none",
       "test": "all",
-      "turborepo": "all",
+      "turborepo": "none",
       "types": "all",
       "vue": "none"
     },

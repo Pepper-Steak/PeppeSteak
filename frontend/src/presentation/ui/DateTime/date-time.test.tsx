@@ -58,6 +58,20 @@ describe("DateTime", () => {
 });
 
 describe("useNow", () => {
+  it("時計の関数が変わっても更新時刻を延ばさず、最新の関数を使う", () => {
+    vi.useFakeTimers();
+    const second = 1000;
+    const later = new Date(now.getTime() + minute);
+    const { result, rerender } = renderHook(({ time }) => useNow(() => time), {
+      initialProps: { time: now },
+    });
+    act(() => vi.advanceTimersByTime(minute - second));
+    rerender({ time: later });
+    expect(result.current).toBe(now);
+    act(() => vi.advanceTimersByTime(second));
+    expect(result.current).toBe(later);
+  });
+
   it("決まった間隔ごとに、時計から現在時刻を読み直す", () => {
     vi.useFakeTimers();
     let current = now;

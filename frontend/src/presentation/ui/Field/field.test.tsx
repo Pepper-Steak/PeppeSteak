@@ -29,13 +29,16 @@ describe("Field", () => {
       </Field>,
     );
     expect(screen.getByRole("alert").textContent).toBe("形式が違います。");
+    const status = screen.getByRole("status");
+    expect(status.textContent).toBe("");
     rerender(
       <Field label="公開鍵" ok="鍵の形式を確認しました">
         <TextInput onChange={vi.fn()} value="" />
       </Field>,
     );
     expect(screen.queryByRole("alert")).toBeNull();
-    expect(screen.getByRole("status").textContent).toBe("鍵の形式を確認しました");
+    expect(screen.getByRole("status")).toBe(status);
+    expect(status.textContent).toBe("鍵の形式を確認しました");
     expect(screen.getByLabelText("公開鍵").getAttribute("aria-invalid")).toBe("false");
   });
 

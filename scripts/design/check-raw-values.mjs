@@ -6,7 +6,7 @@
 // - TSX: 共通部品（presentation/ui）以外での style 属性。
 
 import { readdir, readFile } from "node:fs/promises";
-import { relative, resolve } from "node:path";
+import { relative, resolve, sep } from "node:path";
 import process from "node:process";
 
 const root = resolve(import.meta.dirname, "../..");
@@ -15,6 +15,7 @@ const uiDirectory = resolve(presentation, "ui");
 const tokenSource = resolve(uiDirectory, "tokens/tokens.json");
 const colorLiteral = /#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?|oklch|oklab|lab|lch|hwb)\(/u;
 const pixelLiteral = /(?<![\w-])\d*\.?\d+px\b/u;
+const variableReference = /\bvar\(\s*--(?<name>[\w-]+)/gu;
 const styleAttribute = /\sstyle=\{/u;
 const commentPattern = /\/\*[\s\S]*?\*\//gu;
 const reasons = {
@@ -44,44 +45,40 @@ const listFiles = async (directory) => {
 
 const paletteNames = async () => {
   const tokens = JSON.parse(await readFile(tokenSource, "utf8"));
-  return tokens.color.tokens
-    .filter((token) => typeof token.value === "string" && token.value.startsWith("#"))
-    .map((token) => token.name);
+  return new Set(
+    tokens.color.tokens
+      .filter((token) => typeof token.value === "string" && token.value.startsWith("#"))
+      .map((token) => token.name),
+  );
 };
 
-const findInLines = (text, test) =>
+const findInLines = (text, reason, test) =>
   text
     .split("\n")
-    .map((line, index) => ({ line, number: index + 1 }))
+    .map((line, index) => ({ line, number: index + 1, reason }))
     .filter(({ line }) => test(line));
 
 const cssProblems = (text, palette) => {
   const withoutComments = text.replace(commentPattern, (comment) => comment.replace(/[^\n]/gu, ""));
-  const colors = findInLines(withoutComments, (line) => colorLiteral.test(line)).map((hit) => ({
-    ...hit,
-    reason: reasons.color,
-  }));
+  const colors = findInLines(withoutComments, reasons.color, (line) => colorLiteral.test(line));
   const pixels = findInLines(
     withoutComments,
+    reasons.pixel,
     (line) => pixelLiteral.test(line) && !line.trimStart().startsWith("@media"),
-  ).map((hit) => ({ ...hit, reason: reasons.pixel }));
+  );
   return [...colors, ...pixels, ...paletteProblems(withoutComments, palette)];
 };
 
 const paletteProblems = (text, palette) =>
-  findInLines(text, (line) => palette.some((name) => line.includes(`--${name})`))).map((hit) => ({
-    ...hit,
-    reason: reasons.palette,
-  }));
+  findInLines(text, reasons.palette, (line) =>
+    line.matchAll(variableReference).some((match) => palette.has(match.groups?.name)),
+  );
 
 const styleProblems = (path, text) => {
-  if (path.startsWith(uiDirectory)) {
+  if (path.startsWith(uiDirectory + sep)) {
     return [];
   }
-  return findInLines(text, (line) => styleAttribute.test(line)).map((hit) => ({
-    ...hit,
-    reason: reasons.style,
-  }));
+  return findInLines(text, reasons.style, (line) => styleAttribute.test(line));
 };
 
 const tsxProblems = (path, text, palette) => [
@@ -95,10 +92,20 @@ const problemsFor = async (path, palette) => {
     return [];
   }
   if (path.endsWith(".css")) {
-    return cssProblems(text, palette).map((problem) => ({ ...problem, path }));
+    return cssProblems(text, palette).map(({ line, number, reason }) => ({
+      line,
+      number,
+      reason,
+      path,
+    }));
   }
   if (path.endsWith(".tsx")) {
-    return tsxProblems(path, text, palette).map((problem) => ({ ...problem, path }));
+    return tsxProblems(path, text, palette).map(({ line, number, reason }) => ({
+      line,
+      number,
+      reason,
+      path,
+    }));
   }
   return [];
 };

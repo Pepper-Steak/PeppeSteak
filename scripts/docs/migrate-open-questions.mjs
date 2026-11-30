@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 
-import { execFileSync } from "node:child_process";
+import { execFile } from "node:child_process";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import process from "node:process";
+import { promisify } from "node:util";
 
 const root = resolve(import.meta.dirname, "../..");
 const repository = "Pepper-Steak/PeppeSteak";
@@ -25,7 +26,12 @@ const trailingPunctuationPattern = /[。；;]$/u;
 const legacyIdInTitlePattern = /^\[(?<id>Q-\d+)\]/u;
 const issueNumberPattern = /\/issues\/(?<number>\d+)$/u;
 
-const run = (command, args) => execFileSync(command, args, { cwd: root, encoding: "utf8" }).trim();
+const execFileAsync = promisify(execFile);
+
+const run = async (command, args) => {
+  const { stdout } = await execFileAsync(command, args, { cwd: root, encoding: "utf8" });
+  return stdout.trim();
+};
 
 const readSource = async () => {
   const sourceRevision = (await readFile(sourceRevisionPath, "utf8")).trim();
@@ -88,8 +94,8 @@ const makeBody = async (question) => {
     .replace("{{COMPLETION}}", question.completion);
 };
 
-const listIssues = () => {
-  const output = run("gh", [
+const listIssues = async () => {
+  const output = await run("gh", [
     "api",
     `repos/${repository}/issues?state=all&per_page=100`,
     "--jq",
@@ -104,16 +110,21 @@ const listIssues = () => {
     });
 };
 
+const legacyIssue = (issue) => {
+  const id = legacyIdInTitlePattern.exec(issue.title)?.groups.id;
+  if (id === undefined) {
+    return [];
+  }
+  return [{ id, issue }];
+};
+
 const indexExistingIssues = (issues) => {
   const byLegacyId = new Map();
-  for (const issue of issues) {
-    const legacyId = legacyIdInTitlePattern.exec(issue.title)?.groups.id;
-    if (legacyId !== undefined) {
-      if (byLegacyId.has(legacyId)) {
-        throw new Error(`Duplicate issue for ${legacyId}.`);
-      }
-      byLegacyId.set(legacyId, issue);
+  for (const { id, issue } of issues.flatMap(legacyIssue)) {
+    if (byLegacyId.has(id)) {
+      throw new Error(`Duplicate issue for ${id}.`);
     }
+    byLegacyId.set(id, issue);
   }
   return byLegacyId;
 };
@@ -131,12 +142,12 @@ const readMapping = async () => {
 
 const writeMapping = async (mapping) => {
   await mkdir(dirname(mappingPath), { recursive: true });
-  await writeFile(mappingPath, `${JSON.stringify(mapping, null, 2)}\n`);
+  await writeFile(mappingPath, `${JSON.stringify(mapping, undefined, 2)}\n`);
 };
 
 const createIssue = async (question) => {
   const body = await makeBody(question);
-  const url = run("gh", [
+  const url = await run("gh", [
     "issue",
     "create",
     "--repo",
@@ -179,12 +190,12 @@ const migrateQuestions = async (questions, mapping, existingIssues, apply) => {
 };
 
 const main = async () => {
-  const apply = process.argv.includes("--apply");
+  const shouldApply = process.argv.includes("--apply");
   const questions = parseQuestions(await readSource());
   const mapping = await readMapping();
-  const issues = listIssues();
-  await migrateQuestions(questions, mapping, indexExistingIssues(issues), apply);
-  if (!apply) {
+  const issues = await listIssues();
+  await migrateQuestions(questions, mapping, indexExistingIssues(issues), shouldApply);
+  if (!shouldApply) {
     process.stdout.write("Dry run only. Pass --apply to create missing issues.\n");
   }
 };

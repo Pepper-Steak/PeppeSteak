@@ -10,7 +10,7 @@ describe("Section", () => {
   it("まとまりの名前を見出しにつなぎ、技術名も含める", () => {
     render(
       <Section description="ここに並びます。" techName="Publication" title="Web で公開">
-        {null}
+        {undefined}
       </Section>,
     );
     const heading = screen.getByRole("heading", { level: 2 });

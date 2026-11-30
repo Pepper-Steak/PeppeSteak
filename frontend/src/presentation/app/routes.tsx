@@ -13,8 +13,6 @@ const productRoutes: RouteObject[] = [{ element: <NotBuiltPage />, path: "*" }];
 const pageRoutes = (): RouteObject[] => {
   if (import.meta.env.DEV) {
     const catalogRoute: RouteObject = {
-      // 読み込みの間は何も出さない。
-      hydrateFallbackElement: null,
       lazy: async (): Promise<Pick<RouteObject, "Component">> => {
         const catalog = await import("../catalog/UiCatalog.tsx");
         // biome-ignore lint/style/useNamingConvention: react-router の lazy が返す決まった名前。

@@ -95,7 +95,7 @@ export const ConfirmPanel = ({
   const titleId = useId();
   const panel = useRef<HTMLElement>(null);
   const [typed, handleType] = useTypedName(requireName);
-  const locked = requireName !== undefined && typed.trim() !== requireName;
+  const isLocked = requireName !== undefined && typed.trim() !== requireName;
   const Heading = headingTag[headingLevel];
   const cancel = (): void => {
     if (!busy) {
@@ -122,7 +122,7 @@ export const ConfirmPanel = ({
         </Field>
       )}
       <div className="ps-confirm__actions">
-        <Button busy={busy} disabled={locked} onClick={onConfirm} variant="danger">
+        <Button busy={busy} disabled={isLocked} onClick={onConfirm} variant="danger">
           {confirmLabel}
         </Button>
         <Button onClick={cancel} variant="text">

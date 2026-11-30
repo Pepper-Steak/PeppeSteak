@@ -16,7 +16,7 @@ const swatchesPath = resolve(root, "frontend/src/presentation/catalog/swatches.g
 const header = "Generated from tokens.json by scripts/design/generate-tokens.mjs. Do not edit.";
 const aliasPattern = /^\{(?<name>[A-Za-z0-9][A-Za-z0-9_.-]*)\}$/u;
 const hexPattern = /^#(?<hex>[0-9a-fA-F]{6})$/u;
-const lengthFamilies = ["spacing", "radius", "size", "weight", "shadow"];
+const tokenFamilies = ["spacing", "radius", "size", "weight", "shadow", "motion"];
 const maxAliasDepth = 16;
 const channelCount = 3;
 const hexChannelWidth = 2;
@@ -116,7 +116,7 @@ const buildCss = (tokens) => {
   const themeBlocks = otherThemes.map((theme) =>
     [`  [data-theme="${theme.id}"] {`, ...declarations(colorEntries(theme.id)), "  }"].join("\n"),
   );
-  const otherEntries = lengthFamilies.flatMap((family) =>
+  const otherEntries = tokenFamilies.flatMap((family) =>
     (tokens[family]?.tokens ?? []).map((token) => [token.name, token.value]),
   );
   return [
@@ -157,10 +157,8 @@ const buildSwatches = (tokens) =>
 
 const buildTypes = (tokens) => {
   const names = [
-    ...tokens.color.tokens.map((token) => token.name),
-    ...lengthFamilies.flatMap((family) =>
-      (tokens[family]?.tokens ?? []).map((token) => token.name),
-    ),
+    ...colorRoles(tokens),
+    ...tokenFamilies.flatMap((family) => (tokens[family]?.tokens ?? []).map((token) => token.name)),
     ...typeDeclarations(tokens.type).map(([name]) => name),
   ];
   return [
@@ -213,7 +211,7 @@ const readIfExists = async (path) => {
     return await readFile(path, "utf8");
   } catch (error) {
     if (error.code === "ENOENT") {
-      return null;
+      return;
     }
     throw error;
   }

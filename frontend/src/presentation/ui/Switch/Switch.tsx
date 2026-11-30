@@ -1,8 +1,8 @@
 import type { ReactElement } from "react";
 import "./Switch.css";
 
-const stateText = (checked: boolean, onText: string, offText: string): string => {
-  if (checked) {
+const stateText = (isChecked: boolean, onText: string, offText: string): string => {
+  if (isChecked) {
     return onText;
   }
   return offText;
@@ -11,7 +11,7 @@ const stateText = (checked: boolean, onText: string, offText: string): string =>
 export interface SwitchProps {
   readonly label: string;
   readonly checked: boolean;
-  readonly onChange: (checked: boolean) => void;
+  readonly onChange: (isChecked: boolean) => void;
   /** 色だけに頼らないよう、今の状態を言葉でも出す。 */
   readonly onText?: string | undefined;
   readonly offText?: string | undefined;

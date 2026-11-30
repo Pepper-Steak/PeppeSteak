@@ -1,4 +1,3 @@
-// biome-ignore lint/correctness/noUnresolvedImports: Playwright re-exports these types through its package declarations, which TypeScript resolves.
 import { type APIRequestContext, type APIResponse, expect, test as it } from "@playwright/test";
 import { login, sameOriginHeaders } from "../fixtures/session.ts";
 

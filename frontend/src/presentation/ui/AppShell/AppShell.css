@@ -115,6 +115,16 @@
     font-size: var(--font-size-small);
   }
 
+  .ps-nav__foot:empty {
+    display: none;
+  }
+
+  .ps-nav__foot-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-8);
+  }
+
   @media (max-width: 720px) {
     .ps-shell {
       grid-template-columns: minmax(0, 1fr);
@@ -151,6 +161,15 @@
     }
 
     .ps-nav__foot {
+      flex-direction: row;
+      flex-wrap: wrap;
+      margin-block-start: 0;
+      padding: 0;
+      border: 0;
+    }
+
+    .ps-nav__foot-info,
+    .ps-nav__foot:not(:has(> .ps-nav__foot-actions)) {
       display: none;
     }
   }

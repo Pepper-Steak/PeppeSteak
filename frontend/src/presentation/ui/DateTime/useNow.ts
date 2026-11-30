@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 
 const minuteMilliseconds = 60_000;
 
@@ -13,9 +13,10 @@ export const useNow = (
   intervalMilliseconds: number = minuteMilliseconds,
 ): Date => {
   const [now, setNow] = useState(clock);
+  const tick = useEffectEvent(() => setNow(clock()));
   useEffect(() => {
-    const timer = setInterval(() => setNow(clock()), intervalMilliseconds);
+    const timer = setInterval(() => tick(), intervalMilliseconds);
     return (): void => clearInterval(timer);
-  }, [clock, intervalMilliseconds]);
+  }, [intervalMilliseconds]);
   return now;
 };

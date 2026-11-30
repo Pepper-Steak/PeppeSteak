@@ -20,22 +20,24 @@ D-14（[ADR](adr/d-14.md)）に従う。
 - 生成コード（oapi-codegen と Ent）は標準ヘッダー（`Code generated ... DO NOT EDIT.`）で lint・整形の対象から外している（`exclusions.generated: strict`、2026-10-26）。
   - 手書きの Ent schema と `scripts/` の出力は検査される。生成スクリプトの出力には標準ヘッダーを付ける。
   - `domain`・`application`・`presentation` が Ent を import できないことは depguard の許可リストで担保している。
-- `docs/design/` は claude.ai のモックとデザインシステムの写しで、デザインツールの書き方を含むため Biome の対象から外す。写しを直接直さず、正本を直してから写し直す（[画面の見本](design/README.md)）。
+- `docs/design/mock/` と `docs/design/system/` は claude.ai のモックとデザインシステムの写しで、デザインツールの書き方を含むため Biome の対象から外す。写しを直接直さず、正本を直してから写し直す（[画面の見本](design/README.md)）。
 
 ## 2026-11-23 に変更した Biome と依存方向の検査の設定
 
 管理画面に React と Vite を入れたとき（[ADR](adr/2026-11-20-frontend-react-vite.md)）に、次のとおり変えた。
 
-| 変更                                                                                           | 理由                                                                                                                                                                                       |
-| ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| domains の astro・next・qwik・reactNative・solid・svelte・vue を `none` に                     | React と同時に有効にすると、Solid・Qwik のルール（props の分割代入の禁止、`className` の禁止など）が React の正しい書き方を誤りとする。採用した React だけを残した                         |
-| `src/presentation/**` で `noSecrets` のしきい値を 60 に（ルートの `overrides`）                | 日本語の短い文言（「本文へ移動」など）の誤検知を抑える。しきい値を上げると秘密情報の検出率も下がる。子設定を継承するため、パスは子設定（`frontend/`）からの相対で書く                      |
-| `pnpm-lock.yaml` と `*.gen.css` を対象外に                                                     | lockfile は pnpm が書き、生成した CSS は `generate:tokens` が書く。`*.gen.ts` と同じ扱い                                                                                                   |
-| dependency-cruiser に `ui-stays-generic` と `catalog-is-dev-only` を追加                       | 共通部品が画面やユースケースに依存しないこと、部品の一覧を画面から読み込まないことを保つ                                                                                                   |
-| dependency-cruiser に `presentational-uses-props-only` を追加（2026-11-24）                    | 画面のプレゼンテーショナル部品（`*Presentational.tsx`）が取得・ユースケース・Router に依存せず、props だけから描くことを保つ（[ADR](adr/2026-11-24-frontend-container-presentational.md)） |
-| dependency-cruiser の `enhancedResolveOptions` で `exports` と条件（`module-sync` など）を指定 | `main` を持たず `exports` だけで公開する React Router を解決するため                                                                                                                       |
+| 変更                                                                                                     | 理由                                                                                                                                                                                       |
+| -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| domains の astro・drizzle・next・qwik・reactNative・solid・svelte・tailwind・turborepo・vue を `none` に | React と同時に有効にすると、Solid・Qwik のルール（props の分割代入の禁止、`className` の禁止など）が React の正しい書き方を誤りとする。採用した React だけを残した                         |
+| `src/presentation/**` で `noSecrets` のしきい値を 60 に（ルートの `overrides`）                          | 日本語の短い文言（「本文へ移動」など）の誤検知を抑える。しきい値を上げると秘密情報の検出率も下がる。子設定を継承するため、パスは子設定（`frontend/`）からの相対で書く                      |
+| `pnpm-lock.yaml` と `*.gen.css` を対象外に                                                               | lockfile は pnpm が書き、生成した CSS は `generate:tokens` が書く。`*.gen.ts` と同じ扱い                                                                                                   |
+| dependency-cruiser に `ui-stays-generic` と `catalog-is-dev-only` を追加                                 | 共通部品が画面やユースケースに依存しないこと、部品の一覧を画面から読み込まないことを保つ                                                                                                   |
+| dependency-cruiser に `presentational-uses-props-only` を追加（2026-11-24）                              | 画面のプレゼンテーショナル部品（`*Presentational.tsx`）が取得・ユースケース・Router に依存せず、props だけから描くことを保つ（[ADR](adr/2026-11-24-frontend-container-presentational.md)） |
+| dependency-cruiser の `enhancedResolveOptions` で `exports` と条件（`module-sync` など）を指定           | `main` を持たず `exports` だけで公開する React Router を解決するため                                                                                                                       |
 
 [PR #60 のレビューでの測定](https://github.com/Pepper-Steak/PeppeSteak/pull/60#discussion_r4703026525)では、Biome 2.6.3 でしきい値を既定の 41 から 60 に上げると、既存コードの誤検知は 102 件から 0 件になった。一方、形式ごとに 20 個のテスト用トークンを置いた結果、60 では GitHub の `ghp_` トークンと JWT を約半数、AWS のシークレットアクセスキー・Stripe トークン・ランダムな英数字列を 25〜30% しか検出しなかった。16 進のキーは検出せず、AWS のアクセスキー ID と Slack トークンは測定した全件を検出した。検出率はこのサンプルでの目安。
+
+Biome 2.6.9 でも、画面の既存コードと形式ごとに20個の新しい合成サンプルで再測定した。しきい値 41 → 60 で画面コードの誤検知は 118 → 0 件、検出数は GitHub トークン型 20 → 11、JWT 型 20 → 20、AWS シークレットキー型 19 → 8、AWS アクセスキー ID 型 20 → 20、Stripe テストトークン型 20 → 3、英数字列 20 → 6、16 進キー型 18 → 0 だった。前回とサンプルが異なるため、版ごとの検出率の比較には使わない。
 
 CSS Modules は使わない。`styles.foo` は TypeScript の `noPropertyAccessFromIndexSignature` と Biome の `useLiteralKeys` が互いに逆の書き方を求め、`import styles from` は `noUnresolvedImports` で落ちるため。代わりに `ps-` で始まるクラスを CSS のカスケードレイヤーに書く（[フロントエンド](architecture/frontend.md#見た目)）。
 
@@ -98,7 +100,7 @@ Backend の実行入口は `backend/cmd/PeppeSteak` に置き、composition root
 
 公式リリース・npm registry・スキーマで確認した。
 
-- Biome: 2.6.3。[設定リファレンス](https://biomejs.dev/reference/configuration/)、スキーマはインストール済み CLI の `node_modules/@biomejs/biome/configuration_schema.json` を参照する。
+- Biome: 2.6.9。[設定リファレンス](https://biomejs.dev/reference/configuration/)、スキーマはインストール済み CLI の `node_modules/@biomejs/biome/configuration_schema.json` を参照する。
 - golangci-lint: 2.14.0。[設定リファレンス](https://golangci-lint.run/docs/configuration/file/)、[固定スキーマ](https://raw.githubusercontent.com/golangci/golangci-lint/v2.14.0/jsonschema/golangci.jsonschema.json)。
 - TypeScript: 7.0.2。Playwright: 1.63.0。dependency-cruiser: 18.5.0。SWC: 1.16.13。
 - Node.js: 26。pnpm: 12.9.1 を packageManager に固定。
@@ -125,10 +127,9 @@ SWC parser は dependency-cruiser 18.5.0 で提供されるが非推奨のため
 Biome は8ルール群をそれぞれ `"error"` にする。
 最新スキーマではこの指定だけで各群の全ルールが有効になる。nursery も含める。
 `preset: "all"` だけでは nursery が含まれないため、この指定を使う。
-E2E は Node.js 上で実行するため、`e2e/biome.json` では Node.js 組み込みモジュール禁止と Qwik の
-lexical-scope ルールだけを対象外にし、Playwright とテストのルールを有効にする。
+E2E は Node.js 上で実行するため、`e2e/biome.json` では Node.js 組み込みモジュール禁止を対象外にし、Playwright とテストのルールを有効にする。Biome 2.6.9 ではルートで Qwik domain を `none` にしても、`e2e/` と `scripts/` の通常の lint で `useQwikValidLexicalScope` が誤検知するため、このルール個別の除外を子設定に残す。
 ルールの上書きは lint の方針に従い、子設定ではなくルートで行う。
-設定済みの全 domain を `all` にして、依存パッケージからの自動推定に頼らず有効化する。
+使用している技術の domain は `all`、使用していない技術は `none` を明示する。
 
 golangci-lint は v2 の `linters.default: all` と `severity.default: error` を使う。
 govet / gocritic / revive / staticcheck / testifylint の全チェック指定と、

@@ -28,7 +28,7 @@ const nav = (props: Partial<NavRailProps> = {}): ReactElement => (
 
 describe("NavRail", () => {
   it("今いる画面を示し、件数は何の件数かを読み上げる", async () => {
-    const container = inRouter(<AppShell nav={nav()}>{null}</AppShell>);
+    const container = inRouter(<AppShell nav={nav()}>{undefined}</AppShell>);
     const vm = screen.getByRole("link", { name: vmWithCount });
     expect(vm.getAttribute("aria-current")).toBe("page");
     expect(screen.getByRole("link", { name: "ホーム" }).getAttribute("aria-current")).toBeNull();

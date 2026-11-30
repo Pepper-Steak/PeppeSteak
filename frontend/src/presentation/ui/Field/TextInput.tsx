@@ -47,6 +47,7 @@ export const TextInput = ({
       autoComplete={autoComplete}
       className="ps-input"
       {...monoAttributes(mono)}
+      // biome-ignore lint/nursery/noDisabledAttribute: 無効時はブラウザ標準の操作・送信の制御を使う。
       disabled={disabled}
       id={control.id}
       inputMode={inputMode}
