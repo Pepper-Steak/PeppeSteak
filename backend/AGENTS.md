@@ -41,7 +41,7 @@
 
 ```sh
 make -C backend generate   # 契約か Ent の schema を変えたとき
-make -C backend check      # 生成物の差分、lint、テスト（golangci-lint 2.14.0 が必要）
+make -C backend check      # 生成物の差分、lint、テスト（golangci-lint 2.15.0 が必要）
 ```
 
 テストは `-race` でも通す。開発用に起動するには `go run ./cmd/PeppeSteak -dev-auth -allowed-origin http://127.0.0.1:8080`。

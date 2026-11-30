@@ -24,6 +24,15 @@ D-14（[ADR](adr/d-14.md)）に従う。
   - UI フレームワーク（#23）が決まったら、採用したものと実際に使うものだけに絞る。
   - 複数のフレームワークのルールを同時に有効にしたときの衝突は未検証。
 
+## 2026-11-30 に golangci-lint を 2.15.0 に更新
+
+公式の最新安定版（2026-10-16 公開）に揃えた。
+
+| 変更                                                                                                 | 理由                                                                                      |
+| ---------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| exhaustive の `check` の `map` を `mapliteral` に                                                    | exhaustive 0.15.0 で改名され、2.15.0 の `config verify` が `map` を不正な値として拒否する |
+| 2.15.0 で増えた指摘（errcheck のチャネルからのエラーの受け取り、noctx、wsl_v5 など）をコードで直した | ルールは変えず、`//nolint` も足していない                                                 |
+
 ## 2026-10-26 に変更した golangci-lint のルール
 
 最初の API 実装で多数の指摘が出たものだけを、理由を付けて調整した（D-14）。
@@ -81,7 +90,7 @@ Backend の実行入口は `backend/cmd/PeppeSteak` に置き、composition root
 公式リリース・npm registry・スキーマで確認した。
 
 - Biome: 2.6.3。[設定リファレンス](https://biomejs.dev/reference/configuration/)、スキーマはインストール済み CLI の `node_modules/@biomejs/biome/configuration_schema.json` を参照する。
-- golangci-lint: 2.14.0。[設定リファレンス](https://golangci-lint.run/docs/configuration/file/)、[固定スキーマ](https://raw.githubusercontent.com/golangci/golangci-lint/v2.14.0/jsonschema/golangci.jsonschema.json)。
+- golangci-lint: 2.15.0。[設定リファレンス](https://golangci-lint.run/docs/configuration/file/)、[固定スキーマ](https://raw.githubusercontent.com/golangci/golangci-lint/v2.15.0/jsonschema/golangci.jsonschema.json)。
 - TypeScript: 7.0.2。Playwright: 1.63.0。dependency-cruiser: 18.5.0。SWC: 1.16.13。
 - Node.js: 26。pnpm: 12.9.1 を packageManager に固定。
 - Go: 1.27.4 以上。`backend/go.mod` の最低要件を1.27.4にし、`GOTOOLCHAIN=auto` では不足時に対応する Go ツールチェーンを選ぶ。更新時は1.27系の最新 patch を最低要件にし、開発とタグからのリリースビルドを揃える。
@@ -126,7 +135,7 @@ format は書き換え、lint は読み取りと検査を担当する。
 
 ## 開発コマンド
 
-Node 26、pnpm 12.9.1、Go 1.27.4 以上、golangci-lint 2.14.0、GNU Make を用意する。
+Node 26、pnpm 12.9.1、Go 1.27.4 以上、golangci-lint 2.15.0、GNU Make を用意する。
 Windows は Go の PATH と GNU Make（例: MSYS2）の PATH を通す。
 
 ```sh

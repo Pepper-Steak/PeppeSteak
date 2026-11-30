@@ -125,6 +125,7 @@ func (s *Service) RegisterSSHKey(
 	if err != nil {
 		return SSHKeyView{}, err
 	}
+
 	s.recordSSHKeyChange(
 		ctx,
 		caller,
@@ -146,8 +147,10 @@ func (s *Service) RegisterSSHKey(
 // 存在しない ID と同じく対象なしとして扱う。
 func (s *Service) DeleteSSHKey(ctx context.Context, caller Principal, keyID string) error {
 	fingerprint := ""
+
 	err := s.update(ctx, caller, func(user *domain.User) error {
 		fingerprint = ""
+
 		for _, key := range user.SSHKeys() {
 			if key.ID() == domain.SSHKeyID(keyID) {
 				fingerprint = key.PublicKey().Fingerprint()

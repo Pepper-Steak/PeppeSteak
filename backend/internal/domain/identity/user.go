@@ -131,6 +131,7 @@ func (u *User) AddSSHKey(id SSHKeyID, name string, key SSHPublicKey, now time.Ti
 			return ErrDuplicateSSHKey
 		}
 	}
+
 	if len(u.keys) >= maxSSHKeysPerUser {
 		return ErrSSHKeyLimitExceeded
 	}
