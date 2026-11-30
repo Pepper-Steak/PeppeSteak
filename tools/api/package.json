@@ -6,6 +6,9 @@
   "engines": {
     "node": ">=26.0.0 <27"
   },
+  "scripts": {
+    "generate": "openapi-typescript ../../api/openapi.yaml -o ../../frontend/src/infrastructure/api/schema.gen.ts"
+  },
   "devDependencies": {
     "openapi-typescript": "7.13.0",
     "typescript": "5.9.3"
