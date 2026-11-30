@@ -1,0 +1,73 @@
+@layer ui {
+  .ps-tip-anchor {
+    position: relative;
+    display: inline-flex;
+  }
+
+  .ps-tip,
+  .ps-term {
+    cursor: help;
+  }
+
+  .ps-tip {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    inline-size: var(--control-height);
+    block-size: var(--control-height);
+    margin-block: calc(var(--space-12) * -1);
+    margin-inline: calc(var(--space-8) * -1);
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--ink-muted);
+  }
+
+  .ps-term {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-decoration: underline dotted var(--ink-muted);
+    text-underline-offset: var(--space-4);
+  }
+
+  .ps-tip__bubble {
+    --tip-gap: var(--space-6);
+    position: absolute;
+    inset-block-start: calc(100% + var(--tip-gap));
+    inset-inline-start: calc(var(--space-12) * -1);
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    inline-size: min(var(--tooltip-width), calc(100vw - var(--space-32)));
+    min-block-size: var(--tooltip-min-height);
+    padding-block: var(--space-10);
+    padding-inline: var(--space-12);
+    border-radius: var(--radius-control);
+    background: var(--ink);
+    box-shadow: var(--shadow-tooltip);
+    color: var(--on-ink);
+    font-size: var(--font-size-small);
+    font-weight: var(--font-weight-regular);
+    line-height: var(--line-height-small);
+    text-align: start;
+    text-decoration: none;
+    transform: translateX(var(--tip-shift, 0));
+  }
+
+  /* 説明へマウスを移す間も、アンカーの子要素の上を通る。 */
+  .ps-tip__bubble::before {
+    position: absolute;
+    inset-block-end: 100%;
+    inset-inline: 0;
+    block-size: var(--tip-gap);
+    content: "";
+  }
+
+  .ps-tip__bubble[hidden] {
+    display: none;
+  }
+}

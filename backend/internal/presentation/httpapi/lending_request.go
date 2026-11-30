@@ -11,6 +11,8 @@ import (
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
 )
 
+const minimumInvitationTokenRunes = 32
+
 func writeJSONValidationError(
 	w http.ResponseWriter,
 	r *http.Request,
@@ -36,6 +38,7 @@ func validateRequestJSON(r *http.Request, contents []byte) error {
 	if r.Method == http.MethodPost && r.URL.Path == "/api/v1/admin/lendings" {
 		return validateLendingFields(contents)
 	}
+
 	if r.Method == http.MethodPost && r.URL.Path == "/api/v1/invitations/accept" {
 		return validateAcceptInvitationFields(contents)
 	}
@@ -57,12 +60,13 @@ func validateAcceptInvitationFields(contents []byte) error {
 	}
 
 	var token string
+
 	err = json.Unmarshal(fields["token"], &token)
 	if err != nil {
 		return fmt.Errorf("decode invitation token: %w", err)
 	}
 
-	if utf8.RuneCountInString(token) < 32 {
+	if utf8.RuneCountInString(token) < minimumInvitationTokenRunes {
 		return apperror.Invalid(
 			"token",
 			"invitation.invalid_token",

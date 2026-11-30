@@ -10,12 +10,12 @@ import (
 func authenticateSession(
 	ctx context.Context,
 	path string,
-	auth identity.SessionAuthenticator,
+	authenticator identity.SessionAuthenticator,
 	token string,
 ) (context.Context, error) {
-	verifier, ok := auth.(identity.VerifiedSessionAuthenticator)
+	verifier, ok := authenticator.(identity.VerifiedSessionAuthenticator)
 	if !ok {
-		principal, err := auth.Authenticate(ctx, token)
+		principal, err := authenticator.Authenticate(ctx, token)
 		if err != nil {
 			return nil, err
 		}
@@ -37,7 +37,7 @@ func authenticateSession(
 		return nil, apperror.Unauthenticated()
 	}
 
-	ctx = identity.WithVerifiedSession(ctx, session)
+	ctx = identity.WithAuthenticatedSession(ctx, session)
 
 	return identity.WithPrincipal(ctx, identity.Principal{UserID: session.UserID, Role: ""}), nil
 }

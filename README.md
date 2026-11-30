@@ -24,6 +24,9 @@ DNS は Route 53 で完結させ、公開・解除では Worker が公開名の 
 | [ネットワーク構成](docs/architecture/network.md)        | VLAN、通信制御、Proxmox Firewall、踏み台                                                                                                                      |
 | [バックエンド](docs/architecture/backend.md)            | API、Worker、照会専用入口、外部製品との連携                                                                                                                   |
 | [フロントエンド](docs/architecture/frontend.md)         | 画面、接続案内、状態の表示                                                                                                                                    |
+| [UI の決まり](docs/architecture/ui-guidelines.md)       | 配置、ボタンと確認の段階、状態とお知らせ、入力、言葉、日時、一覧、アクセシビリティ                                                                            |
+| [画面ごとの仕様](docs/architecture/screens.md)          | 各画面の目的、行き来、とりうる状態、使う API、未決事項                                                                                                        |
+| [画面の見本](docs/design/README.md)                     | モックとデザインシステムの写し、読み方、画面とファイルの対応                                                                                                  |
 | [チーム開発の進め方](docs/development-plan.md)          | 担当領域、段階的な実装、統合・検証の方針                                                                                                                      |
 | [DDD と依存関係](docs/architecture/ddd.md)              | コンテキスト、集約、層の依存方向、非同期処理                                                                                                                  |
 | [開発ツール](docs/tooling.md)                           | 設定の役割、固定バージョン、lint・型検査・ビルド                                                                                                              |

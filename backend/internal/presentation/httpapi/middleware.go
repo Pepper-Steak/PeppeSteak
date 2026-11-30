@@ -179,6 +179,7 @@ func logAuthenticationFailure(r *http.Request, logger *slog.Logger, err error) {
 	level := slog.LevelError
 	result := resultError
 	reason := "auth.verification_failed"
+
 	appErr, ok := apperror.As(err)
 	if ok && appErr.Kind == apperror.KindUnauthenticated {
 		level = slog.LevelWarn

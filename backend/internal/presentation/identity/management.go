@@ -10,12 +10,12 @@ import (
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/openapi"
 )
 
-// NewHandlerWithManagement connects the management use cases when Issue #10 adapters are available.
+// NewHandlerWithManagement connects the optional management ports at the composition root.
 func NewHandlerWithManagement(service *app.Service, management *app.ManagementService) *Handler {
 	return &Handler{service: service, management: management}
 }
 
-// AdminListUsers converts HTTP input and output for the application use case.
+// AdminListUsers converts the HTTP contract to its application use case.
 func (h *Handler) AdminListUsers(
 	ctx context.Context,
 	_ openapi.AdminListUsersRequestObject,
@@ -26,7 +26,11 @@ func (h *Handler) AdminListUsers(
 	}
 
 	if h.management == nil {
-		return nil, openapi.ErrNotImplemented
+		return nil, apperror.New(
+			apperror.KindUnavailable,
+			"identity.not_connected",
+			"identity management ports are not connected",
+		)
 	}
 
 	views, err := h.management.ListUsers(ctx, caller)
@@ -36,13 +40,13 @@ func (h *Handler) AdminListUsers(
 
 	items := make([]openapi.User, 0, len(views))
 	for _, view := range views {
-		items = append(items, toManagementUser(view))
+		items = append(items, toUser(view))
 	}
 
 	return openapi.AdminListUsers200JSONResponse{Items: items}, nil
 }
 
-// AdminCreateUserInvitation converts HTTP input and output for the application use case.
+// AdminCreateUserInvitation converts the HTTP contract to its application use case.
 func (h *Handler) AdminCreateUserInvitation(
 	ctx context.Context,
 	request openapi.AdminCreateUserInvitationRequestObject,
@@ -53,25 +57,29 @@ func (h *Handler) AdminCreateUserInvitation(
 	}
 
 	if h.management == nil {
-		return nil, openapi.ErrNotImplemented
+		return nil, apperror.New(
+			apperror.KindUnavailable,
+			"identity.not_connected",
+			"identity management ports are not connected",
+		)
 	}
 
 	if request.Body == nil {
 		return nil, apperror.Invalid("body", "request.body_required", "body required")
 	}
 
-	user, invite, err := h.management.CreateUser(ctx, caller, request.Body.DisplayName)
+	user, invitation, err := h.management.CreateUser(ctx, caller, request.Body.DisplayName)
 	if err != nil {
 		return nil, err
 	}
 
 	return openapi.AdminCreateUserInvitation201JSONResponse{
-		User:       toManagementUser(user),
-		Invitation: toInvitation(invite),
+		User:       toUser(user),
+		Invitation: toInvitation(invitation),
 	}, nil
 }
 
-// AdminCreateUserInvitationForExistingUser converts HTTP input and output for the application use case.
+// AdminCreateUserInvitationForExistingUser converts the HTTP contract to its application use case.
 func (h *Handler) AdminCreateUserInvitationForExistingUser(
 	ctx context.Context,
 	request openapi.AdminCreateUserInvitationForExistingUserRequestObject,
@@ -82,20 +90,24 @@ func (h *Handler) AdminCreateUserInvitationForExistingUser(
 	}
 
 	if h.management == nil {
-		return nil, openapi.ErrNotImplemented
+		return nil, apperror.New(
+			apperror.KindUnavailable,
+			"identity.not_connected",
+			"identity management ports are not connected",
+		)
 	}
 
-	invite, err := h.management.InviteUser(ctx, caller, request.UserId)
+	invitation, err := h.management.InviteUser(ctx, caller, request.UserId)
 	if err != nil {
 		return nil, err
 	}
 
 	return openapi.AdminCreateUserInvitationForExistingUser201JSONResponse(
-		toInvitation(invite),
+		toInvitation(invitation),
 	), nil
 }
 
-// AdminUnlinkExternalIdentity converts HTTP input and output for the application use case.
+// AdminUnlinkExternalIdentity converts the HTTP contract to its application use case.
 func (h *Handler) AdminUnlinkExternalIdentity(
 	ctx context.Context,
 	request openapi.AdminUnlinkExternalIdentityRequestObject,
@@ -106,7 +118,11 @@ func (h *Handler) AdminUnlinkExternalIdentity(
 	}
 
 	if h.management == nil {
-		return nil, openapi.ErrNotImplemented
+		return nil, apperror.New(
+			apperror.KindUnavailable,
+			"identity.not_connected",
+			"identity management ports are not connected",
+		)
 	}
 
 	err = h.management.UnlinkExternalIdentity(
@@ -122,13 +138,17 @@ func (h *Handler) AdminUnlinkExternalIdentity(
 	return openapi.AdminUnlinkExternalIdentity204Response{}, nil
 }
 
-// AcceptInvitation converts HTTP input and output for the application use case.
+// AcceptInvitation converts the HTTP contract to its application use case.
 func (h *Handler) AcceptInvitation(
 	ctx context.Context,
 	request openapi.AcceptInvitationRequestObject,
 ) (openapi.AcceptInvitationResponseObject, error) {
 	if h.management == nil {
-		return nil, openapi.ErrNotImplemented
+		return nil, apperror.New(
+			apperror.KindUnavailable,
+			"identity.not_connected",
+			"identity management ports are not connected",
+		)
 	}
 
 	if request.Body == nil {
@@ -143,13 +163,17 @@ func (h *Handler) AcceptInvitation(
 	return openapi.AcceptInvitation204Response{}, nil
 }
 
-// Logout converts HTTP input and output for the application use case.
+// Logout converts the HTTP contract to its application use case.
 func (h *Handler) Logout(
 	ctx context.Context,
 	_ openapi.LogoutRequestObject,
 ) (openapi.LogoutResponseObject, error) {
 	if h.management == nil {
-		return nil, openapi.ErrNotImplemented
+		return nil, apperror.New(
+			apperror.KindUnavailable,
+			"identity.not_connected",
+			"identity management ports are not connected",
+		)
 	}
 
 	err := h.management.Logout(ctx)
@@ -160,7 +184,7 @@ func (h *Handler) Logout(
 	return logoutResponse{}, nil
 }
 
-func toManagementUser(view app.UserView) openapi.User {
+func toUser(view app.UserView) openapi.User {
 	links := make([]openapi.ExternalIdentity, 0, len(view.ExternalIdentities))
 	for _, link := range view.ExternalIdentities {
 		links = append(

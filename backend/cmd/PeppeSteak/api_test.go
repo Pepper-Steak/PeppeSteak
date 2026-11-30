@@ -6,6 +6,7 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/rsa"
+	"database/sql"
 	"encoding/json"
 	"encoding/pem"
 	"io"
@@ -28,6 +29,7 @@ const testOrigin = "https://ui.example.test"
 type apiClient struct {
 	t      *testing.T
 	server *httptest.Server
+	db     *sql.DB
 }
 
 func newAPIClient(t *testing.T) *apiClient {
@@ -58,7 +60,7 @@ func newAPIClientWithLending(t *testing.T, lendings *applending.Service) *apiCli
 	server := httptest.NewServer(handler)
 	t.Cleanup(server.Close)
 
-	return &apiClient{t: t, server: server}
+	return &apiClient{t: t, server: server, db: db}
 }
 
 type response struct {
@@ -518,6 +520,26 @@ func TestSSHKeyLifecycle(t *testing.T) {
 		)
 		if res.status != http.StatusCreated {
 			t.Fatalf("status = %d; body %s", res.status, res.body)
+		}
+	})
+
+	t.Run("successful key changes are audited", func(t *testing.T) {
+		for _, action := range []string{"ssh_key.register", "ssh_key.delete"} {
+			var reason string
+
+			err := api.db.QueryRowContext(t.Context(), `
+				SELECT reason FROM identity_audit_records
+				WHERE action = ? AND actor_id = ? AND target = ? AND result = ?
+			`, action, "dev-alice", "ssh_key/"+fingerprint, "success").Scan(&reason)
+			if err != nil {
+				t.Errorf("read audit record for %s: %v", action, err)
+
+				continue
+			}
+
+			if reason != "normal" {
+				t.Errorf("audit reason for %s = %q, want normal", action, reason)
+			}
 		}
 	})
 }

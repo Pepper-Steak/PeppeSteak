@@ -131,7 +131,7 @@ func (s *ManagementService) InviteUser(
 
 // AcceptInvitation links the verified identity and joins an optional organization atomically with token consumption.
 func (s *ManagementService) AcceptInvitation(ctx context.Context, token string) error {
-	session, ok := VerifiedSessionFromContext(ctx)
+	session, ok := AuthenticatedSessionFromContext(ctx)
 	if !ok || session.Issuer == "" || session.Subject == "" {
 		return apperror.Unauthenticated()
 	}
@@ -207,7 +207,7 @@ func (s *ManagementService) UnlinkExternalIdentity(
 
 // Logout revokes only the current verified session.
 func (s *ManagementService) Logout(ctx context.Context) error {
-	session, ok := VerifiedSessionFromContext(ctx)
+	session, ok := AuthenticatedSessionFromContext(ctx)
 	if !ok {
 		return apperror.Unauthenticated()
 	}

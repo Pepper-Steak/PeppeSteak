@@ -460,7 +460,9 @@ func TestHandlerLogsInvalidSessionWithoutAuditingOrRecordingCookie(t *testing.T)
 	t.Parallel()
 
 	recorder := &recordingAuditRecorder{}
+
 	var output strings.Builder
+
 	logger := slog.New(slog.NewJSONHandler(&output, nil))
 	handler := NewHandler(Config{
 		Server:        openapi.Unimplemented{},

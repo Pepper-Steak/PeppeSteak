@@ -10,7 +10,7 @@ func (s *ManagementService) linkInvitedUser(
 	ctx context.Context,
 	tx ManagementTransaction,
 	id domain.UserID,
-	session VerifiedSession,
+	session AuthenticatedSession,
 ) error {
 	user, err := tx.FindUser(ctx, id)
 	if err != nil {

@@ -14,8 +14,10 @@ func (s *Service) Create(
 	caller identity.Principal,
 	command CreateCommand,
 ) (View, error) {
-	var result View
-	var reference identity.BorrowerReference
+	var (
+		result    View
+		reference identity.BorrowerReference
+	)
 
 	prepare := func() error {
 		var err error

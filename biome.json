@@ -7,7 +7,15 @@
     "useIgnoreFile": true
   },
   "files": {
-    "includes": ["**", "!**/*.gen.ts", "!docs/decisions.md"]
+    "includes": [
+      "**",
+      "!**/*.gen.ts",
+      "!**/*.gen.css",
+      "!docs/decisions.md",
+      "!docs/design/mock",
+      "!docs/design/system",
+      "!pnpm-lock.yaml"
+    ]
   },
   "formatter": {
     "enabled": true,
@@ -19,21 +27,21 @@
   "linter": {
     "enabled": true,
     "domains": {
-      "astro": "all",
-      "drizzle": "all",
-      "next": "all",
+      "astro": "none",
+      "drizzle": "none",
+      "next": "none",
       "playwright": "all",
       "project": "all",
-      "qwik": "all",
+      "qwik": "none",
       "react": "all",
-      "reactNative": "all",
-      "solid": "all",
-      "svelte": "all",
-      "tailwind": "all",
+      "reactNative": "none",
+      "solid": "none",
+      "svelte": "none",
+      "tailwind": "none",
       "test": "all",
-      "turborepo": "all",
+      "turborepo": "none",
       "types": "all",
-      "vue": "all"
+      "vue": "none"
     },
     "rules": {
       "a11y": "error",
@@ -53,5 +61,22 @@
         "organizeImports": "on"
       }
     }
-  }
+  },
+  "overrides": [
+    {
+      "includes": ["src/presentation/**"],
+      "linter": {
+        "rules": {
+          "security": {
+            "noSecrets": {
+              "level": "error",
+              "options": {
+                "entropyThreshold": 60
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
 }

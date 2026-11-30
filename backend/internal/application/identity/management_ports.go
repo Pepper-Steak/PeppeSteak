@@ -47,8 +47,8 @@ type InvitationSecrets interface {
 	Digest(token string) string
 }
 
-// VerifiedSession is server-side authentication evidence. UserID may be empty before first invitation acceptance.
-type VerifiedSession struct {
+// AuthenticatedSession is server-side authentication evidence. UserID may be empty before first invitation acceptance.
+type AuthenticatedSession struct {
 	Reference   string
 	UserID      string
 	Issuer      string
@@ -59,18 +59,18 @@ type VerifiedSession struct {
 // VerifiedSessionAuthenticator verifies lifetime/revocation and resolves the provider identity from session storage.
 // No external IdP requests are made in the application transaction.
 type VerifiedSessionAuthenticator interface {
-	VerifySession(ctx context.Context, token string) (VerifiedSession, error)
+	VerifySession(ctx context.Context, token string) (AuthenticatedSession, error)
 }
-type verifiedSessionKey struct{}
+type authenticatedSessionKey struct{}
 
-// WithVerifiedSession is called by middleware only after session verification.
-func WithVerifiedSession(ctx context.Context, session VerifiedSession) context.Context {
-	return context.WithValue(ctx, verifiedSessionKey{}, session)
+// WithAuthenticatedSession is called by middleware only after session verification.
+func WithAuthenticatedSession(ctx context.Context, session AuthenticatedSession) context.Context {
+	return context.WithValue(ctx, authenticatedSessionKey{}, session)
 }
 
-// VerifiedSessionFromContext reads trusted evidence, not request body fields.
-func VerifiedSessionFromContext(ctx context.Context) (VerifiedSession, bool) {
-	session, ok := ctx.Value(verifiedSessionKey{}).(VerifiedSession)
+// AuthenticatedSessionFromContext reads trusted evidence, not request body fields.
+func AuthenticatedSessionFromContext(ctx context.Context) (AuthenticatedSession, bool) {
+	session, ok := ctx.Value(authenticatedSessionKey{}).(AuthenticatedSession)
 
 	return session, ok && session.Reference != ""
 }

@@ -26,9 +26,9 @@ func (managementAuth) Authenticate(context.Context, string) (app.Principal, erro
 func (a managementAuth) VerifySession(
 	_ context.Context,
 	token string,
-) (app.VerifiedSession, error) {
+) (app.AuthenticatedSession, error) {
 	if token == "invalid" || a.store.Revoked[token] {
-		return app.VerifiedSession{}, apperror.Unauthenticated()
+		return app.AuthenticatedSession{}, apperror.Unauthenticated()
 	}
 
 	id := token
@@ -36,7 +36,7 @@ func (a managementAuth) VerifySession(
 		id = ""
 	}
 
-	return app.VerifiedSession{
+	return app.AuthenticatedSession{
 		Reference:   token,
 		UserID:      id,
 		Issuer:      "https://issuer.example",

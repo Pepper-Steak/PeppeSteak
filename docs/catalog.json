@@ -628,6 +628,11 @@
       "legacyId": null
     },
     {
+      "reference": "2026-11-20-frontend-react-vite",
+      "path": "docs/adr/2026-11-20-frontend-react-vite.md",
+      "legacyId": null
+    },
+    {
       "reference": "2026-11-20-instance-lifecycle-and-keys",
       "path": "docs/adr/2026-11-20-instance-lifecycle-and-keys.md",
       "legacyId": null
@@ -640,6 +645,11 @@
     {
       "reference": "2026-11-20-organization-api",
       "path": "docs/adr/2026-11-20-organization-api.md",
+      "legacyId": null
+    },
+    {
+      "reference": "2026-11-24-frontend-container-presentational",
+      "path": "docs/adr/2026-11-24-frontend-container-presentational.md",
       "legacyId": null
     }
   ],

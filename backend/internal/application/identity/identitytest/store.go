@@ -63,6 +63,7 @@ func (s *Store) Transact(_ context.Context, fn func(app.ManagementTransaction) e
 	}
 
 	s.Users, s.Invitations = copyStore.Users, copyStore.Invitations
+	s.Organizations = copyStore.Organizations
 	s.Members, s.Revoked = copyStore.Members, copyStore.Revoked
 
 	return nil

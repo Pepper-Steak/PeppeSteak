@@ -23,6 +23,11 @@ func TestInvitationConsumption(t *testing.T) {
 		t.Fatalf("expiry: %v", err)
 	}
 
+	_, err = invitation.Consume(now.Add(73 * time.Hour))
+	if !errors.Is(err, domain.ErrInvitationGone) {
+		t.Fatalf("after expiry: %v", err)
+	}
+
 	used, err := invitation.Consume(now.Add(72*time.Hour - time.Nanosecond))
 	if err != nil {
 		t.Fatal(err)
@@ -36,6 +41,11 @@ func TestInvitationConsumption(t *testing.T) {
 	if invitation.Consumed() || invitation.OrganizationID() != "lab" ||
 		invitation.UserID() != "user" {
 		t.Fatal("invitation mutated")
+	}
+
+	_, err = invitation.Consume(now)
+	if err != nil {
+		t.Fatalf("original invitation mutated: %v", err)
 	}
 }
 

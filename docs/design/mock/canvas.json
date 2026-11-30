@@ -1,0 +1,454 @@
+{
+  "v": 3,
+  "attachments": {},
+  "boards": {
+    "Color01.dc.html": {
+      "expand": "fill",
+      "h": 1180,
+      "is_interactive": true,
+      "page": "colors",
+      "title": "案1 Ember・黒ナビ・リンク黒",
+      "w": 1440,
+      "x": 0,
+      "y": 0
+    },
+    "Color02.dc.html": {
+      "expand": "fill",
+      "h": 1180,
+      "is_interactive": true,
+      "page": "colors",
+      "title": "案2 Ember・リンク青（DADS 慣習）",
+      "w": 1440,
+      "x": 1520,
+      "y": 0
+    },
+    "Color03.dc.html": {
+      "expand": "fill",
+      "h": 1180,
+      "is_interactive": true,
+      "page": "colors",
+      "title": "案3 Ember・処理中は青のまま（比較用）",
+      "w": 1440,
+      "x": 3040,
+      "y": 0
+    },
+    "Color04.dc.html": {
+      "expand": "fill",
+      "h": 1180,
+      "is_interactive": true,
+      "page": "colors",
+      "title": "案4 Burnt・暖色グレー",
+      "w": 1440,
+      "x": 4560,
+      "y": 0
+    },
+    "Color05.dc.html": {
+      "expand": "fill",
+      "h": 1180,
+      "is_interactive": true,
+      "page": "colors",
+      "title": "案5 Amber・暖色グレー",
+      "w": 1440,
+      "x": 6080,
+      "y": 0
+    },
+    "Color06.dc.html": {
+      "expand": "fill",
+      "h": 1180,
+      "is_interactive": true,
+      "page": "colors",
+      "title": "案6 Ember・白ナビ",
+      "w": 1440,
+      "x": 0,
+      "y": 1300
+    },
+    "Color07.dc.html": {
+      "expand": "fill",
+      "h": 1180,
+      "is_interactive": true,
+      "page": "colors",
+      "title": "案7 黒ボタン・オレンジは目印だけ",
+      "w": 1440,
+      "x": 1520,
+      "y": 1300
+    },
+    "Color08.dc.html": {
+      "expand": "fill",
+      "h": 1180,
+      "is_interactive": true,
+      "page": "colors",
+      "title": "案8 Ember・使用量バーもオレンジ",
+      "w": 1440,
+      "x": 3040,
+      "y": 1300
+    },
+    "Color09.dc.html": {
+      "expand": "fill",
+      "h": 1180,
+      "is_interactive": true,
+      "page": "colors",
+      "title": "案9 明るいオレンジ＋黒文字のボタン",
+      "w": 1440,
+      "x": 4560,
+      "y": 1300
+    },
+    "Color10.dc.html": {
+      "expand": "fill",
+      "h": 1180,
+      "is_interactive": true,
+      "page": "colors",
+      "title": "案10 Burnt・暖色の白ナビ",
+      "w": 1440,
+      "x": 6080,
+      "y": 1300
+    },
+    "Landing.dc.html": {
+      "expand": "fill",
+      "h": 1000,
+      "is_interactive": true,
+      "page": "public",
+      "title": "紹介ページ",
+      "w": 1440,
+      "x": 0,
+      "y": 0
+    },
+    "LenderAdmin.dc.html": {
+      "expand": "fill",
+      "h": 1020,
+      "is_interactive": true,
+      "page": "lender",
+      "title": "貸し手のホーム",
+      "w": 1440,
+      "x": 0,
+      "y": 0
+    },
+    "LenderBorrowers.dc.html": {
+      "expand": "fill",
+      "h": 1460,
+      "is_interactive": true,
+      "page": "lender",
+      "title": "借り手の一覧",
+      "w": 1440,
+      "x": 0,
+      "y": 1220
+    },
+    "LenderHosts.dc.html": {
+      "expand": "fill",
+      "h": 980,
+      "is_interactive": true,
+      "page": "lender",
+      "title": "提供ホスト",
+      "w": 1440,
+      "x": 3040,
+      "y": 1220
+    },
+    "LenderRegister.dc.html": {
+      "expand": "fill",
+      "h": 1150,
+      "is_interactive": true,
+      "page": "lender",
+      "title": "借り手の登録",
+      "w": 1440,
+      "x": 1520,
+      "y": 1220
+    },
+    "LendingEnd.dc.html": {
+      "expand": "fill",
+      "h": 1100,
+      "is_interactive": true,
+      "page": "lender",
+      "title": "貸出の終了",
+      "w": 1440,
+      "x": 1520,
+      "y": 0
+    },
+    "Main.dc.html": {
+      "expand": "fill",
+      "h": 1350,
+      "is_interactive": true,
+      "page": "borrower",
+      "title": "借り手のホーム",
+      "w": 1440,
+      "x": 0,
+      "y": 0
+    },
+    "Operations.dc.html": {
+      "expand": "fill",
+      "h": 1160,
+      "is_interactive": true,
+      "page": "borrower",
+      "title": "操作履歴",
+      "w": 1440,
+      "x": 3040,
+      "y": 2240
+    },
+    "Publications.dc.html": {
+      "expand": "fill",
+      "h": 1250,
+      "is_interactive": true,
+      "page": "borrower",
+      "title": "Web で公開（公開サービス）",
+      "w": 1440,
+      "x": 0,
+      "y": 2240
+    },
+    "SshKeys.dc.html": {
+      "expand": "fill",
+      "h": 1120,
+      "is_interactive": true,
+      "page": "borrower",
+      "title": "接続の鍵（SSH 公開鍵）",
+      "w": 1440,
+      "x": 1520,
+      "y": 2240
+    },
+    "VmCreate.dc.html": {
+      "expand": "fill",
+      "h": 1500,
+      "is_interactive": true,
+      "page": "borrower",
+      "title": "VM の作成",
+      "w": 1440,
+      "x": 3040,
+      "y": 0
+    },
+    "VmDetail.dc.html": {
+      "expand": "fill",
+      "h": 2110,
+      "is_interactive": true,
+      "page": "borrower",
+      "title": "VM の詳細と接続案内",
+      "w": 1440,
+      "x": 4560,
+      "y": 0
+    },
+    "Start.dc.html": {
+      "expand": "fill",
+      "h": 1250,
+      "is_interactive": true,
+      "page": "borrower",
+      "title": "借り手のホーム（はじめて）",
+      "w": 1440,
+      "x": 0,
+      "y": 3620
+    },
+    "Guide.dc.html": {
+      "expand": "fill",
+      "h": 2520,
+      "is_interactive": true,
+      "page": "borrower",
+      "title": "利用案内",
+      "w": 1440,
+      "x": 1520,
+      "y": 3620
+    },
+    "VmCreateError.dc.html": {
+      "expand": "fill",
+      "h": 1700,
+      "is_interactive": true,
+      "page": "borrower",
+      "title": "VM の作成（空きがないとき）",
+      "w": 1440,
+      "x": 3040,
+      "y": 3620
+    },
+    "LenderHistory.dc.html": {
+      "expand": "fill",
+      "h": 960,
+      "is_interactive": true,
+      "page": "lender",
+      "title": "貸し手の処理履歴",
+      "w": 1440,
+      "x": 0,
+      "y": 2780
+    },
+    "LenderGuide.dc.html": {
+      "expand": "fill",
+      "h": 1820,
+      "is_interactive": true,
+      "page": "lender",
+      "title": "貸し手の利用案内",
+      "w": 1440,
+      "x": 1520,
+      "y": 2780
+    },
+    "Login.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "public",
+      "title": "ログイン",
+      "w": 1440,
+      "x": 1520,
+      "y": 0
+    },
+    "Invite.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "public",
+      "title": "招待の受け入れ",
+      "w": 1440,
+      "x": 3040,
+      "y": 0
+    },
+    "Org.dc.html": {
+      "expand": "fill",
+      "h": 1700,
+      "is_interactive": true,
+      "page": "borrower",
+      "title": "組織",
+      "w": 1440,
+      "x": 6080,
+      "y": 0
+    },
+    "LenderActions.dc.html": {
+      "expand": "fill",
+      "h": 1100,
+      "is_interactive": true,
+      "page": "lender",
+      "title": "要対応",
+      "w": 1440,
+      "x": 3040,
+      "y": 0
+    },
+    "LenderOrgs.dc.html": {
+      "expand": "fill",
+      "h": 1400,
+      "is_interactive": true,
+      "page": "lender",
+      "title": "組織（貸し手）",
+      "w": 1440,
+      "x": 3040,
+      "y": 2780
+    },
+    "ErrorStates.dc.html": {
+      "expand": "fill",
+      "h": 800,
+      "is_interactive": true,
+      "page": "public",
+      "title": "エラー画面（ログイン切れ・権限なし・見つからない）",
+      "w": 1440,
+      "x": 4560,
+      "y": 0
+    },
+    "VmList.dc.html": {
+      "expand": "fill",
+      "h": 900,
+      "is_interactive": true,
+      "page": "borrower",
+      "title": "VM の一覧",
+      "w": 1440,
+      "x": 1520,
+      "y": 0
+    },
+    "MockGuide.dc.html": {
+      "expand": "fill",
+      "h": 2484,
+      "is_interactive": true,
+      "page": "howto",
+      "title": "モックの見方",
+      "w": 1440,
+      "x": 0,
+      "y": 0
+    }
+  },
+  "createdOnFiles": {
+    "at": "2026-10-19T12:00:00Z",
+    "v": 1
+  },
+  "designSystems": [],
+  "launch": {
+    "page": "borrower",
+    "view": "canvas"
+  },
+  "notes": {
+    "borrowerTitle": {
+      "kind": "title1",
+      "maxW": 7520,
+      "page": "borrower",
+      "text": "借り手の画面",
+      "w": 240,
+      "x": 0,
+      "y": -300
+    },
+    "colorsTitle": {
+      "kind": "title1",
+      "maxW": 7520,
+      "page": "colors",
+      "text": "カラー案：借り手のホーム",
+      "w": 240,
+      "x": 0,
+      "y": -300
+    },
+    "lenderTitle": {
+      "kind": "title1",
+      "maxW": 4480,
+      "page": "lender",
+      "text": "貸し手の画面",
+      "w": 240,
+      "x": 0,
+      "y": -300
+    }
+  },
+  "order": [
+    "MockGuide.dc.html",
+    "Main.dc.html",
+    "VmList.dc.html",
+    "VmCreate.dc.html",
+    "VmDetail.dc.html",
+    "Publications.dc.html",
+    "SshKeys.dc.html",
+    "Operations.dc.html",
+    "Org.dc.html",
+    "Start.dc.html",
+    "Guide.dc.html",
+    "VmCreateError.dc.html",
+    "LenderAdmin.dc.html",
+    "LendingEnd.dc.html",
+    "LenderActions.dc.html",
+    "LenderHistory.dc.html",
+    "LenderGuide.dc.html",
+    "LenderOrgs.dc.html",
+    "LenderBorrowers.dc.html",
+    "LenderRegister.dc.html",
+    "LenderHosts.dc.html",
+    "Landing.dc.html",
+    "Login.dc.html",
+    "Invite.dc.html",
+    "ErrorStates.dc.html",
+    "Color01.dc.html",
+    "Color02.dc.html",
+    "Color03.dc.html",
+    "Color04.dc.html",
+    "Color05.dc.html",
+    "Color06.dc.html",
+    "Color07.dc.html",
+    "Color08.dc.html",
+    "Color09.dc.html",
+    "Color10.dc.html"
+  ],
+  "pages": [
+    {
+      "id": "howto",
+      "name": "モックの見方"
+    },
+    {
+      "id": "borrower",
+      "name": "借り手"
+    },
+    {
+      "id": "lender",
+      "name": "貸し手"
+    },
+    {
+      "id": "public",
+      "name": "紹介ページ"
+    },
+    {
+      "id": "colors",
+      "name": "カラー案"
+    }
+  ],
+  "title": "PeppeSteak 管理画面モック"
+}
