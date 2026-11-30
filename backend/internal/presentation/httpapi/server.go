@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 
+	computehandler "github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/compute"
 	identityhandler "github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/identity"
 	lendinghandler "github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/lending"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/openapi"
@@ -16,11 +17,37 @@ type Server struct {
 
 	identity *identityhandler.Handler
 	lending  *lendinghandler.Handler
+	compute  *computehandler.Handler
 }
 
 // NewServer collects the context handlers.
-func NewServer(identity *identityhandler.Handler, lending *lendinghandler.Handler) Server {
-	return Server{Unimplemented: openapi.Unimplemented{}, identity: identity, lending: lending}
+func NewServer(
+	identity *identityhandler.Handler,
+	lending *lendinghandler.Handler,
+	compute *computehandler.Handler,
+) Server {
+	return Server{
+		Unimplemented: openapi.Unimplemented{},
+		identity:      identity,
+		lending:       lending,
+		compute:       compute,
+	}
+}
+
+// ListTemplates forwards the authenticated catalog request.
+func (s Server) ListTemplates(
+	ctx context.Context,
+	request openapi.ListTemplatesRequestObject,
+) (openapi.ListTemplatesResponseObject, error) {
+	return s.compute.ListTemplates(ctx, request)
+}
+
+// ListSizes forwards the authenticated catalog request.
+func (s Server) ListSizes(
+	ctx context.Context,
+	request openapi.ListSizesRequestObject,
+) (openapi.ListSizesResponseObject, error) {
+	return s.compute.ListSizes(ctx, request)
 }
 
 // GetBorrowerLending forwards to the lending handler.
