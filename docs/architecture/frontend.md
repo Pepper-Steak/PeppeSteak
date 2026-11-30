@@ -43,7 +43,7 @@ UI は React と Vite で作る（[ADR](../adr/2026-11-20-frontend-react-vite.md
   - openapi-fetch（`schema.gen.ts` の型を使う HTTP クライアント）
   - アイコン: lucide-react（線の太さ 1.8）
   - 開発・テスト: Vitest、Testing Library、happy-dom、MSW
-  - 導入済み（2026-11-23）: React、React DOM、React Router、Vite、Vitest、Testing Library、happy-dom、lucide-react。TanStack Query、openapi-fetch、MSW は API の土台で入れる。
+  - 導入済み: React、React DOM、React Router、Vite、Vitest、Testing Library、happy-dom、lucide-react。TanStack Query、openapi-fetch、MSW は API の土台で入れる。
 - フォームのライブラリ、CSS フレームワーク（Tailwind など）、UI 部品集（MUI など）は入れない。部品はデザインシステムから作る。
 
 ### 層とコンテキスト

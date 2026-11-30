@@ -2,10 +2,9 @@
 
 デザイン担当が claude.ai で作った「PeppeSteak 管理画面モック」と「PeppeSteak デザインシステム」の写し。実装する人と AI が、リポジトリの中だけで画面の見本を参照できるように置く。
 
-- 写した日: 2026-11-20（モックは版 1795163018、デザインシステムは版 1795140703）
-  - 2026-11-24: デザインシステムの `system/tokens.json`・`system/tokens.css`・`system/README.md` を版 1795402225 に写し直した（コントラスト不足の3色を濃くし、余白と大きさのトークンを追加）。部品の見本（`system/components/`）とモックは 2026-11-20 のまま。
+- 写しの版: モックは版 1795163018。デザインシステムは、`system/tokens.json`・`system/tokens.css`・`system/README.md` が版 1795402225、部品の見本（`system/components/`）が版 1795140703。
 - モックの正本は claude.ai 側。写しを直接直さず、正本を直してから写し直す（「更新のしかた」）。
-- **値（色・文字・余白）の正本はリポジトリの `frontend/src/presentation/ui/tokens/tokens.json`**、部品の実装は `frontend/src/presentation/ui/`（2026-11-23 から）。デザインシステムと `system/` の写しは見本として使い、値はここから写さない。モックの中の色は古い値のまま（入力欄の枠線・注意と停止の丸を濃くする前）。
+- **値（色・文字・余白）の正本はリポジトリの `frontend/src/presentation/ui/tokens/tokens.json`**、部品の実装は `frontend/src/presentation/ui/`。デザインシステムと `system/` の写しは見本として使い、値はここから写さない。モックの中の入力欄の枠線と、注意・停止の丸の色は、トークンより薄い。
 - カラー案のボード（`Color01`〜`Color10`）は過去の案なので写していない。
 
 ## 何をどの順に読むか
@@ -88,5 +87,5 @@
 1. claude.ai でモックかデザインシステムを直す。
 2. 値を変えたときは、先に `tokens.json` を直して `pnpm run generate:tokens` を実行し、部品を直す。
 3. このフォルダーを写し直す。`mock/` には `project/` 以下の `.dc.html` と `canvas.json`（カラー案を除く）を、`system/` にはデザインシステムの `project/` 以下（`design-system.json` を除く）を置く。
-4. この README の「写した日」と版、画面とファイルの対応を更新する。
+4. この README の写しの版と、画面とファイルの対応を更新する。
 5. 仕様が変わったなら、`screens.md` と `ui-guidelines.md` も同じ PR で直す。

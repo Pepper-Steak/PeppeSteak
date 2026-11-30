@@ -1,7 +1,5 @@
 # 管理 UI 向け API
 
-更新日: 2026-11-20
-
 Frontend と Backend の契約。対象は管理 UI から使う API だけで、踏み台向けの照会専用入口とホスト鍵の受付口は含まない（[バックエンド](backend.md)）。
 正本は [`api/openapi.yaml`](../../api/openapi.yaml)（D-90）。この資料は、そこに書けない規約と「なぜそうするか」を持つ。
 
