@@ -92,6 +92,8 @@ CSS Modules は使わない。`styles.foo` は TypeScript の `noPropertyAccessF
 | frontend/tsconfig.json                          | DOM の型と Frontend の対象ファイル                                                                                                |
 | e2e/tsconfig.json                               | Node の型と E2E の対象ファイル                                                                                                    |
 | .github/scripts/tsconfig.json                   | Node の型除去で実行できる構文への制限と、スクリプトの対象ファイル                                                                 |
+| .github/workflows/claude-code-review.yml        | Claude Code によるプルリクのレビュー（[プルリクの自動レビュー](#プルリクの自動レビュー)）                                         |
+| .github/workflows/claude.yml                    | `@claude` で Claude Code を呼び出す（[`@claude` での呼び出し](#claude-での呼び出し)）                                             |
 | .dependency-cruiser.json                        | Frontend と E2E の依存境界                                                                                                        |
 | ルート makefile                                 | ワークスペース共通コマンドと Backend への委譲                                                                                     |
 | backend/makefile                                | Go の lint / format / test / build / run                                                                                          |
@@ -115,6 +117,7 @@ Backend の実行入口は `backend/cmd/PeppeSteak` に置き、composition root
 - Node.js: 26。pnpm: 12.9.1 を packageManager に固定。
 - Go: 1.27.4 以上。`backend/go.mod` の最低要件を1.27.4にし、`GOTOOLCHAIN=auto` では不足時に対応する Go ツールチェーンを選ぶ。更新時は1.27系の最新 patch を最低要件にし、開発とタグからのリリースビルドを揃える。
 - GitHub Actions のスクリプト: `actions/github-script` v9（Node 24）。型の依存は `@actions/github` 9.1.0、`@types/node` 24.19.2、`@octokit/openapi-webhooks-types` 12.2.0。
+- Claude Code の GitHub Actions: `anthropics/claude-code-action` v1。プルリクのレビューのモデルは `claude-opus-5-5`。[公式の資料](https://code.claude.com/docs/en/github-actions)。
 
 `.github/scripts` の `.ts` は、`actions/github-script` が Node 24 の型除去でそのまま読み込む。ビルドと依存のインストールは行わない。
 スクリプトごとにディレクトリを分け（例: `discord-notifications/`）、workflow はその `main.ts` を読み込む。`package.json` と `tsconfig.json` は全スクリプトで共有する。
@@ -173,3 +176,28 @@ golangci-lint の config verify と整形の読み取り検査も lint に含ま
 受入テストはアプリケーションと spec ができてから `pnpm run test:e2e` で実行する。
 現時点の `check` は E2E の lint と型検査までで、製品の受入検証は行わない。
 Go の雛形に振る舞いのテストはなく、`go test` はビルド可能性だけを確認する。
+
+## Claude Code の GitHub Actions
+
+Claude GitHub App をリポジトリに入れ、2つの workflow から Claude Code を動かす。
+
+- 認証には Claude のサブスクリプションの利用枠を使う。`claude setup-token` で作ったトークンを、リポジトリの Actions の秘密情報 `CLAUDE_CODE_OAUTH_TOKEN` に登録する。トークンは1年で切れる。
+- どちらの workflow も、起動した人ではなくトークンを作った人の利用枠を使う。その人の Claude・Claude Code の利用と枠を共有する。Max・Ultra・Team プランに付く月額の API クレジットは GitHub Action の実行には使えない（[公式のヘルプ](https://support.claude.com/en/articles/17154008-monthly-api-credits-for-max-and-team-plans)）。
+
+### プルリクの自動レビュー
+
+`.github/workflows/claude-code-review.yml` が、プルリクを開いたとき・push したとき・下書きを解除したとき・開き直したときに、Claude Code でレビューする。下書きと fork からのプルリクはレビューしない。
+
+- auto モード（`--permission-mode auto`）で動かし、ツールの可否は安全性の判定に任せる。push は `GITHUB_TOKEN` の権限（`contents: read`）でできない。
+- `--allowedTools` には inline コメントの MCP だけを書く。action はこの MCP を、`--allowedTools` に名前があるときだけ起動する。
+- 投稿は Claude GitHub App ではなく `GITHUB_TOKEN` で行い、`github-actions[bot]` の名前で付く。このトークンのイベントは workflow を起動しないため、レビューは Discord に通知されない。
+- 同じプルリクのレビューは1件ずつ実行する。push のたびにレビューする。prompt で、これまでの指摘を読んで同じ指摘を繰り返さないよう指示している。
+- 観点と書き方は workflow の `prompt` に書く。観点の正本は `AGENTS.md` と [レビューの観点](lead-guide.md#8-レビューの観点) で、prompt はそれらを読ませる。
+
+### `@claude` での呼び出し
+
+`.github/workflows/claude.yml` は、Issue・プルリクのコメント、差分へのコメント、レビュー、Issue の本文・タイトルに `@claude` があると動く。起動できるのは、リポジトリに書き込み権限のある利用者だけ。
+
+- Claude GitHub App として動き、コメント・ブランチ・コミットを作れる。
+- 返信は `claude[bot]` のコメントになり、ほかのコメントと同じく Discord に通知される。
+- App の認証は、workflow ファイルが既定ブランチの版と一致しないと実行を止める。`claude.yml` を変えるプルリクの中では、マージするまで `@claude` は動かない。
