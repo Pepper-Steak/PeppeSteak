@@ -17,11 +17,11 @@ pnpm run lint:design       # 生成物が最新か、コントラスト、値の
 
 色は3段で持つ。画面と部品は、2段目の**役割の名前**だけを使う。
 
-| 段                     | 例                                   | 使う場所                                                           |
-| ---------------------- | ------------------------------------ | ------------------------------------------------------------------ |
-| 1. 基本の色（palette） | `--neutral-900`、`--orange-700`      | `tokens.json` の中だけ。画面と部品からは参照しない（検査で落ちる） |
-| 2. 役割（semantic）    | `--ink`、`--accent`、`--status-warn` | 画面と部品の CSS                                                   |
-| 3. 部品の中の変数      | `--button-bg`、`--pill-dot`          | その部品の CSS の中だけ                                            |
+| 段 | 例 | 使う場所 |
+| --- | --- | --- |
+| 1. 基本の色（palette） | `--neutral-900`、`--orange-700` | `tokens.json` の中だけ。画面と部品からは参照しない（検査で落ちる） |
+| 2. 役割（semantic） | `--ink`、`--accent`、`--status-warn` | 画面と部品の CSS |
+| 3. 部品の中の変数 | `--button-bg`、`--pill-dot` | その部品の CSS の中だけ |
 - **色を変える**: `tokens.json` の役割の値（`{orange-700}` などの参照）か、基本の色の値を直し、`generate:tokens` を実行する。部品の CSS は直さない。
 - **コントラスト**: `tokens.json` の `contrast.pairs` に、文字と地の組と必要な比（本文 4.5、枠線と印 3）を書く。生成のときに計算し、足りなければ失敗する。新しい役割を足したら、組も足す。
 - **テーマを足す**: `color.themes` にテーマを足し、役割の `value` をテーマごとの値（`{ "light": "{neutral-900}", "dark": "{neutral-0}" }`）にする。`<html data-theme="dark">` で切り替わる。今は light だけ。
@@ -29,27 +29,27 @@ pnpm run lint:design       # 生成物が最新か、コントラスト、値の
 
 ## 部品
 
-| 部品                               | ファイル        | 使う場面                                                                            |
-| ---------------------------------- | --------------- | ----------------------------------------------------------------------------------- |
-| AppShell、NavRail                  | `AppShell/`     | メニューと本文の枠。720px 以下でメニューが上の横一列になる                          |
-| PageHeader                         | `PageHeader/`   | 画面の見出し。戻り先、持ち主、技術名、主ボタン                                      |
-| Section、Card、CardRow             | `Card/`         | 見出し付きのまとまり、白いカード、一覧の行                                          |
-| Stack、Row                         | `Stack/`        | 縦に積む、横に並べる（折り返す）                                                    |
-| Heading、Text                      | `Text/`         | 見出し（技術名を添える）、本文・補足・数字・コード                                  |
-| Button、ButtonLink                 | `Button/`       | 操作。画面の移動は ButtonLink。種類の使い分けは Button.tsx の説明                   |
-| StatusPill                         | `StatusPill/`   | 状態（ok・running・warn・error・off）。必ず言葉を出す                               |
-| Stepper                            | `Stepper/`      | 時間のかかる処理の段階                                                              |
-| UsageBar                           | `UsageBar/`     | 上限に対する使用量                                                                  |
-| DateTime                           | `DateTime/`     | `2026-10-19 13:52（10 分前）`。一覧の更新時刻だけ `variant="time"`                  |
-| Field、TextInput、Textarea、Select | `Field/`        | ラベル・説明・エラーを入力欄につなぐ。入力欄は Field の `children` の関数で受け取る |
-| ChoiceGroup                        | `ChoiceGroup/`  | 用途から選ぶカード                                                                  |
-| Switch                             | `Switch/`       | すぐに反映されるオン・オフ                                                          |
-| Notice                             | `Notice/`       | 成功（元に戻す付き）・失敗・注意・補足の帯                                          |
-| ConfirmPanel                       | `ConfirmPanel/` | 取り消せない操作の確認。段階 3 は `requireName`                                     |
-| InfoTip、Term                      | `InfoTip/`      | ⓘ と、本文の中の用語の説明                                                          |
-| DataTable                          | `DataTable/`    | 表。720px 以下で1行ずつのカードになる                                               |
-| ListState                          | `ListState/`    | 一覧の4状態（読み込み中・0件・失敗・通常）                                          |
-| Icon                               | `Icon/`         | Lucide のアイコン（線の太さ 1.8）。意味のあるものだけ `label` を付ける              |
+| 部品 | ファイル | 使う場面 |
+| --- | --- | --- |
+| AppShell、NavRail | `AppShell/` | メニューと本文の枠。720px 以下でメニューが上の横一列になる |
+| PageHeader | `PageHeader/` | 画面の見出し。戻り先、持ち主、技術名、主ボタン |
+| Section、Card、CardRow | `Card/` | 見出し付きのまとまり、白いカード、一覧の行 |
+| Stack、Row | `Stack/` | 縦に積む、横に並べる（折り返す） |
+| Heading、Text | `Text/` | 見出し（技術名を添える）、本文・補足・数字・コード |
+| Button、ButtonLink | `Button/` | 操作。画面の移動は ButtonLink。種類の使い分けは Button.tsx の説明 |
+| StatusPill | `StatusPill/` | 状態（ok・running・warn・error・off）。必ず言葉を出す |
+| Stepper | `Stepper/` | 時間のかかる処理の段階 |
+| UsageBar | `UsageBar/` | 上限に対する使用量 |
+| DateTime | `DateTime/` | `2026-10-19 13:52（10 分前）`。一覧の更新時刻だけ `variant="time"` |
+| Field、TextInput、Textarea、Select | `Field/` | ラベル・説明・エラーを入力欄につなぐ。入力欄は Field の `children` の関数で受け取る |
+| ChoiceGroup | `ChoiceGroup/` | 用途から選ぶカード |
+| Switch | `Switch/` | すぐに反映されるオン・オフ |
+| Notice | `Notice/` | 成功（元に戻す付き）・失敗・注意・補足の帯 |
+| ConfirmPanel | `ConfirmPanel/` | 取り消せない操作の確認。段階 3 は `requireName` |
+| InfoTip、Term | `InfoTip/` | ⓘ と、本文の中の用語の説明 |
+| DataTable | `DataTable/` | 表。720px 以下で1行ずつのカードになる |
+| ListState | `ListState/` | 一覧の4状態（読み込み中・0件・失敗・通常） |
+| Icon | `Icon/` | Lucide のアイコン（線の太さ 1.8）。意味のあるものだけ `label` を付ける |
 - 部品は業務の意味を持たない。VM や借り手のような言葉と、API の型を入れない（dependency-cruiser の `ui-stays-generic` で、このフォルダーの外を読み込むと落ちる）。業務の意味を持つ部品は、各コンテキストの `presentation/<コンテキスト>/` に置き、ここの部品で組む。画面はコンテナとプレゼンテーショナル部品（`*Presentational.tsx`）に分け、ここの部品はプレゼンテーショナル部品から使う（[フロントエンド](../../../../docs/architecture/frontend.md#コンテナとプレゼンテーショナル部品)）。
 - 部品の文言の既定値（「元に戻す」「やめる」など）は、ui-guidelines.md の言葉に合わせてある。
 

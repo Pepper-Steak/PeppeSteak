@@ -5,14 +5,14 @@
 
 ## 必要なツール
 
-| ツール        | バージョン     | 用途                            |
-| ------------- | -------------- | ------------------------------- |
-| Git           | 使用中の安定版 | ソースの取得と変更管理          |
-| Node.js       | 26             | Frontend / E2E と共通開発ツール |
-| pnpm          | 12.9.1         | workspace の依存解決            |
-| Go            | 1.27.4 以上    | Backend のビルドと検証          |
-| golangci-lint | 2.15.0         | Go の lint と整形               |
-| GNU Make      | 使用中の安定版 | Backend とルートの共通コマンド  |
+| ツール | バージョン | 用途 |
+| --- | --- | --- |
+| Git | 使用中の安定版 | ソースの取得と変更管理 |
+| Node.js | 26 | Frontend / E2E と共通開発ツール |
+| pnpm | 12.9.1 | workspace の依存解決 |
+| Go | 1.27.4 以上 | Backend のビルドと検証 |
+| golangci-lint | 2.15.0 | Go の lint と整形 |
+| GNU Make | 使用中の安定版 | Backend とルートの共通コマンド |
 
 Windows は各ツールの実行ファイルを PATH に通す。GNU Make は MSYS2 等で用意する。
 Biome・TypeScript 7・dependency-cruiser・SWC・Playwright は `pnpm install` でリポジトリ固有の固定バージョンを導入する。

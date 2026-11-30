@@ -29,6 +29,14 @@
     "lineEnding": "lf",
     "lineWidth": 100
   },
+  // Markdown の整形は表の桁を空白でそろえ、表だけを止める設定がない。
+  // 表は桁をそろえない最小の形（| a | b |、| --- |）で書くため、Markdown の整形だけを止める（lint は続ける）。
+  // 表以外の書式（リストの記号、強調の記号、空行など）も自動ではそろわないため、書くときに周りに合わせる。
+  "markdown": {
+    "formatter": {
+      "enabled": false
+    }
+  },
   "linter": {
     "enabled": true,
     // 全ルールを有効にする（docs/tooling.md の lint の方針）。
