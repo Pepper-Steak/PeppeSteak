@@ -38,7 +38,7 @@ golangci-lint version
 make --version
 pnpm install --frozen-lockfile
 pnpm run check
-pnpm run build:backend
+pnpm run build
 ```
 
 依存はルートの `pnpm-lock.yaml` で固定する。frontend / e2e に個別の lockfile を作らない。

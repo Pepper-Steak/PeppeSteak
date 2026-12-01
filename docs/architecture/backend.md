@@ -16,7 +16,7 @@ API、Worker、照会専用入口、VM 向けの受付口、外部製品との�
 
 照会専用入口と VM 向けの受付口は、管理 UI 向けの API とは別の listener で待ち受ける。そうすることで、踏み台や借り手の VM から他の API へ届かないようにする。
 依存の組み立ては `cmd/PeppeSteak/main.go` で行う。HTTP ルーティングは標準の `net/http` と oapi-codegen の生成コード（D-90）。
-UI のビルド結果とマイグレーションの SQL はバイナリに埋め込み、管理 UI も同じプロセスから配る（D-52）。配置と更新は [インフラ構成](infrastructure.md#管理-vm-の配置と更新)。
+UI のビルド結果とマイグレーションの SQL はバイナリに埋め込み、管理 UI も同じプロセスから配る（D-52。実装は `internal/presentation/console`）。配置と更新は [インフラ構成](infrastructure.md#管理-vm-の配置と更新)。
 
 ## ログインと認可
 

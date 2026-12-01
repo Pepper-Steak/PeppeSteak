@@ -52,7 +52,14 @@ func newAPIClientWithLending(t *testing.T, lendings *applending.Service) *apiCli
 
 	cfg := config{listen: "127.0.0.1:0", databasePath: "", allowedOrigin: testOrigin, devAuth: true}
 
-	handler, _, err := newHandlerWithLending(ctx, cfg, db, slog.New(slog.DiscardHandler), lendings)
+	handler, _, err := newHandlerWithLending(
+		ctx,
+		cfg,
+		db,
+		slog.New(slog.DiscardHandler),
+		lendings,
+		testConsoleFiles(),
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
