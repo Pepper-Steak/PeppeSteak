@@ -14,6 +14,7 @@ import (
 	"testing/fstest"
 
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/console"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/httprequest"
 )
 
 const (
@@ -337,12 +338,15 @@ func TestUnseekableFileIsAnInternalError(t *testing.T) {
 		"/console/",
 		http.NoBody,
 	)
+	req.RemoteAddr = "192.0.2.10:4321"
 	rec := httptest.NewRecorder()
 
 	var logs bytes.Buffer
 
 	logger := slog.New(slog.NewJSONHandler(&logs, nil))
-	handler := console.NewHandler(unseekableFS{builtFiles()}, logger)
+	handler := httprequest.WithRequestID(logger)(
+		httprequest.WithSourceIP(nil)(console.NewHandler(unseekableFS{builtFiles()}, logger)),
+	)
 	handler.ServeHTTP(rec, req)
 
 	if rec.Code != http.StatusInternalServerError {
@@ -354,17 +358,28 @@ func TestUnseekableFileIsAnInternalError(t *testing.T) {
 		t.Fatalf("log records = %d, want 1: %q", len(lines), logs.String())
 	}
 
-	var record struct {
-		Level string `json:"level"`
-		File  string `json:"file"`
-	}
+	var record map[string]any
 
 	err := json.Unmarshal([]byte(lines[0]), &record)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	if record.Level != "ERROR" || record.File != "index.html" {
-		t.Errorf("log record = %+v, want level ERROR and file index.html", record)
+	want := map[string]any{
+		"level":      "ERROR",
+		"result":     "error",
+		"file":       "index.html",
+		"request_id": rec.Header().Get(httprequest.RequestIDHeader),
+		"user_id":    "",
+		"source_ip":  "192.0.2.10",
+	}
+	for key, value := range want {
+		if record[key] != value {
+			t.Errorf("log %s = %v, want %v: %+v", key, record[key], value, record)
+		}
+	}
+
+	if record["request_id"] == "" {
+		t.Errorf("request_id is empty: %+v", record)
 	}
 }

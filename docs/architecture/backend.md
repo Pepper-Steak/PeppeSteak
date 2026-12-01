@@ -255,6 +255,7 @@ D-73〜D-76。置き場と保存期間は [インフラ構成](infrastructure.md
 - アプリのログは `log/slog` の JSON を stdout に出す。
 - 全行に `time`（UTC）・`level`・`msg`・`version`・`part` を付ける。
 - 操作の結果を記録する行（アクセスログ、エラーの記録、監査の記録、起動・停止）には、さらに `request_id`（Operation の記録では Operation ID）・`user_id`・`source_ip`・`result` を付ける。
+- 管理 API（`/api/v1/`）と画面の配信（`/console/`）は、どちらも `presentation/httprequest` の middleware で要求 ID（応答の `X-Request-ID`）と送信元の IP を決め、アクセスログを1要求1行で出す。画面の配信はセッションを読まないので、`user_id` は空文字にする。
 - 状態の知らせ（画面のビルドがない、要求 ID の生成の失敗など）には `result` を付けず、レベルで探す。
 - `result` は操作の結果で、次の4値に固定する。レベルは `result` から決める（アクセスログと監査の行も同じ）。値は `application/outcome` の `Result` 型で、`result` キーの直書きは lint で禁止する。決定は [ADR](../adr/2026-12-01-log-result-values.md)。
 

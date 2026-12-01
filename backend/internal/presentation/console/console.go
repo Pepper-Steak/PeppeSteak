@@ -15,6 +15,7 @@ import (
 	"strings"
 
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/outcome"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/httprequest"
 )
 
 // webFiles holds the Vite build output (web/dist). The .gitkeep file keeps the pattern valid
@@ -255,18 +256,21 @@ func (h handler) serve(w http.ResponseWriter, r *http.Request, name string) {
 
 var errNotSeekable = errors.New("file does not implement io.Seeker")
 
-// fail logs a file read failure and answers 500.
+// fail logs a file read failure and answers 500. request_id and source_ip come from the
+// httprequest middleware that the composition root puts in front of the handler.
+// The console is served without a session, so user_id is always empty.
 func (h handler) fail(w http.ResponseWriter, r *http.Request, name string, err error) {
+	result := outcome.Error()
 	h.logger.LogAttrs(
 		r.Context(),
-		slog.LevelError,
+		result.Level(),
 		"serve console file",
-		slog.String("request_id", ""),
+		slog.String("request_id", httprequest.RequestID(r.Context())),
 		slog.String("user_id", ""),
-		slog.String("source_ip", ""),
+		slog.String("source_ip", httprequest.SourceIP(r.Context())),
 		slog.String("method", r.Method),
 		slog.String("path", r.URL.Path),
-		outcome.Error().Attr(),
+		result.Attr(),
 		slog.String("file", name),
 		slog.Any("error", err),
 	)

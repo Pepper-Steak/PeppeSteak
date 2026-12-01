@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/httprequest"
 )
 
 // withRouteProblemErrors converts the ServeMux's own 404 and 405 responses to the API error
@@ -25,7 +27,8 @@ func withRouteProblemErrors(next http.Handler, logger *slog.Logger) http.Handler
 			detail = "the method is not allowed for this endpoint"
 		}
 
-		logHTTPError(logger, r, response.status, code, resultFromStatus(response.status), nil)
+		result := httprequest.ResultFromStatus(response.status)
+		logHTTPError(logger, r, response.status, code, result, nil)
 		writeProblem(w, logger, response.status, code, detail, nil)
 	})
 }

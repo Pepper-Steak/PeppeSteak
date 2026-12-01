@@ -13,6 +13,7 @@ import (
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/outcome"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/httprequest"
 )
 
 // SessionCookieName carries the session. The __Host- prefix makes browsers refuse a cookie that
@@ -31,6 +32,19 @@ func secureResponseHeaders(next http.Handler) http.Handler {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'")
 		next.ServeHTTP(w, r)
+	})
+}
+
+// withAuditMetadata passes the request ID, source IP and method to use cases that record audit events.
+// It must run after httprequest.WithRequestID and httprequest.WithSourceIP.
+func withAuditMetadata(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ctx := identity.WithAuditMetadata(r.Context(), identity.AuditMetadata{
+			RequestID: httprequest.RequestID(r.Context()),
+			SourceIP:  httprequest.SourceIP(r.Context()),
+			Method:    r.Method,
+		})
+		next.ServeHTTP(w, r.WithContext(ctx))
 	})
 }
 
@@ -190,9 +204,9 @@ func logAuthenticationFailure(r *http.Request, logger *slog.Logger, err error) {
 		r.Context(),
 		result.Level(),
 		"session authentication failed",
-		slog.String("request_id", requestIDFromContext(r.Context())),
+		slog.String("request_id", httprequest.RequestID(r.Context())),
 		slog.String("user_id", ""),
-		slog.String("source_ip", sourceIPFromContext(r.Context())),
+		slog.String("source_ip", httprequest.SourceIP(r.Context())),
 		slog.String("method", r.Method),
 		slog.String("path", identity.TruncateAuditTarget(r.URL.Path)),
 		result.Attr(),
@@ -215,9 +229,9 @@ func recordSecurityDecision(
 	principal, _ := identity.PrincipalFromContext(r.Context())
 	event := identity.AuditEvent{
 		OccurredAt: time.Now().UTC(),
-		RequestID:  requestIDFromContext(r.Context()),
+		RequestID:  httprequest.RequestID(r.Context()),
 		ActorID:    principal.UserID,
-		SourceIP:   sourceIPFromContext(r.Context()),
+		SourceIP:   httprequest.SourceIP(r.Context()),
 		Method:     r.Method,
 		Action:     decision.action,
 		Target:     identity.TruncateAuditTarget(r.URL.Path),
