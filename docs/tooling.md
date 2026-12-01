@@ -59,6 +59,7 @@ pnpm run format
 ## Claude Code の GitHub Actions
 
 Claude GitHub App（`claude[bot]`）として動く。細かい挙動は各 workflow のコメントに書く。
+Claude Code の設定は `.github/claude/settings.json`、レビューの手順は `.github/claude/review.md` で両方の workflow に揃える。どちらも既定のブランチから読むため、変更はマージしてから効く。
 
 - `claude-code-review.yml`: プルリクを自動でレビューする。観点は `AGENTS.md` と [レビューの観点](lead-guide.md#8-レビューの観点)。
 - `claude.yml`: `@claude` で呼び出す。書き込み権限のある人だけが起動できる。
