@@ -1,11 +1,9 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactElement } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { a11yViolations } from "../testing/a11y.ts";
 import { ConfirmPanel } from "./ConfirmPanel.tsx";
-
-afterEach(cleanup);
 
 const facts = [
   { detail: "VM の中身", lost: true, term: "消えるもの" },
@@ -21,7 +19,7 @@ const viewWithTrigger = (panel?: ReactElement): ReactElement => (
   </>
 );
 
-describe("ConfirmPanel", () => {
+describe("取り消せない操作の確認", () => {
   it("段階 2 はすぐに確定できる", async () => {
     const onConfirm = vi.fn();
     const { container } = render(
@@ -34,7 +32,7 @@ describe("ConfirmPanel", () => {
       />,
     );
     await userEvent.click(screen.getByRole("button", { name: "削除する" }));
-    expect(onConfirm).toHaveBeenCalledOnce();
+    expect(onConfirm).toHaveBeenCalledExactlyOnceWith();
     expect(await a11yViolations(container)).toStrictEqual([]);
   });
 
@@ -74,7 +72,7 @@ describe("ConfirmPanel", () => {
   });
 });
 
-describe("ConfirmPanel を閉じる操作", () => {
+describe("確認を閉じる操作", () => {
   it.each(["{Escape}", "やめる", "削除する"])("%s で閉じると元のボタンに戻る", async (action) => {
     const { rerender } = render(viewWithTrigger());
     const trigger = screen.getByRole("button", { name: openLabel });
@@ -121,7 +119,7 @@ describe("ConfirmPanel を閉じる操作", () => {
   });
 });
 
-describe("ConfirmPanel のフォーカスと見出し", () => {
+describe("確認のフォーカスと見出し", () => {
   it("開くとパネルへフォーカスが移り、Esc でやめる", async () => {
     const onCancel = vi.fn();
     render(
@@ -135,7 +133,7 @@ describe("ConfirmPanel のフォーカスと見出し", () => {
     );
     expect(document.activeElement).toBe(screen.getByRole("region", { name: "削除しますか" }));
     await userEvent.keyboard("{Escape}");
-    expect(onCancel).toHaveBeenCalledOnce();
+    expect(onCancel).toHaveBeenCalledExactlyOnceWith();
   });
 
   it("結果待ちのあいだは、やめるも Esc も受け付けない", async () => {

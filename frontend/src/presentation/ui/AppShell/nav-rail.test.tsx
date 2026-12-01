@@ -1,14 +1,12 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { House, Server } from "lucide-react";
 import type { ReactElement } from "react";
 import { createMemoryRouter, RouterProvider } from "react-router";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { a11yViolations } from "../testing/a11y.ts";
 import { AppShell } from "./AppShell.tsx";
 import { NavRail, type NavRailProps } from "./NavRail.tsx";
-
-afterEach(cleanup);
 
 const vmWithCount = /^VM\s*（要対応 2 件）$/u;
 
@@ -26,7 +24,7 @@ const nav = (props: Partial<NavRailProps> = {}): ReactElement => (
   <NavRail brand="PeppeSteak" items={items} label="メニュー" {...props} />
 );
 
-describe("NavRail", () => {
+describe("メニュー", () => {
   it("今いる画面を示し、件数は何の件数かを読み上げる", async () => {
     const container = inRouter(<AppShell nav={nav()}>{undefined}</AppShell>);
     const vm = screen.getByRole("link", { name: vmWithCount });
@@ -58,7 +56,7 @@ describe("NavRail", () => {
       }),
     );
     await userEvent.click(screen.getByRole("button", { name: label }));
-    expect(logout).toHaveBeenCalledOnce();
+    expect(logout).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ type: "click" }));
   });
 
   it("持ち主は2つ以上のときだけ切り替えを出す", async () => {

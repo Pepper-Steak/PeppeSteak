@@ -74,7 +74,7 @@ const vms: readonly SampleVm[] = [
 const noop = (): void => undefined;
 
 const Buttons = (): ReactElement => {
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<boolean>(false);
   const [chip, setChip] = useState("all");
   const toggleBusy = (): void => setBusy(!busy);
   const pickAll = (): void => setChip("all");
@@ -199,7 +199,7 @@ const Fields = (): ReactElement => {
 
 const Choices = (): ReactElement => {
   const [purpose, setPurpose] = useState("web");
-  const [enabled, setEnabled] = useState(true);
+  const [enabled, setEnabled] = useState<boolean>(true);
   return (
     <Section techName="ChoiceGroup・Switch" title="選ぶ">
       <ChoiceGroup
@@ -225,7 +225,7 @@ const Choices = (): ReactElement => {
 };
 
 const Notices = (): ReactElement => {
-  const [hasUndone, setUndone] = useState(false);
+  const [hasUndone, setUndone] = useState<boolean>(false);
   const undo = (): void => setUndone(true);
   let stoppedNotice = <Notice title={sample.stopped} tone="success" undo={{ onUndo: undo }} />;
   if (hasUndone) {

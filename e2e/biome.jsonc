@@ -1,12 +1,12 @@
 {
   "$schema": "../node_modules/@biomejs/biome/configuration_schema.json",
   "root": false,
-  "extends": ["../biome.json"],
+  "extends": ["../biome.jsonc"],
   "linter": {
     "rules": {
       "correctness": {
-        "noNodejsModules": "off",
-        "useQwikValidLexicalScope": "off"
+        // Node.js 上で実行するため、Node.js の組み込みモジュールを使う。
+        "noNodejsModules": "off"
       }
     }
   }

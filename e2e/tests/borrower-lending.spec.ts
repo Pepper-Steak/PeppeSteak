@@ -118,16 +118,16 @@ const runLendingFlow = async (client: APIRequestContext, origin: string): Promis
   return lending;
 };
 
-// biome-ignore lint/security/noSecrets: the test title is Japanese prose, not a credential.
-it("借り手は自分が操作できる借り手の貸出だけを公開 API で見られる", async ({
-  request,
-}, testInfo) => {
-  const baseUrl = testInfo.project.use.baseURL;
-  if (typeof baseUrl !== "string") {
-    throw new Error("Playwright baseURL must point to the temporary PeppeSteak process");
-  }
-  const { origin } = new URL(baseUrl);
-  expect(await runLendingFlow(request, origin)).toMatchObject({
-    borrower: { kind: "user", id: "dev-alice" },
+it.describe("公開 API の貸出", () => {
+  // biome-ignore lint/security/noSecrets: the test title is Japanese prose, not a credential.
+  it("借り手は自分が操作できる借り手の貸出だけを見られる", async ({ request }, testInfo) => {
+    const baseUrl = testInfo.project.use.baseURL;
+    if (typeof baseUrl !== "string") {
+      throw new Error("Playwright baseURL must point to the temporary PeppeSteak process");
+    }
+    const { origin } = new URL(baseUrl);
+    expect(await runLendingFlow(request, origin)).toMatchObject({
+      borrower: { kind: "user", id: "dev-alice" },
+    });
   });
 });

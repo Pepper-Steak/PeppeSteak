@@ -129,15 +129,25 @@ const indexExistingIssues = (issues) => {
   return byLegacyId;
 };
 
-const readMapping = async () => {
+const readMappingText = async () => {
   try {
-    return JSON.parse(await readFile(mappingPath, "utf8"));
+    return await readFile(mappingPath, "utf8");
   } catch (error) {
     if (error.code === "ENOENT") {
-      return { schemaVersion: mappingSchemaVersion, questions: {} };
+      return;
     }
     throw error;
   }
+};
+
+/** 対応表のファイルが持つ項目だけを取り出す。 */
+const readMapping = async () => {
+  const text = await readMappingText();
+  if (text === undefined) {
+    return { schemaVersion: mappingSchemaVersion, questions: {} };
+  }
+  const { schemaVersion, questions } = JSON.parse(text);
+  return { schemaVersion, questions };
 };
 
 const writeMapping = async (mapping) => {

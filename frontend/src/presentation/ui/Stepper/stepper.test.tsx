@@ -1,10 +1,8 @@
-import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { render, screen } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
 import { Stepper } from "./Stepper.tsx";
 
-afterEach(cleanup);
-
-describe("Stepper", () => {
+describe("処理の段階", () => {
   it("色に頼らず、段階ごとの状態を読み上げ、今の段階を示す", () => {
     render(
       <Stepper

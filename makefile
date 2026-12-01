@@ -37,5 +37,5 @@ test-e2e:
 	pnpm run test:e2e
 
 build:
-	pnpm run build:frontend
+	pnpm -F frontend build
 	$(MAKE) -C backend build

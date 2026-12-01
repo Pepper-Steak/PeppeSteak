@@ -24,7 +24,7 @@ port=$(node -e 'const net = require("node:net"); const server = net.createServer
 base_url="http://127.0.0.1:$port"
 
 # バイナリに実際の画面を埋め込むため、Go のビルド前にフロントエンドをビルドする。
-pnpm --dir "$repo_dir" run build:frontend
+pnpm --dir "$repo_dir" -F frontend build
 
 cd "$backend_dir"
 go build -o "$temporary_dir/PeppeSteak" ./cmd/PeppeSteak

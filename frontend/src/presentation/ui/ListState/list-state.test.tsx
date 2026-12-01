@@ -1,9 +1,7 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { ListState, type ListStatus } from "./ListState.tsx";
-
-afterEach(cleanup);
 
 const row = "web-01";
 
@@ -20,7 +18,7 @@ const renderList = (status: ListStatus, onRetry = vi.fn()): void => {
   );
 };
 
-describe("ListState", () => {
+describe("一覧の状態", () => {
   it("読み込み中は行の形の仮表示を出し、読み上げに伝える", () => {
     renderList("loading");
     const status = screen.getByRole("status", { name: "VM の一覧を読み込んでいます" });
@@ -39,7 +37,7 @@ describe("ListState", () => {
     renderList("error", onRetry);
     expect(screen.getByRole("alert").textContent).toContain("読み込みに失敗しました");
     await userEvent.click(screen.getByRole("button", { name: "もう一度読み込む" }));
-    expect(onRetry).toHaveBeenCalledOnce();
+    expect(onRetry).toHaveBeenCalledExactlyOnceWith();
   });
 
   it("ふつうのときは中身だけを出す", () => {
