@@ -138,6 +138,7 @@
 | 2026-11-20-operation-contract | - Operation の状態は `pending`・`running`・`succeeded`・`failed`・`waiting_for_input`・`canceled` の6つとする。`failed` は再試行… | [ADR](adr/2026-11-20-operation-contract.md) |
 | 2026-11-20-organization-api | - 招待制の組織の申請は、`pending` の組織を作る操作（`POST /organizations`）とする。取り下げと却下は、その組織を消す。 | [ADR](adr/2026-11-20-organization-api.md) |
 | 2026-11-24-frontend-container-presentational | `presentation/<コンテキスト>/` の画面は、コンテナ・プレゼンテーションパターンで2つに分ける。 | [ADR](adr/2026-11-24-frontend-container-presentational.md) |
+| 2026-12-01-log-result-values | `result` は操作の結果、ログのレベルは重さとして分け、レベルは `result` から決める。値は次の4つ。 | [ADR](adr/2026-12-01-log-result-values.md) |
 | 2026-12-07-delete-interrupted-instance | - 有効な貸出の VM で、作成 Operation が `failed` または `waiting_for_input` の場合、削除を受け付ける。`pending`・`running` の作成と競合する場合は 40… | [ADR](adr/2026-12-07-delete-interrupted-instance.md) |
 | 2026-12-08-delete-interrupted-first-boot | - 有効な貸出の VM が `creating` または `awaiting_first_boot` で、作成 Operation が `failed` または `waiting_for_input` の場合、削除を受… | [ADR](adr/2026-12-08-delete-interrupted-first-boot.md) |
 

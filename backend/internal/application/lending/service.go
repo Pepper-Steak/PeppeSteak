@@ -6,6 +6,7 @@ import (
 
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/outcome"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/lending"
 )
 
@@ -209,7 +210,7 @@ func (s *Service) authorize(
 		identity.RecordRequestDecision(ctx, s.audit, s.clock, caller, identity.AuditDecision{
 			Action: "authorization.denied",
 			Target: "lending",
-			Result: "denied",
+			Result: outcome.Denied(),
 			Reason: "auth.owner_required",
 		})
 

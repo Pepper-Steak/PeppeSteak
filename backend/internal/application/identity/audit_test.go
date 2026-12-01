@@ -10,6 +10,7 @@ import (
 	"time"
 
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/outcome"
 )
 
 type auditCapture struct {
@@ -44,7 +45,7 @@ func TestAuditServiceBoundsTargetsAndPersistsAfterRequestCancellation(t *testing
 		Method:     "POST",
 		Action:     "csrf.denied",
 		Target:     target,
-		Result:     "denied",
+		Result:     outcome.Denied(),
 		Reason:     "csrf.origin_mismatch",
 	}
 	audit.Record(ctx, &event)
@@ -108,5 +109,43 @@ func TestAuditServiceReplacesNonPrintableTargetCharacters(t *testing.T) {
 
 	if loggedTarget, ok := record["target"].(string); !ok || loggedTarget != wantTarget {
 		t.Fatalf("logged target = %v, want %q", record["target"], wantTarget)
+	}
+}
+
+func TestAuditRecordLevelFollowsResult(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name   string
+		result outcome.Result
+		level  string
+	}{
+		{"success", outcome.Success(), "INFO"},
+		{"rejected", outcome.Rejected(), "WARN"},
+		{"denied", outcome.Denied(), "WARN"},
+		{"error", outcome.Error(), "ERROR"},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			var logs bytes.Buffer
+
+			logger := slog.New(slog.NewJSONHandler(&logs, nil))
+			audit := app.NewAuditService(&auditCapture{}, logger)
+			audit.Record(context.Background(), &app.AuditEvent{Result: test.result})
+
+			var record map[string]any
+
+			err := json.Unmarshal(logs.Bytes(), &record)
+			if err != nil {
+				t.Fatalf("decode audit log as JSON: %v", err)
+			}
+
+			if record["level"] != test.level || record["result"] != test.result.String() {
+				t.Fatalf("audit log = %v, want level %s result %s", record, test.level, test.result)
+			}
+		})
 	}
 }

@@ -12,6 +12,7 @@ import (
 
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/outcome"
 )
 
 // SessionCookieName carries the session. The __Host- prefix makes browsers refuse a cookie that
@@ -128,7 +129,7 @@ func requireSameOrigin(
 			if reason != "" {
 				recordSecurityDecision(r, auditLogger, securityDecision{
 					action: "csrf.denied",
-					result: resultDenied,
+					result: outcome.Denied(),
 					reason: reason,
 				})
 				writeProblem(
@@ -176,27 +177,25 @@ func authenticate(
 }
 
 func logAuthenticationFailure(r *http.Request, logger *slog.Logger, err error) {
-	level := slog.LevelError
-	result := resultError
+	result := outcome.Error()
 	reason := "auth.verification_failed"
 
 	appErr, ok := apperror.As(err)
 	if ok && appErr.Kind == apperror.KindUnauthenticated {
-		level = slog.LevelWarn
-		result = resultDenied
+		result = outcome.Denied()
 		reason = "auth.invalid_session"
 	}
 
 	logger.LogAttrs(
 		r.Context(),
-		level,
+		result.Level(),
 		"session authentication failed",
 		slog.String("request_id", requestIDFromContext(r.Context())),
 		slog.String("user_id", ""),
 		slog.String("source_ip", sourceIPFromContext(r.Context())),
 		slog.String("method", r.Method),
 		slog.String("path", identity.TruncateAuditTarget(r.URL.Path)),
-		slog.String("result", result),
+		result.Attr(),
 		slog.String("reason", reason),
 	)
 }
@@ -204,7 +203,7 @@ func logAuthenticationFailure(r *http.Request, logger *slog.Logger, err error) {
 // securityDecision is the outcome of a security check that goes to the audit record.
 type securityDecision struct {
 	action string
-	result string
+	result outcome.Result
 	reason string
 }
 

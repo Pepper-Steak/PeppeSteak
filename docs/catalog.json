@@ -665,6 +665,11 @@
       "legacyId": null
     },
     {
+      "reference": "2026-12-01-log-result-values",
+      "path": "docs/adr/2026-12-01-log-result-values.md",
+      "legacyId": null
+    },
+    {
       "reference": "2026-12-07-delete-interrupted-instance",
       "path": "docs/adr/2026-12-07-delete-interrupted-instance.md",
       "legacyId": null

@@ -15,6 +15,7 @@ import (
 	"time"
 
 	appidentity "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/outcome"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/database"
 )
 
@@ -310,17 +311,25 @@ func readLifecycleAuditEvents(t *testing.T, databasePath string) []appidentity.A
 	var events []appidentity.AuditEvent
 
 	for rows.Next() {
-		var event appidentity.AuditEvent
+		var (
+			event      appidentity.AuditEvent
+			resultText string
+		)
 
 		scanErr := rows.Scan(
 			&event.RequestID,
 			&event.Action,
 			&event.ActorID,
 			&event.Target,
-			&event.Result,
+			&resultText,
 		)
 		if scanErr != nil {
 			t.Fatal(scanErr)
+		}
+
+		// 保存値は文字列。この検証で使う success だけを戻し、他はゼロ値（error）のままにする。
+		if resultText == outcome.Success().String() {
+			event.Result = outcome.Success()
 		}
 
 		events = append(events, event)
@@ -349,7 +358,7 @@ func assertLifecycleAuditEvents(t *testing.T, events []appidentity.AuditEvent, l
 	for i, action := range []string{"application.started", "application.stopped"} {
 		event := events[i]
 		if event.RequestID == "" || event.Action != action || event.ActorID != "system" ||
-			event.Target != "PeppeSteak" || event.Result != "success" {
+			event.Target != "PeppeSteak" || event.Result != outcome.Success() {
 			t.Fatalf("lifecycle event = %+v, want action %q and system success", event, action)
 		}
 
@@ -470,7 +479,7 @@ func TestShutdownTimeoutStillPersistsFailureAuditEvent(t *testing.T) {
 		auditRecorder,
 		logger,
 		"application.stopped",
-		"error",
+		outcome.Error(),
 		"shutdown.failed",
 	)
 
@@ -513,7 +522,7 @@ func TestLifecycleAuditFailureIsLoggedAndDoesNotStopCaller(t *testing.T) {
 		appidentity.NewAuditService(recorder, logger),
 		logger,
 		"application.started",
-		"success",
+		outcome.Success(),
 		"",
 	)
 

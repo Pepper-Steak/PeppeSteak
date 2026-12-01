@@ -45,7 +45,6 @@ func newHandler(
 			slog.String("request_id", ""),
 			slog.String("user_id", ""),
 			slog.String("source_ip", ""),
-			slog.String("result", "warning"),
 		)
 	}
 

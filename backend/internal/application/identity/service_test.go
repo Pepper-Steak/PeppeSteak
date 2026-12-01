@@ -14,6 +14,7 @@ import (
 
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/outcome"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/identity"
 )
 
@@ -376,7 +377,7 @@ func TestSuccessfulSSHKeyChangesAreAudited(t *testing.T) {
 			Method:     "POST",
 			Action:     "ssh_key.register",
 			Target:     "ssh_key/" + key.Fingerprint(),
-			Result:     "success",
+			Result:     outcome.Success(),
 			Reason:     "normal",
 		},
 		{
@@ -387,7 +388,7 @@ func TestSuccessfulSSHKeyChangesAreAudited(t *testing.T) {
 			Method:     "DELETE",
 			Action:     "ssh_key.delete",
 			Target:     "ssh_key/" + key.Fingerprint(),
-			Result:     "success",
+			Result:     outcome.Success(),
 			Reason:     "normal",
 		},
 	} {
@@ -547,7 +548,7 @@ func TestDeleteSSHKey(t *testing.T) {
 	})
 }
 
-func TestDeleteSSHKeyByAnotherUserRecordsDenialAndKeepsNotFound(t *testing.T) {
+func TestDeleteSSHKeyByAnotherUserRecordsRejectionAndKeepsNotFound(t *testing.T) {
 	t.Parallel()
 
 	parser := fakeParser{keys: map[string]domain.SSHPublicKey{"k": newPublicKey(t)}, errs: nil}
@@ -579,7 +580,7 @@ func TestDeleteSSHKeyByAnotherUserRecordsDenialAndKeepsNotFound(t *testing.T) {
 		SourceIP:   "192.0.2.5",
 		Action:     "ssh_key.delete",
 		Target:     "ssh_key_id/" + view.ID,
-		Result:     "denied",
+		Result:     outcome.Rejected(),
 		Reason:     "ssh_key.not_found",
 	}
 	if events[1] != want {

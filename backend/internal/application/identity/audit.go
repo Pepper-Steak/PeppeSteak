@@ -5,15 +5,14 @@ import (
 	"log/slog"
 	"time"
 	"unicode"
+
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/outcome"
 )
 
 const (
 	auditRecordTimeout  = 2 * time.Second
 	maxAuditTargetRunes = 512
 )
-
-// AuditResultSuccess は操作が成功したことを表す監査結果。
-const AuditResultSuccess = "success"
 
 // AuditLogger decorates the audit store with consistent bounds and structured logging.
 type AuditLogger interface {
@@ -24,7 +23,7 @@ type AuditLogger interface {
 type AuditDecision struct {
 	Action string
 	Target string
-	Result string
+	Result outcome.Result
 	Reason string
 }
 
@@ -76,7 +75,7 @@ func (s *AuditService) Record(ctx context.Context, original *AuditEvent) {
 	event := *original
 
 	event.Target = TruncateAuditTarget(event.Target)
-	if event.Result == AuditResultSuccess && event.Reason == "" {
+	if event.Result == outcome.Success() && event.Reason == "" {
 		event.Reason = "normal"
 	}
 
@@ -95,7 +94,7 @@ func (s *AuditService) Record(ctx context.Context, original *AuditEvent) {
 		slog.String("source_ip", event.SourceIP),
 		slog.String("action", event.Action),
 		slog.String("target", event.Target),
-		slog.String("result", event.Result),
+		event.Result.Attr(),
 		slog.String("reason", event.Reason),
 	}
 	if event.Method != "" {
@@ -107,7 +106,7 @@ func (s *AuditService) Record(ctx context.Context, original *AuditEvent) {
 		s.logger.LogAttrs(ctx, slog.LevelError, "persist audit record", failureAttributes...)
 	}
 
-	s.logger.LogAttrs(ctx, slog.LevelInfo, "audit record", attributes...)
+	s.logger.LogAttrs(ctx, event.Result.Level(), "audit record", attributes...)
 }
 
 // TruncateAuditTarget replaces non-printable characters and bounds target data before storage or logs.

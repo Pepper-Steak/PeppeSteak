@@ -15,14 +15,6 @@ import (
 
 const requestIDHeader = "X-Request-ID"
 
-// Values of "result" in request logs and audit records.
-const (
-	resultSuccess  = "success"
-	resultRejected = "rejected"
-	resultDenied   = "denied"
-	resultError    = "error"
-)
-
 type requestIDContextKey struct{}
 
 func withRequestID(logger *slog.Logger) middleware {
@@ -64,16 +56,12 @@ func logRequest(logger *slog.Logger) middleware {
 				status = http.StatusOK
 			}
 
-			result := resultSuccess
-			if status >= http.StatusInternalServerError {
-				result = resultError
-			} else if status >= http.StatusBadRequest {
-				result = resultRejected
-			}
+			result := resultFromStatus(status)
 
 			principal, _ := identity.PrincipalFromContext(r.Context())
-			logger.InfoContext(
+			logger.LogAttrs(
 				r.Context(),
+				result.Level(),
 				"http request",
 				slog.String("request_id", requestIDFromContext(r.Context())),
 				slog.String("user_id", principal.UserID),
@@ -81,7 +69,7 @@ func logRequest(logger *slog.Logger) middleware {
 				slog.String("method", r.Method),
 				slog.String("path", identity.TruncateAuditTarget(r.URL.Path)),
 				slog.Int("status", status),
-				slog.String("result", result),
+				result.Attr(),
 			)
 		})
 	}

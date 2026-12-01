@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/outcome"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/lending"
 )
 
@@ -47,7 +48,7 @@ func (s *Service) Create(
 	identity.RecordRequestDecision(ctx, s.audit, s.clock, caller, identity.AuditDecision{
 		Action: "lending.create",
 		Target: result.ID,
-		Result: identity.AuditResultSuccess,
+		Result: outcome.Success(),
 		Reason: "normal",
 	})
 

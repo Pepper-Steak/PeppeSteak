@@ -208,6 +208,10 @@ linters:
     staticcheck:
       checks:
         - all
+    sloglint:
+      # "result" は outcome.Result.Attr だけが書く。手書きすると値と level がずれる。
+      forbidden-keys:
+        - result
     testifylint:
       enable-all: true
     spancheck:

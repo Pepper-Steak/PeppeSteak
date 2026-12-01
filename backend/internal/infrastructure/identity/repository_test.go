@@ -17,6 +17,7 @@ import (
 	"time"
 
 	appidentity "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/outcome"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/identity"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/database"
 	infra "github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/identity"
@@ -166,7 +167,7 @@ func TestAuditRecorderPersistsRecordsAndEnforcesRetention(t *testing.T) {
 		Method:     "POST",
 		Action:     "csrf.denied",
 		Target:     "/api/v1/ssh-keys",
-		Result:     "denied",
+		Result:     outcome.Denied(),
 		Reason:     "csrf.origin_mismatch",
 	}
 
@@ -197,7 +198,7 @@ func TestAuditRecorderPersistsRecordsAndEnforcesRetention(t *testing.T) {
 		method != event.Method ||
 		action != event.Action ||
 		target != event.Target ||
-		result != event.Result ||
+		result != event.Result.String() ||
 		reason != event.Reason {
 		t.Fatalf(
 			"stored audit event differs: %s %s %s %s %s %s %s %s %s",

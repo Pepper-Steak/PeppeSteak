@@ -1,6 +1,7 @@
 package identity_test
 
 import (
+	"context"
 	"errors"
 	"sync"
 	"sync/atomic"
@@ -10,6 +11,7 @@ import (
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity/identitytest"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/outcome"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/identity"
 )
 
@@ -213,6 +215,81 @@ func TestExpiredInvitationAndFailedCreation(t *testing.T) {
 
 	if len(store.Users[domain.UserID(user.ID)].ExternalIdentities()) != 0 {
 		t.Fatal("expired token linked identity")
+	}
+}
+
+// managementAuditRecorder は ManagementService が記録した監査イベントを保持する。
+type managementAuditRecorder struct {
+	events []app.AuditEvent
+}
+
+func (recorder *managementAuditRecorder) Record(_ context.Context, event *app.AuditEvent) {
+	recorder.events = append(recorder.events, *event)
+}
+
+func TestManagementAuditResultFollowsErrorKind(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name   string
+		setup  func(store *identitytest.Store)
+		userID string
+		want   outcome.Result
+		reason string
+	}{
+		{"success", func(*identitytest.Store) {}, "owner", outcome.Success(), ""},
+		{
+			"not found is rejected",
+			func(*identitytest.Store) {},
+			"missing",
+			outcome.Rejected(),
+			"user.not_found",
+		},
+		{
+			"unexpected failure is error",
+			func(store *identitytest.Store) { store.Failure = errManagementCommit },
+			"owner",
+			outcome.Error(),
+			"identity.failed",
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			store := identitytest.NewStore()
+
+			owner, err := domain.NewUser("owner", "Owner", domain.RoleOwner)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			store.Users[owner.ID()] = owner
+			test.setup(store)
+
+			recorder := &managementAuditRecorder{}
+			deps := &identitytest.Dependencies{}
+			service := app.NewManagementService(store, deps, deps, recorder)
+			caller := app.Principal{UserID: "owner", Role: "owner"}
+
+			_, _ = service.InviteUser(t.Context(), caller, test.userID)
+
+			if len(recorder.events) != 1 {
+				t.Fatalf("audit events = %d, want 1", len(recorder.events))
+			}
+
+			event := recorder.events[0]
+			if event.Result != test.want || event.Reason != test.reason {
+				t.Fatalf(
+					"audit result = %v reason = %q, want %v reason = %q",
+					event.Result,
+					event.Reason,
+					test.want,
+					test.reason,
+				)
+			}
+		})
 	}
 }
 

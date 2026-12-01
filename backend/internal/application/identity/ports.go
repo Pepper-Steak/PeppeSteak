@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/outcome"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/identity"
 )
 
@@ -32,7 +33,7 @@ type AuditEvent struct {
 	Method     string
 	Action     string
 	Target     string
-	Result     string
+	Result     outcome.Result
 	Reason     string
 }
 

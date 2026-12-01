@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/outcome"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/identity"
 )
 
@@ -122,9 +123,8 @@ func (s *ManagementService) recordManagement(
 	action, target string,
 	err error,
 ) {
-	result, reason := AuditResultSuccess, ""
+	result, reason := outcome.FromError(err), ""
 	if err != nil {
-		result = "error"
 		reason = "identity.failed"
 
 		problem, ok := apperror.As(err)

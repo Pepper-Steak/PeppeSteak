@@ -7,6 +7,7 @@ import (
 
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/outcome"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/lending"
 )
 
@@ -57,7 +58,7 @@ func (s *Service) RequestStateChange(
 		identity.RecordRequestDecision(ctx, s.audit, s.clock, caller, identity.AuditDecision{
 			Action: string(action),
 			Target: lendingID,
-			Result: identity.AuditResultSuccess,
+			Result: outcome.Success(),
 			Reason: "normal",
 		})
 	}
