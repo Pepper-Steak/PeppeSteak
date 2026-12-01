@@ -54,7 +54,7 @@ UI は React と Vite で作る（[ADR](../adr/2026-11-20-frontend-react-vite.md
   - openapi-fetch（`schema.gen.ts` の型を使う HTTP クライアント）
   - アイコン: lucide-react（線の太さ 1.8）
   - 開発・テスト: Vitest、Testing Library、happy-dom、MSW
-  - 導入済み: React、React DOM、React Router、Vite、Vitest、Testing Library、happy-dom、lucide-react。TanStack Query、openapi-fetch、MSW は API の土台で入れる。
+  - TanStack Query と openapi-fetch は本番の依存、MSW はテストの依存にする。
 - フォームのライブラリ、CSS フレームワーク（Tailwind など）、UI 部品集（MUI など）は入れない。部品はデザインシステムから作る。
 
 ### 層とコンテキスト
@@ -123,11 +123,19 @@ presentation/<コンテキスト>/<画面>/
 - 持ち主（個人・組織）は URL ではなく画面の状態として持ち、選んだものをブラウザに覚える。API の対象の判定は Backend が行う。
 - 「元に戻す」は、直前の操作が成功したことを確認してから 10 秒のあいだ出す（停止 → 起動、公開の解除 → 保留中の名前で登録し直す、期限の保存 → 元の期限で保存）。非同期の操作は、`getOperation` で `succeeded` を確認した時点から数える。逆の操作が競合などで失敗した場合は、最新の状態を取り直して理由を示す。
 
+画面のコンテナが使うフックは `useSshKeys` を見本にする。`useApiUseCases()` でユースケースを受け取り、`queryFn` で取得結果を `unwrapApiResult` に渡す。API の型とクライアントは infrastructure に置く。
+`ownerQueryKey(context, owner, resource)` を一覧に、`itemQueryKey(context, owner, resource, id)` を詳細に使う。持ち主の種別と ID が一致する範囲だけを再取得する。セッションが変わるときは旧セッションのキャッシュを消す。
+取得は通信エラーや一部の 5xx を最大2回再試行する。401・403・404 と 501 は再試行しない。再接続時には古いデータを取り直す。更新は自動再試行しない。
+対象画面から `ApiErrorRedirect` に失敗を渡すと、401 は元の URL を保持して `/login`、403・404 は理由を添えて `/error` に移る。遷移先の画面は F2・F7 で登録する。フォームの入力エラーは `fieldErrorMessages` で該当欄に表示する。
+
+非同期の操作では送信前に依頼を組み立てる。同じ内容を再送するときは同じ送信関数を保持し、入力を変えたら新しい依頼を作る。202 の応答を受けたら `useOperationPolling` に間隔、打ち切り時間、再取得する一覧のキーを渡す。完了・失敗・入力待ち・中止で一覧を取り直す。照会に失敗した場合や時間切れでは、最後に取得できた状態を表示できる。
+
 ### テスト
 
 - `domain` と `application` は Vitest で、時刻と port を差し替えて確かめる。
 - 画面は Testing Library で、[画面ごとの仕様](screens.md) の状態（`設定名: 値`）ごとに、プレゼンテーショナル部品へ props を渡して表示を確かめる。これを受け入れ確認の項目にする。
 - コンテナは MSW で、API の応答（成功・`code` ごとの失敗・202 と polling）から正しい状態の表示になることと、操作が正しいユースケースを呼ぶことを確かめる。状態の網羅はプレゼンテーショナル部品のテストで行い、コンテナでは繰り返さない。
+- コンテナのテストは `src/testing/apiContainer.test.tsx` を見本にする。ケースごとに `setupServer` を開始して `finally` で閉じ、`mockApiJson` にメソッド、OpenAPI のパス、ステータス、本文を渡す。`renderApiContainer` がメモリ Router と再試行なしの QueryClient を作る。開発サーバーでは MSW を起動せず、Vite のプロキシを通して Backend に接続する。
 - 利用の流れは既存の Playwright の E2E で確かめる。最初は SSH 鍵の登録から削除まで（Backend 実装済み）。
 - テストは `describe` の中に書き、`beforeEach` などの共通の前後処理を使わない（`useTopLevelDescribe`・`noTestHooks`）。描画の後片付けは、Vitest の `globals` があるときに Testing Library が自分で登録する。偽の時計は、使うテストの中で `fakeTimersDuringTest()`（`presentation/ui/testing/`）を呼ぶ。
 - `describe` の題名は日本語の文で書く。部品名の文字列は `useDescribeFunctionTitle` が関数を渡すよう求め、関数を渡すと `useValidTestTitle` が誤りとし、英字の大文字で始めると `useLowercaseTestTitle` が誤りとする。
