@@ -76,6 +76,7 @@ UI は React と Vite で作る（[ADR](../adr/2026-11-20-frontend-react-vite.md
 - デザインシステムの部品は `presentation/ui/` に置く。業務の意味を持たない見た目の部品だけを置き、業務ルールを入れない。`presentation/ui/` からほかのフォルダーを読み込むと、dependency-cruiser の `ui-stays-generic` で落ちる。
 - `presentation/app/` は起動とルーティング、`presentation/catalog/` は開発サーバーだけで出す部品の一覧（`/console/_ui`）。
 - `main.ts` は adapter を組み立てて注入し、React を起動するだけにする。
+- コンテキストに共通する API の結果型・再試行方針と Operation の照会は `application/api/`・`application/operation/` に置く。画面共通のエラー処理とクエリは `presentation/api/`・`presentation/query/` に置く。`src/testing/` はテスト専用の組み立てで、実際の adapter を注入して層をまたぐ動作を確かめる。
 
 ### コンテナとプレゼンテーショナル部品
 
@@ -125,17 +126,17 @@ presentation/<コンテキスト>/<画面>/
 
 画面のコンテナが使うフックは `useSshKeys` を見本にする。`useApiUseCases()` でユースケースを受け取り、`queryFn` で取得結果を `unwrapApiResult` に渡す。API の型とクライアントは infrastructure に置く。
 `ownerQueryKey(context, owner, resource)` を一覧に、`itemQueryKey(context, owner, resource, id)` を詳細に使う。持ち主の種別と ID が一致する範囲だけを再取得する。旧セッションのキャッシュを消す処理は、ログイン・ログアウトを画面に接続するときに実装する。
-取得は通信エラーや一部の 5xx を最大2回再試行する。401・403・404 と 501 は再試行しない。再接続時には古いデータを取り直す。更新は自動再試行しない。
-対象画面から `ApiErrorRedirect` に失敗を渡すと、401 は元の URL を保持して `/login`、403・404 は理由を添えて `/error` に移る。遷移先の画面は F2・F7 で登録する。フォームの入力エラーは `fieldErrorMessages` で該当欄に表示する。
+取得は通信エラーや 501 以外の 5xx を最大2回再試行する。401・403・404 と 501 は再試行しない。再接続時には古いデータを取り直す。更新は自動再試行しない。
+対象画面から `ApiErrorRedirect` に失敗を渡すと、401 は元の URL を Router の state に入れて `/login`、403・404 は理由を添えて `/error` に移る。401 の行き先と、IdP の全画面遷移をまたいだ戻り先の引き継ぎは、エラー画面の実装時に扱う（#79）。遷移先の画面は F2・F7 で登録する。フォームの入力エラーは `fieldErrorMessages` で該当欄に表示する。
 
-非同期の操作では送信前に依頼を組み立てる。同じ内容を再送するときは同じ送信関数を保持し、入力を変えたら新しい依頼を作る。202 の応答を受けたら `useOperationPolling` に間隔、打ち切り時間、再取得する一覧のキーを渡す。完了・失敗・入力待ち・中止で一覧を取り直す。照会に失敗した場合や時間切れでは、最後に取得できた状態を表示できる。画面を離れた場合は待機と通信を止め、一覧の再取得を開始しない。同じ画面で同じ Operation の監視を始め直すと、先の監視を止める。
+非同期の操作では送信前に依頼を組み立てる。同じ内容を再送するときは同じ送信関数を保持し、入力を変えたら新しい依頼を作る。202 の応答を受けたら `useOperationPolling` に間隔、打ち切り時間、再取得する一覧のキーを渡す。完了・失敗・入力待ち・中止で一覧を取り直す。照会でも通信エラーや 501 以外の 5xx は、打ち切り時間内に連続で最大2回再試行する。照会が成功したら再試行回数を戻す。期限までに開始した照会で終了状態を取得できたら一覧を取り直す。照会に失敗した場合や時間切れでは、最後に取得できた状態を表示できる。画面を離れた場合は待機と通信を止め、一覧の再取得を開始しない。同じ画面で同じ Operation の監視を始め直すと、先の監視を止める。
 
 ### テスト
 
 - `domain` と `application` は Vitest で、時刻と port を差し替えて確かめる。
 - 画面は Testing Library で、[画面ごとの仕様](screens.md) の状態（`設定名: 値`）ごとに、プレゼンテーショナル部品へ props を渡して表示を確かめる。これを受け入れ確認の項目にする。
 - コンテナは MSW で、API の応答（成功・`code` ごとの失敗・202 と polling）から正しい状態の表示になることと、操作が正しいユースケースを呼ぶことを確かめる。状態の網羅はプレゼンテーショナル部品のテストで行い、コンテナでは繰り返さない。
-- コンテナのテストは `src/testing/apiContainer.test.tsx` を見本にする。ケースごとに `setupServer` を開始して `finally` で閉じ、`mockApiJson` にメソッド、OpenAPI のパス、ステータス、本文を渡す。`renderApiContainer` がメモリ Router と再試行なしの QueryClient を作る。開発サーバーでは MSW を起動せず、Vite のプロキシを通して Backend に接続する。
+- コンテナのテストは `src/testing/api-container.test.tsx` を見本にする。ケースごとに `setupServer` を開始して `finally` で閉じ、`mockApiJson` にメソッド、OpenAPI のパス、ステータス、本文を渡す。契約に `default` がある操作では、個別に定義されていない 4xx・5xx の Problem も指定できる。通信エラーは `mockApiNetworkError` を使う。`renderApiContainer` がメモリ Router と再試行なしの QueryClient を作る。開発サーバーでは MSW を起動せず、Vite のプロキシを通して Backend に接続する。
 - 利用の流れは既存の Playwright の E2E で確かめる。最初は SSH 鍵の登録から削除まで（Backend 実装済み）。
 - テストは `describe` の中に書き、`beforeEach` などの共通の前後処理を使わない（`useTopLevelDescribe`・`noTestHooks`）。描画の後片付けは、Vitest の `globals` があるときに Testing Library が自分で登録する。偽の時計は、使うテストの中で `fakeTimersDuringTest()`（`presentation/ui/testing/`）を呼ぶ。
 - `describe` の題名は日本語の文で書く。部品名の文字列は `useDescribeFunctionTitle` が関数を渡すよう求め、関数を渡すと `useValidTestTitle` が誤りとし、英字の大文字で始めると `useLowercaseTestTitle` が誤りとする。

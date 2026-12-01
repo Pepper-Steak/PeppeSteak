@@ -1,9 +1,13 @@
 // biome-ignore-all lint/security/noSecrets: 日本語のテスト名と固定の API 応答を使う。
-import { act, fireEvent, screen } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import type { HttpHandler } from "msw/http";
 import { setupServer } from "msw/node";
 import { describe, expect, it } from "vitest";
-import type { PollingResult } from "../application/operation/pollOperation.ts";
+import type {
+  PollingClock,
+  PollingResult,
+  PollingSignal,
+} from "../application/operation/pollOperation.ts";
 import { toOperation } from "../infrastructure/operation/operationApi.ts";
 import { mockApiJson } from "./mockApi.ts";
 import { OperationPollingExample } from "./OperationPollingExample.tsx";
@@ -14,6 +18,7 @@ const ok = 200;
 const notFound = 404;
 const timeout = 3000;
 const immediateTimeout = 1;
+const waitsBeforeUnmount = 3;
 const instanceList = "/borrowers/{borrowerId}/instances";
 
 const completed = mockApiJson("get", "/operations/{operationId}", ok, {
@@ -23,6 +28,7 @@ const completed = mockApiJson("get", "/operations/{operationId}", ok, {
     steps: [{ name: "power_on", status: "succeeded" }],
   },
 });
+const pending = mockApiJson("get", "/operations/{operationId}", ok, { body: pendingOperation });
 const unavailable = mockApiJson("get", "/operations/{operationId}", notFound, {
   body: { code: "operation.not_found", status: notFound, title: "Not found", type: "about:blank" },
 });
@@ -54,7 +60,7 @@ const startPolling = async (): Promise<void> => {
 describe("照会終了後の一覧の取得", () => {
   it.each([
     { expectedReads: 2, handler: completed, result: "finished", timeoutMs: timeout },
-    { expectedReads: 1, handler: completed, result: "timedOut", timeoutMs: immediateTimeout },
+    { expectedReads: 1, handler: pending, result: "timedOut", timeoutMs: immediateTimeout },
     { expectedReads: 1, handler: unavailable, result: "unavailable", timeoutMs: timeout },
   ])(
     "結果が $result のとき一覧を $expectedReads 回取得",
@@ -96,6 +102,72 @@ describe("画面を離れた後の照会", () => {
       view.unmount();
       await expect(result.promise).resolves.toMatchObject({ kind: "aborted" });
       expect(reads).toHaveLength(1);
+    } finally {
+      server.close();
+    }
+  });
+});
+
+const controlledClock = (waits: (() => void)[]): PollingClock => ({
+  now: (): 0 => 0,
+  wait: (_milliseconds: number, signal?: PollingSignal): Promise<void> =>
+    new Promise<void>((resolve) => {
+      const finish = (): void => {
+        signal?.removeEventListener("abort", finish);
+        resolve();
+      };
+      signal?.addEventListener("abort", finish);
+      waits.push(finish);
+    }),
+});
+
+const restartAndRead = async (
+  results: readonly PollingResult["kind"][],
+  waits: readonly (() => void)[],
+): Promise<void> => {
+  await startPolling();
+  await waitFor(() => expect(waits).toHaveLength(1));
+  await startPolling();
+  await waitFor(() => expect(results).toStrictEqual(["aborted"]));
+  const [, release] = waits;
+  release?.();
+  await waitFor(() => expect(waits).toHaveLength(waitsBeforeUnmount));
+};
+
+describe("同じ操作の監視の再開", () => {
+  it("古い監視を止め、離脱時には置き換えた監視も止める", async () => {
+    const captured: { reads: string[]; results: PollingResult["kind"][]; waits: (() => void)[] } = {
+      reads: [],
+      results: [],
+      waits: [],
+    };
+    const report = ({ kind }: PollingResult): void => {
+      captured.results.push(kind);
+    };
+    const server = listenForInstances(
+      [],
+      mockApiJson("get", "/operations/{operationId}", ok, {
+        body: pendingOperation,
+        inspect: (request: Request): void => {
+          captured.reads.push(request.url);
+        },
+      }),
+    );
+    try {
+      const view = renderApiContainer(
+        <OperationPollingExample
+          onResult={report}
+          operation={toOperation(pendingOperation)}
+          timeoutMs={timeout}
+        />,
+        [],
+        undefined,
+        controlledClock(captured.waits),
+      );
+      await restartAndRead(captured.results, captured.waits);
+      expect(captured.reads).toHaveLength(1);
+      view.unmount();
+      await waitFor(() => expect(captured.results).toStrictEqual(["aborted", "aborted"]));
     } finally {
       server.close();
     }

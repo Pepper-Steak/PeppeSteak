@@ -50,3 +50,8 @@ export const Login = (): ReactElement => {
   const { state } = useLocation();
   return <p>{state.returnTo}</p>;
 };
+
+export const ErrorDestination = (): ReactElement => {
+  const { state } = useLocation();
+  return <p>{state.kind}</p>;
+};

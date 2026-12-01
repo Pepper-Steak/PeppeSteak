@@ -11,6 +11,17 @@ type Responses<M extends Method, P extends ApiPath<M>> = paths[P][M] extends { r
   ? R
   : never;
 
+type Digit = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
+type ToNumber<S extends string> = S extends `${infer N extends number}` ? N : never;
+type ErrorStatus = ToNumber<`${4 | 5}${Digit}${Digit}`>;
+type ApiStatus<R> = (keyof R & number) | ("default" extends keyof R ? ErrorStatus : never);
+
+type ResponseFor<R, S> = S extends keyof R
+  ? R[S]
+  : R extends { default: infer Default }
+    ? Default
+    : never;
+
 type JsonBody<R> = R extends { content: { "application/json": infer B } }
   ? B
   : R extends { content: { "application/problem+json": infer B } }
@@ -18,29 +29,40 @@ type JsonBody<R> = R extends { content: { "application/json": infer B } }
     : never;
 
 const pathParameter = /\{(?<name>[^}]+)\}/gu;
+const firstErrorStatus = 400;
+
+const matchApiPath = (path: keyof paths): string =>
+  mockApiOrigin + apiBasePath + path.replace(pathParameter, ":$1");
+
+const contentType = (status: number): "application/problem+json" | "application/json" => {
+  if (status >= firstErrorStatus) {
+    return "application/problem+json";
+  }
+  return "application/json";
+};
 
 export const mockApiOrigin = "http://localhost:3000";
 
 export const mockApiJson = <
   M extends Method,
   P extends ApiPath<M>,
-  S extends keyof Responses<M, P> & number,
+  S extends ApiStatus<Responses<M, P>>,
 >(
   method: M,
   path: P,
   status: S,
   response: {
-    readonly body: NoInfer<JsonBody<Responses<M, P>[S]>>;
+    readonly body: NoInfer<JsonBody<ResponseFor<Responses<M, P>, S>>>;
     readonly inspect?: (request: Request) => void;
   },
 ): HttpHandler =>
-  http[method](mockApiOrigin + apiBasePath + path.replace(pathParameter, ":$1"), ({ request }) => {
+  http[method](matchApiPath(path), ({ request }) => {
     response.inspect?.(request);
-    const headers = new Headers();
-    const firstErrorStatus = 400;
-    if (status >= firstErrorStatus) {
-      headers.set("Content-Type", "application/problem+json");
-    }
-    headers.set("Content-Type", headers.get("Content-Type") ?? "application/json");
-    return new HttpResponse(JSON.stringify(response.body), { headers, status });
+    return new HttpResponse(JSON.stringify(response.body), {
+      headers: { "Content-Type": contentType(status) },
+      status,
+    });
   });
+
+export const mockApiNetworkError = <M extends Method>(method: M, path: ApiPath<M>): HttpHandler =>
+  http[method](matchApiPath(path), () => HttpResponse.error());

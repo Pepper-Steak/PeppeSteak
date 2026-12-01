@@ -9,7 +9,9 @@ import {
 } from "../application/operation/operation.ts";
 import {
   createOperationPoller,
+  type GetOperation,
   type PollingClock,
+  type PollingOptions,
 } from "../application/operation/pollOperation.ts";
 
 const snapshot = (status: OperationStatus): Operation => ({
@@ -113,15 +115,75 @@ describe("状態の照会", () => {
     );
   });
 
-  it("通信エラーで停止", async () => {
-    const operation = snapshot("pending");
-    const read = (): Promise<ApiResult<Operation>> => Promise.resolve({ kind: "network" });
+  it.each([
+    { expected: "finished", status: "succeeded" },
+    { expected: "timedOut", status: "running" },
+  ] as const)("期限に達しても取得した $status を使う", async ({ expected, status }) => {
+    const clock = makeClock();
+    const operation = snapshot(status);
+    const read = async (_id: string, remaining: number): Promise<ApiResult<Operation>> => {
+      await clock.wait(remaining);
+      return { data: operation, kind: "success" };
+    };
     await expect(
-      createOperationPoller(read, makeClock())(operation, options),
+      createOperationPoller(read, clock)(snapshot("pending"), options),
+    ).resolves.toStrictEqual({ kind: expected, operation });
+  });
+});
+
+const intervalMs = 10;
+const timeoutMs = 100;
+const retryOptions: PollingOptions = { intervalMs, timeoutMs };
+const notImplemented = 501;
+const unavailable = 503;
+
+describe("照会の再試行の上限", () => {
+  it("通信エラーに対し2回再試行して停止", async () => {
+    const operation = snapshot("pending");
+    const read = vi.fn<GetOperation>().mockResolvedValue({ kind: "network" });
+    await expect(
+      createOperationPoller(read, makeClock())(operation, retryOptions),
     ).resolves.toStrictEqual({
       error: { kind: "network" },
       kind: "unavailable",
       operation,
     });
+    const remaining = timeoutMs - intervalMs;
+    expect(read.mock.calls).toStrictEqual([
+      [operation.id, remaining, undefined],
+      [operation.id, remaining - intervalMs, undefined],
+      [operation.id, remaining - intervalMs * 2, undefined],
+    ]);
+  });
+});
+
+describe("照会を続ける条件", () => {
+  it("取得に成功すると次の失敗を再試行できる", async () => {
+    const finished = snapshot("succeeded");
+    const temporary = { kind: "unexpected", status: unavailable } as const;
+    const read = vi
+      .fn<GetOperation>()
+      .mockResolvedValueOnce(temporary)
+      .mockResolvedValueOnce(temporary)
+      .mockResolvedValueOnce({ data: snapshot("running"), kind: "success" })
+      .mockResolvedValueOnce(temporary)
+      .mockResolvedValue({ data: finished, kind: "success" });
+    await expect(
+      createOperationPoller(read, makeClock())(snapshot("pending"), retryOptions),
+    ).resolves.toStrictEqual({ kind: "finished", operation: finished });
+  });
+
+  it("501 は再試行せずに返す", async () => {
+    const operation = snapshot("pending");
+    const error = { kind: "unexpected", status: notImplemented } as const;
+    const read = vi.fn<GetOperation>().mockResolvedValue(error);
+    await expect(
+      createOperationPoller(read, makeClock())(operation, retryOptions),
+    ).resolves.toStrictEqual({
+      error,
+      kind: "unavailable",
+      operation,
+    });
+    expect(read).toHaveBeenCalledExactlyOnceWith(operation.id, timeoutMs - intervalMs, undefined);
   });
 });

@@ -3,7 +3,10 @@ import type { ReactElement } from "react";
 import { createMemoryRouter, type RouteObject } from "react-router";
 import { createPrepareInstanceStart } from "../application/compute/instancePower.ts";
 import { createSshKeyUseCases } from "../application/identity/sshKeys.ts";
-import { createOperationPoller } from "../application/operation/pollOperation.ts";
+import {
+  createOperationPoller,
+  type PollingClock,
+} from "../application/operation/pollOperation.ts";
 import { createApiClient } from "../infrastructure/api/client.ts";
 import { createInstancePowerApi } from "../infrastructure/compute/instancePowerApi.ts";
 import { createSshKeyApi } from "../infrastructure/identity/sshKeyApi.ts";
@@ -20,6 +23,7 @@ export const renderApiContainer = (
   element: ReactElement,
   routes: RouteObject[] = [],
   path = "/example",
+  clock: PollingClock = browserPollingClock,
 ): RenderResult => {
   const api = createApiClient(mockApiOrigin);
   const queryClient = createQueryClient();
@@ -30,7 +34,7 @@ export const renderApiContainer = (
   return render(
     <App
       apiUseCases={{
-        pollOperation: createOperationPoller(createGetOperation(api), browserPollingClock),
+        pollOperation: createOperationPoller(createGetOperation(api), clock),
         prepareInstanceStart: createPrepareInstanceStart(
           createInstancePowerApi(api),
           generateIdempotencyKey,

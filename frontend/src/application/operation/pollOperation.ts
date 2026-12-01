@@ -1,4 +1,5 @@
 import type { ApiFailure, ApiResult } from "../api/ApiResult.ts";
+import { apiReadRetryLimit, isRetryableApiFailure } from "../api/readRetryPolicy.ts";
 import type { Operation } from "./operation.ts";
 
 const isValidDelay = (milliseconds: number): boolean =>
@@ -47,37 +48,55 @@ export const createOperationPoller =
 
     const deadline = clock.now() + timeoutMs;
     const readBeforeDeadline = async (): Promise<ApiResult<Operation> | undefined> => {
-      await clock.wait(Math.min(intervalMs, Math.max(0, deadline - clock.now())), signal);
+      const beforeWait = deadline - clock.now();
+      if (beforeWait <= 0) {
+        return undefined;
+      }
+      await clock.wait(Math.min(intervalMs, beforeWait), signal);
       const remaining = deadline - clock.now();
       if (signal?.aborted === true || remaining <= 0) {
         return undefined;
       }
       return read(initial.id, remaining, signal);
     };
+    const continueAfterFailure = (
+      operation: Operation,
+      error: ApiFailure,
+      retries: number,
+    ): PollingResult | Promise<PollingResult> => {
+      if (clock.now() >= deadline) {
+        return { kind: "timedOut", operation };
+      }
+      if (retries < apiReadRetryLimit && isRetryableApiFailure(error)) {
+        return poll(operation, retries + 1);
+      }
+      return { error, kind: "unavailable", operation };
+    };
     const continueAfterRead = (
       operation: Operation,
       result: ApiResult<Operation> | undefined,
+      retries: number,
     ): PollingResult | Promise<PollingResult> => {
       if (signal?.aborted === true) {
         return { kind: "aborted", operation };
       }
-      if (result === undefined || clock.now() >= deadline) {
+      if (result === undefined) {
         return { kind: "timedOut", operation };
       }
       if (result.kind !== "success") {
-        return { error: result, kind: "unavailable", operation };
+        return continueAfterFailure(operation, result, retries);
       }
       onProgress?.(result.data);
-      return poll(result.data);
+      return poll(result.data, 0);
     };
-    const poll = async (operation: Operation): Promise<PollingResult> => {
+    const poll = async (operation: Operation, retries: number): Promise<PollingResult> => {
       if (signal?.aborted === true) {
         return { kind: "aborted", operation };
       }
       if (operation.status !== "pending" && operation.status !== "running") {
         return { kind: "finished", operation };
       }
-      return continueAfterRead(operation, await readBeforeDeadline());
+      return continueAfterRead(operation, await readBeforeDeadline(), retries);
     };
-    return poll(initial);
+    return poll(initial, 0);
   };
