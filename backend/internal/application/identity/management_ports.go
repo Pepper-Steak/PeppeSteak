@@ -7,39 +7,47 @@ import (
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/identity"
 )
 
-// ManagementStore atomically commits the callback or rolls back every write, including commit failures.
-// Transactions must serialize authorization, token consumption, global issuer/subject uniqueness,
-// and session revocation. Conflicts return domain.ErrVersionConflict; callbacks are not retried by the store.
+// ManagementStore serializes authorization, token consumption, global issuer/subject uniqueness,
+// membership insertion and revocation. All writes roll back on callback or commit failure.
+// Conflicts return domain.ErrVersionConflict. Do not retry the callback internally.
 type ManagementStore interface {
-	Transact(ctx context.Context, change func(ManagementTransaction) error) error
+	Transact(ctx context.Context, fn func(ManagementTransaction) error) error
 }
 
-// ManagementTransaction is the persistent identity contract for Issue #10.
+// ManagementTransaction uses the same connection for all operations; never open a second DB connection.
 type ManagementTransaction interface {
-	// User reads and writes include SSH keys and external identities as one aggregate.
 	FindUser(ctx context.Context, id domain.UserID) (domain.User, error)
 	ListUsers(ctx context.Context) ([]domain.User, error)
 	AddUser(ctx context.Context, user domain.User) error
+	// SaveUser preserves SSH keys and links and enforces global link ID and issuer/subject uniqueness.
 	SaveUser(ctx context.Context, user domain.User) error
-	FindInvitation(ctx context.Context, value string) (domain.Invitation, error)
-	// New invitations require unique IDs and digests; consumption must not overwrite a concurrent change.
+	FindInvitation(ctx context.Context, digest string) (domain.Invitation, error)
+	// SaveInvitation enforces unique IDs/digests and prevents concurrent reuse.
 	SaveInvitation(ctx context.Context, invitation domain.Invitation) error
-	// RevokeSession checks the verified session reference, never a client-supplied user ID.
-	RevokeSession(ctx context.Context, value string) error
-	// RevokeUserSessions removes all sessions, including those authenticated through other links.
-	RevokeUserSessions(ctx context.Context, id domain.UserID) error
+	OrganizationAdmission(
+		ctx context.Context,
+		id domain.OrganizationID,
+	) (domain.OrganizationAdmission, error)
+	// AddInvitedMember records the invitation membership and its eligibility under D-79;
+	// it never grants administrator privileges. Existing invitation membership is idempotent.
+	AddInvitedMember(
+		ctx context.Context,
+		organizationID domain.OrganizationID,
+		userID domain.UserID,
+	) error
+	RevokeSession(ctx context.Context, reference string) error
+	RevokeUserSessions(ctx context.Context, userID domain.UserID) error
 }
 
-// InvitationSecrets generates CSPRNG tokens with at least 160 bits of entropy and opaque IDs.
-// Digest must return a deterministic cryptographic hash, never the raw token.
+// InvitationSecrets supplies unique IDs (user IDs use a user prefix) and CSPRNG tokens of at least 160 bits.
+// Tokens must have at least 32 characters. Digest returns a deterministic cryptographic hash, never plaintext.
 type InvitationSecrets interface {
 	NewID() string
 	NewToken() (string, error)
 	Digest(token string) string
 }
 
-// AuthenticatedSession is supplied only by a server-side session verifier.
-// UserID may be empty for an IdP-authenticated visitor accepting their first invitation.
+// AuthenticatedSession is server-side authentication evidence. UserID may be empty before first invitation acceptance.
 type AuthenticatedSession struct {
 	Reference   string
 	UserID      string
@@ -48,27 +56,26 @@ type AuthenticatedSession struct {
 	DisplayName string
 }
 
-// VerifiedSessionAuthenticator supports both registered users and invitation recipients.
-// It validates expiry and returns an opaque revocable session reference, not cookie secrets.
+// VerifiedSessionAuthenticator verifies lifetime/revocation and resolves the provider identity from session storage.
+// No external IdP requests are made in the application transaction.
 type VerifiedSessionAuthenticator interface {
-	VerifySession(ctx context.Context, value string) (AuthenticatedSession, error)
+	VerifySession(ctx context.Context, token string) (AuthenticatedSession, error)
 }
-
 type authenticatedSessionKey struct{}
 
-// WithAuthenticatedSession is called only after successful server-side verification.
+// WithAuthenticatedSession is called by middleware only after session verification.
 func WithAuthenticatedSession(ctx context.Context, session AuthenticatedSession) context.Context {
 	return context.WithValue(ctx, authenticatedSessionKey{}, session)
 }
 
-// AuthenticatedSessionFromContext returns verified authentication evidence.
+// AuthenticatedSessionFromContext reads trusted evidence, not request body fields.
 func AuthenticatedSessionFromContext(ctx context.Context) (AuthenticatedSession, bool) {
 	session, ok := ctx.Value(authenticatedSessionKey{}).(AuthenticatedSession)
 
 	return session, ok && session.Reference != ""
 }
 
-// ExternalIdentityView deliberately excludes the provider subject.
+// ExternalIdentityView excludes the private provider subject.
 type ExternalIdentityView struct {
 	ID          string
 	Issuer      string
@@ -76,7 +83,7 @@ type ExternalIdentityView struct {
 	LinkedAt    time.Time
 }
 
-// UserView is the management representation of a user.
+// UserView describes a registered user and public link metadata.
 type UserView struct {
 	ID                 string
 	DisplayName        string
@@ -84,7 +91,7 @@ type UserView struct {
 	ExternalIdentities []ExternalIdentityView
 }
 
-// InvitationView contains the raw token only in the issuance response.
+// InvitationView exposes the raw token only on issuance.
 type InvitationView struct {
 	Token     string
 	ExpiresAt time.Time

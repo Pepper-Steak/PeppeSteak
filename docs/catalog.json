@@ -198,6 +198,12 @@
       "subject": "提供ホスト",
       "path": "docs/facts/hosts/provided-hosts.md#f-36",
       "legacyId": "F-36"
+    },
+    {
+      "heading": "認証・利用者管理のユースケース",
+      "subject": "認証・利用者管理 API",
+      "path": "docs/facts/identity-api.md",
+      "legacyId": null
     }
   ],
   "decisions": [

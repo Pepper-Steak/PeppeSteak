@@ -14,26 +14,25 @@ import (
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity/identitytest"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/httpapi"
 	presentation "github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/identity"
-	lendinghandler "github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/lending"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/openapi"
 )
 
-type managementAuthenticator struct{}
+type managementAuth struct{ store *identitytest.Store }
 
-func (managementAuthenticator) Authenticate(context.Context, string) (app.Principal, error) {
+func (managementAuth) Authenticate(context.Context, string) (app.Principal, error) {
 	return app.Principal{}, apperror.Unauthenticated()
 }
 
-func (managementAuthenticator) VerifySession(
+func (a managementAuth) VerifySession(
 	_ context.Context,
 	token string,
 ) (app.AuthenticatedSession, error) {
-	if token == "invalid" {
+	if token == "invalid" || a.store.Revoked[token] {
 		return app.AuthenticatedSession{}, apperror.Unauthenticated()
 	}
 
 	id := token
-	if token == "visitor" {
+	if strings.HasPrefix(token, "visitor") {
 		id = ""
 	}
 
@@ -42,8 +41,28 @@ func (managementAuthenticator) VerifySession(
 		UserID:      id,
 		Issuer:      "https://issuer.example",
 		Subject:     token,
-		DisplayName: token,
+		DisplayName: "Name",
 	}, nil
+}
+
+func managementHTTP() (http.Handler, *identitytest.Store) {
+	store := identitytest.NewStore()
+	deps := &identitytest.Dependencies{}
+	service := app.NewManagementService(store, deps, deps, nil)
+
+	return httpapi.NewHandler(
+		httpapi.Config{
+			Server: httpapi.NewServer(
+				presentation.NewHandlerWithManagement(nil, service),
+				nil,
+			),
+			Authenticator:  managementAuth{store: store},
+			AuditLogger:    nil,
+			TrustedProxies: nil,
+			AllowedOrigin:  "https://console.example",
+			Logger:         slog.New(slog.DiscardHandler),
+		},
+	), store
 }
 
 func managementRequest(
@@ -52,50 +71,75 @@ func managementRequest(
 	method, path, body, session string,
 ) *httptest.ResponseRecorder {
 	t.Helper()
-
-	r := httptest.NewRequestWithContext(
+	request := httptest.NewRequestWithContext(
 		t.Context(),
 		method,
 		"/api/v1"+path,
 		strings.NewReader(body),
 	)
-	r.Header.Set("Origin", "https://console.example")
-	r.Header.Set("Sec-Fetch-Site", "same-origin")
-	r.Header.Set("Content-Type", "application/json")
+	request.Header.Set("Content-Type", "application/json")
+	request.Header.Set("Origin", "https://console.example")
+	request.Header.Set("Sec-Fetch-Site", "same-origin")
 
 	if session != "" {
-		r.Header.Set("Cookie", "__Host-session="+session)
+		request.Header.Set("Cookie", "__Host-session="+session)
 	}
 
-	w := httptest.NewRecorder()
-	handler.ServeHTTP(w, r)
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
 
-	return w
+	return response
 }
 
-func TestIdentityManagementHTTP(t *testing.T) {
+func managementStatus(t *testing.T, response *httptest.ResponseRecorder, status int) {
+	t.Helper()
+
+	if response.Code != status {
+		t.Fatalf("status=%d want=%d body=%s", response.Code, status, response.Body)
+	}
+}
+
+func TestManagementHTTPAuthorization(t *testing.T) {
 	t.Parallel()
 
-	store := identitytest.NewStore()
-	deps := &identitytest.Dependencies{}
-	service := app.NewManagementService(store, deps, deps, nil)
-	// The fixture exposes creation through a dedicated helper, without a real database.
-	identitytest.SeedOwner(store)
+	handler, store := managementHTTP()
 
-	handler := httpapi.NewHandler(
-		httpapi.Config{
-			Server: httpapi.NewServer(
-				presentation.NewHandlerWithManagement(nil, service),
-				lendinghandler.NewHandler(nil),
-			),
-			Authenticator:  managementAuthenticator{},
-			AuditLogger:    nil,
-			TrustedProxies: nil,
-			AllowedOrigin:  "https://console.example",
-			Logger:         slog.New(slog.DiscardHandler),
-		},
-	)
+	const token = "org-invitation-token-with-32-characters"
 
+	err := identitytest.SeedOrganizationInvitation(store, token, true, true, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, test := range []struct {
+		method, path, body string
+		admin              bool
+	}{
+		{"GET", "/admin/users", "", true},
+		{"POST", "/admin/users", `{"displayName":"User"}`, true},
+		{"POST", "/admin/users/invited/invitations", "", true},
+		{"DELETE", "/admin/users/invited/external-identities/missing", "", true},
+		{"POST", "/auth/logout", "", false},
+		{"POST", "/invitations/accept", `{"token":"` + token + `"}`, false},
+	} {
+		response := managementRequest(t, handler, test.method, test.path, test.body, "")
+		managementStatus(t, response, 401)
+
+		if test.admin {
+			response = managementRequest(t, handler, test.method, test.path, test.body, "invited")
+			managementStatus(t, response, 403)
+
+			if !strings.Contains(response.Body.String(), `"code":"auth.owner_required"`) {
+				t.Fatalf("wrong code: %s", response.Body)
+			}
+		}
+	}
+}
+
+func TestManagementHTTPLifecycle(t *testing.T) {
+	t.Parallel()
+
+	handler, _ := managementHTTP()
 	created := managementRequest(
 		t,
 		handler,
@@ -104,9 +148,7 @@ func TestIdentityManagementHTTP(t *testing.T) {
 		`{"displayName":"Borrower"}`,
 		"owner",
 	)
-	if created.Code != 201 {
-		t.Fatalf("create: %d %s", created.Code, created.Body)
-	}
+	managementStatus(t, created, 201)
 
 	var result openapi.UserInvitation
 
@@ -115,126 +157,206 @@ func TestIdentityManagementHTTP(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	acceptBody := `{"token":"` + result.Invitation.Token + `"}`
-
-	checks := []struct {
-		method, path, body, session string
-		status                      int
-	}{
-		{"GET", "/admin/users", "", "owner", 200},
-		{"POST", "/admin/users", `{"displayName":""}`, "owner", 422},
-		{"POST", "/admin/users", "{", "owner", 400},
-		{"POST", "/admin/users/absent/invitations", "", "owner", 404},
-		{"POST", "/admin/users/" + result.User.Id + "/invitations", "", "owner", 201},
-		{
+	accepted := managementRequest(
+		t,
+		handler,
+		"POST",
+		"/invitations/accept",
+		`{"token":"`+result.Invitation.Token+`"}`,
+		"visitor",
+	)
+	managementStatus(t, accepted, 204)
+	managementStatus(
+		t,
+		managementRequest(
+			t,
+			handler,
 			"POST",
 			"/invitations/accept",
-			`{"token":"unknown-token-with-at-least-32-characters"}`,
+			`{"token":"`+result.Invitation.Token+`"}`,
 			"visitor",
-			404,
-		},
-		{"POST", "/invitations/accept", acceptBody, "visitor", 204},
-		{"POST", "/invitations/accept", acceptBody, "visitor", 410},
-		{
-			"DELETE",
-			"/admin/users/" + result.User.Id + "/external-identities/absent",
-			"",
-			"owner",
-			404,
-		},
-		{"POST", "/auth/logout", "", "visitor", 204},
-	}
-	for _, check := range checks {
-		response := managementRequest(
-			t,
-			handler,
-			check.method,
-			check.path,
-			check.body,
-			check.session,
-		)
-		if response.Code != check.status {
-			t.Errorf(
-				"%s %s: %d want %d: %s",
-				check.method,
-				check.path,
-				response.Code,
-				check.status,
-				response.Body,
-			)
-		}
+		),
+		410,
+	)
+	extra := managementRequest(
+		t,
+		handler,
+		"POST",
+		"/admin/users/"+result.User.Id+"/invitations",
+		"",
+		"owner",
+	)
+	managementStatus(t, extra, 201)
 
-		if check.path == "/auth/logout" &&
-			!strings.Contains(response.Header().Get("Set-Cookie"), "Max-Age=0") {
-			t.Error("logout did not clear cookie")
-		}
-	}
+	var invitation openapi.InvitationLink
 
-	for _, check := range checks {
-		response := managementRequest(t, handler, check.method, check.path, check.body, "")
-		if response.Code != 401 {
-			t.Errorf("unauthenticated %s: %d", check.path, response.Code)
-		}
-
-		if !strings.HasPrefix(check.path, "/admin/") {
-			continue
-		}
-
-		response = managementRequest(
-			t,
-			handler,
-			check.method,
-			check.path,
-			`{"displayName":"Name"}`,
-			result.User.Id,
-		)
-		if response.Code != 403 {
-			t.Errorf("borrower %s: %d", check.path, response.Code)
-		}
-	}
-
-	verifyUnlinkHTTP(t, handler, result.User.Id)
-}
-
-func verifyUnlinkHTTP(t *testing.T, handler http.Handler, userID string) {
-	t.Helper()
-
-	response := managementRequest(t, handler, "GET", "/admin/users", "", "owner")
-
-	var users openapi.UserList
-
-	err := json.Unmarshal(response.Body.Bytes(), &users)
+	err = json.Unmarshal(extra.Body.Bytes(), &invitation)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	if strings.Contains(response.Body.String(), `"subject"`) {
+	managementStatus(
+		t,
+		managementRequest(
+			t,
+			handler,
+			"POST",
+			"/invitations/accept",
+			`{"token":"`+invitation.Token+`"}`,
+			"visitor",
+		),
+		409,
+	)
+	listed := managementRequest(t, handler, "GET", "/admin/users", "", "owner")
+	managementStatus(t, listed, 200)
+
+	var users openapi.UserList
+
+	err = json.Unmarshal(listed.Body.Bytes(), &users)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if strings.Contains(listed.Body.String(), `"subject"`) {
 		t.Fatal("subject exposed")
 	}
 
 	for _, user := range users.Items {
-		if user.Id != userID {
+		if user.Id != result.User.Id {
 			continue
 		}
 
 		if len(user.ExternalIdentities) != 1 {
-			t.Fatal("missing external identity")
+			t.Fatal("link missing")
 		}
 
-		path := "/admin/users/" + userID + "/external-identities/" + user.ExternalIdentities[0].Id
-
-		response = managementRequest(t, handler, "DELETE", path, "", "owner")
-		if response.Code != 204 {
-			t.Fatalf("unlink: %d %s", response.Code, response.Body)
-		}
-
-		response = managementRequest(t, handler, "DELETE", path, "", "owner")
-		if response.Code != 404 {
-			t.Fatalf("repeated unlink: %d", response.Code)
-		}
-
-		return
+		path := "/admin/users/" + user.Id + "/external-identities/" + user.ExternalIdentities[0].Id
+		managementStatus(t, managementRequest(t, handler, "DELETE", path, "", "owner"), 204)
+		managementStatus(t, managementRequest(t, handler, "DELETE", path, "", "owner"), 404)
 	}
 
-	t.Fatal("user missing from list")
+	logout := managementRequest(t, handler, "POST", "/auth/logout", "", "owner")
+	managementStatus(t, logout, 204)
+
+	if !strings.Contains(logout.Header().Get("Set-Cookie"), "Max-Age=0") ||
+		logout.Header().Get("Cache-Control") != "no-store" {
+		t.Fatal("logout headers")
+	}
+
+	managementStatus(t, managementRequest(t, handler, "GET", "/admin/users", "", "owner"), 401)
+}
+
+func TestOrganizationInvitationHTTP(t *testing.T) {
+	t.Parallel()
+
+	const token = "organization-invitation-token-with-32-characters"
+
+	for _, test := range []struct {
+		name            string
+		approved, based bool
+		admins, status  int
+	}{
+		{"approved", true, true, 1, 204},
+		{"pending", false, true, 1, 409},
+		{"github", true, false, 1, 409},
+		{"no_admin", true, true, 0, 409},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			handler, store := managementHTTP()
+
+			err := identitytest.SeedOrganizationInvitation(
+				store,
+				token,
+				test.approved,
+				test.based,
+				test.admins,
+			)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			response := managementRequest(
+				t,
+				handler,
+				"POST",
+				"/invitations/accept",
+				`{"token":"`+token+`"}`,
+				"visitor",
+			)
+			managementStatus(t, response, test.status)
+
+			if store.Members[[2]string{"lab", "invited"}] != (test.status == 204) {
+				t.Fatal("membership does not match acceptance")
+			}
+
+			if test.status != 204 && len(store.Users["invited"].ExternalIdentities()) != 0 {
+				t.Fatal("failed organization acceptance persisted a link")
+			}
+		})
+	}
+}
+
+func TestManagementHTTPInvalidRequests(t *testing.T) {
+	t.Parallel()
+
+	handler, _ := managementHTTP()
+	for _, test := range []struct {
+		method, path, body string
+		status             int
+		code               string
+	}{
+		{"POST", "/admin/users", `{"displayName":""}`, 422, ""},
+		{"POST", "/admin/users", `{"displayName":" "}`, 422, ""},
+		{"POST", "/admin/users", "{", 400, ""},
+		{"POST", "/admin/users/missing/invitations", "", 404, ""},
+		{"DELETE", "/admin/users/missing/external-identities/missing", "", 404, ""},
+		{
+			"POST",
+			"/invitations/accept",
+			`{"token":"unknown-invitation-token-at-least-32-characters"}`,
+			404,
+			"invitation.not_found",
+		},
+		{"POST", "/invitations/accept", `{}`, 422, "request.required_field"},
+		{"POST", "/invitations/accept", `{"token":null}`, 422, "request.required_field"},
+		{"POST", "/invitations/accept", `{"token":123}`, 400, ""},
+		{"POST", "/invitations/accept", `{"token":""}`, 422, "invitation.invalid_token"},
+		{
+			"POST",
+			"/invitations/accept",
+			`{"token":"1234567890123456789012345678901"}`,
+			422,
+			"invitation.invalid_token",
+		},
+		{
+			"POST",
+			"/invitations/accept",
+			`{"token":"あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほま"}`,
+			422,
+			"invitation.invalid_token",
+		},
+		{
+			"POST",
+			"/invitations/accept",
+			`{"token":"あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみ"}`,
+			404,
+			"invitation.not_found",
+		},
+		{
+			"POST",
+			"/invitations/accept",
+			`{"token":"12345678901234567890123456789012"}`,
+			404,
+			"invitation.not_found",
+		},
+	} {
+		response := managementRequest(t, handler, test.method, test.path, test.body, "owner")
+		managementStatus(t, response, test.status)
+
+		if test.code != "" && !strings.Contains(response.Body.String(), `"code":"`+test.code+`"`) {
+			t.Fatalf("wrong code for %s %s: %s", test.method, test.path, response.Body)
+		}
+	}
 }

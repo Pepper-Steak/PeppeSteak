@@ -3,8 +3,6 @@ package identity
 import (
 	"context"
 	"errors"
-	"strings"
-	"unicode"
 	"unicode/utf8"
 
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
@@ -13,7 +11,7 @@ import (
 
 const minimumInvitationTokenRunes = 32
 
-// ManagementService coordinates user administration without persistence or IdP dependencies.
+// ManagementService implements user administration and invitation acceptance.
 type ManagementService struct {
 	store   ManagementStore
 	clock   Clock
@@ -21,7 +19,7 @@ type ManagementService struct {
 	audit   AuditLogger
 }
 
-// NewManagementService injects the transaction, time and secret-generation ports.
+// NewManagementService injects ports; no database or external SDK is required.
 func NewManagementService(
 	store ManagementStore,
 	clock Clock,
@@ -31,39 +29,16 @@ func NewManagementService(
 	return &ManagementService{store: store, clock: clock, secrets: secrets, audit: audit}
 }
 
-func requireOwner(ctx context.Context, tx ManagementTransaction, caller Principal) error {
-	if caller.UserID == "" {
-		return apperror.Unauthenticated()
-	}
-
-	user, err := tx.FindUser(ctx, domain.UserID(caller.UserID))
-	if errors.Is(err, domain.ErrUserNotFound) {
-		return apperror.Unauthenticated()
-	}
-
-	if err != nil {
-		return err
-	}
-
-	if user.Role() != domain.RoleOwner {
-		return apperror.New(apperror.KindForbidden, "auth.owner_required", "owner required")
-	}
-
-	return nil
-}
-
-// ListUsers reads fresh authorization and user data in one snapshot.
+// ListUsers requires the current stored owner role.
 func (s *ManagementService) ListUsers(ctx context.Context, caller Principal) ([]UserView, error) {
 	views := make([]UserView, 0)
 	err := s.transact(
-		WithPrincipal(ctx, caller),
+		ctx,
+		caller,
 		"user.list",
+		"users",
+		"owner",
 		func(tx ManagementTransaction) error {
-			err := requireOwner(ctx, tx, caller)
-			if err != nil {
-				return err
-			}
-
 			users, err := tx.ListUsers(ctx)
 			if err != nil {
 				return err
@@ -71,7 +46,7 @@ func (s *ManagementService) ListUsers(ctx context.Context, caller Principal) ([]
 
 			views = make([]UserView, 0, len(users))
 			for _, user := range users {
-				views = append(views, userView(user))
+				views = append(views, managementUserView(user))
 			}
 
 			return nil
@@ -81,35 +56,24 @@ func (s *ManagementService) ListUsers(ctx context.Context, caller Principal) ([]
 	return views, err
 }
 
-// CreateUser creates only borrowers and atomically issues their first invitation.
+// CreateUser registers only a borrower and atomically issues their first personal invitation.
 func (s *ManagementService) CreateUser(
 	ctx context.Context,
 	caller Principal,
 	name string,
 ) (UserView, InvitationView, error) {
 	var (
-		view       UserView
-		invitation InvitationView
+		view   UserView
+		invite InvitationView
 	)
 
 	err := s.transact(
-		WithPrincipal(ctx, caller),
+		ctx,
+		caller,
 		"user.create",
+		"users",
+		"owner",
 		func(tx ManagementTransaction) error {
-			err := requireOwner(ctx, tx, caller)
-			if err != nil {
-				return err
-			}
-
-			if strings.TrimSpace(name) == "" || utf8.RuneCountInString(name) > 64 ||
-				strings.IndexFunc(name, unicode.IsControl) >= 0 {
-				return apperror.Invalid(
-					"displayName",
-					"user.invalid_name",
-					"name must be 1 to 64 characters",
-				)
-			}
-
 			user, err := domain.NewUser(domain.UserID(s.secrets.NewID()), name, domain.RoleBorrower)
 			if err != nil {
 				return err
@@ -120,48 +84,52 @@ func (s *ManagementService) CreateUser(
 				return err
 			}
 
-			invitation, err = s.issue(ctx, tx, user.ID())
-			view = userView(user)
+			invite, err = s.issue(ctx, tx, user.ID())
+			view = managementUserView(user)
 
 			return err
 		},
 	)
+	if err != nil {
+		return UserView{}, InvitationView{}, err
+	}
 
-	return view, invitation, err
+	return view, invite, nil
 }
 
-// InviteUser issues a token for an existing target without accepting a role from the request.
+// InviteUser issues a personal invitation for an existing user. Organization issuance belongs to organization APIs.
 func (s *ManagementService) InviteUser(
 	ctx context.Context,
 	caller Principal,
 	id string,
 ) (InvitationView, error) {
-	var view InvitationView
+	var invite InvitationView
 
 	err := s.transact(
-		WithPrincipal(ctx, caller),
+		ctx,
+		caller,
 		"invitation.issue",
+		id,
+		"owner",
 		func(tx ManagementTransaction) error {
-			err := requireOwner(ctx, tx, caller)
-			if err != nil {
-				return err
-			}
-
 			user, err := tx.FindUser(ctx, domain.UserID(id))
 			if err != nil {
 				return err
 			}
 
-			view, err = s.issue(ctx, tx, user.ID())
+			invite, err = s.issue(ctx, tx, user.ID())
 
 			return err
 		},
 	)
+	if err != nil {
+		return InvitationView{}, err
+	}
 
-	return view, err
+	return invite, nil
 }
 
-// AcceptInvitation consumes the token and links the verified identity atomically.
+// AcceptInvitation links the verified identity and joins an optional organization atomically with token consumption.
 func (s *ManagementService) AcceptInvitation(ctx context.Context, token string) error {
 	session, ok := AuthenticatedSessionFromContext(ctx)
 	if !ok || session.Issuer == "" || session.Subject == "" {
@@ -172,62 +140,51 @@ func (s *ManagementService) AcceptInvitation(ctx context.Context, token string) 
 		return apperror.NotFound("invitation.not_found")
 	}
 
-	return s.transact(ctx, "invitation.accept", func(tx ManagementTransaction) error {
-		invitation, err := tx.FindInvitation(ctx, s.secrets.Digest(token))
-		if err != nil {
-			return err
-		}
+	return s.transact(
+		ctx,
+		Principal{UserID: session.UserID, Role: ""},
+		"invitation.accept",
+		"invitation",
+		"",
+		func(tx ManagementTransaction) error {
+			invitation, err := tx.FindInvitation(ctx, s.secrets.Digest(token))
+			if err != nil {
+				return err
+			}
 
-		invitation, err = invitation.Consume(s.clock.Now())
-		if err != nil {
-			return err
-		}
+			invitation, err = invitation.Consume(s.clock.Now())
+			if err != nil {
+				return err
+			}
 
-		user, err := tx.FindUser(ctx, invitation.UserID())
-		if err != nil {
-			return err
-		}
+			err = s.linkInvitedUser(ctx, tx, invitation.UserID(), session)
+			if err != nil {
+				return err
+			}
 
-		link, err := domain.NewExternalIdentity(
-			domain.ExternalIdentityID(s.secrets.NewID()),
-			session.Issuer,
-			session.Subject,
-			session.DisplayName,
-			s.clock.Now(),
-		)
-		if err != nil {
-			return err
-		}
+			err = joinInvitedOrganization(ctx, tx, invitation)
+			if err != nil {
+				return err
+			}
 
-		err = user.LinkExternalIdentity(link)
-		if err != nil {
-			return err
-		}
-
-		err = tx.SaveUser(ctx, user)
-		if err != nil {
-			return err
-		}
-
-		return tx.SaveInvitation(ctx, invitation)
-	})
+			return tx.SaveInvitation(ctx, invitation)
+		},
+	)
 }
 
-// UnlinkExternalIdentity revokes all of the target user's sessions in the same transaction.
+// UnlinkExternalIdentity removes a link and revokes all sessions for its owning user.
 func (s *ManagementService) UnlinkExternalIdentity(
 	ctx context.Context,
 	caller Principal,
 	userID, linkID string,
 ) error {
 	return s.transact(
-		WithPrincipal(ctx, caller),
+		ctx,
+		caller,
 		"external_identity.unlink",
+		userID,
+		"owner",
 		func(tx ManagementTransaction) error {
-			err := requireOwner(ctx, tx, caller)
-			if err != nil {
-				return err
-			}
-
 			user, err := tx.FindUser(ctx, domain.UserID(userID))
 			if err != nil {
 				return err
@@ -248,7 +205,7 @@ func (s *ManagementService) UnlinkExternalIdentity(
 	)
 }
 
-// Logout revokes the current verified session before the HTTP cookie is cleared.
+// Logout revokes only the current verified session.
 func (s *ManagementService) Logout(ctx context.Context) error {
 	session, ok := AuthenticatedSessionFromContext(ctx)
 	if !ok {
@@ -257,12 +214,95 @@ func (s *ManagementService) Logout(ctx context.Context) error {
 
 	return s.transact(
 		ctx,
+		Principal{UserID: session.UserID, Role: ""},
 		"auth.logout",
+		"session",
+		"",
 		func(tx ManagementTransaction) error { return tx.RevokeSession(ctx, session.Reference) },
 	)
 }
 
-func userView(user domain.User) UserView {
+func (s *ManagementService) issue(
+	ctx context.Context,
+	tx ManagementTransaction,
+	id domain.UserID,
+) (InvitationView, error) {
+	token, err := s.secrets.NewToken()
+	if err != nil {
+		return InvitationView{}, err
+	}
+
+	invitation, err := domain.NewInvitation(
+		domain.InvitationID(s.secrets.NewID()),
+		id,
+		"",
+		s.secrets.Digest(token),
+		s.clock.Now(),
+	)
+	if err != nil {
+		return InvitationView{}, err
+	}
+
+	err = tx.SaveInvitation(ctx, invitation)
+	if err != nil {
+		return InvitationView{}, err
+	}
+
+	return InvitationView{Token: token, ExpiresAt: invitation.ExpiresAt()}, nil
+}
+
+func (s *ManagementService) transact(
+	ctx context.Context,
+	caller Principal,
+	action, target string,
+	requiredRole string,
+	fn func(ManagementTransaction) error,
+) error {
+	var err error
+	for range maxSaveAttempts {
+		err = s.store.Transact(ctx, func(tx ManagementTransaction) error {
+			if requiredRole != "" {
+				authErr := managementOwner(ctx, tx, caller)
+				if authErr != nil {
+					return authErr
+				}
+			}
+
+			return fn(tx)
+		})
+		if !errors.Is(err, domain.ErrVersionConflict) {
+			break
+		}
+	}
+
+	err = managementError(err)
+	s.recordManagement(ctx, caller, action, target, err)
+
+	return err
+}
+
+func managementOwner(ctx context.Context, tx ManagementTransaction, caller Principal) error {
+	if caller.UserID == "" {
+		return apperror.Unauthenticated()
+	}
+
+	user, err := tx.FindUser(ctx, domain.UserID(caller.UserID))
+	if errors.Is(err, domain.ErrUserNotFound) {
+		return apperror.Unauthenticated()
+	}
+
+	if err != nil {
+		return err
+	}
+
+	if user.Role() != domain.RoleOwner {
+		return apperror.New(apperror.KindForbidden, "auth.owner_required", "owner required")
+	}
+
+	return nil
+}
+
+func managementUserView(user domain.User) UserView {
 	links := make([]ExternalIdentityView, 0, len(user.ExternalIdentities()))
 	for _, link := range user.ExternalIdentities() {
 		links = append(
@@ -294,60 +334,64 @@ func managementError(err error) error {
 		return apperror.NotFound("external_identity.not_found")
 	case errors.Is(err, domain.ErrInvitationGone):
 		return apperror.New(apperror.KindGone, "invitation.gone", "invitation expired or consumed")
+	case errors.Is(err, domain.ErrOrganizationUnavailable):
+		return apperror.New(
+			apperror.KindConflict,
+			"organization.invitation_not_supported",
+			"organization cannot accept invitation",
+		)
 	case errors.Is(err, domain.ErrExternalIdentityConflict):
 		return apperror.New(
 			apperror.KindConflict,
 			"external_identity.already_linked",
 			"identity already linked",
 		)
+	case errors.Is(err, domain.ErrVersionConflict):
+		return apperror.New(apperror.KindConflict, "request.concurrent_update", "try again")
+	case errors.Is(err, domain.ErrInvalidUser):
+		return apperror.Invalid(
+			"displayName",
+			"user.invalid_name",
+			"name must be 1 to 64 characters",
+		)
 	default:
 		return err
 	}
 }
 
-func (s *ManagementService) transact(
+func (s *ManagementService) recordManagement(
 	ctx context.Context,
-	action string,
-	change func(ManagementTransaction) error,
-) error {
-	for range maxSaveAttempts {
-		err := s.store.Transact(ctx, change)
-		if errors.Is(err, domain.ErrVersionConflict) {
-			continue
+	caller Principal,
+	action, target string,
+	err error,
+) {
+	if s.audit == nil {
+		return
+	}
+
+	metadata := AuditMetadataFromContext(ctx)
+
+	result, reason := "success", ""
+	if err != nil {
+		result = "error"
+		reason = "identity.failed"
+
+		problem, ok := apperror.As(err)
+		if ok {
+			reason = problem.Code
 		}
-
-		s.record(ctx, action, err)
-
-		return managementError(err)
 	}
 
-	return apperror.New(apperror.KindConflict, "request.concurrent_update", "try again")
-}
-
-func (s *ManagementService) issue(
-	ctx context.Context,
-	tx ManagementTransaction,
-	id domain.UserID,
-) (InvitationView, error) {
-	token, err := s.secrets.NewToken()
-	if err != nil {
-		return InvitationView{}, err
+	event := AuditEvent{
+		OccurredAt: s.clock.Now().UTC(),
+		RequestID:  metadata.RequestID,
+		ActorID:    caller.UserID,
+		SourceIP:   metadata.SourceIP,
+		Method:     metadata.Method,
+		Action:     action,
+		Target:     target,
+		Result:     result,
+		Reason:     reason,
 	}
-
-	invitation, err := domain.NewInvitation(
-		domain.InvitationID(s.secrets.NewID()),
-		id,
-		s.secrets.Digest(token),
-		s.clock.Now(),
-	)
-	if err != nil {
-		return InvitationView{}, err
-	}
-
-	err = tx.SaveInvitation(ctx, invitation)
-	if err != nil {
-		return InvitationView{}, err
-	}
-
-	return InvitationView{Token: token, ExpiresAt: invitation.ExpiresAt()}, nil
+	s.audit.Record(ctx, &event)
 }

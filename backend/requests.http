@@ -202,6 +202,7 @@ Sec-Fetch-Site: same-origin
 
 ### 正常系：IdP認証後の招待受諾（204）。issuer/subjectは本文に指定しない
 # 同じトークンの再送、または発行から72時間経過後の受諾は410。
+# 組織招待は外部IDの登録と所属追加を同一 transaction で行う。未承認・招待制でない組織・管理者不在は409。
 POST {{baseUrl}}/api/v1/invitations/accept
 Cookie: __Host-session={{identitySession}}
 Origin: {{origin}}
