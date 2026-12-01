@@ -1,6 +1,7 @@
 // biome-ignore-all lint/security/noSecrets: 日本語のテスト名と固定のテストデータを使う。
 import { describe, expect, it, vi } from "vitest";
 import type { ApiResult } from "../application/api/ApiResult.ts";
+import { createPrepareInstanceStart } from "../application/compute/instancePower.ts";
 import {
   type Operation,
   type OperationStatus,
@@ -13,7 +14,6 @@ import {
 
 const snapshot = (status: OperationStatus): Operation => ({
   borrower: { id: "viewer-1", kind: "user" },
-  canRetry: status === "failed" || status === "waiting_for_input",
   createdAt: "2026-11-30T00:00:00Z",
   failure: undefined,
   id: "operation-1",
@@ -53,6 +53,24 @@ describe("操作の再送", () => {
   });
 });
 
+describe("新しい依頼の送信", () => {
+  it("別の VM に別のキーを使う", async () => {
+    const generate = vi
+      .fn<() => string>()
+      .mockReturnValueOnce("key-1")
+      .mockReturnValueOnce("key-2");
+    const start = vi.fn(
+      (_id: string, _key: string): Promise<ApiResult<Operation>> =>
+        Promise.resolve({ data: snapshot("pending"), kind: "success" }),
+    );
+    const prepare = createPrepareInstanceStart({ start }, generate);
+    await prepare("vm-1")();
+    await prepare("vm-2")();
+    expect(start).toHaveBeenNthCalledWith(1, "vm-1", "key-1");
+    expect(start).toHaveBeenNthCalledWith(2, "vm-2", "key-2");
+  });
+});
+
 describe("状態の照会", () => {
   const options = { intervalMs: 10, timeoutMs: 20 };
 
@@ -72,6 +90,7 @@ describe("状態の照会", () => {
       expect(read).toHaveBeenCalledExactlyOnceWith(
         operation.id,
         options.timeoutMs - options.intervalMs,
+        undefined,
       );
     },
   );
@@ -90,6 +109,7 @@ describe("状態の照会", () => {
     expect(read).toHaveBeenCalledExactlyOnceWith(
       operation.id,
       options.timeoutMs - options.intervalMs,
+      undefined,
     );
   });
 
