@@ -22,6 +22,8 @@ export default defineConfig({
   build: {
     // Backend が go:embed で取り込むディレクトリ（outDir は frontend/ からの相対）。
     outDir: "../backend/internal/presentation/console/web/dist",
+    // 消さない。outDir が frontend/ の外にあると、Vite は明示しない限り出力先を空にしない。
+    // 古いビルドのファイルが残ると、そのまま Backend に埋め込まれて配信される。
     emptyOutDir: true,
   },
   test: {
