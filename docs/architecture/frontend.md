@@ -46,7 +46,7 @@ UI は React と Vite で作る（[ADR](../adr/2026-11-20-frontend-react-vite.md
   - `Cross-Origin-Resource-Policy: same-origin`: `same-site` にしない。借り手の公開アプリは同じ site の兄弟サブドメインに置かれる（D-17）ため、`same-site` では公開アプリが管理画面の資源を埋め込めてしまう。
   - `Permissions-Policy`: カメラ・マイク・位置情報・USB など、画面が使わない機能を無効にする。クリップボードは、接続の設定の断片をコピーするため無効にしない。
   - `X-Robots-Tag: noindex, nofollow`: 検索エンジンに載せない。
-  - `Strict-Transport-Security` は Backend では付けず、HTTPS を終端する Caddy が付ける。
+  - `Strict-Transport-Security` は Backend では付けない。HTTPS を終端する Caddy で付けるか、`max-age` と `includeSubDomains` の扱いは #138 で決める（Caddy は既定では付けない）。
 - 開発の手順: `backend/` で `go run ./cmd/PeppeSteak -dev-auth -allowed-origin http://127.0.0.1:5173` を起動し、`pnpm -F frontend dev` を起動して `http://127.0.0.1:5173/console/` を開き、開発者ツールのコンソールで `await fetch("/dev/login/dev-alice", { method: "POST" })` を実行してログインする。Backend の `/dev/` は IP ホストの直接の要求だけを受けるため、`localhost` ではなく `127.0.0.1` を使う。
 - 主な依存。版は導入時に公式の最新安定版を確かめて固定する。導入済みの版は `frontend/package.json` を正とする。
   - React、React DOM、React Router（library mode）
