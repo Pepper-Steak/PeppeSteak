@@ -37,7 +37,7 @@ func newHandler(
 
 	if !console.Built(consoleFiles) {
 		logger.Warn(
-			"management console is not built; /console/ returns 503 (run pnpm run build:frontend before building the backend)",
+			console.NotBuiltMessage,
 			slog.String("request_id", ""),
 			slog.String("user_id", ""),
 			slog.String("source_ip", ""),

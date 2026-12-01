@@ -35,12 +35,18 @@ const (
 	cacheImmutable  = "public, max-age=31536000, immutable"
 	cacheRevalidate = "no-cache"
 
+	// permissionsPolicy turns off browser features that the console does not use.
+	// Clipboard is left on because the console copies SSH config snippets.
+	permissionsPolicy = "accelerometer=(), camera=(), geolocation=(), gyroscope=(), " +
+		"magnetometer=(), microphone=(), payment=(), usb=()"
+
 	// etagBytes is the number of SHA-256 bytes kept in an ETag.
 	etagBytes = 16
-
-	notBuiltMessage = "the management console is not built; " +
-		"run pnpm run build:frontend before building the backend\n"
 )
+
+// NotBuiltMessage tells how to build the console. It is the body of the 503 response
+// and the startup warning, so the hint is written in one place.
+const NotBuiltMessage = "the management console is not built; run pnpm run build before running the backend"
 
 // Files returns the embedded build output rooted at the Vite output directory.
 // When the frontend has not been built the result is empty; use Built to detect that.
@@ -64,13 +70,15 @@ func Built(files fs.FS) bool {
 // unknown paths fall back to index.html for client-side routing, except below assets/.
 // Failures to read a file that exists are logged to logger.
 func NewHandler(files fs.FS, logger *slog.Logger) http.Handler {
-	return handler{files: files, logger: logger, etags: computeETags(files)}
+	return handler{files: files, logger: logger, built: Built(files), etags: computeETags(files)}
 }
 
 type handler struct {
 	files  fs.FS
 	logger *slog.Logger
-	etags  map[string]string
+	// built is decided once in NewHandler because the embedded files never change.
+	built bool
+	etags map[string]string
 }
 
 // computeETags returns a strong ETag for every regular file in files.
@@ -109,13 +117,13 @@ func (h handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if !Built(h.files) {
+	if !h.built {
 		w.Header().Set("Cache-Control", cacheRevalidate)
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		w.WriteHeader(http.StatusServiceUnavailable)
 
 		if r.Method != http.MethodHead {
-			_, _ = io.WriteString(w, notBuiltMessage)
+			_, _ = io.WriteString(w, NotBuiltMessage+"\n")
 		}
 
 		return
@@ -271,4 +279,10 @@ func setSecurityHeaders(w http.ResponseWriter) {
 	header.Set("X-Content-Type-Options", "nosniff")
 	header.Set("Referrer-Policy", "same-origin")
 	header.Set("Content-Security-Policy", contentSecurityPolicy)
+	// Login uses full-page redirects, not popups (D-77), so isolating the window is safe.
+	header.Set("Cross-Origin-Opener-Policy", "same-origin")
+	// Not same-site: published apps of borrowers live on sibling subdomains of the same site (D-17).
+	header.Set("Cross-Origin-Resource-Policy", "same-origin")
+	header.Set("Permissions-Policy", permissionsPolicy)
+	header.Set("X-Robots-Tag", "noindex, nofollow")
 }

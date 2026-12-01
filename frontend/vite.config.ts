@@ -6,6 +6,9 @@ const backendOrigin = "http://127.0.0.1:8080";
 // biome-ignore lint/style/noDefaultExport: Vite は設定ファイルの default export を読む。
 export default defineConfig({
   base: "/console/",
+  // publicDir のファイルはハッシュなしで dist/ にコピーされ、assets/ の長期キャッシュ（immutable）に載ってしまう。
+  // 静的ファイルはコードから import し、ハッシュ付きの名前で assets/ に出力させる。
+  publicDir: false,
   plugins: [react()],
   server: {
     // Backend の /dev/ は IP ホストの直接ループバックだけを受けるため、localhost ではなく IP で待ち受ける。

@@ -38,9 +38,15 @@ UI は React と Vite で作る（[ADR](../adr/2026-11-20-frontend-react-vite.md
 - React と Vite で、TSX を使った静的な SPA にする。`/console/` 以下を履歴で切り替え、Go の Backend は `/console/` 以下の未知のパスに `index.html` を返す。
 - ビルド結果は Backend のバイナリに埋め込む（D-52）。開発中は Vite の開発サーバーから `/api` と `/dev` を Backend へ転送する。Backend の `Origin` の照合（[管理 UI 向け API](api.md)）は、開発用のオリジンを設定で許す。
 - ビルドの出力先は `backend/internal/presentation/console/web/dist`（Git の管理外）で、Backend が `go:embed` で取り込む。未ビルドでも Go のビルドとテストは通る。ビルドは `pnpm run build`（フロントエンド、Backend の順）。
-- `/console/` 以下は、存在するファイルをそのまま返し、存在しないパスには `index.html` を 200 で返す。ただし `assets/` 以下は、ハッシュ付きの bundle に HTML を返すと MIME の誤りで原因が分かりにくくなるため、404 にする。ディレクトリは一覧しない。`/api/v1/` とは別に扱い、API の 404 は Problem のまま返す。
+- `/console/` 以下は、存在するファイルをそのまま返し、存在しないパスには `index.html` を 200 で返す。ただし `assets/` 以下は、ハッシュ付きの bundle に HTML を返すと MIME の誤りで原因が分かりにくくなるため、404 にする。それ以外は、拡張子で 404 にしない。画面のパスには `.` を含む値がありうる（例: Web で公開の画面で公開名 `app.example.com` を指すパス）ので、拡張子で判断すると画面が開けなくなる。ビルドのファイルだけが置かれることを保証できるのは `assets/` だけである。ディレクトリは一覧しない。`/api/v1/` とは別に扱い、API の 404 は Problem のまま返す。
 - 未ビルドの Backend は、`/console/` 以下に 503 と、`pnpm run build` を促す文面を返し、起動時に警告を記録する。
-- `/console/` の応答には、同一オリジンだけを許す `Content-Security-Policy`、`nosniff`、`Referrer-Policy: same-origin` を付ける。`assets/` は `immutable` で長期にキャッシュし、`index.html` などは `no-cache` にする。
+- `/console/` の応答には、次のヘッダーを付ける。`assets/` は `immutable` で長期にキャッシュし、`index.html` などは `no-cache` にする。Vite の `publicDir` は使わない（ハッシュなしで `dist/` に複製され、`assets/` の長期キャッシュに載る）。静的ファイルはコードから import し、ハッシュ付きの名前で `assets/` に出力させる。
+  - `Content-Security-Policy`: 同一オリジンだけを許す。`nosniff` と `Referrer-Policy: same-origin` も付ける。
+  - `Cross-Origin-Opener-Policy: same-origin`: ログインは別ウィンドウを使わず全画面の遷移で行う（D-77）ので影響しない。
+  - `Cross-Origin-Resource-Policy: same-origin`: `same-site` にしない。借り手の公開アプリは同じ site の兄弟サブドメインに置かれる（D-17）ため、`same-site` では公開アプリが管理画面の資源を埋め込めてしまう。
+  - `Permissions-Policy`: カメラ・マイク・位置情報・USB など、画面が使わない機能を無効にする。クリップボードは、接続の設定の断片をコピーするため無効にしない。
+  - `X-Robots-Tag: noindex, nofollow`: 検索エンジンに載せない。
+  - `Strict-Transport-Security` は Backend では付けず、HTTPS を終端する Caddy が付ける。
 - 開発の手順: `backend/` で `go run ./cmd/PeppeSteak -dev-auth -allowed-origin http://127.0.0.1:5173` を起動し、`pnpm -F frontend dev` を起動して `http://127.0.0.1:5173/console/` を開き、開発者ツールのコンソールで `await fetch("/dev/login/dev-alice", { method: "POST" })` を実行してログインする。Backend の `/dev/` は IP ホストの直接の要求だけを受けるため、`localhost` ではなく `127.0.0.1` を使う。
 - 主な依存。版は導入時に公式の最新安定版を確かめて固定する。導入済みの版は `frontend/package.json` を正とする。
   - React、React DOM、React Router（library mode）

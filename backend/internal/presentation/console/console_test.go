@@ -1,6 +1,8 @@
 package console_test
 
 import (
+	"bytes"
+	"encoding/json"
 	"fmt"
 	"io"
 	"io/fs"
@@ -145,6 +147,23 @@ func TestSecurityHeaders(t *testing.T) {
 			t.Errorf("%s Referrer-Policy = %q", target, got)
 		}
 
+		for name, want := range map[string]string{
+			"Cross-Origin-Opener-Policy":   "same-origin",
+			"Cross-Origin-Resource-Policy": "same-origin",
+			"X-Robots-Tag":                 "noindex, nofollow",
+		} {
+			if got := res.header.Get(name); got != want {
+				t.Errorf("%s %s = %q, want %q", target, name, got, want)
+			}
+		}
+
+		permissions := res.header.Get("Permissions-Policy")
+		if !strings.Contains(permissions, "camera=()") ||
+			!strings.Contains(permissions, "microphone=()") ||
+			strings.Contains(permissions, "clipboard") {
+			t.Errorf("%s Permissions-Policy = %q", target, permissions)
+		}
+
 		csp := res.header.Get("Content-Security-Policy")
 		if !strings.Contains(csp, "default-src 'self'") ||
 			!strings.Contains(csp, "frame-ancestors 'none'") {
@@ -222,7 +241,8 @@ func TestNotBuilt(t *testing.T) {
 			t.Errorf("%s: Content-Type = %q", target, got)
 		}
 
-		if !strings.Contains(res.body, "pnpm run build:frontend") {
+		if !strings.Contains(res.body, console.NotBuiltMessage) ||
+			!strings.Contains(res.body, "pnpm run build ") {
 			t.Errorf("%s: body = %q", target, res.body)
 		}
 	}
@@ -317,10 +337,33 @@ func TestUnseekableFileIsAnInternalError(t *testing.T) {
 		http.NoBody,
 	)
 	rec := httptest.NewRecorder()
-	handler := console.NewHandler(unseekableFS{builtFiles()}, slog.New(slog.DiscardHandler))
+
+	var logs bytes.Buffer
+
+	logger := slog.New(slog.NewJSONHandler(&logs, nil))
+	handler := console.NewHandler(unseekableFS{builtFiles()}, logger)
 	handler.ServeHTTP(rec, req)
 
 	if rec.Code != http.StatusInternalServerError {
 		t.Errorf("status = %d, want 500", rec.Code)
+	}
+
+	lines := strings.Split(strings.TrimSpace(logs.String()), "\n")
+	if len(lines) != 1 {
+		t.Fatalf("log records = %d, want 1: %q", len(lines), logs.String())
+	}
+
+	var record struct {
+		Level string `json:"level"`
+		File  string `json:"file"`
+	}
+
+	err := json.Unmarshal([]byte(lines[0]), &record)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if record.Level != "ERROR" || record.File != "index.html" {
+		t.Errorf("log record = %+v, want level ERROR and file index.html", record)
 	}
 }

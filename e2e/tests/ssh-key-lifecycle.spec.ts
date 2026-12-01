@@ -1,5 +1,5 @@
 import { type APIRequestContext, expect, test as it } from "@playwright/test";
-import { login, sameOriginHeaders } from "../fixtures/session.ts";
+import { login, originOf, sameOriginHeaders } from "../fixtures/session.ts";
 
 const status = { ok: 200, created: 201, noContent: 204, notFound: 404 } as const;
 const authorizedKey =
@@ -119,10 +119,7 @@ const runSshKeyFlow = async (client: APIRequestContext, origin: string): Promise
 it.describe("利用者の SSH 鍵", () => {
   // biome-ignore lint/security/noSecrets: the test title is Japanese prose, not a credential.
   it("登録から削除までの流れを実プロセスの公開 API で確認する", async ({ request }, testInfo) => {
-    const baseUrl = testInfo.project.use.baseURL;
-    if (typeof baseUrl !== "string") {
-      throw new Error("Playwright baseURL must point to the temporary PeppeSteak process");
-    }
-    expect(await runSshKeyFlow(request, new URL(baseUrl).origin)).toMatch(fingerprintPattern);
+    const origin = originOf(testInfo.project.use.baseURL);
+    expect(await runSshKeyFlow(request, origin)).toMatch(fingerprintPattern);
   });
 });
