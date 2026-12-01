@@ -1,11 +1,24 @@
 package lending
 
 import (
+	"net/url"
+
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/lending"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/openapi"
 )
 
-func toOperation(view *app.OperationView) openapi.Operation {
+// AcceptedOperation は非同期操作の受付結果と照会先を返す。
+func AcceptedOperation(view *app.OperationView) openapi.AcceptedJSONResponse {
+	location := "/api/v1/operations/" + url.PathEscape(view.ID)
+
+	return openapi.AcceptedJSONResponse{
+		Headers: openapi.AcceptedResponseHeaders{Location: &location},
+		Body:    OperationDTO(view),
+	}
+}
+
+// OperationDTO は操作の状態を OpenAPI の応答型に変換する。
+func OperationDTO(view *app.OperationView) openapi.Operation {
 	steps := make([]openapi.OperationStep, 0, len(view.Steps))
 	for _, step := range view.Steps {
 		steps = append(steps, openapi.OperationStep{

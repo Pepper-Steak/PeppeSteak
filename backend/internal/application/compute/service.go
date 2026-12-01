@@ -1,0 +1,390 @@
+package compute
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"time"
+	"unicode/utf8"
+
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/lending"
+	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/compute"
+)
+
+// Commands supported by the VM service.
+const (
+	Create = domain.Create
+	Start  = domain.Start
+	Stop   = domain.Stop
+	Delete = domain.Delete
+	Lookup = domain.Lookup
+)
+
+// Command contains the normalized request used for idempotency comparison.
+type Command struct {
+	Action, Target, Key, Name, TemplateID, SizeID string
+	LookupEnabled                                 bool
+}
+
+// Result contains the accepted operation or synchronous VM representation.
+type Result struct {
+	Instance  domain.Snapshot
+	Operation lending.OperationView
+}
+
+// Service coordinates VM mutations within a serialized transaction.
+type Service struct {
+	store Store
+	now   func() time.Time
+}
+
+// NewService wires the transactional store and clock.
+func NewService(
+	store Store,
+	now func() time.Time,
+) *Service {
+	return &Service{store: store, now: now}
+}
+
+func conflict(code string) error {
+	return apperror.New(apperror.KindConflict, code, "request conflicts with current state")
+}
+
+// Execute authorizes the actor and commits the mutation and any receipt together.
+func (s *Service) Execute(ctx context.Context, cmd Command) (Result, error) {
+	caller, err := identity.PrincipalFromContext(ctx)
+	if err != nil {
+		return Result{}, err
+	}
+
+	if cmd.Action != Lookup {
+		length := utf8.RuneCountInString(cmd.Key)
+		if length < 8 || length > 128 {
+			return Result{}, apperror.Invalid(
+				"Idempotency-Key",
+				"request.invalid_idempotency_key",
+				"key must be 8 to 128 characters",
+			)
+		}
+	}
+
+	if s == nil || s.store == nil {
+		return Result{}, apperror.New(
+			apperror.KindUnavailable,
+			"api.not_implemented",
+			"VM persistence is unavailable",
+		)
+	}
+
+	const maxSaveAttempts = 3
+	for range maxSaveAttempts {
+		var result Result
+
+		err = s.store.Transact(ctx, func(tx Tx) error {
+			var runErr error
+
+			result, runErr = execute(tx, caller.UserID, cmd, s.now().UTC())
+
+			return runErr
+		})
+		if errors.Is(err, ErrConcurrentUpdate) {
+			continue
+		}
+
+		if err != nil {
+			return Result{}, err
+		}
+
+		return result, nil
+	}
+
+	return Result{}, conflict("request.concurrent_update")
+}
+
+func authorize(tx Tx, cmd Command, actor string, now time.Time) (domain.Snapshot, Scope, error) {
+	var state domain.Snapshot
+
+	borrower := cmd.Target
+	if cmd.Action != Create {
+		var err error
+
+		state, err = tx.Instance(cmd.Target)
+		if err != nil {
+			return state, Scope{}, err
+		}
+
+		borrower = state.BorrowerID
+	}
+
+	scope, err := tx.Scope(borrower, now)
+	if err != nil {
+		return state, Scope{}, err
+	}
+
+	if scope.Borrower.ID != borrower || !scope.permits(actor) {
+		code := "instance.not_found"
+		if cmd.Action == Create {
+			code = "borrower.not_found"
+		}
+
+		return state, Scope{}, apperror.NotFound(code)
+	}
+
+	return state, scope, nil
+}
+
+func (scope Scope) permits(actor string) bool {
+	switch scope.Borrower.Kind {
+	case identity.BorrowerKindUser:
+		return actor == scope.Borrower.ID
+	case identity.BorrowerKindOrganization:
+		return slices.Contains(scope.Members, actor)
+	default:
+		return false
+	}
+}
+
+func execute(tx Tx, actor string, cmd Command, now time.Time) (Result, error) {
+	replay, found, err := replayReceipt(tx, actor, cmd, now)
+	if err != nil || found {
+		var result Result
+
+		result.Operation = replay
+
+		return result, err
+	}
+
+	state, scope, err := authorize(tx, cmd, actor, now)
+	if err != nil {
+		return Result{}, err
+	}
+
+	lease, err := tx.Lease(scope.Borrower.ID, state.LendingID)
+	if err != nil {
+		return Result{}, err
+	}
+
+	if !lease.available(state.LendingID, now) {
+		return Result{}, conflict("lending.inactive")
+	}
+
+	var (
+		keys        []string
+		operationID string
+	)
+	if cmd.Action != Lookup {
+		operationID = tx.NewID("operation")
+	}
+
+	if cmd.Action == Create {
+		state, keys, err = createVM(tx, scope, &lease, cmd, operationID, now)
+	} else {
+		instance := domain.Restore(&state)
+		err = instance.Apply(cmd.Action, operationID, cmd.LookupEnabled)
+		state = instance.Snapshot()
+	}
+
+	if errors.Is(err, domain.ErrState) {
+		return Result{}, conflict("instance.state_conflict")
+	}
+
+	if errors.Is(err, domain.ErrInvalid) {
+		return Result{}, apperror.Invalid(
+			"instance",
+			"instance.invalid",
+			"invalid instance definition",
+		)
+	}
+
+	if err != nil {
+		return Result{}, err
+	}
+
+	err = tx.Save(&state)
+	if err != nil {
+		return Result{}, err
+	}
+
+	if cmd.Action == Lookup {
+		var result Result
+
+		result.Instance = state
+
+		return result, nil
+	}
+
+	op := operation(cmd.Action, actor, operationID, &state, now)
+	err = tx.Accept(&Receipt{Request: cmd, Operation: op}, keys)
+
+	return Result{Instance: state, Operation: op}, err
+}
+
+func createVM(
+	tx Tx,
+	scope Scope,
+	lease *Lease,
+	cmd Command,
+	operationID string,
+	now time.Time,
+) (domain.Snapshot, []string, error) {
+	instance, err := domain.CreateVM(
+		&domain.Snapshot{
+			HostID:            "",
+			IPAddress:         "",
+			Lifecycle:         "",
+			Desired:           "",
+			Observed:          "",
+			ObservedAt:        time.Time{},
+			ID:                tx.NewID("instance"),
+			Name:              cmd.Name,
+			TemplateID:        cmd.TemplateID,
+			SizeID:            cmd.SizeID,
+			BorrowerID:        scope.Borrower.ID,
+			BorrowerKind:      scope.Borrower.Kind,
+			LendingID:         lease.ID,
+			ActiveOperationID: operationID,
+			LookupEnabled:     cmd.LookupEnabled,
+			CreatedAt:         now,
+		},
+	)
+
+	state := instance.Snapshot()
+	if err != nil {
+		return state, nil, err
+	}
+
+	offer, err := tx.Offer(cmd.TemplateID, cmd.SizeID)
+	if err != nil {
+		return state, nil, err
+	}
+
+	if !offer.Enabled {
+		return state, nil, apperror.Invalid(
+			"templateId",
+			"template.disabled",
+			"template is disabled",
+		)
+	}
+
+	ledger := lending.AllocationLedger{
+		Remaining: lease.Free,
+		Hosts:     offer.Hosts,
+		SpareIPs:  lease.SpareIPs,
+		FreeIPs:   lease.FreeIPs,
+	}
+
+	reservation, err := lending.AllocateVM(&ledger, offer.Size)
+	if err != nil {
+		return state, nil, err
+	}
+
+	state.HostID, state.IPAddress = reservation.HostID, reservation.IPAddress
+
+	users := scope.Members
+	if scope.Borrower.Kind == "user" {
+		users = []string{scope.Borrower.ID}
+	}
+
+	var keys []string
+
+	for _, user := range users {
+		registered, keyErr := tx.PublicKeys(user)
+		if keyErr != nil {
+			return state, nil, keyErr
+		}
+
+		keys = append(keys, registered...)
+	}
+
+	err = tx.Reserve(state.ID, lease.ID, reservation)
+
+	return state, keys, err
+}
+
+func operation(
+	action, actor, id string,
+	state *domain.Snapshot,
+	now time.Time,
+) lending.OperationView {
+	var names []string
+
+	switch action {
+	case Create:
+		names = []string{
+			"clone_template",
+			"configure_cloud_init",
+			"configure_firewall",
+			"power_on",
+			"await_host_key",
+		}
+	case Start:
+		names = []string{"power_on"}
+	case Stop:
+		names = []string{"power_off"}
+	default:
+		// Delete steps await issue #29.
+		names = nil
+	}
+
+	steps := make([]lending.OperationStepView, 0, len(names))
+	for _, name := range names {
+		steps = append(steps, lending.OperationStepView{Name: name, Status: "pending"})
+	}
+
+	return lending.OperationView{
+		ID:          id,
+		Kind:        action,
+		TargetType:  "instance",
+		TargetID:    state.ID,
+		Borrower:    lending.BorrowerData{ID: state.BorrowerID, Kind: state.BorrowerKind},
+		LendingID:   state.LendingID,
+		RequestedBy: actor,
+		Status:      "pending",
+		Steps:       steps,
+		CreatedAt:   now,
+		UpdatedAt:   now,
+	}
+}
+
+func replayReceipt(
+	tx Tx,
+	actor string,
+	cmd Command,
+	now time.Time,
+) (lending.OperationView, bool, error) {
+	var empty lending.OperationView
+	if cmd.Action == Lookup {
+		return empty, false, nil
+	}
+
+	receipt, found, err := tx.Receipt(actor, cmd.Key)
+	if err != nil || !found {
+		return empty, false, err
+	}
+
+	if receipt.Request != cmd {
+		return empty, false, apperror.Invalid(
+			"Idempotency-Key",
+			"request.idempotency_mismatch",
+			"key belongs to another request",
+		)
+	}
+
+	scope, err := tx.Scope(receipt.Operation.Borrower.ID, now)
+	if err != nil {
+		return empty, false, err
+	}
+
+	if scope.Borrower != receipt.Operation.Borrower || !scope.permits(actor) {
+		return empty, false, apperror.NotFound("operation.not_found")
+	}
+
+	return receipt.Operation, true, nil
+}
+
+func (lease *Lease) available(originalID string, now time.Time) bool {
+	return lease.Status == "active" && now.Before(lease.ExpiresAt) &&
+		(originalID == "" || originalID == lease.ID)
+}

@@ -1,4 +1,4 @@
-// Package compute provides the authenticated VM catalog and instance query use cases.
+// Package compute provides VM catalog, query, and mutation use cases.
 package compute
 
 import (

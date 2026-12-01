@@ -1,4 +1,4 @@
-// Package compute translates VM catalog and instance query responses to the public OpenAPI contract.
+// Package compute adapts VM catalog, query, and mutation use cases to the public OpenAPI contract.
 package compute
 
 import (
@@ -8,14 +8,14 @@ import (
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/openapi"
 )
 
-// Handler serves the compute catalog endpoints.
-type Handler struct{ catalog *app.Catalog }
+// CatalogHandler serves the compute catalog endpoints.
+type CatalogHandler struct{ catalog *app.Catalog }
 
 // NewHandler connects HTTP to the catalog use cases.
-func NewHandler(catalog *app.Catalog) *Handler { return &Handler{catalog: catalog} }
+func NewHandler(catalog *app.Catalog) *CatalogHandler { return &CatalogHandler{catalog: catalog} }
 
 // ListTemplates returns the names and IDs of available Linux templates.
-func (h *Handler) ListTemplates(
+func (h *CatalogHandler) ListTemplates(
 	ctx context.Context,
 	_ openapi.ListTemplatesRequestObject,
 ) (openapi.ListTemplatesResponseObject, error) {
@@ -33,7 +33,7 @@ func (h *Handler) ListTemplates(
 }
 
 // ListSizes returns only size fields exposed to the API client.
-func (h *Handler) ListSizes(
+func (h *CatalogHandler) ListSizes(
 	ctx context.Context,
 	_ openapi.ListSizesRequestObject,
 ) (openapi.ListSizesResponseObject, error) {
