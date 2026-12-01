@@ -1,4 +1,4 @@
-// Package compute translates VM catalog responses to the public OpenAPI contract.
+// Package compute translates VM catalog and instance query responses to the public OpenAPI contract.
 package compute
 
 import (

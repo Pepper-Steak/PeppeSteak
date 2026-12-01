@@ -200,6 +200,12 @@
       "legacyId": "F-36"
     },
     {
+      "heading": "VM の一覧・詳細と接続案内",
+      "subject": "プロジェクト",
+      "path": "docs/facts/project.md",
+      "legacyId": null
+    },
+    {
       "heading": "認証・利用者管理のユースケース",
       "subject": "認証・利用者管理 API",
       "path": "docs/facts/identity-api.md",

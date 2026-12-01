@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/textproto"
+	"time"
 
 	appcompute "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/compute"
 	appidentity "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
@@ -78,6 +79,7 @@ func newHandlerWithLending(
 
 	client := infraidentity.NewClient(db)
 	users := infraidentity.NewRepository(client)
+	borrowerAccess := infraidentity.NewLendingAccess(users)
 	auditRecorder := infraidentity.NewAuditRecorder(client)
 	auditLogger := appidentity.NewAuditService(auditRecorder, logger)
 
@@ -91,7 +93,7 @@ func newHandlerWithLending(
 	if lendings == nil {
 		lendings = applending.NewService(
 			infralending.NewStore(db),
-			infraidentity.NewLendingAccess(users),
+			borrowerAccess,
 			infraidentity.SystemClock{},
 			infralending.RandomIDs{},
 			auditLogger,
@@ -101,6 +103,10 @@ func newHandlerWithLending(
 	// Production IdP authentication and persistent session management are not implemented yet.
 	sessions := infraidentity.NewDevSessions(users, httpapi.SessionCookieName, cfg.allowedOrigin)
 
+	// Issue #10 supplies the shared VM inventory reader.
+	vmQueries := prescompute.NewQueryHandler(
+		appcompute.NewInstanceQueries(nil, borrowerAccess, time.Now),
+	)
 	root := http.NewServeMux()
 	root.Handle("/api/v1/", httpapi.NewHandler(httpapi.Config{
 		Server: httpapi.NewServer(
@@ -108,7 +114,7 @@ func newHandlerWithLending(
 			preslending.NewHandler(lendings),
 			// #10 connects the #51 registry; #22 supplies approved fixed size definitions.
 			prescompute.NewHandler(appcompute.NewCatalog(nil, nil)),
-		),
+		).WithVMQueries(vmQueries),
 		Authenticator:  sessions,
 		AuditLogger:    auditLogger,
 		TrustedProxies: cfg.trustedProxies,

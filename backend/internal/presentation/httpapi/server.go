@@ -15,9 +15,10 @@ import (
 type Server struct {
 	openapi.Unimplemented
 
-	identity *identityhandler.Handler
-	lending  *lendinghandler.Handler
-	compute  *computehandler.Handler
+	identity  *identityhandler.Handler
+	lending   *lendinghandler.Handler
+	compute   *computehandler.Handler
+	vmQueries computehandler.QueryHandler
 }
 
 // NewServer collects the context handlers.
@@ -31,6 +32,7 @@ func NewServer(
 		identity:      identity,
 		lending:       lending,
 		compute:       compute,
+		vmQueries:     computehandler.QueryHandler{},
 	}
 }
 
@@ -48,6 +50,37 @@ func (s Server) ListSizes(
 	request openapi.ListSizesRequestObject,
 ) (openapi.ListSizesResponseObject, error) {
 	return s.compute.ListSizes(ctx, request)
+}
+
+// WithVMQueries connects the read-only VM endpoints.
+func (s Server) WithVMQueries(handler computehandler.QueryHandler) Server {
+	s.vmQueries = handler
+
+	return s
+}
+
+// ListInstances forwards to the compute query handler.
+func (s Server) ListInstances(
+	ctx context.Context,
+	request openapi.ListInstancesRequestObject,
+) (openapi.ListInstancesResponseObject, error) {
+	return s.vmQueries.ListInstances(ctx, request)
+}
+
+// GetInstance forwards to the compute query handler.
+func (s Server) GetInstance(
+	ctx context.Context,
+	request openapi.GetInstanceRequestObject,
+) (openapi.GetInstanceResponseObject, error) {
+	return s.vmQueries.GetInstance(ctx, request)
+}
+
+// GetInstanceConnection forwards to the compute query handler.
+func (s Server) GetInstanceConnection(
+	ctx context.Context,
+	request openapi.GetInstanceConnectionRequestObject,
+) (openapi.GetInstanceConnectionResponseObject, error) {
+	return s.vmQueries.GetInstanceConnection(ctx, request)
 }
 
 // GetBorrowerLending forwards to the lending handler.
