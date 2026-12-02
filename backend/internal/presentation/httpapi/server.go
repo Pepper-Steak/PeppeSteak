@@ -7,6 +7,7 @@ import (
 	identityhandler "github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/identity"
 	lendinghandler "github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/lending"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/openapi"
+	publicationhandler "github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/publication"
 )
 
 // Server implements openapi.StrictServerInterface. Operations without a handler fall
@@ -15,11 +16,12 @@ import (
 type Server struct {
 	openapi.Unimplemented
 
-	instances computehandler.Handler
-	identity  *identityhandler.Handler
-	lending   *lendinghandler.Handler
-	compute   *computehandler.CatalogHandler
-	vmQueries computehandler.QueryHandler
+	instances   computehandler.Handler
+	identity    *identityhandler.Handler
+	lending     *lendinghandler.Handler
+	compute     *computehandler.CatalogHandler
+	vmQueries   computehandler.QueryHandler
+	publication *publicationhandler.Handler
 }
 
 // NewServer collects the context handlers.
@@ -36,6 +38,7 @@ func NewServer(
 		compute:       compute,
 		instances:     instances,
 		vmQueries:     computehandler.QueryHandler{},
+		publication:   nil,
 	}
 }
 
@@ -102,6 +105,13 @@ func (s Server) WithVMQueries(handler computehandler.QueryHandler) Server {
 	return s
 }
 
+// WithPublication connects the publication handler at startup.
+func (s Server) WithPublication(handler *publicationhandler.Handler) Server {
+	s.publication = handler
+
+	return s
+}
+
 // ListInstances forwards to the compute query handler.
 func (s Server) ListInstances(
 	ctx context.Context,
@@ -124,6 +134,14 @@ func (s Server) GetInstanceConnection(
 	request openapi.GetInstanceConnectionRequestObject,
 ) (openapi.GetInstanceConnectionResponseObject, error) {
 	return s.vmQueries.GetInstanceConnection(ctx, request)
+}
+
+// ListPublicNames forwards to the publication handler.
+func (s Server) ListPublicNames(
+	ctx context.Context,
+	request openapi.ListPublicNamesRequestObject,
+) (openapi.ListPublicNamesResponseObject, error) {
+	return s.publication.ListPublicNames(ctx, request)
 }
 
 // GetBorrowerLending forwards to the lending handler.

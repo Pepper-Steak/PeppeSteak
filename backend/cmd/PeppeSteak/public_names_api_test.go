@@ -1,0 +1,150 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
+	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/publication"
+	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/publication"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/httpapi"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/openapi"
+	pres "github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/publication"
+)
+
+type publicNamesFixture struct {
+	inventory         map[identity.BorrowerReference][]domain.PublicName
+	membershipExpires time.Time
+}
+
+var errUnexpectedPublicNameRead = errors.New("unexpected public name inventory read")
+
+func (f *publicNamesFixture) ListPublicNames(
+	_ context.Context,
+	borrower identity.BorrowerReference,
+) ([]domain.PublicName, error) {
+	names, found := f.inventory[borrower]
+	if !found {
+		return nil, errUnexpectedPublicNameRead
+	}
+
+	return names, nil
+}
+
+func (f *publicNamesFixture) ActingBorrower(
+	_ context.Context,
+	userID, borrowerID string,
+	now time.Time,
+) (identity.BorrowerReference, error) {
+	if (userID == "alice" || userID == "empty") && userID == borrowerID {
+		return identity.BorrowerReference{UserID: userID}, nil
+	}
+
+	if userID == "alice" && borrowerID == "team" && now.Before(f.membershipExpires) {
+		return identity.BorrowerReference{OrganizationID: borrowerID}, nil
+	}
+
+	return identity.BorrowerReference{}, apperror.NotFound("borrower.not_found")
+}
+
+func (*publicNamesFixture) Authenticate(
+	_ context.Context,
+	token string,
+) (identity.Principal, error) {
+	return identity.Principal{UserID: token, Role: "borrower"}, nil
+}
+
+func newPublicNamesClient(t *testing.T, now time.Time) *apiClient {
+	t.Helper()
+
+	fixture := &publicNamesFixture{
+		inventory: map[identity.BorrowerReference][]domain.PublicName{
+			{UserID: "alice"}: {
+				testPublicName(t, "personal", domain.InUse),
+				testPublicName(t, "cooling", domain.Cooling),
+			},
+			{OrganizationID: "team"}: {testPublicName(t, "shared", domain.Held)},
+			{UserID: "empty"}:        nil,
+		},
+		membershipExpires: time.Date(2026, time.January, 2, 0, 0, 0, 0, time.UTC),
+	}
+
+	queries := app.NewPublicNameQueries(fixture, fixture, func() time.Time { return now })
+	server := httpapi.NewServer(nil, nil, nil).WithPublication(pres.NewHandler(queries))
+	listener := httptest.NewServer(httpapi.NewHandler(httpapi.Config{
+		Server:        server,
+		Authenticator: fixture,
+		AllowedOrigin: testOrigin,
+		Logger:        slog.New(slog.DiscardHandler),
+	}))
+	t.Cleanup(listener.Close)
+
+	return &apiClient{t: t, server: listener}
+}
+
+func testPublicName(t *testing.T, label string, status domain.PublicNameStatus) domain.PublicName {
+	t.Helper()
+
+	name, err := domain.RestorePublicName(label, status)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return name
+}
+
+func TestPublicNamesList(t *testing.T) {
+	t.Parallel()
+
+	api := newPublicNamesClient(t, time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC))
+	for _, testCase := range []struct {
+		user, borrower string
+		want           []openapi.PublicName
+	}{
+		{"alice", "alice", []openapi.PublicName{{Name: "personal", Status: openapi.InUse}}},
+		{"alice", "team", []openapi.PublicName{{Name: "shared", Status: openapi.Held}}},
+		{"empty", "empty", nil},
+	} {
+		res := api.as(
+			testCase.user,
+			http.MethodGet,
+			"/borrowers/"+testCase.borrower+"/public-names",
+			nil,
+		)
+		if res.status != http.StatusOK {
+			t.Fatalf("status %d: %s", res.status, res.body)
+		}
+
+		var list openapi.PublicNameList
+
+		res.json(t, &list)
+
+		if list.Items == nil || !slices.Equal(list.Items, testCase.want) {
+			t.Fatalf("unexpected list: %s", res.body)
+		}
+	}
+}
+
+func TestPublicNamesAccess(t *testing.T) {
+	t.Parallel()
+
+	api := newPublicNamesClient(t, time.Date(2026, time.January, 2, 0, 0, 0, 0, time.UTC))
+	requireProblem(
+		t,
+		api.raw(http.MethodGet, "/api/v1/borrowers/alice/public-names", nil, nil),
+		http.StatusUnauthorized,
+		"auth.unauthenticated",
+	)
+
+	for _, borrower := range []string{"team", "empty", "absent"} {
+		res := api.as("alice", http.MethodGet, "/borrowers/"+borrower+"/public-names", nil)
+		requireProblem(t, res, http.StatusNotFound, "borrower.not_found")
+	}
+}

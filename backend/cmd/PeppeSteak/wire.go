@@ -14,6 +14,7 @@ import (
 	appcompute "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/compute"
 	appidentity "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	applending "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/lending"
+	apppublication "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/publication"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/identity"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/database"
 	infraidentity "github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/identity"
@@ -24,6 +25,7 @@ import (
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/httpapi"
 	presidentity "github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/identity"
 	preslending "github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/lending"
+	prespublication "github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/publication"
 )
 
 // newHandler is the composition root: it migrates the database, builds each layer from the
@@ -69,11 +71,12 @@ func newHandlerWithLending(
 	borrowerAccess := infraidentity.NewLendingAccess(users)
 	auditRecorder := infraidentity.NewAuditRecorder(client)
 	auditLogger := appidentity.NewAuditService(auditRecorder, logger)
+	clock := infraidentity.SystemClock{}
 
 	identityService := appidentity.NewService(
 		users,
 		infraidentity.SSHKeyParser{},
-		infraidentity.SystemClock{},
+		clock,
 		infraidentity.RandomIDs{},
 		auditLogger,
 	)
@@ -81,7 +84,7 @@ func newHandlerWithLending(
 		lendings = applending.NewService(
 			infralending.NewStore(db),
 			borrowerAccess,
-			infraidentity.SystemClock{},
+			clock,
 			infralending.RandomIDs{},
 			auditLogger,
 		)
@@ -94,6 +97,10 @@ func newHandlerWithLending(
 	vmQueries := prescompute.NewQueryHandler(
 		appcompute.NewInstanceQueries(nil, borrowerAccess, time.Now),
 	)
+
+	// Issue #10 supplies the public name reader.
+	publicNames := apppublication.NewPublicNameQueries(nil, borrowerAccess, clock.Now)
+
 	root := http.NewServeMux()
 	root.Handle("/api/v1/", httpapi.NewHandler(httpapi.Config{
 		Server: httpapi.NewServer(
@@ -106,7 +113,7 @@ func newHandlerWithLending(
 			prescompute.NewHandler(appcompute.NewCatalog(nil, nil)),
 			// Issue #10 supplies the transactional VM store.
 			prescompute.Handler{Service: appcompute.NewService(nil, time.Now)},
-		).WithVMQueries(vmQueries),
+		).WithVMQueries(vmQueries).WithPublication(prespublication.NewHandler(publicNames)),
 		Authenticator:  sessions,
 		AuditLogger:    auditLogger,
 		TrustedProxies: cfg.trustedProxies,
