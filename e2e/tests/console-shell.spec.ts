@@ -2,10 +2,17 @@
 import { expect, test as it } from "@playwright/test";
 import { login, originOf } from "../fixtures/session.ts";
 
+const loginPath = /\/console\/login$/u;
 const borrowerKeys = /\/console\/borrower\/keys\?tab=1#keys$/u;
 const lenderHome = /\/console\/lender$/u;
 
 it.describe("管理画面の枠", () => {
+  it("未ログインで入口を開くとログイン画面へ移る", async ({ page }) => {
+    await page.goto("/console/");
+    await expect(page).toHaveURL(loginPath);
+    await expect(page.getByRole("heading", { name: "ログイン", exact: true })).toBeVisible();
+  });
+
   it("セッション切れのあとに元の画面へ戻り、借り手のメニューを使える", async ({
     page,
   }, testInfo) => {

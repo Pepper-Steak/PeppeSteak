@@ -25,7 +25,10 @@ const EntryFailure = ({
   readonly login: boolean;
   readonly me: FailedMe;
 }): ReactElement => {
-  if (login && me.error instanceof ApiQueryError && isUnauthenticated(me.error.failure)) {
+  if (me.error instanceof ApiQueryError && isUnauthenticated(me.error.failure)) {
+    if (!login) {
+      return <Navigate replace={true} to="/login" />;
+    }
     return (
       <main className="ps-standalone">
         <PageHeader title="ログイン" />

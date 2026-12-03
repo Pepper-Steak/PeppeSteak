@@ -44,6 +44,28 @@ describe("エラー画面への切り替え", () => {
   });
 });
 
+describe("未ログインの入口", () => {
+  it("入口からログイン画面へ移る", async () => {
+    const server = listenConsole(
+      mockApiJson("get", "/me", status.unauthorized, {
+        body: {
+          code: "auth.unauthenticated",
+          status: status.unauthorized,
+          title: "Unauthorized",
+          type: "about:blank",
+        },
+      }),
+    );
+    try {
+      renderConsole();
+      expect(await screen.findByRole("heading", { name: "ログイン", exact: true })).toBeDefined();
+      expect(screen.queryByRole("button", { name: "ログインし直す" })).toBeNull();
+    } finally {
+      server.close();
+    }
+  });
+});
+
 describe("ログイン後の復帰", () => {
   it("同じタブで元の画面へ戻る", async () => {
     const server = listenConsole(
