@@ -22,19 +22,7 @@ const text = {
   },
   notfoundOwnerSwitch:
     "ほかの持ち主のものなら、メニューの「持ち主」を切り替えると見られることがあります。",
-  session: {
-    action: "ログイン画面へ",
-    body: "ログインが切れました。ログインすると、開いていた画面に戻ります。",
-    title: "もう一度ログインしてください",
-  },
 } as const;
-
-const destination = (props: ErrorPagePresentationalProps): string => {
-  if (props.kind === "session") {
-    return props.loginTo;
-  }
-  return props.homeTo;
-};
 
 /** 状態ごとの本文に、相談先や持ち主の切り替えの案内を足す。 */
 const bodyText = (props: ErrorPagePresentationalProps): string => {
@@ -55,9 +43,11 @@ const bodyText = (props: ErrorPagePresentationalProps): string => {
  */
 export type ErrorPageForbiddenContact = "lender" | "organizationAdmin" | "none";
 
-/** screens.md の「エラー画面」の `kind`。戻り先はコンテナが決めて渡す。 */
+/**
+ * screens.md の「エラー画面」の `kind`。戻り先はコンテナが決めて渡す。
+ * 401 はこの画面を出さず、ログイン画面へ移す。
+ */
 export type ErrorPagePresentationalProps =
-  | { readonly kind: "session"; readonly loginTo: string }
   | {
       readonly kind: "forbidden";
       readonly homeTo: string;
@@ -71,7 +61,7 @@ export type ErrorPagePresentationalProps =
     };
 
 /**
- * API の 401・403・404 を受けて出すエラー画面。
+ * API の 403・404 を受けて出すエラー画面。
  * 予期しない例外の受け皿（RouteErrorPresentational）とは別の画面。
  */
 export const ErrorPagePresentational = (props: ErrorPagePresentationalProps): ReactElement => {
@@ -81,7 +71,7 @@ export const ErrorPagePresentational = (props: ErrorPagePresentationalProps): Re
       <PageHeader title={title} />
       <Stack>
         <Text>{bodyText(props)}</Text>
-        <ButtonLink to={destination(props)} variant="primary">
+        <ButtonLink to={props.homeTo} variant="primary">
           {action}
         </ButtonLink>
       </Stack>

@@ -15,18 +15,7 @@ const renderInRouter = (view: ReactElement): void => {
 
 const mainText = (): string => screen.getByRole("main").textContent;
 
-describe("401・403・404 のエラー画面の表示", () => {
-  it("kind: session ではログインし直すよう伝え、ログイン画面へ戻す", () => {
-    renderInRouter(<ErrorPagePresentational kind="session" loginTo="/login" />);
-    expect(
-      screen.getByRole("heading", { level: 1, name: "もう一度ログインしてください" }),
-    ).toBeDefined();
-    expect(mainText()).toContain("開いていた画面に戻ります");
-    expect(screen.getByRole("link", { name: "ログイン画面へ" }).getAttribute("href")).toBe(
-      "/login",
-    );
-  });
-
+describe("403・404 のエラー画面の表示", () => {
   it("kind: forbidden では見られないことを伝え、ホームへ戻す", () => {
     renderInRouter(<ErrorPagePresentational contact="lender" homeTo="/" kind="forbidden" />);
     expect(
