@@ -22,13 +22,12 @@ a{color:#1A1A1A;text-decoration:underline;text-decoration-color:#A8A8A8;text-und
 <span style="font-size: 19px; font-weight: 700; letter-spacing: 0.01em">PeppeSteak</span>
 </a>
 <main style="width: 100%; max-width: 440px; background: #FFFFFF; border-radius: 8px; padding: 28px 24px; box-sizing: border-box; display: flex; flex-direction: column; gap: 18px">
-<sc-if value="{{isSession}}" hint-placeholder-val="{{true}}"><div style="display: flex; flex-direction: column; gap: 14px"><h1 style="margin: 0; font-size: 31px; font-weight: 700; line-height: 1.3">もう一度ログインしてください</h1><span style="font-size: 15px">しばらく操作がなかったため、ログインが切れました。ログインすると、開いていた画面（VM の詳細）に戻ります。</span><a href="Login.dc.html" style="min-height: 44px; padding: 0 20px; border: 0; border-radius: 6px; background: #EDF1F6; color: #1A1A1A; font: inherit; font-weight: 500; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 10px; text-decoration: none">ログイン画面へ</a></div></sc-if>
-<sc-if value="{{isForbidden}}" hint-placeholder-val="{{false}}"><div style="display: flex; flex-direction: column; gap: 14px"><h1 style="margin: 0; font-size: 31px; font-weight: 700; line-height: 1.3">このページは見られません</h1><span style="font-size: 15px">貸し手だけが使えるページです。必要なら貸し手（owner@example.com）に相談してください。</span><a href="Main.dc.html" style="min-height: 44px; padding: 0 20px; border: 0; border-radius: 6px; background: #EDF1F6; color: #1A1A1A; font: inherit; font-weight: 500; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 10px; text-decoration: none">ホームへ</a></div></sc-if>
-<sc-if value="{{isNotFound}}" hint-placeholder-val="{{false}}"><div style="display: flex; flex-direction: column; gap: 14px"><h1 style="margin: 0; font-size: 31px; font-weight: 700; line-height: 1.3">VM が見つかりません</h1><span style="font-size: 15px">削除されたか、URL が間違っている可能性があります。ほかの持ち主の VM なら、メニューの「持ち主」を切り替えると見られることがあります。</span><a href="Main.dc.html" style="min-height: 44px; padding: 0 20px; border: 0; border-radius: 6px; background: #EDF1F6; color: #1A1A1A; font: inherit; font-weight: 500; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 10px; text-decoration: none">VM の一覧へ</a></div></sc-if>
+<sc-if value="{{isForbidden}}" hint-placeholder-val="{{false}}"><div style="display: flex; flex-direction: column; gap: 14px"><h1 style="margin: 0; font-size: 31px; font-weight: 700; line-height: 1.3">このページは見られません</h1><span style="font-size: 15px">このページを見る権限がありません。{{contactText}}</span><a href="Main.dc.html" style="min-height: 44px; padding: 0 20px; border: 0; border-radius: 6px; background: #EDF1F6; color: #1A1A1A; font: inherit; font-weight: 500; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 10px; text-decoration: none">ホームへ</a></div></sc-if>
+<sc-if value="{{isNotFound}}" hint-placeholder-val="{{false}}"><div style="display: flex; flex-direction: column; gap: 14px"><h1 style="margin: 0; font-size: 31px; font-weight: 700; line-height: 1.3">VM が見つかりません</h1><span style="font-size: 15px">削除されたか、URL が間違っている可能性があります。<sc-if value="{{isBorrower}}" hint-placeholder-val="{{true}}">ほかの持ち主の VM なら、メニューの「持ち主」を切り替えると見られることがあります。</sc-if></span><a href="{{backHref}}" style="min-height: 44px; padding: 0 20px; border: 0; border-radius: 6px; background: #EDF1F6; color: #1A1A1A; font: inherit; font-weight: 500; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 10px; text-decoration: none">{{backLabel}}</a></div></sc-if>
 </main>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"kind":{"editor":"enum","options":["session","forbidden","notfound"],"default":"session"},"$preview":{"width":1440,"height":800}}'>
+<script type="text/x-dc" data-dc-script data-props='{"kind":{"editor":"enum","options":["forbidden","notfound"],"default":"forbidden"},"contact":{"editor":"enum","options":["lender","orgAdmin","none"],"default":"lender"},"audience":{"editor":"enum","options":["borrower","lender"],"default":"borrower"},"back":{"editor":"enum","options":["home","vmList","borrowers"],"default":"vmList"},"$preview":{"width":1440,"height":800}}'>
 class Component extends DCLogic {
 constructor(props) {
 super(props);
@@ -37,7 +36,11 @@ this.state = {};
 renderVals() {
 const P = this.props;
 return {
-isSession: (P.kind || 'session') === 'session', isForbidden: P.kind === 'forbidden', isNotFound: P.kind === 'notfound',
+isForbidden: P.kind !== 'notfound', isNotFound: P.kind === 'notfound',
+contactText: ({ lender: '必要なら貸し手（owner@example.com）に相談してください。', orgAdmin: '必要なら組織の管理者に相談してください。', none: '相談できる窓口はありません。' })[P.contact || 'lender'],
+isBorrower: (P.audience || 'borrower') === 'borrower',
+backLabel: ({ home: 'ホームへ', vmList: 'VM の一覧へ', borrowers: '借り手の一覧へ' })[P.back || 'vmList'],
+backHref: ({ home: 'Main.dc.html', vmList: 'VmList.dc.html', borrowers: 'LenderBorrowers.dc.html' })[P.back || 'vmList'],
 dummy: false
 };
 }

@@ -33,9 +33,7 @@ describe("403 のエラー画面の表示", () => {
   });
 
   it("kind: forbidden の相談先は、組織の管理者のときは組織の管理者を案内する", () => {
-    renderInRouter(
-      <ErrorPagePresentational contact="organizationAdmin" homeTo="/" kind="forbidden" />,
-    );
+    renderInRouter(<ErrorPagePresentational contact="orgAdmin" homeTo="/" kind="forbidden" />);
     expect(mainText()).toContain(organizationAdminContact);
     expect(mainText()).not.toContain(lenderContact);
   });
@@ -50,18 +48,18 @@ describe("403 のエラー画面の表示", () => {
 
 describe("404 のエラー画面の表示", () => {
   it("kind: notfound では見つからないことを伝え、ホームへ戻す", () => {
-    renderInRouter(<ErrorPagePresentational back={home} kind="notfound" ownerSwitchable={true} />);
+    renderInRouter(<ErrorPagePresentational back={home} kind="notfound" audience="borrower" />);
     expect(screen.getByRole("heading", { level: 1, name: "ページが見つかりません" })).toBeDefined();
     expect(screen.getByRole("link", { name: "ホームへ" }).getAttribute("href")).toBe("/");
   });
 
   it("kind: notfound で持ち主を切り替えられるときだけ、持ち主の切り替えを案内する", () => {
-    renderInRouter(<ErrorPagePresentational back={home} kind="notfound" ownerSwitchable={true} />);
+    renderInRouter(<ErrorPagePresentational back={home} kind="notfound" audience="borrower" />);
     expect(mainText()).toContain(ownerSwitch);
   });
 
   it("kind: notfound で持ち主を切り替えられないときは、持ち主の切り替えを案内しない", () => {
-    renderInRouter(<ErrorPagePresentational back={home} kind="notfound" ownerSwitchable={false} />);
+    renderInRouter(<ErrorPagePresentational back={home} kind="notfound" audience="lender" />);
     expect(mainText()).toContain("URL が間違っている可能性があります");
     expect(mainText()).not.toContain(ownerSwitch);
   });
@@ -70,7 +68,7 @@ describe("404 のエラー画面の表示", () => {
       <ErrorPagePresentational
         back={{ target: "vmList", to: "/vms" }}
         kind="notfound"
-        ownerSwitchable={true}
+        audience="borrower"
       />,
     );
     expect(screen.getByRole("link", { name: "VM の一覧へ" }).getAttribute("href")).toBe("/vms");
@@ -80,9 +78,9 @@ describe("404 のエラー画面の表示", () => {
   it("kind: notfound で戻り先が借り手の一覧のときは、借り手の一覧へ戻す", () => {
     renderInRouter(
       <ErrorPagePresentational
-        back={{ target: "borrowerList", to: "/lender/borrowers" }}
+        back={{ target: "borrowers", to: "/lender/borrowers" }}
         kind="notfound"
-        ownerSwitchable={false}
+        audience="lender"
       />,
     );
     expect(screen.getByRole("link", { name: "借り手の一覧へ" }).getAttribute("href")).toBe(

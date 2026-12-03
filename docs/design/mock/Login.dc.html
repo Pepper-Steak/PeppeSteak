@@ -23,6 +23,7 @@ a{color:#1A1A1A;text-decoration:underline;text-decoration-color:#A8A8A8;text-und
 </a>
 <main style="width: 100%; max-width: 440px; background: #FFFFFF; border-radius: 8px; padding: 28px 24px; box-sizing: border-box; display: flex; flex-direction: column; gap: 18px">
 <div style="display: flex; flex-direction: column; gap: 2px"><h1 style="margin: 0; font-size: 31px; font-weight: 700; line-height: 1.3">ログイン</h1><span style="color: #555555; font-size: 15px">貸し手に登録されたアカウントで入ります</span></div>
+<sc-if value="{{isSession}}" hint-placeholder-val="{{false}}"><div role="status" style="padding: 14px 16px; border-radius: 8px; background: #EDF1F6; color: #1A1A1A; font-size: 15px">ログインが切れました。ログインすると、開いていた画面に戻ります。</div></sc-if>
 <sc-if value="{{isUnreg}}" hint-placeholder-val="{{false}}"><div role="alert" style="display: flex; flex-direction: column; gap: 2px; padding: 14px 16px; border-radius: 8px; background: #FDECEA; color: #1A1A1A"><strong>このアカウントは登録されていません</strong><span style="font-size: 15px">PeppeSteak は招待制です。貸し手から届いた招待リンクを開いて、アカウントを紐付けてください。</span></div></sc-if>
 <sc-if value="{{isExcl}}" hint-placeholder-val="{{false}}"><div role="alert" style="display: flex; flex-direction: column; gap: 2px; padding: 14px 16px; border-radius: 8px; background: #FDECEA; color: #1A1A1A"><strong>このアカウントは組織から除外されています</strong><span style="font-size: 15px">組織 ml-lab の管理者が除外したため、もう一度加わることはできません。心当たりがなければ組織の管理者に確認してください。</span></div></sc-if>
 <div style="display: flex; flex-direction: column; gap: 10px"><a href="Main.dc.html" style="min-height: 44px; padding: 0 20px; border: 0; border-radius: 6px; background: #EDF1F6; color: #1A1A1A; font: inherit; font-weight: 500; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 10px; text-decoration: none; width: 100%"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"></circle><path d="M12 12h8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"></path></svg>Google でログイン</a><a href="Main.dc.html" style="min-height: 44px; padding: 0 20px; border: 0; border-radius: 6px; background: #EDF1F6; color: #1A1A1A; font: inherit; font-weight: 500; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 10px; text-decoration: none; width: 100%"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 19c-4 1.3-4-2-6-2.5M15 21v-3.5a3 3 0 0 0-.8-2.3c2.7-.3 5.6-1.3 5.6-6a4.7 4.7 0 0 0-1.3-3.2 4.3 4.3 0 0 0-.1-3.2s-1-.3-3.3 1.3a11.4 11.4 0 0 0-6 0C6.8 2.5 5.8 2.8 5.8 2.8a4.3 4.3 0 0 0-.1 3.2A4.7 4.7 0 0 0 4.4 9.2c0 4.7 2.9 5.7 5.6 6a3 3 0 0 0-.8 2.3V21"></path></svg>GitHub でログイン</a></div>
@@ -31,7 +32,7 @@ a{color:#1A1A1A;text-decoration:underline;text-decoration-color:#A8A8A8;text-und
 <a href="Landing.dc.html" style="font-size: 15px; color: #1A1A1A">紹介ページへ戻る</a>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"state":{"editor":"enum","options":["normal","unregistered","excluded"],"default":"normal"},"$preview":{"width":1440,"height":900}}'>
+<script type="text/x-dc" data-dc-script data-props='{"state":{"editor":"enum","options":["normal","session","unregistered","excluded"],"default":"normal"},"$preview":{"width":1440,"height":900}}'>
 class Component extends DCLogic {
 constructor(props) {
 super(props);
@@ -40,7 +41,7 @@ this.state = {};
 renderVals() {
 const P = this.props;
 return {
-isUnreg: P.state === 'unregistered', isExcl: P.state === 'excluded',
+isSession: P.state === 'session', isUnreg: P.state === 'unregistered', isExcl: P.state === 'excluded',
 dummy: false
 };
 }

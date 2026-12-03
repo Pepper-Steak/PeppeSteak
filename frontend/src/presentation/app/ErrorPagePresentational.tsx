@@ -7,7 +7,7 @@ import "./app.css";
 
 const text = {
   back: {
-    borrowerList: "借り手の一覧へ",
+    borrowers: "借り手の一覧へ",
     home: "ホームへ",
     vmList: "VM の一覧へ",
   },
@@ -17,7 +17,7 @@ const text = {
   },
   forbiddenContact: {
     lender: "必要なら貸し手に相談してください。",
-    organizationAdmin: "必要なら組織の管理者に相談してください。",
+    orgAdmin: "必要なら組織の管理者に相談してください。",
   },
   notfound: {
     body: "削除されたか、URL が間違っている可能性があります。",
@@ -33,7 +33,7 @@ const bodyText = (props: ErrorPagePresentationalProps): string => {
   if (props.kind === "forbidden" && props.contact !== "none") {
     return `${body}${text.forbiddenContact[props.contact]}`;
   }
-  if (props.kind === "notfound" && props.ownerSwitchable) {
+  if (props.kind === "notfound" && props.audience === "borrower") {
     return `${body}${text.notfoundOwnerSwitch}`;
   }
   return body;
@@ -57,7 +57,7 @@ const backLink = (props: ErrorPagePresentationalProps): BackLink => {
  * `auth.owner_required` は貸し手、`organization.admin_required` は組織の管理者。
  * 貸し手自身が見る場合や、相談しても解決しない拒否（`request.cross_origin` など）は `none`。
  */
-export type ErrorPageForbiddenContact = "lender" | "organizationAdmin" | "none";
+export type ErrorPageForbiddenContact = "lender" | "orgAdmin" | "none";
 
 /** 404 の戻り先の画面。ボタンには行き先の画面名を書く（ui-guidelines.md）。 */
 export type ErrorPageBackTarget = keyof typeof text.back;
@@ -76,8 +76,8 @@ export type ErrorPagePresentationalProps =
       readonly kind: "notfound";
       /** 対象の一覧があればその一覧、なければホーム。 */
       readonly back: BackLink;
-      /** 持ち主の切り替えがある借り手の画面でだけ true にする。 */
-      readonly ownerSwitchable: boolean;
+      /** 持ち主の切り替えの案内は、借り手の画面（`borrower`）でだけ出す。 */
+      readonly audience: "borrower" | "lender";
     };
 
 /**
