@@ -1,15 +1,51 @@
 import { createBrowserRouter, type DataRouter, type RouteObject } from "react-router";
-import { NotBuiltPage } from "./NotBuiltPage.tsx";
+import type { ConsoleRole } from "../../application/identity/session.ts";
+import { ConsoleEntryContainer } from "./ConsoleEntryContainer.tsx";
+import { ConsoleErrorContainer } from "./ConsoleErrorContainer.tsx";
+import { ConsoleLayoutContainer } from "./ConsoleLayoutContainer.tsx";
+import { ConsolePageContainer } from "./ConsolePageContainer.tsx";
+import { BorrowerHomeContainer, LenderHomeContainer } from "./consoleHomes.tsx";
+import { menuPages, roleHome } from "./consoleMenu.ts";
 import { RouteErrorContainer } from "./RouteErrorContainer.tsx";
 
 const trailingSlash = /\/$/u;
 
-const productRoutes: RouteObject[] = [{ element: <NotBuiltPage />, path: "*" }];
+const homeElements: Readonly<Record<ConsoleRole, RouteObject["element"]>> = {
+  borrower: <BorrowerHomeContainer />,
+  owner: <LenderHomeContainer />,
+};
 
-/**
- * 画面の一覧（docs/architecture/screens.md）。画面を作ったら productRoutes に足す。
- * 部品の一覧（/console/_ui）は開発サーバーでだけ出す。import.meta.env.DEV を直接書くと、本番のビルドから消える。
- */
+const roleRoute = (role: ConsoleRole): RouteObject => {
+  const pages = menuPages[role].map(({ label, path }) => ({
+    element: <ConsolePageContainer title={label} />,
+    path,
+  }));
+  if (role === "owner") {
+    pages.push({ element: <ConsolePageContainer title="要対応" />, path: "actions" });
+  }
+  return {
+    children: [
+      {
+        element: homeElements[role],
+        index: true,
+      },
+      ...pages,
+    ],
+    element: <ConsoleLayoutContainer role={role} />,
+    path: roleHome[role],
+  };
+};
+
+const productRoutes = (): RouteObject[] => [
+  { element: <ConsoleEntryContainer />, index: true },
+  { element: <ConsoleEntryContainer login={true} />, path: "login" },
+  { element: <ConsoleErrorContainer />, path: "error" },
+  roleRoute("borrower"),
+  roleRoute("owner"),
+  { element: <ConsoleErrorContainer />, path: "*" },
+];
+
+/** 部品の一覧は開発サーバーでだけ出す。条件を直接書くと本番のビルドから消える。 */
 const pageRoutes = (): RouteObject[] => {
   if (import.meta.env.DEV) {
     const catalogRoute: RouteObject = {
@@ -20,16 +56,14 @@ const pageRoutes = (): RouteObject[] => {
       },
       path: "_ui",
     };
-    return [catalogRoute, ...productRoutes];
+    return [catalogRoute, ...productRoutes()];
   }
-  return productRoutes;
+  return productRoutes();
 };
 
-/** すべての画面を、予期しない例外の受け皿（RouteErrorContainer）の下に置く。 */
 export const appRoutes = (): RouteObject[] => [
   { children: pageRoutes(), errorElement: <RouteErrorContainer />, path: "/" },
 ];
 
-/** basePath は Vite の base（import.meta.env.BASE_URL、例: /console/）。main.ts から渡す。 */
 export const createAppRouter = (basePath: string): DataRouter =>
   createBrowserRouter(appRoutes(), { basename: basePath.replace(trailingSlash, "") });
