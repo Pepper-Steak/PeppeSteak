@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"net/http"
 	"net/textproto"
@@ -17,6 +18,7 @@ import (
 	infraidentity "github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/identity"
 	infralending "github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/lending"
 	prescompute "github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/compute"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/console"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/httpapi"
 	presidentity "github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/identity"
 	preslending "github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/lending"
@@ -30,7 +32,22 @@ func newHandler(
 	db *sql.DB,
 	logger *slog.Logger,
 ) (http.Handler, *appidentity.AuditService, error) {
-	return newHandlerWithLending(ctx, cfg, db, logger, nil)
+	consoleFiles, err := console.Files()
+	if err != nil {
+		return nil, nil, err
+	}
+
+	if !console.Built(consoleFiles) {
+		logger.Warn(
+			console.NotBuiltMessage,
+			slog.String("request_id", ""),
+			slog.String("user_id", ""),
+			slog.String("source_ip", ""),
+			slog.String("result", "warning"),
+		)
+	}
+
+	return newHandlerWithLending(ctx, cfg, db, logger, nil, consoleFiles)
 }
 
 func newHandlerWithLending(
@@ -39,6 +56,7 @@ func newHandlerWithLending(
 	db *sql.DB,
 	logger *slog.Logger,
 	lendings *applending.Service,
+	consoleFiles fs.FS,
 ) (http.Handler, *appidentity.AuditService, error) {
 	migrations, err := infraidentity.Migrations()
 	if err != nil {
@@ -97,6 +115,8 @@ func newHandlerWithLending(
 		AllowedOrigin:  cfg.allowedOrigin,
 		Logger:         logger,
 	}))
+
+	root.Handle("/console/", console.NewHandler(consoleFiles, logger))
 
 	if cfg.devAuth {
 		err := seedDevUsers(ctx, users)
