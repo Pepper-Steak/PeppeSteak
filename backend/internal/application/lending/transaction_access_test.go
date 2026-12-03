@@ -142,3 +142,23 @@ func TestRetryRefreshesBorrowerResolution(t *testing.T) {
 		t.Fatal("borrower rejection must precede the retry transaction")
 	}
 }
+
+func TestCreateRetryRechecksOwner(t *testing.T) {
+	t.Parallel()
+
+	env := newFixture()
+	store := guardConnection(&env)
+	env.store.FailAt, env.store.Failure, env.store.FailuresLeft = "commit", domain.ErrVersionConflict, 1
+	env.store.OnFailure = func() {
+		profile := env.access.Profiles["owner"]
+		profile.Role = "borrower"
+		env.access.Profiles["owner"] = profile
+	}
+
+	_, err := env.service.Create(t.Context(), env.owner, env.command)
+	assertCode(t, err, "auth.owner_required")
+
+	if store.attempts != 1 || len(env.store.Lendings) != 0 {
+		t.Fatal("authorization must be rechecked before the retry transaction")
+	}
+}

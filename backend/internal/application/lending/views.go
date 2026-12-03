@@ -7,8 +7,8 @@ import (
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/lending"
 )
 
-// ResourcesView は HTTP に渡す資源量の DTO。
-type ResourcesView struct {
+// ResourcesData は貸出の入力と出力で使う資源量。
+type ResourcesData struct {
 	CPUCores        int
 	MemoryMiB       int
 	StorageGiB      int
@@ -16,9 +16,9 @@ type ResourcesView struct {
 	PublicNameCount int
 }
 
-// BorrowerView は借り手への参照。
+// BorrowerData は貸出の入力と出力で使う借り手への参照。
 // Kind は identity.BorrowerKindUser か identity.BorrowerKindOrganization。
-type BorrowerView struct {
+type BorrowerData struct {
 	Kind string
 	ID   string
 }
@@ -26,35 +26,35 @@ type BorrowerView struct {
 // View は貸出と使用量の読み取り結果。
 type View struct {
 	ID        string
-	Borrower  BorrowerView
+	Borrower  BorrowerData
 	Status    string
 	ExpiresAt time.Time
-	Limits    ResourcesView
-	Usage     ResourcesView
+	Limits    ResourcesData
+	Usage     ResourcesData
 }
 
 // CreateCommand は貸し手が指定する作成内容。呼び出し元は Principal から取得する。
 type CreateCommand struct {
-	Borrower  BorrowerView
+	Borrower  BorrowerData
 	ExpiresAt time.Time
-	Limits    ResourcesView
+	Limits    ResourcesData
 }
 
-func resourcesView(resources domain.Resources) ResourcesView {
-	return ResourcesView{
+func resourcesView(resources domain.Resources) ResourcesData {
+	return ResourcesData{
 		CPUCores: resources.CPUCores(), MemoryMiB: resources.MemoryMiB(),
 		StorageGiB: resources.StorageGiB(), InstanceCount: resources.InstanceCount(),
 		PublicNameCount: resources.PublicNameCount(),
 	}
 }
 
-func borrowerView(borrower domain.Borrower) BorrowerView {
+func borrowerView(borrower domain.Borrower) BorrowerData {
 	kind := identity.BorrowerKindUser
 	if borrower.OrganizationID() != "" {
 		kind = identity.BorrowerKindOrganization
 	}
 
-	return BorrowerView{Kind: kind, ID: borrower.ID()}
+	return BorrowerData{Kind: kind, ID: borrower.ID()}
 }
 
 func lendingView(lending domain.Lending, usage domain.Resources) View {

@@ -2,6 +2,7 @@ package lending
 
 import (
 	"context"
+	"errors"
 	"strings"
 
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
@@ -14,58 +15,78 @@ func (s *Service) Create(
 	caller identity.Principal,
 	command CreateCommand,
 ) (View, error) {
-	var (
-		result    View
-		reference identity.BorrowerReference
-	)
+	var result View
 
-	prepare := func() error {
-		var err error
+	// 競合時は認可と借り手の確認からやり直す。identity への読み取りは
+	// 貸出のトランザクションより前に行い、同じ DB 接続の再取得を避ける。
+	for range maxSaveAttempts {
+		err := s.authorize(ctx, caller, "owner")
+		if err != nil {
+			return View{}, err
+		}
 
-		reference, err = s.verifyBorrower(ctx, command.Borrower)
+		reference, err := s.verifyBorrower(ctx, command.Borrower)
+		if err != nil {
+			return View{}, toError(err)
+		}
 
-		return err
+		err = s.store.Transact(ctx, func(tx Transaction) error {
+			var txErr error
+
+			result, txErr = s.createInTransaction(ctx, tx, command, reference)
+
+			return txErr
+		})
+		if errors.Is(err, domain.ErrVersionConflict) {
+			continue
+		}
+
+		if err != nil {
+			return View{}, toError(err)
+		}
+
+		s.record(ctx, caller, "lending.create", result.ID, "success", "")
+
+		return result, nil
 	}
 
-	err := s.transactPrepared(ctx, caller, "owner", prepare, func(tx Transaction) error {
-		lending, err := s.newLending(command, reference)
-		if err != nil {
-			return err
-		}
+	return View{}, toError(domain.ErrVersionConflict)
+}
 
-		lendings, err := tx.List(ctx)
-		if err != nil {
-			return err
-		}
-
-		for _, existing := range lendings {
-			if existing.Borrower() == lending.Borrower() && existing.Status() != domain.Terminated {
-				return domain.ErrDuplicate
-			}
-		}
-
-		err = tx.Add(ctx, lending)
-		if err != nil {
-			return err
-		}
-
-		result = lendingView(lending, domain.Resources{})
-
-		return nil
-	})
+func (s *Service) createInTransaction(
+	ctx context.Context,
+	tx Transaction,
+	command CreateCommand,
+	reference identity.BorrowerReference,
+) (View, error) {
+	lending, err := s.newLending(command, reference)
 	if err != nil {
-		return View{}, toError(err)
+		return View{}, err
 	}
 
-	s.record(ctx, caller, "lending.create", result.ID, "success", "")
+	lendings, err := tx.List(ctx)
+	if err != nil {
+		return View{}, err
+	}
 
-	return result, nil
+	for _, existing := range lendings {
+		if existing.Borrower() == lending.Borrower() && existing.Status() != domain.Terminated {
+			return View{}, domain.ErrDuplicate
+		}
+	}
+
+	err = tx.Add(ctx, lending)
+	if err != nil {
+		return View{}, err
+	}
+
+	return lendingView(lending, domain.Resources{}), nil
 }
 
 // verifyBorrower は種別と ID の形を確かめてから、identity に登録・承認を問い合わせる。
 func (s *Service) verifyBorrower(
 	ctx context.Context,
-	borrower BorrowerView,
+	borrower BorrowerData,
 ) (identity.BorrowerReference, error) {
 	reference, err := borrowerReference(borrower)
 	if err != nil {
@@ -80,7 +101,7 @@ func (s *Service) verifyBorrower(
 	return reference, nil
 }
 
-func borrowerReference(borrower BorrowerView) (identity.BorrowerReference, error) {
+func borrowerReference(borrower BorrowerData) (identity.BorrowerReference, error) {
 	if strings.TrimSpace(borrower.ID) == "" {
 		return identity.BorrowerReference{}, invalidBorrower(
 			"borrower.id",

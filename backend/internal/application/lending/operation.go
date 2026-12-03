@@ -57,7 +57,7 @@ type OperationView struct {
 	Kind        string
 	TargetType  string
 	TargetID    string
-	Borrower    BorrowerView
+	Borrower    BorrowerData
 	LendingID   string
 	RequestedBy string
 	Status      string

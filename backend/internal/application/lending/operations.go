@@ -51,7 +51,7 @@ func (s *Service) GetOperation(
 func (s *Service) authorizeBorrower(
 	ctx context.Context,
 	caller identity.Principal,
-	borrower BorrowerView,
+	borrower BorrowerData,
 ) error {
 	profile, err := s.access.GetMe(ctx, caller)
 	if err != nil {
