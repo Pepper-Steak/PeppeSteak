@@ -119,7 +119,7 @@ func (r deleteKeyAfterSaveRepository) Save(ctx context.Context, user domain.User
 			return err
 		}
 
-		err = persisted.RemoveSSHKey(r.keyID)
+		_, err = persisted.RemoveSSHKey(r.keyID)
 		if err != nil {
 			return err
 		}
