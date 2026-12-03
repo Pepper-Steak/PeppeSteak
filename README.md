@@ -10,7 +10,7 @@ DNS は Route 53 で完結させ、公開・解除では Worker が公開名の 
 
 利用料金のユーモア要素は「メンバーに昼飯1回おごり」。
 
-現在は設計と開発基盤の準備段階。Go / TypeScript の設定と DDD の配置方針があり、アプリケーションと実環境の構築は未実装。
+Backend と Frontend の開発を進めており、ローカルでサーバーを起動できる。実装済みの機能と未実装の機能があり、実機構成は構築・検証が必要。
 
 ## 設計資料
 
@@ -36,7 +36,7 @@ PRD とアーキテクチャ全体から読む。決定は ADR、未決事項は
 
 ## 開発の入口
 
-Node.js 26、pnpm 12.9.1、Go 1.27、golangci-lint 2.14.0、GNU Make を用意する。TypeScript は7系を使用する。
+Node.js 26、pnpm 12.23.0、Go 1.27.4 以上の 1.27 系、golangci-lint 2.15.0、GNU Make を用意する。導入とバージョン確認は [セットアップ](docs/setup.md)を参照する。
 
 ```sh
 pnpm install --frozen-lockfile
@@ -47,7 +47,7 @@ pnpm run check
 pnpm の lockfile はルートに集約する。Biome は nursery を含む全ルールを error、Go は全リンターを有効にし、違反は原則コードを直して解消する。
 コード全体で DDD を使い、依存方向を自動検査する。詳細は [DDD 方針](docs/architecture/ddd.md)と [開発ツール](docs/tooling.md)を参照する。
 
-起動入口は配置を示す雛形であり、サーバーや UI はまだ起動しない。E2E の spec も未実装。
+Backend・Frontend の起動と開発ログインは [セットアップ](docs/setup.md#開発サーバーとログイン)を参照する。実装済み API の E2E は `pnpm run test:e2e` で別途実行できる（[対象と手順](e2e/README.md)）。
 
 ## 資料の扱い
 
