@@ -7,6 +7,7 @@ import { mockApiJson } from "./mockApi.ts";
 import { renderConsole } from "./renderApiContainer.tsx";
 
 const status = { forbidden: 403, notFound: 404, unauthorized: 401 } as const;
+const loginHeading = /^ログイン$/u;
 const returnTo = "/borrower/keys?tab=1#keys";
 
 describe("エラー画面への切り替え", () => {
@@ -58,7 +59,7 @@ describe("未ログインの入口", () => {
     );
     try {
       renderConsole();
-      expect(await screen.findByRole("heading", { name: "ログイン", exact: true })).toBeDefined();
+      expect(await screen.findByRole("heading", { name: loginHeading })).toBeDefined();
       expect(screen.queryByRole("button", { name: "ログインし直す" })).toBeNull();
     } finally {
       server.close();
