@@ -93,27 +93,9 @@ func newHandlerWithLending(
 	// Production IdP authentication and persistent session management are not implemented yet.
 	sessions := infraidentity.NewDevSessions(users, httpapi.SessionCookieName, cfg.allowedOrigin)
 
-	// Issue #10 supplies the shared VM inventory reader.
-	vmQueries := prescompute.NewQueryHandler(
-		appcompute.NewInstanceQueries(nil, borrowerAccess, time.Now),
-	)
-
-	// Issue #10 supplies the public name reader.
-	publicNames := apppublication.NewPublicNameQueries(nil, borrowerAccess, clock.Now)
-
 	root := http.NewServeMux()
 	root.Handle("/api/v1/", httpapi.NewHandler(httpapi.Config{
-		Server: httpapi.NewServer(
-			presidentity.NewHandlerWithUserManagement(
-				identityService,
-				newManagementService(client, auditLogger),
-			),
-			preslending.NewHandler(lendings),
-			// #10 connects the #51 registry; #22 supplies approved fixed size definitions.
-			prescompute.NewHandler(appcompute.NewCatalog(nil, nil)),
-			// Issue #10 supplies the transactional VM store.
-			prescompute.Handler{Service: appcompute.NewService(nil, time.Now)},
-		).WithVMQueries(vmQueries).WithPublication(prespublication.NewHandler(publicNames)),
+		Server:         newAPIServer(identityService, lendings, borrowerAccess, clock.Now, client, auditLogger),
 		Authenticator:  sessions,
 		AuditLogger:    auditLogger,
 		TrustedProxies: cfg.trustedProxies,
@@ -155,6 +137,29 @@ func migrateDatabase(ctx context.Context, db *sql.DB) error {
 	}
 
 	return nil
+}
+
+func newAPIServer(
+	identity *appidentity.Service,
+	lendings *applending.Service,
+	borrowerAccess *infraidentity.LendingAccess,
+	now func() time.Time,
+	client *ent.Client,
+	audit *appidentity.AuditService,
+) httpapi.Server {
+	// Issue #10 supplies the VM inventory and publication readers.
+	vmQueries := appcompute.NewInstanceQueries(nil, borrowerAccess, time.Now)
+	publications := apppublication.NewQueries(nil, nil, borrowerAccess, now)
+
+	return httpapi.NewServer(
+		presidentity.NewHandlerWithUserManagement(identity, newManagementService(client, audit)),
+		preslending.NewHandler(lendings),
+		// #10 connects the #51 registry; #22 supplies approved fixed size definitions.
+		prescompute.NewHandler(appcompute.NewCatalog(nil, nil)),
+		// Issue #10 supplies the transactional VM store.
+		prescompute.Handler{Service: appcompute.NewService(nil, now)},
+	).WithVMQueries(prescompute.NewQueryHandler(vmQueries)).
+		WithPublication(prespublication.NewHandler(publications))
 }
 
 // seedDevUsers creates fixed users for local development if they do not exist yet.

@@ -14,6 +14,7 @@ import (
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/publication"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/publication"
+	prescompute "github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/compute"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/httpapi"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/openapi"
 	pres "github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/publication"
@@ -76,11 +77,22 @@ func newPublicNamesClient(t *testing.T, now time.Time) *apiClient {
 		membershipExpires: time.Date(2026, time.January, 2, 0, 0, 0, 0, time.UTC),
 	}
 
-	queries := app.NewPublicNameQueries(fixture, fixture, func() time.Time { return now })
-	server := httpapi.NewServer(nil, nil, nil).WithPublication(pres.NewHandler(queries))
+	queries := app.NewQueries(fixture, nil, fixture, func() time.Time { return now })
+
+	return newPublicationClient(t, fixture, queries)
+}
+
+func newPublicationClient(
+	t *testing.T,
+	authenticator identity.SessionAuthenticator,
+	queries *app.Queries,
+) *apiClient {
+	t.Helper()
+
+	server := httpapi.NewServer(nil, nil, nil, prescompute.Handler{}).WithPublication(pres.NewHandler(queries))
 	listener := httptest.NewServer(httpapi.NewHandler(httpapi.Config{
 		Server:        server,
-		Authenticator: fixture,
+		Authenticator: authenticator,
 		AllowedOrigin: testOrigin,
 		Logger:        slog.New(slog.DiscardHandler),
 	}))

@@ -10,11 +10,11 @@ import (
 
 // Handler serves the publication queries exposed by the API.
 type Handler struct {
-	queries *app.PublicNameQueries
+	queries *app.Queries
 }
 
-// NewHandler connects the public name query to HTTP.
-func NewHandler(queries *app.PublicNameQueries) *Handler {
+// NewHandler connects the publication queries to HTTP.
+func NewHandler(queries *app.Queries) *Handler {
 	return &Handler{queries: queries}
 }
 
@@ -27,7 +27,7 @@ func (h *Handler) ListPublicNames(
 		return nil, openapi.ErrNotImplemented
 	}
 
-	views, err := h.queries.List(ctx, request.BorrowerId)
+	views, err := h.queries.ListPublicNames(ctx, request.BorrowerId)
 	if err != nil {
 		return nil, err
 	}

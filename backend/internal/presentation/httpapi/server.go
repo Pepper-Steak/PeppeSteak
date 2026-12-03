@@ -144,6 +144,22 @@ func (s Server) ListPublicNames(
 	return s.publication.ListPublicNames(ctx, request)
 }
 
+// ListEndpoints forwards the published service list to the publication handler.
+func (s Server) ListEndpoints(
+	ctx context.Context,
+	request openapi.ListEndpointsRequestObject,
+) (openapi.ListEndpointsResponseObject, error) {
+	return s.publication.ListEndpoints(ctx, request)
+}
+
+// GetEndpoint forwards the published service detail to the publication handler.
+func (s Server) GetEndpoint(
+	ctx context.Context,
+	request openapi.GetEndpointRequestObject,
+) (openapi.GetEndpointResponseObject, error) {
+	return s.publication.GetEndpoint(ctx, request)
+}
+
 // GetBorrowerLending forwards to the lending handler.
 func (s Server) GetBorrowerLending(
 	ctx context.Context,

@@ -34,35 +34,35 @@ type PublicNameView struct {
 	Status string
 }
 
-// PublicNameQueries authorizes and reads a borrower's public names.
-type PublicNameQueries struct {
-	reader PublicNameReader
-	access BorrowerAccess
-	now    func() time.Time
+// Queries authorizes and reads a borrower's publication resources.
+type Queries struct {
+	publicNames PublicNameReader
+	endpoints   EndpointReader
+	access      BorrowerAccess
+	now         func() time.Time
 }
 
-// NewPublicNameQueries wires the reader and the identity access policy.
-func NewPublicNameQueries(
-	reader PublicNameReader,
+// NewQueries wires the readers and the shared identity access policy.
+func NewQueries(
+	publicNames PublicNameReader,
+	endpoints EndpointReader,
 	access BorrowerAccess,
 	now func() time.Time,
-) *PublicNameQueries {
-	return &PublicNameQueries{reader: reader, access: access, now: now}
+) *Queries {
+	return &Queries{publicNames: publicNames, endpoints: endpoints, access: access, now: now}
 }
 
-// List returns only names in use or held for a borrower the caller can act as.
-func (q *PublicNameQueries) List(ctx context.Context, borrowerID string) ([]PublicNameView, error) {
-	caller, err := identity.PrincipalFromContext(ctx)
+// ListPublicNames returns only names in use or held for an authorized borrower.
+func (q *Queries) ListPublicNames(
+	ctx context.Context,
+	borrowerID string,
+) ([]PublicNameView, error) {
+	borrower, err := q.authorizeBorrower(ctx, borrowerID)
 	if err != nil {
 		return nil, err
 	}
 
-	borrower, err := q.access.ActingBorrower(ctx, caller.UserID, borrowerID, q.now())
-	if err != nil {
-		return nil, err
-	}
-
-	if q.reader == nil {
+	if q.publicNames == nil {
 		return nil, apperror.New(
 			apperror.KindUnavailable,
 			"api.not_implemented",
@@ -70,7 +70,7 @@ func (q *PublicNameQueries) List(ctx context.Context, borrowerID string) ([]Publ
 		)
 	}
 
-	names, err := q.reader.ListPublicNames(ctx, borrower)
+	names, err := q.publicNames.ListPublicNames(ctx, borrower)
 	if err != nil {
 		return nil, err
 	}
@@ -83,4 +83,20 @@ func (q *PublicNameQueries) List(ctx context.Context, borrowerID string) ([]Publ
 	}
 
 	return items, nil
+}
+
+func (q *Queries) authorizeBorrower(
+	ctx context.Context,
+	borrowerID string,
+) (identity.BorrowerReference, error) {
+	caller, err := identity.PrincipalFromContext(ctx)
+	if err != nil {
+		return identity.BorrowerReference{}, err
+	}
+
+	if borrowerID == "" {
+		return identity.BorrowerReference{}, apperror.NotFound("borrower.not_found")
+	}
+
+	return q.access.ActingBorrower(ctx, caller.UserID, borrowerID, q.now())
 }
