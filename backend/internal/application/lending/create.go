@@ -2,7 +2,6 @@ package lending
 
 import (
 	"context"
-	"errors"
 	"strings"
 
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
@@ -15,42 +14,39 @@ func (s *Service) Create(
 	caller identity.Principal,
 	command CreateCommand,
 ) (View, error) {
-	var result View
+	var (
+		result    View
+		reference identity.BorrowerReference
+	)
 
-	// 競合時は認可と借り手の確認からやり直す。identity への読み取りは
-	// 貸出のトランザクションより前に行い、同じ DB 接続の再取得を避ける。
-	for range maxSaveAttempts {
-		err := s.authorize(ctx, caller, "owner")
-		if err != nil {
-			return View{}, err
-		}
+	verifyBorrowerBeforeTransaction := func() error {
+		var err error
 
-		reference, err := s.verifyBorrower(ctx, command.Borrower)
-		if err != nil {
-			return View{}, toError(err)
-		}
+		reference, err = s.verifyBorrower(ctx, command.Borrower)
 
-		err = s.store.Transact(ctx, func(tx Transaction) error {
+		return err
+	}
+
+	err := s.transactPrepared(
+		ctx,
+		caller,
+		"owner",
+		verifyBorrowerBeforeTransaction,
+		func(tx Transaction) error {
 			var txErr error
 
 			result, txErr = s.createInTransaction(ctx, tx, command, reference)
 
 			return txErr
-		})
-		if errors.Is(err, domain.ErrVersionConflict) {
-			continue
-		}
-
-		if err != nil {
-			return View{}, toError(err)
-		}
-
-		s.record(ctx, caller, "lending.create", result.ID, "success", "")
-
-		return result, nil
+		},
+	)
+	if err != nil {
+		return View{}, err
 	}
 
-	return View{}, toError(domain.ErrVersionConflict)
+	s.record(ctx, caller, "lending.create", result.ID, "success", "")
+
+	return result, nil
 }
 
 func (s *Service) createInTransaction(
