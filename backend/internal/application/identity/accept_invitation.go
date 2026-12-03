@@ -53,35 +53,6 @@ func (s *ManagementService) AcceptInvitation(ctx context.Context, token string) 
 	)
 }
 
-func (s *ManagementService) issue(
-	ctx context.Context,
-	tx ManagementTransaction,
-	id domain.UserID,
-) (InvitationView, error) {
-	token, err := s.secrets.NewToken()
-	if err != nil {
-		return InvitationView{}, err
-	}
-
-	invitation, err := domain.NewInvitation(
-		domain.InvitationID(s.secrets.NewID()),
-		id,
-		"",
-		s.secrets.Digest(token),
-		s.clock.Now(),
-	)
-	if err != nil {
-		return InvitationView{}, err
-	}
-
-	err = tx.SaveInvitation(ctx, invitation)
-	if err != nil {
-		return InvitationView{}, err
-	}
-
-	return InvitationView{Token: token, ExpiresAt: invitation.ExpiresAt()}, nil
-}
-
 func (s *ManagementService) linkInvitedUser(
 	ctx context.Context,
 	tx ManagementTransaction,

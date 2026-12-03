@@ -80,7 +80,7 @@ func (s *ManagementService) CreateUser(
 				return err
 			}
 
-			invite, err = s.issue(ctx, tx, user.ID())
+			invite, err = s.issuePersonalInvitation(ctx, tx, user.ID())
 			view = managementUserView(user)
 
 			return err
@@ -113,7 +113,7 @@ func (s *ManagementService) InviteUser(
 				return err
 			}
 
-			invite, err = s.issue(ctx, tx, user.ID())
+			invite, err = s.issuePersonalInvitation(ctx, tx, user.ID())
 
 			return err
 		},
