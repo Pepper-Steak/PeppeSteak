@@ -57,26 +57,34 @@ func (s *Service) GetForBorrower(
 			return err
 		}
 
-		lendings, err := tx.List(ctx)
-		if err != nil {
-			return err
-		}
+		result, err = readBorrowerLending(ctx, tx, borrower)
 
-		for _, lending := range lendings {
-			if lending.Borrower() == borrower && lending.Status() != domain.Terminated {
-				result, err = readView(ctx, tx, lending)
-
-				return err
-			}
-		}
-
-		return domain.ErrNotFound
+		return err
 	})
 	if err != nil {
 		return View{}, toError(err)
 	}
 
 	return result, nil
+}
+
+func readBorrowerLending(
+	ctx context.Context,
+	tx Transaction,
+	borrower domain.Borrower,
+) (View, error) {
+	lendings, err := tx.List(ctx)
+	if err != nil {
+		return View{}, err
+	}
+
+	for _, lending := range lendings {
+		if lending.Borrower() == borrower && lending.Status() != domain.Terminated {
+			return readView(ctx, tx, lending)
+		}
+	}
+
+	return View{}, domain.ErrNotFound
 }
 
 // List は貸し手へ終了済みを含む全貸出を返す。
