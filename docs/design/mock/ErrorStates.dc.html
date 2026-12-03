@@ -37,7 +37,7 @@ renderVals() {
 const P = this.props;
 return {
 isForbidden: P.kind !== 'notfound', isNotFound: P.kind === 'notfound',
-contactText: ({ lender: '必要なら貸し手（owner@example.com）に相談してください。', orgAdmin: '必要なら組織の管理者に相談してください。', none: '相談できる窓口はありません。' })[P.contact || 'lender'],
+contactText: ({ lender: '必要なら貸し手（owner@example.com）に相談してください。', orgAdmin: '必要なら組織の管理者に相談してください。', none: '' })[P.contact || 'lender'],
 isBorrower: (P.audience || 'borrower') === 'borrower',
 backLabel: ({ home: 'ホームへ', vmList: 'VM の一覧へ', borrowers: '借り手の一覧へ' })[P.back || 'vmList'],
 backHref: ({ home: 'Main.dc.html', vmList: 'VmList.dc.html', borrowers: 'LenderBorrowers.dc.html' })[P.back || 'vmList'],

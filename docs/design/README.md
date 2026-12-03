@@ -2,7 +2,7 @@
 
 デザイン担当が claude.ai で作った「PeppeSteak 管理画面モック」と「PeppeSteak デザインシステム」の写し。
 
-- 写しの版: モックは版 1796261024。デザインシステムは、`system/tokens.json`・`system/tokens.css`・`system/README.md` が版 1795402225、部品の見本（`system/components/`）が版 1795140703。
+- 写しの版: モックは版 1796261322。デザインシステムは、`system/tokens.json`・`system/tokens.css`・`system/README.md` が版 1795402225、部品の見本（`system/components/`）が版 1795140703。
 - モックの正本は claude.ai 側。写しを直接直さず、正本を直してから写し直す（「更新のしかた」）。
 - **値（色・文字・余白）の正本はリポジトリの `frontend/src/presentation/ui/tokens/tokens.json`**、部品の実装は `frontend/src/presentation/ui/`。デザインシステムと `system/` の写しは見本として使い、値はここから写さない。モックの中の入力欄の枠線と、注意・停止の丸の色は、トークンより薄い。
 - 仕様とモックが食い違うときは、仕様（`screens.md`・`ui-guidelines.md`）を優先し、食い違いを Issue で知らせる。
