@@ -6,8 +6,12 @@ import { Text } from "../ui/Text/Text.tsx";
 import "./app.css";
 
 const text = {
+  back: {
+    borrowerList: "借り手の一覧へ",
+    home: "ホームへ",
+    vmList: "VM の一覧へ",
+  },
   forbidden: {
-    action: "ホームへ",
     body: "このページを見る権限がありません。",
     title: "このページは見られません",
   },
@@ -16,7 +20,6 @@ const text = {
     organizationAdmin: "必要なら組織の管理者に相談してください。",
   },
   notfound: {
-    action: "ホームへ",
     body: "削除されたか、URL が間違っている可能性があります。",
     title: "ページが見つかりません",
   },
@@ -36,12 +39,28 @@ const bodyText = (props: ErrorPagePresentationalProps): string => {
   return body;
 };
 
+interface BackLink {
+  readonly target: ErrorPageBackTarget;
+  readonly to: string;
+}
+
+/** 403 はホームへ、404 はコンテナが決めた戻り先へ戻す。 */
+const backLink = (props: ErrorPagePresentationalProps): BackLink => {
+  if (props.kind === "forbidden") {
+    return { target: "home", to: props.homeTo };
+  }
+  return props.back;
+};
+
 /**
  * 403 で案内する相談先。コンテナが Problem の `code` から決める。
  * `auth.owner_required` は貸し手、`organization.admin_required` は組織の管理者。
  * 貸し手自身が見る場合や、相談しても解決しない拒否（`request.cross_origin` など）は `none`。
  */
 export type ErrorPageForbiddenContact = "lender" | "organizationAdmin" | "none";
+
+/** 404 の戻り先の画面。ボタンには行き先の画面名を書く（ui-guidelines.md）。 */
+export type ErrorPageBackTarget = keyof typeof text.back;
 
 /**
  * screens.md の「エラー画面」の `kind`。戻り先はコンテナが決めて渡す。
@@ -55,7 +74,8 @@ export type ErrorPagePresentationalProps =
     }
   | {
       readonly kind: "notfound";
-      readonly homeTo: string;
+      /** 対象の一覧があればその一覧、なければホーム。 */
+      readonly back: BackLink;
       /** 持ち主の切り替えがある借り手の画面でだけ true にする。 */
       readonly ownerSwitchable: boolean;
     };
@@ -65,14 +85,15 @@ export type ErrorPagePresentationalProps =
  * 予期しない例外の受け皿（RouteErrorPresentational）とは別の画面。
  */
 export const ErrorPagePresentational = (props: ErrorPagePresentationalProps): ReactElement => {
-  const { action, title } = text[props.kind];
+  const { title } = text[props.kind];
+  const back = backLink(props);
   return (
     <main className="ps-standalone">
       <PageHeader title={title} />
       <Stack>
         <Text>{bodyText(props)}</Text>
-        <ButtonLink to={props.homeTo} variant="primary">
-          {action}
+        <ButtonLink to={back.to} variant="primary">
+          {text.back[back.target]}
         </ButtonLink>
       </Stack>
     </main>

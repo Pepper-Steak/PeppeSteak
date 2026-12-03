@@ -15,7 +15,9 @@ const renderInRouter = (view: ReactElement): void => {
 
 const mainText = (): string => screen.getByRole("main").textContent;
 
-describe("403・404 のエラー画面の表示", () => {
+const home = { target: "home", to: "/" } as const;
+
+describe("403 のエラー画面の表示", () => {
   it("kind: forbidden では見られないことを伝え、ホームへ戻す", () => {
     renderInRouter(<ErrorPagePresentational contact="lender" homeTo="/" kind="forbidden" />);
     expect(
@@ -44,23 +46,47 @@ describe("403・404 のエラー画面の表示", () => {
     expect(mainText()).not.toContain(organizationAdminContact);
     expect(screen.getByRole("link", { name: "ホームへ" }).getAttribute("href")).toBe("/lender");
   });
+});
 
+describe("404 のエラー画面の表示", () => {
   it("kind: notfound では見つからないことを伝え、ホームへ戻す", () => {
-    renderInRouter(<ErrorPagePresentational homeTo="/" kind="notfound" ownerSwitchable={true} />);
+    renderInRouter(<ErrorPagePresentational back={home} kind="notfound" ownerSwitchable={true} />);
     expect(screen.getByRole("heading", { level: 1, name: "ページが見つかりません" })).toBeDefined();
     expect(screen.getByRole("link", { name: "ホームへ" }).getAttribute("href")).toBe("/");
   });
 
   it("kind: notfound で持ち主を切り替えられるときだけ、持ち主の切り替えを案内する", () => {
-    renderInRouter(<ErrorPagePresentational homeTo="/" kind="notfound" ownerSwitchable={true} />);
+    renderInRouter(<ErrorPagePresentational back={home} kind="notfound" ownerSwitchable={true} />);
     expect(mainText()).toContain(ownerSwitch);
   });
 
   it("kind: notfound で持ち主を切り替えられないときは、持ち主の切り替えを案内しない", () => {
-    renderInRouter(
-      <ErrorPagePresentational homeTo="/lender" kind="notfound" ownerSwitchable={false} />,
-    );
+    renderInRouter(<ErrorPagePresentational back={home} kind="notfound" ownerSwitchable={false} />);
     expect(mainText()).toContain("URL が間違っている可能性があります");
     expect(mainText()).not.toContain(ownerSwitch);
+  });
+  it("kind: notfound で戻り先が VM の一覧のときは、VM の一覧へ戻す", () => {
+    renderInRouter(
+      <ErrorPagePresentational
+        back={{ target: "vmList", to: "/vms" }}
+        kind="notfound"
+        ownerSwitchable={true}
+      />,
+    );
+    expect(screen.getByRole("link", { name: "VM の一覧へ" }).getAttribute("href")).toBe("/vms");
+    expect(screen.queryByRole("link", { name: "ホームへ" })).toBeNull();
+  });
+
+  it("kind: notfound で戻り先が借り手の一覧のときは、借り手の一覧へ戻す", () => {
+    renderInRouter(
+      <ErrorPagePresentational
+        back={{ target: "borrowerList", to: "/lender/borrowers" }}
+        kind="notfound"
+        ownerSwitchable={false}
+      />,
+    );
+    expect(screen.getByRole("link", { name: "借り手の一覧へ" }).getAttribute("href")).toBe(
+      "/lender/borrowers",
+    );
   });
 });
