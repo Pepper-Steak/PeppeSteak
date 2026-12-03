@@ -19,7 +19,8 @@ it.describe("管理画面の枠", () => {
     await page.goto("/console/borrower/keys?tab=1#keys");
     await expect(page.getByRole("heading", { name: "ログインが必要です" })).toBeVisible();
     await page.getByRole("button", { name: "ログインし直す" }).click();
-    await expect(page.getByRole("heading", { name: "ログイン" })).toBeVisible();
+    await expect(page).toHaveURL(loginPath);
+    await expect(page.getByRole("heading", { name: "ログイン", exact: true })).toBeVisible();
     await login(page.request, "dev-alice", originOf(testInfo.project.use.baseURL));
     await page.reload();
     await expect(page).toHaveURL(borrowerKeys);
