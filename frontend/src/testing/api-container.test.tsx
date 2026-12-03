@@ -65,7 +65,7 @@ describe("コンテナの API 呼び出し", () => {
     }
   });
 
-  it("ログインへ戻る", async () => {
+  it("セッション切れの戻り先を渡す", async () => {
     const server = setupServer(
       mockApiJson("get", "/ssh-keys", unauthorized, {
         body: {
@@ -79,7 +79,7 @@ describe("コンテナの API 呼び出し", () => {
     server.listen({ onUnhandledFrame: "error" });
     try {
       const returnTo = "/example?x=1#top";
-      renderApiContainer(<ExampleContainer />, [{ element: <Login />, path: "/login" }], returnTo);
+      renderApiContainer(<ExampleContainer />, [{ element: <Login />, path: "/error" }], returnTo);
       expect(await screen.findByText(returnTo)).toBeDefined();
     } finally {
       server.close();
