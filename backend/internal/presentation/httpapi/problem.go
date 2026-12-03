@@ -175,13 +175,13 @@ func logHTTPError(
 		)
 	}
 
-	if result == outcome.Error() {
-		logger.LogAttrs(r.Context(), result.Level(), "http request failed", attributes...)
-
-		return
+	// Level で分ける。== outcome.Error() ではゼロ値（error として扱う）を取りこぼす。
+	message := "http request rejected"
+	if result.Level() == slog.LevelError {
+		message = "http request failed"
 	}
 
-	logger.LogAttrs(r.Context(), result.Level(), "http request rejected", attributes...)
+	logger.LogAttrs(r.Context(), result.Level(), message, attributes...)
 }
 
 // errorDetails describes an internal error for the log without exposing it to the client.

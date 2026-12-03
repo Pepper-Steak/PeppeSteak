@@ -231,23 +231,42 @@ func TestManagementAuditResultFollowsErrorKind(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
-		name   string
-		setup  func(store *identitytest.Store)
-		userID string
-		want   outcome.Result
-		reason string
+		name     string
+		setup    func(store *identitytest.Store)
+		callerID string
+		userID   string
+		want     outcome.Result
+		reason   string
 	}{
-		{"success", func(*identitytest.Store) {}, "owner", outcome.Success(), ""},
+		{"success", func(*identitytest.Store) {}, "owner", "owner", outcome.Success(), ""},
 		{
 			"not found is rejected",
 			func(*identitytest.Store) {},
+			"owner",
 			"missing",
 			outcome.Rejected(),
 			"user.not_found",
 		},
 		{
+			"non-owner is denied",
+			func(*identitytest.Store) {},
+			"borrower",
+			"owner",
+			outcome.Denied(),
+			"auth.owner_required",
+		},
+		{
+			"unauthenticated is denied",
+			func(*identitytest.Store) {},
+			"",
+			"owner",
+			outcome.Denied(),
+			"auth.unauthenticated",
+		},
+		{
 			"unexpected failure is error",
 			func(store *identitytest.Store) { store.Failure = errManagementCommit },
+			"owner",
 			"owner",
 			outcome.Error(),
 			"identity.failed",
@@ -265,13 +284,19 @@ func TestManagementAuditResultFollowsErrorKind(t *testing.T) {
 				t.Fatal(err)
 			}
 
+			borrower, err := domain.NewUser("borrower", "Borrower", domain.RoleBorrower)
+			if err != nil {
+				t.Fatal(err)
+			}
+
 			store.Users[owner.ID()] = owner
+			store.Users[borrower.ID()] = borrower
 			test.setup(store)
 
 			recorder := &managementAuditRecorder{}
 			deps := &identitytest.Dependencies{}
 			service := app.NewManagementService(store, deps, deps, recorder)
-			caller := app.Principal{UserID: "owner", Role: "owner"}
+			caller := app.Principal{UserID: test.callerID, Role: ""}
 
 			_, _ = service.InviteUser(t.Context(), caller, test.userID)
 
