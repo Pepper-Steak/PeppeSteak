@@ -80,14 +80,12 @@ func (s *Service) RegisterSSHKey(
 		return SSHKeyView{}, err
 	}
 
-	s.recordSSHKeyChange(
-		ctx,
-		caller,
-		"ssh_key/"+publicKey.Fingerprint(),
-		"ssh_key.register",
-		"success",
-		"",
-	)
+	RecordRequestDecision(ctx, s.audit, s.clock, caller, AuditDecision{
+		Action: "ssh_key.register",
+		Target: "ssh_key/" + publicKey.Fingerprint(),
+		Result: AuditResultSuccess,
+		Reason: "",
+	})
 
 	return SSHKeyView{
 		ID:          string(keyID),
@@ -110,14 +108,12 @@ func (s *Service) DeleteSSHKey(ctx context.Context, caller Principal, keyID stri
 		return removeErr
 	})
 	if err == nil {
-		s.recordSSHKeyChange(
-			ctx,
-			caller,
-			"ssh_key/"+removedKey.PublicKey().Fingerprint(),
-			"ssh_key.delete",
-			"success",
-			"",
-		)
+		RecordRequestDecision(ctx, s.audit, s.clock, caller, AuditDecision{
+			Action: "ssh_key.delete",
+			Target: "ssh_key/" + removedKey.PublicKey().Fingerprint(),
+			Result: AuditResultSuccess,
+			Reason: "",
+		})
 
 		return nil
 	}
@@ -126,42 +122,14 @@ func (s *Service) DeleteSSHKey(ctx context.Context, caller Principal, keyID stri
 		return err
 	}
 
-	s.recordSSHKeyChange(
-		ctx,
-		caller,
-		"ssh_key_id/"+keyID,
-		"ssh_key.delete",
-		"denied",
-		"ssh_key.not_found",
-	)
+	RecordRequestDecision(ctx, s.audit, s.clock, caller, AuditDecision{
+		Action: "ssh_key.delete",
+		Target: "ssh_key_id/" + keyID,
+		Result: "denied",
+		Reason: "ssh_key.not_found",
+	})
 
 	return err
-}
-
-func (s *Service) recordSSHKeyChange(
-	ctx context.Context,
-	caller Principal,
-	target string,
-	action, result, reason string,
-) {
-	if s.audit == nil {
-		return
-	}
-
-	metadata := AuditMetadataFromContext(ctx)
-	event := AuditEvent{
-		OccurredAt: s.clock.Now().UTC(),
-		RequestID:  metadata.RequestID,
-		ActorID:    caller.UserID,
-		SourceIP:   metadata.SourceIP,
-		Method:     metadata.Method,
-		Action:     action,
-		Target:     target,
-		Result:     result,
-		Reason:     reason,
-	}
-
-	s.audit.Record(ctx, &event)
 }
 
 func isSSHKeyNotFound(err error) bool {

@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"time"
 
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/lending"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/lending"
@@ -29,17 +28,7 @@ func (t *transaction) FindReceipt(
 		&receipt.Operation.TargetID, &receipt.Operation.Status, &createdAt,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
-		return app.Receipt{
-			Key: "",
-			Operation: app.OperationRecord{
-				ID:        "",
-				ActorID:   "",
-				Kind:      "",
-				TargetID:  "",
-				Status:    "",
-				CreatedAt: time.Time{},
-			},
-		}, false, nil
+		return receipt, false, nil
 	}
 
 	if err != nil {

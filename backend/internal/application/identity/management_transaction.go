@@ -122,13 +122,7 @@ func (s *ManagementService) recordManagement(
 	action, target string,
 	err error,
 ) {
-	if s.audit == nil {
-		return
-	}
-
-	metadata := AuditMetadataFromContext(ctx)
-
-	result, reason := "success", ""
+	result, reason := AuditResultSuccess, ""
 	if err != nil {
 		result = "error"
 		reason = "identity.failed"
@@ -139,16 +133,7 @@ func (s *ManagementService) recordManagement(
 		}
 	}
 
-	event := AuditEvent{
-		OccurredAt: s.clock.Now().UTC(),
-		RequestID:  metadata.RequestID,
-		ActorID:    caller.UserID,
-		SourceIP:   metadata.SourceIP,
-		Method:     metadata.Method,
-		Action:     action,
-		Target:     target,
-		Result:     result,
-		Reason:     reason,
-	}
-	s.audit.Record(ctx, &event)
+	RecordRequestDecision(ctx, s.audit, s.clock, caller, AuditDecision{
+		Action: action, Target: target, Result: result, Reason: reason,
+	})
 }

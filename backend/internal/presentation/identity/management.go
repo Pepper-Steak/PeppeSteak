@@ -20,17 +20,9 @@ func (h *Handler) AdminListUsers(
 	ctx context.Context,
 	_ openapi.AdminListUsersRequestObject,
 ) (openapi.AdminListUsersResponseObject, error) {
-	caller, err := app.PrincipalFromContext(ctx)
+	caller, err := h.managementCaller(ctx)
 	if err != nil {
 		return nil, err
-	}
-
-	if h.management == nil {
-		return nil, apperror.New(
-			apperror.KindUnavailable,
-			"identity.not_connected",
-			"identity management ports are not connected",
-		)
 	}
 
 	views, err := h.management.ListUsers(ctx, caller)
@@ -51,17 +43,9 @@ func (h *Handler) AdminCreateUserInvitation(
 	ctx context.Context,
 	request openapi.AdminCreateUserInvitationRequestObject,
 ) (openapi.AdminCreateUserInvitationResponseObject, error) {
-	caller, err := app.PrincipalFromContext(ctx)
+	caller, err := h.managementCaller(ctx)
 	if err != nil {
 		return nil, err
-	}
-
-	if h.management == nil {
-		return nil, apperror.New(
-			apperror.KindUnavailable,
-			"identity.not_connected",
-			"identity management ports are not connected",
-		)
 	}
 
 	if request.Body == nil {
@@ -84,17 +68,9 @@ func (h *Handler) AdminCreateUserInvitationForExistingUser(
 	ctx context.Context,
 	request openapi.AdminCreateUserInvitationForExistingUserRequestObject,
 ) (openapi.AdminCreateUserInvitationForExistingUserResponseObject, error) {
-	caller, err := app.PrincipalFromContext(ctx)
+	caller, err := h.managementCaller(ctx)
 	if err != nil {
 		return nil, err
-	}
-
-	if h.management == nil {
-		return nil, apperror.New(
-			apperror.KindUnavailable,
-			"identity.not_connected",
-			"identity management ports are not connected",
-		)
 	}
 
 	invitation, err := h.management.InviteUser(ctx, caller, request.UserId)
@@ -112,17 +88,9 @@ func (h *Handler) AdminUnlinkExternalIdentity(
 	ctx context.Context,
 	request openapi.AdminUnlinkExternalIdentityRequestObject,
 ) (openapi.AdminUnlinkExternalIdentityResponseObject, error) {
-	caller, err := app.PrincipalFromContext(ctx)
+	caller, err := h.managementCaller(ctx)
 	if err != nil {
 		return nil, err
-	}
-
-	if h.management == nil {
-		return nil, apperror.New(
-			apperror.KindUnavailable,
-			"identity.not_connected",
-			"identity management ports are not connected",
-		)
 	}
 
 	err = h.management.UnlinkExternalIdentity(
@@ -143,19 +111,16 @@ func (h *Handler) AcceptInvitation(
 	ctx context.Context,
 	request openapi.AcceptInvitationRequestObject,
 ) (openapi.AcceptInvitationResponseObject, error) {
-	if h.management == nil {
-		return nil, apperror.New(
-			apperror.KindUnavailable,
-			"identity.not_connected",
-			"identity management ports are not connected",
-		)
+	err := h.requireManagement()
+	if err != nil {
+		return nil, err
 	}
 
 	if request.Body == nil {
 		return nil, apperror.Invalid("body", "request.body_required", "body required")
 	}
 
-	err := h.management.AcceptInvitation(ctx, request.Body.Token)
+	err = h.management.AcceptInvitation(ctx, request.Body.Token)
 	if err != nil {
 		return nil, err
 	}
@@ -168,20 +133,38 @@ func (h *Handler) Logout(
 	ctx context.Context,
 	_ openapi.LogoutRequestObject,
 ) (openapi.LogoutResponseObject, error) {
+	err := h.requireManagement()
+	if err != nil {
+		return nil, err
+	}
+
+	err = h.management.Logout(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	return logoutResponse{}, nil
+}
+
+func (h *Handler) managementCaller(ctx context.Context) (app.Principal, error) {
+	caller, err := app.PrincipalFromContext(ctx)
+	if err != nil {
+		return app.Principal{}, err
+	}
+
+	return caller, h.requireManagement()
+}
+
+func (h *Handler) requireManagement() error {
 	if h.management == nil {
-		return nil, apperror.New(
+		return apperror.New(
 			apperror.KindUnavailable,
 			"identity.not_connected",
 			"identity management ports are not connected",
 		)
 	}
 
-	err := h.management.Logout(ctx)
-	if err != nil {
-		return nil, err
-	}
-
-	return logoutResponse{}, nil
+	return nil
 }
 
 func toUser(view app.UserView) openapi.User {

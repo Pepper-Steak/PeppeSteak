@@ -54,7 +54,12 @@ func (s *Service) RequestStateChange(
 	}
 
 	if created {
-		s.record(ctx, caller, string(action), lendingID, "success", "")
+		identity.RecordRequestDecision(ctx, s.audit, s.clock, caller, identity.AuditDecision{
+			Action: string(action),
+			Target: lendingID,
+			Result: identity.AuditResultSuccess,
+			Reason: "normal",
+		})
 	}
 
 	return result, nil
