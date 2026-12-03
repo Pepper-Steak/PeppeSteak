@@ -87,7 +87,7 @@ func (t *transaction) FindOperation(ctx context.Context, id string) (app.Operati
 	return operation, nil
 }
 
-func (t *transaction) HasPendingOperation(ctx context.Context, id domain.ID) (bool, error) {
+func (t *transaction) HasUnfinishedOperation(ctx context.Context, id domain.ID) (bool, error) {
 	var exists int
 
 	err := t.tx.QueryRowContext(ctx, `SELECT EXISTS (

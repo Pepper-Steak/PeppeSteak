@@ -66,7 +66,7 @@ func (s *Service) createInTransaction(
 	}
 
 	for _, existing := range lendings {
-		if existing.Borrower() == lending.Borrower() && existing.Status() != domain.Terminated {
+		if existing.IsOpenFor(lending.Borrower()) {
 			return View{}, domain.ErrDuplicate
 		}
 	}

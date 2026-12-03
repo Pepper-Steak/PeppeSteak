@@ -42,8 +42,10 @@ type CreateCommand struct {
 
 func resourcesData(resources domain.Resources) ResourcesData {
 	return ResourcesData{
-		CPUCores: resources.CPUCores(), MemoryMiB: resources.MemoryMiB(),
-		StorageGiB: resources.StorageGiB(), InstanceCount: resources.InstanceCount(),
+		CPUCores:        resources.CPUCores(),
+		MemoryMiB:       resources.MemoryMiB(),
+		StorageGiB:      resources.StorageGiB(),
+		InstanceCount:   resources.InstanceCount(),
 		PublicNameCount: resources.PublicNameCount(),
 	}
 }
@@ -54,13 +56,19 @@ func borrowerData(borrower domain.Borrower) BorrowerData {
 		kind = identity.BorrowerKindOrganization
 	}
 
-	return BorrowerData{Kind: kind, ID: borrower.ID()}
+	return BorrowerData{
+		Kind: kind,
+		ID:   borrower.ID(),
+	}
 }
 
 func lendingView(lending domain.Lending, usage domain.Resources) View {
 	return View{
-		ID: string(lending.ID()), Borrower: borrowerData(lending.Borrower()),
-		Status: lending.Status().String(), ExpiresAt: lending.ExpiresAt(),
-		Limits: resourcesData(lending.Limits()), Usage: resourcesData(usage),
+		ID:        string(lending.ID()),
+		Borrower:  borrowerData(lending.Borrower()),
+		Status:    lending.Status().String(),
+		ExpiresAt: lending.ExpiresAt(),
+		Limits:    resourcesData(lending.Limits()),
+		Usage:     resourcesData(usage),
 	}
 }

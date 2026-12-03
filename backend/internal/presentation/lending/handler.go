@@ -193,7 +193,7 @@ func (h *Handler) change(
 		return openapi.AcceptedJSONResponse{}, err
 	}
 
-	view, err := h.service.Change(ctx, caller, id, key, action)
+	view, err := h.service.RequestStateChange(ctx, caller, id, key, action)
 	if err != nil {
 		return openapi.AcceptedJSONResponse{}, err
 	}

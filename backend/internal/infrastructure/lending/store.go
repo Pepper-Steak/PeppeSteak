@@ -109,7 +109,7 @@ func (t *transaction) Find(ctx context.Context, id domain.ID) (domain.Lending, e
 func (t *transaction) Add(ctx context.Context, lending domain.Lending) error {
 	borrower := borrowerColumns(lending.Borrower())
 
-	exists, err := t.hasActiveBorrower(ctx, borrower.kind, borrower.id)
+	exists, err := t.borrowerHasOpenLending(ctx, borrower.kind, borrower.id)
 	if err != nil {
 		return err
 	}
@@ -210,7 +210,7 @@ func (t *transaction) mapAddConstraintError(
 	ctx context.Context,
 	kind, id string,
 ) error {
-	exists, err := t.hasActiveBorrower(ctx, kind, id)
+	exists, err := t.borrowerHasOpenLending(ctx, kind, id)
 	if err != nil {
 		return err
 	}
@@ -222,7 +222,7 @@ func (t *transaction) mapAddConstraintError(
 	return domain.ErrVersionConflict
 }
 
-func (t *transaction) hasActiveBorrower(
+func (t *transaction) borrowerHasOpenLending(
 	ctx context.Context,
 	kind, id string,
 ) (bool, error) {

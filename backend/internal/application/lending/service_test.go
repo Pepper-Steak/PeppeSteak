@@ -405,17 +405,17 @@ func TestAuthorizationEveryUseCase(t *testing.T) {
 					return err
 				},
 				func() error {
-					_, err := env.service.Change(t.Context(), test.caller, "missing", "test-key", app.Pause)
+					_, err := env.service.RequestStateChange(t.Context(), test.caller, "missing", "test-key", app.Pause)
 
 					return err
 				},
 				func() error {
-					_, err := env.service.Change(t.Context(), test.caller, "missing", "test-key", app.Resume)
+					_, err := env.service.RequestStateChange(t.Context(), test.caller, "missing", "test-key", app.Resume)
 
 					return err
 				},
 				func() error {
-					_, err := env.service.Change(t.Context(), test.caller, "missing", "test-key", app.Terminate)
+					_, err := env.service.RequestStateChange(t.Context(), test.caller, "missing", "test-key", app.Terminate)
 
 					return err
 				},
@@ -432,7 +432,13 @@ func TestOperationReplayAndConflict(t *testing.T) {
 	env := newFixture()
 	view := create(t, &env)
 
-	first, err := env.service.Change(t.Context(), env.owner, view.ID, "pause-key", app.Pause)
+	first, err := env.service.RequestStateChange(
+		t.Context(),
+		env.owner,
+		view.ID,
+		"pause-key",
+		app.Pause,
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -460,7 +466,13 @@ func TestOperationReplayAndConflict(t *testing.T) {
 	setStatus(t, &env, view.ID, domain.Terminated)
 	env.clock.Time = view.ExpiresAt.Add(time.Hour)
 
-	replayed, err := env.service.Change(t.Context(), env.owner, view.ID, "pause-key", app.Pause)
+	replayed, err := env.service.RequestStateChange(
+		t.Context(),
+		env.owner,
+		view.ID,
+		"pause-key",
+		app.Pause,
+	)
 	if err != nil || !reflect.DeepEqual(replayed, first) || len(env.store.Receipts) != 1 {
 		t.Fatalf("replay = %+v, %v", replayed, err)
 	}
@@ -469,12 +481,18 @@ func TestOperationReplayAndConflict(t *testing.T) {
 		id     string
 		action app.Action
 	}{{id: view.ID, action: app.Resume}, {id: "other", action: app.Pause}} {
-		_, err = env.service.Change(t.Context(), env.owner, test.id, "pause-key", test.action)
+		_, err = env.service.RequestStateChange(
+			t.Context(),
+			env.owner,
+			test.id,
+			"pause-key",
+			test.action,
+		)
 		assertCode(t, err, "request.idempotency_mismatch")
 	}
 
 	env.access.Profiles["owner"] = identity.MeView{ID: "owner", Role: "borrower"}
-	_, err = env.service.Change(t.Context(), env.owner, view.ID, "pause-key", app.Pause)
+	_, err = env.service.RequestStateChange(t.Context(), env.owner, view.ID, "pause-key", app.Pause)
 	assertCode(t, err, "auth.owner_required")
 }
 
@@ -506,7 +524,7 @@ func TestOperationStepsFollowKind(t *testing.T) {
 				setStatus(t, &env, view.ID, domain.Paused)
 			}
 
-			operation, err := env.service.Change(
+			operation, err := env.service.RequestStateChange(
 				t.Context(),
 				env.owner,
 				view.ID,
@@ -541,7 +559,7 @@ func TestOperationVisibleToBorrowerAndOwner(t *testing.T) {
 	env.command.Borrower = organization("lab")
 	shared := create(t, &env)
 
-	personalOperation, err := env.service.Change(
+	personalOperation, err := env.service.RequestStateChange(
 		t.Context(),
 		env.owner,
 		personal.ID,
@@ -552,7 +570,7 @@ func TestOperationVisibleToBorrowerAndOwner(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	sharedOperation, err := env.service.Change(
+	sharedOperation, err := env.service.RequestStateChange(
 		t.Context(),
 		env.owner,
 		shared.ID,
@@ -607,7 +625,7 @@ func TestOperationHiddenWhenUserIDMatchesOrganizationID(t *testing.T) {
 	env.command.Borrower = organization("alice")
 	shared := create(t, &env)
 
-	operation, err := env.service.Change(
+	operation, err := env.service.RequestStateChange(
 		t.Context(),
 		env.owner,
 		shared.ID,
@@ -683,7 +701,7 @@ func TestOperationStatesAndKeys(t *testing.T) {
 				env.clock.Time = view.ExpiresAt
 			}
 
-			operation, err := env.service.Change(
+			operation, err := env.service.RequestStateChange(
 				t.Context(),
 				env.owner,
 				view.ID,
@@ -711,7 +729,7 @@ func TestTransactionRollbackAndRetry(t *testing.T) {
 				view := create(t, &env)
 				env.store.FailAt, env.store.Failure, env.store.FailuresLeft = stage, failure, 3
 
-				_, err := env.service.Change(
+				_, err := env.service.RequestStateChange(
 					t.Context(),
 					env.owner,
 					view.ID,
@@ -761,7 +779,7 @@ func TestRetryRevalidates(t *testing.T) {
 			env.store.FailAt, env.store.Failure, env.store.FailuresLeft = "commit", domain.ErrVersionConflict, 1
 			env.store.OnFailure = func() { test.edit(&env, view.ID) }
 
-			operation, err := env.service.Change(
+			operation, err := env.service.RequestStateChange(
 				t.Context(),
 				env.owner,
 				view.ID,
@@ -818,7 +836,7 @@ func TestConcurrentCreateAndReplay(t *testing.T) {
 	operations := make(chan app.OperationView, count)
 	for range count {
 		group.Go(func() {
-			operation, changeErr := env.service.Change(
+			operation, changeErr := env.service.RequestStateChange(
 				t.Context(),
 				env.owner,
 				view.ID,
@@ -860,12 +878,18 @@ func TestKeyScopeAndConcurrentDifferentKeys(t *testing.T) {
 	env.command.Borrower = individual("bob")
 	second := create(t, &env)
 
-	_, err := env.service.Change(t.Context(), env.owner, first.ID, "same-key", app.Pause)
+	_, err := env.service.RequestStateChange(
+		t.Context(),
+		env.owner,
+		first.ID,
+		"same-key",
+		app.Pause,
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	_, err = env.service.Change(
+	_, err = env.service.RequestStateChange(
 		t.Context(),
 		identity.Principal{UserID: "owner2"},
 		second.ID,
@@ -885,7 +909,7 @@ func TestKeyScopeAndConcurrentDifferentKeys(t *testing.T) {
 	var group sync.WaitGroup
 	for index := range count {
 		group.Go(func() {
-			_, changeErr := env.service.Change(
+			_, changeErr := env.service.RequestStateChange(
 				t.Context(),
 				env.owner,
 				first.ID,
@@ -947,7 +971,13 @@ func TestMissingAndCanceled(t *testing.T) {
 	env := newFixture()
 	_, err := env.service.Get(t.Context(), env.owner, "missing")
 	assertCode(t, err, "lending.not_found")
-	_, err = env.service.Change(t.Context(), env.owner, "missing", "test-key", app.Terminate)
+	_, err = env.service.RequestStateChange(
+		t.Context(),
+		env.owner,
+		"missing",
+		"test-key",
+		app.Terminate,
+	)
 	assertCode(t, err, "lending.not_found")
 	_, err = env.service.GetForBorrower(t.Context(), identity.Principal{}, "alice")
 	assertCode(t, err, "auth.unauthenticated")

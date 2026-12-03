@@ -113,6 +113,11 @@ func (l Lending) ExpiresAt() time.Time { return l.expiresAt }
 // Limits は割当上限を返す。
 func (l Lending) Limits() Resources { return l.limits }
 
+// IsOpenFor は指定した借り手の未終了の貸出かを返す。一時停止中、終了処理中、期限切れも含む。
+func (l Lending) IsOpenFor(borrower Borrower) bool {
+	return l.borrower == borrower && l.status != Terminated
+}
+
 // Status は業務上の状態を返す。
 func (l Lending) Status() Status { return l.status }
 

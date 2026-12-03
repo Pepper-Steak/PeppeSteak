@@ -79,7 +79,7 @@ func readBorrowerLending(
 	}
 
 	for _, lending := range lendings {
-		if lending.Borrower() == borrower && lending.Status() != domain.Terminated {
+		if lending.IsOpenFor(borrower) {
 			return readView(ctx, tx, lending)
 		}
 	}
@@ -229,9 +229,15 @@ func (s *Service) record(
 
 	metadata := identity.AuditMetadataFromContext(ctx)
 	event := identity.AuditEvent{
-		OccurredAt: s.clock.Now().UTC(), RequestID: metadata.RequestID, ActorID: caller.UserID,
-		SourceIP: metadata.SourceIP, Method: metadata.Method,
-		Action: action, Target: target, Result: result, Reason: reason,
+		OccurredAt: s.clock.Now().UTC(),
+		RequestID:  metadata.RequestID,
+		ActorID:    caller.UserID,
+		SourceIP:   metadata.SourceIP,
+		Method:     metadata.Method,
+		Action:     action,
+		Target:     target,
+		Result:     result,
+		Reason:     reason,
 	}
 	s.audit.Record(ctx, &event)
 }
