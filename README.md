@@ -36,18 +36,19 @@ PRD とアーキテクチャ全体から読む。決定は ADR、未決事項は
 
 ## 開発の入口
 
-Node.js 26、pnpm 12.23.0、Go 1.27.4 以上の 1.27 系、golangci-lint 2.15.0、GNU Make を用意する。導入とバージョン確認は [セットアップ](docs/setup.md)を参照する。
+mise と GNU Make を用意し、`mise install` で Node.js、pnpm、Go、golangci-lint を揃える。導入とバージョン確認は [セットアップ](docs/setup.md)を参照する。
 
 ```sh
-pnpm install --frozen-lockfile
-pnpm run check
+mise install
+mise exec -- pnpm install --frozen-lockfile
+mise exec -- pnpm run check
 ```
 
 ルートは共通設定と全体コマンド、frontend / e2e は実行環境固有の設定、backend は Go の設定を担当する。
 pnpm の lockfile はルートに集約する。Biome は nursery を含む全ルールを error、Go は全リンターを有効にし、違反は原則コードを直して解消する。
 コード全体で DDD を使い、依存方向を自動検査する。詳細は [DDD 方針](docs/architecture/ddd.md)と [開発ツール](docs/tooling.md)を参照する。
 
-Backend・Frontend の起動と開発ログインは [セットアップ](docs/setup.md#開発サーバーとログイン)を参照する。実装済み API の E2E は `pnpm run test:e2e` で別途実行できる（[対象と手順](e2e/README.md)）。
+Backend・Frontend の起動と開発ログインは [セットアップ](docs/setup.md#開発サーバーとログイン)を参照する。実装済み API の E2E は `mise exec -- pnpm run test:e2e` で別途実行できる（[対象と手順](e2e/README.md)）。
 
 ## 資料の扱い
 
