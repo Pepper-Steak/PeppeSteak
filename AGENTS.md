@@ -8,7 +8,6 @@
 AI が資料を参照するときは、このファイルの指針を確認した後、`docs/catalog.json` から関連する事実・ADRのパスを探し、リンク先を正本として読む。未決事項の本文や状態はカタログから推測せず、GitHub Issue を `gh issue view <番号>` などで確認する。カタログは参照先だけを持つ生成物であり、本文や状態の正本ではない。
 既存の F-xx / D-xx は移行前の参照を保つため維持する。新しい事実は対象ファイル内の見出し、新しい決定は `YYYY-MM-DD-<slug>.md`、課題は GitHub Issue 番号で参照し、連番 ID を新しく割り当てない。
 既存の Q-xx は移行先 Issue のタイトルと索引に旧 ID として残し、文書や API からは GitHub Issue 番号（`#123`）で参照する。決定が変わる場合は新しい ADR を追加し、旧 ADR の状態を「置換済み」にして新しい ADR へリンクする。
-`hoge.md` は不採用になった選定メモ、`self hosted IaaS.md` は過去の構想。現在の要件の根拠にしない。
 既存の未コミット変更を保持し、製品機能や実機構成の未決事項を実装済みと記載しない。
 
 ## コード全体で DDD を徹底する
@@ -37,11 +36,11 @@ Backend・Frontend・Worker・テストに同じ用語を使う。
 
 1. `docs/architecture/screens.md`（画面ごとの状態と API。仕様の正本）
 2. `docs/architecture/ui-guidelines.md`（見た目と振る舞いの決まり）
-3. `docs/design/README.md`（モックとデザインシステムの読み方、画面とファイルの対応）
+3. `docs/design/README.md`（モックとデザインシステムの読み方）
 4. `docs/architecture/frontend.md` の「実装の方針」と `docs/adr/2026-11-20-frontend-react-vite.md`
 
 - 画面はコンテナ・プレゼンテーションパターンで分ける（`docs/architecture/frontend.md` の「コンテナとプレゼンテーショナル部品」）。コンテナ（`<画面>Container.tsx`）が取得・ユースケース・ルーティングを扱い、プレゼンテーショナル部品（`<画面>Presentational.tsx`）は props だけから描く。状態ごとのテストはプレゼンテーショナル部品に props を渡して行う。
-- 画面は `frontend/src/presentation/ui/` の共通部品で組む。使い方は `frontend/src/presentation/ui/README.md`、見本は開発サーバーの `/console/_ui`。
+- 画面は `frontend/src/presentation/ui/` の共通部品で組む。決まりは `frontend/src/presentation/ui/README.md`、見本は開発サーバーの `/console/_ui`。
 - 色・文字・余白は役割のトークン（`var(--accent)` など）で書く。値の正本は `frontend/src/presentation/ui/tokens/tokens.json` で、`docs/design/system/` の値は写さない。インラインの `style` と値の直書きはしない（`pnpm run lint:design`）。
 - 部品が足りないときは、画面の中で作らず `presentation/ui/` に足すか、Issue でデザイン担当に知らせる。
 - `screens.md` の `設定名: 値` は、画面がとりうる状態の一覧。状態ごとに表示を作り、テストで確かめる。
@@ -50,11 +49,8 @@ Backend・Frontend・Worker・テストに同じ用語を使う。
 
 ## 開発ツール
 
-ルート `package.json` は共通ツールと全体コマンド。
-`frontend/package.json` はブラウザ側、`e2e/package.json` は受入検証側、`.github/scripts/package.json` は GitHub Actions から読み込むスクリプトの依存とコマンド。
 pnpm workspace の依存解決と lockfile はルートに一本化する。
 Biome はルートの共通設定を子設定で継承し、各子設定は実行環境の違いだけを扱う。
-Go の lint/build/test/format は `backend/makefile` と `backend/golangci.yml` が担当する。
 
 Biome の nursery を含む全ルールを error、golangci-lint は全リンターを有効にする。
 違反はルールの無効化やインライン抑制ではなく、コードを直して解消する。

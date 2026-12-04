@@ -48,35 +48,16 @@ UI は React と Vite で作る（[ADR](../adr/2026-11-20-frontend-react-vite.md
   - `X-Robots-Tag: noindex, nofollow`: 検索エンジンに載せない。
   - `Strict-Transport-Security` は Backend では付けない。HTTPS を終端する Caddy で付けるか、`max-age` と `includeSubDomains` の扱いは #138 で決める（Caddy は既定では付けない）。
 - 開発の手順: `backend/` で `go run ./cmd/PeppeSteak -dev-auth -allowed-origin http://127.0.0.1:5173` を起動し、`pnpm -F frontend dev` を起動して `http://127.0.0.1:5173/console/` を開き、開発者ツールのコンソールで `await fetch("/dev/login/dev-alice", { method: "POST" })` を実行してログインする。Backend の `/dev/` は IP ホストの直接の要求だけを受けるため、`localhost` ではなく `127.0.0.1` を使う。
-- 主な依存。版は導入時に公式の最新安定版を確かめて固定する。導入済みの版は `frontend/package.json` を正とする。
-  - React、React DOM、React Router（library mode）
-  - TanStack Query（取得と polling、再取得）
-  - openapi-fetch（`schema.gen.ts` の型を使う HTTP クライアント）
-  - アイコン: lucide-react（線の太さ 1.8）
-  - 開発・テスト: Vitest、Testing Library、happy-dom、MSW
-  - TanStack Query と openapi-fetch は本番の依存、MSW はテストの依存にする。
 - フォームのライブラリ、CSS フレームワーク（Tailwind など）、UI 部品集（MUI など）は入れない。部品はデザインシステムから作る。
 
 ### 層とコンテキスト
-
-domain・application・infrastructure・presentation の4層を、identity・lending・compute・publication の4コンテキストに分ける。
-
-| コンテキスト | 主な画面 |
-| --- | --- |
-| `identity` | ログイン、招待の受け入れ、接続の鍵、組織、持ち主の切り替え |
-| `lending` | 借り手のホームの上限と期限、貸し手の借り手・登録・貸出の終了 |
-| `compute` | VM の一覧・作成・詳細、提供ホスト、テンプレート |
-| `publication` | Web で公開 |
 
 - 借り手の操作履歴と貸し手の処理履歴・要対応は、持ち主や貸出で操作を探す画面として `presentation/lending/` に置く。Operation は処理を担当する各コンテキストの application が永続化する記録とし、画面は公開された application の照会・再試行の契約を使う（[Operation の ADR](../adr/2026-11-20-operation-contract.md)）。
 - `domain`: 画面の状態と値の意味。例: 期限の段階（通常・7 日以内・1 日以内）、公開名の形式、状態の丸の種類。相対時間の表記は見た目の決まりなので、共通部品の `DateTime` が持つ。時刻は引数で受け取り、`Date.now()` を直接呼ばない。
 - `application`: ユースケースと port。例: 「VM を作成する」「公開を解除して元に戻す」。`Idempotency-Key` の生成と時刻は port で受け取る。
 - `infrastructure`: openapi-fetch での呼び出し、通信 DTO と application の DTO の変換、`crypto.randomUUID`・時計・クリップボードの adapter。
 - `presentation`: 画面、部品、TanStack Query のフック、ルーティング。application のユースケースと DTO だけを使う。
-- デザインシステムの部品は `presentation/ui/` に置く。業務の意味を持たない見た目の部品だけを置き、業務ルールを入れない。`presentation/ui/` からほかのフォルダーを読み込むと、dependency-cruiser の `ui-stays-generic` で落ちる。
-- `presentation/app/` は起動とルーティング、`presentation/catalog/` は開発サーバーだけで出す部品の一覧（`/console/_ui`）。
-- `main.ts` は adapter を組み立てて注入し、React を起動するだけにする。
-- コンテキストに共通する API の結果型・再試行方針と Operation の照会は `application/api/`・`application/operation/` に置く。画面共通のエラー処理とクエリは `presentation/api/`・`presentation/query/` に置く。`src/testing/` はテスト専用の組み立てで、実際の adapter を注入して層をまたぐ動作を確かめる。
+- デザインシステムの部品は `presentation/ui/` に置く。業務の意味を持たない見た目の部品だけを置き、業務ルールを入れない。
 
 ### コンテナとプレゼンテーショナル部品
 
@@ -93,27 +74,16 @@ presentation/<コンテキスト>/<画面>/
   <画面>-container.test.tsx         # コンテナのテスト（MSW）
 ```
 
-| 役割 | 担当すること | しないこと |
-| --- | --- | --- |
-| コンテナ | フックでの取得と polling、application のユースケースの呼び出し、URL の引数と画面の移動、持ち主の選択、エラーの `code` から表示の状態への変換、application の DTO から表示の props への変換、プレゼンテーショナル部品を1つ描く | マークアップ（`presentation/ui/` の部品を並べること）、CSS、文言の組み立て |
-| プレゼンテーショナル部品 | props から `presentation/ui/` の部品で描く。操作は `onSubmit`・`onRetry` などのコールバックで返す。開閉・入力途中の値など、その部品の中で閉じる状態だけを持つ | 取得、ユースケース、Router（`react-router`）、TanStack Query、コンテナとフックの読み込み |
 - プレゼンテーショナル部品の props は、画面の状態を判別できる union にする（例: `{ state: "loading" } | { state: "empty" } | { state: "failed"; onRetry } | { state: "ready"; keys }`）。[画面ごとの仕様](screens.md) の `設定名: 値` と1対1にそろえ、ありえない組み合わせを型で作れないようにする。
 - 期限の段階のような業務の意味は domain の値で受け取り、プレゼンテーショナル部品で計算しない。時刻は props で受け取り、`Date.now()` を呼ばない。
 - 画面の移動は `ButtonLink`・`PageHeader` の `back` などの共通部品で行う。移動先の組み立てや、操作の後の移動はコンテナが行う。
-- プレゼンテーショナル部品の制約は dependency-cruiser の `presentational-uses-props-only` で検査する（`*Presentational.tsx` から application、`react-router`、`@tanstack/react-query`、`openapi-fetch`、コンテナ、`use*.ts` を読み込むと落ちる）。
 - コンテナは薄く保つ。条件分岐が増えたら、変換を同じフォルダーの純粋な関数（`to<画面>Props.ts` など）に出し、Vitest で確かめる。
 
 ### 見た目
 
-部品とトークンの使い方は [`frontend/src/presentation/ui/README.md`](../../frontend/src/presentation/ui/README.md) にまとめた。要点は次のとおり。
+部品とトークンの決まりは [`frontend/src/presentation/ui/README.md`](../../frontend/src/presentation/ui/README.md) にまとめた。
 
-- 値の正本は `frontend/src/presentation/ui/tokens/tokens.json`。`pnpm run generate:tokens` で CSS の変数（`tokens.gen.css`）と TypeScript の名前（`tokens.gen.ts`）を作る。デザインシステム（claude.ai）は見本で、値を変えるときはリポジトリを先に直し、デザインシステムを合わせる。
-- 色は「基本の色 → 役割 → 部品の中の変数」の3段。画面と部品は役割の名前（`--ink`、`--accent` など）だけを使う。色を変えるときは `tokens.json` だけを直す。テーマは `[data-theme]` で切り替えられる形にしてある（今は light だけ）。
-- 文字と地のコントラストは `tokens.json` の組ごとに生成のときに計算し、足りなければ失敗する。
-- 部品は `presentation/ui/<部品>/` の React の部品（AppShell・NavRail、PageHeader、Section・Card・CardRow、Stack・Row、Heading・Text、Button・ButtonLink、StatusPill、Stepper、UsageBar、DateTime、Field・TextInput・Textarea・Select、ChoiceGroup、Switch、Notice、ConfirmPanel、InfoTip・Term、DataTable、ListState、Icon）。
-- CSS は `ps-` で始まるクラスを CSS のカスケードレイヤー（`tokens, base, ui, screens`）に書き、部品のファイルから読み込む。画面の配置は `@layer screens` に書く。CSS Modules は、Biome と TypeScript の厳しい設定（`useLiteralKeys` と `noPropertyAccessFromIndexSignature` など）と両立しないため使わない。
-- 値の直書き（色コード、`@media` 以外の px）、基本の色の直接参照、画面での `style` 属性は `pnpm run lint:design` で落ちる。
-- アイコンは Lucide（線の太さ 1.8、18px・文中は 16px）。意味の対応は [UI の決まり](ui-guidelines.md#アイコン)。
+- デザインシステム（claude.ai）は見本で、値を変えるときはリポジトリを先に直し、デザインシステムを合わせる。
 - 文字は IBM Plex Sans JP と IBM Plex Mono を指定しているが、まだ読み込んでいない（入っていない環境では system-ui）。Backend に埋め込むため、外部の配信ではなく自前で置く方法を土台の作業で決める。
 
 ### 通信と状態
@@ -124,40 +94,14 @@ presentation/<コンテキスト>/<画面>/
 - 持ち主（個人・組織）は URL ではなく画面の状態として持ち、選んだものをブラウザに覚える。API の対象の判定は Backend が行う。
 - 「元に戻す」は、直前の操作が成功したことを確認してから 10 秒のあいだ出す（停止 → 起動、公開の解除 → 保留中の名前で登録し直す、期限の保存 → 元の期限で保存）。非同期の操作は、`getOperation` で `succeeded` を確認した時点から数える。逆の操作が競合などで失敗した場合は、最新の状態を取り直して理由を示す。
 
-画面のコンテナが使うフックは `useSshKeys` を見本にする。`useApiUseCases()` でユースケースを受け取り、`queryFn` で取得結果を `unwrapApiResult` に渡す。API の型とクライアントは infrastructure に置く。
-`ownerQueryKey(context, owner, resource)` を一覧に、`itemQueryKey(context, owner, resource, id)` を詳細に使う。持ち主の種別と ID が一致する範囲だけを再取得する。ログアウト、セッション切れ、別の利用者を検出したときは、旧セッションのキャッシュを消す。
-取得は通信エラーや 501 以外の 5xx を最大2回再試行する。401・403・404 と 501 は再試行しない。再接続時には古いデータを取り直す。更新は自動再試行しない。
-対象画面から `ApiErrorRedirect` に失敗を渡すと、401・403・404 は、それぞれ `session`・`forbidden`・`notfound` の状態で `/error` に移る。401 のときは元の URL を Router の state で渡す。「ログインし直す」で同じタブの sessionStorage に保存し、ログイン後に `/console/` または `/console/login` を開くと、利用者の役割に合う画面へ戻る。Google・GitHub のログイン方法を選ぶ画面は F7（#70）で接続する。フォームの入力エラーは `fieldErrorMessages` で該当欄に表示する。
-
-非同期の操作では送信前に依頼を組み立てる。同じ内容を再送するときは同じ送信関数を保持し、入力を変えたら新しい依頼を作る。202 の応答を受けたら `useOperationPolling` に間隔、打ち切り時間、再取得する一覧のキーを渡す。完了・失敗・入力待ち・中止で一覧を取り直す。照会でも通信エラーや 501 以外の 5xx は、打ち切り時間内に連続で最大2回再試行する。照会が成功したら再試行回数を戻す。期限までに開始した照会で終了状態を取得できたら一覧を取り直す。照会に失敗した場合や時間切れでは、最後に取得できた状態を表示できる。画面を離れた場合は待機と通信を止め、一覧の再取得を開始しない。同じ画面で同じ Operation の監視を始め直すと、先の監視を止める。
+画面のコンテナが使うフックは `useSshKeys` を見本にする。
 
 ### テスト
 
 - `domain` と `application` は Vitest で、時刻と port を差し替えて確かめる。
 - 画面は Testing Library で、[画面ごとの仕様](screens.md) の状態（`設定名: 値`）ごとに、プレゼンテーショナル部品へ props を渡して表示を確かめる。これを受け入れ確認の項目にする。
 - コンテナは MSW で、API の応答（成功・`code` ごとの失敗・202 と polling）から正しい状態の表示になることと、操作が正しいユースケースを呼ぶことを確かめる。状態の網羅はプレゼンテーショナル部品のテストで行い、コンテナでは繰り返さない。
-- コンテナのテストは `src/testing/api-container.test.tsx` を見本にする。ケースごとに `setupServer` を開始して `finally` で閉じ、`mockApiJson` にメソッド、OpenAPI のパス、ステータス、本文を渡す。契約に `default` がある操作では、個別に定義されていない 4xx・5xx の Problem も指定できる。通信エラーは `mockApiNetworkError` を使う。`renderApiContainer` がメモリ Router と再試行なしの QueryClient を作る。開発サーバーでは MSW を起動せず、Vite のプロキシを通して Backend に接続する。
-- 利用の流れは既存の Playwright の E2E で確かめる。最初は SSH 鍵の登録から削除まで（Backend 実装済み）。
-- テストは `describe` の中に書き、`beforeEach` などの共通の前後処理を使わない（`useTopLevelDescribe`・`noTestHooks`）。描画の後片付けは、Vitest の `globals` があるときに Testing Library が自分で登録する。偽の時計は、使うテストの中で `fakeTimersDuringTest()`（`presentation/ui/testing/`）を呼ぶ。
-- `describe` の題名は日本語の文で書く。部品名の文字列は `useDescribeFunctionTitle` が関数を渡すよう求め、関数を渡すと `useValidTestTitle` が誤りとし、英字の大文字で始めると `useLowercaseTestTitle` が誤りとする。
-- モックの呼び出しは `toHaveBeenCalledExactlyOnceWith(…)` などで、回数と引数を一緒に確かめる（`useCalledWith`）。
-
-### 進め方
-
-画面・Backend・実機を最後にまとめて接続しない（[チーム開発の進め方](../development-plan.md)）。次の順に、1本ずつ通す。
-
-1. 土台: React・Vite・ルーティング・lint・型検査・依存方向の検査・ビルドと埋め込み（済）
-2. デザインシステムの取り込みと部品（済: `presentation/ui/`）
-3. API の土台（クライアント、エラー、`Idempotency-Key`、polling、MSW）
-4. 枠（メニュー、見出し、持ち主の切り替え、エラー画面）。借り手は `/console/borrower`、貸し手は `/console/lender` を入口にする。個別の画面は準備中の表示から順に置き換える。
-5. 接続の鍵（Backend 実装済み。最初の縦の1本）
-6. 借り手のホーム・VM・操作履歴
-7. Web で公開
-8. 貸し手の画面
-9. ログイン・招待の受け入れ
-10. 組織（Backend の対応状況に合わせて接続）
-
-API の契約が無い機能（最後の SSH 接続、招待リンクの一覧と取り消し）は、契約ができるまで画面に出さない。
+- コンテナのテストは `src/testing/api-container.test.tsx` を見本にする。
 
 ## SSH 鍵と接続案内
 
