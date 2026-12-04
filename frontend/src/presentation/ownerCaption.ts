@@ -9,4 +9,3 @@ export const ownerCaption = ({
   }
   return `${displayName}（組織）`;
 };
-
