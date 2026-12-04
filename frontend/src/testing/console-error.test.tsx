@@ -2,7 +2,7 @@
 import { fireEvent, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { resumeConsole, safeConsoleReturn } from "../presentation/app/consoleReturn.ts";
-import { listenConsole, mockMe } from "./consoleFixtures.ts";
+import { listenConsole, mockMe, mockSshKeys } from "./consoleFixtures.ts";
 import { mockApiJson } from "./mockApi.ts";
 import { renderConsole } from "./renderApiContainer.tsx";
 
@@ -83,9 +83,9 @@ describe("ログイン後の復帰", () => {
       const first = renderConsole(`/console${returnTo}`);
       fireEvent.click(await screen.findByRole("button", { name: "ログインし直す" }));
       first.unmount();
-      server.use(mockMe());
+      server.use(mockMe(), mockSshKeys());
       renderConsole();
-      expect(await screen.findByRole("heading", { name: "接続の鍵" })).toBeDefined();
+      expect((await screen.findByRole("heading", { level: 1 })).textContent).toContain("接続の鍵");
     } finally {
       sessionStorage.clear();
       server.close();

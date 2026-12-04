@@ -2,7 +2,14 @@
 import { fireEvent, screen } from "@testing-library/react";
 import { HttpResponse, http } from "msw/http";
 import { describe, expect, it } from "vitest";
-import { listenConsole, mockMe, ok, organization, personal } from "./consoleFixtures.ts";
+import {
+  listenConsole,
+  mockMe,
+  mockSshKeys,
+  ok,
+  organization,
+  personal,
+} from "./consoleFixtures.ts";
 import { mockApiJson, mockApiOrigin } from "./mockApi.ts";
 import { renderConsole } from "./renderApiContainer.tsx";
 
@@ -11,10 +18,10 @@ const unauthorizedStatus = 401;
 
 describe("管理画面の役割別メニュー", () => {
   it("借り手は個人だけの場合も画面を移動できる", async () => {
-    const server = listenConsole(mockMe());
+    const server = listenConsole(mockMe(), mockSshKeys());
     try {
       renderConsole("/console/borrower/keys");
-      expect(await screen.findByRole("heading", { name: "接続の鍵" })).toBeDefined();
+      expect((await screen.findByRole("heading", { level: 1 })).textContent).toContain("接続の鍵");
       expect(screen.getByRole("navigation", { name: "借り手のメニュー" })).toBeDefined();
       expect(screen.getByText("持ち主: 個人（Alice）")).toBeDefined();
       expect(screen.queryByRole("combobox")).toBeNull();
@@ -68,6 +75,7 @@ describe("ログアウト", () => {
     });
     const server = listenConsole(
       mockMe(),
+      mockSshKeys(),
       http.post(`${mockApiOrigin}/api/v1/auth/logout`, () => {
         isSignedOut = true;
         server.use(unauthorized);

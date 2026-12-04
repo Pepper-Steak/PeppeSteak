@@ -5,16 +5,10 @@ import {
   selectOwner,
 } from "../../application/identity/ownerSelection.ts";
 import type { CurrentUser } from "../../application/identity/session.ts";
+import { ownerCaption } from "../ownerCaption.ts";
 import type { NavOwnerSwitch } from "../ui/AppShell/NavRail.tsx";
 import { useApiUseCases } from "./apiUseCasesContext.ts";
 import type { ConsoleScope } from "./consoleScope.ts";
-
-const ownerCaption = ({ kind, displayName }: BorrowerOwner): string => {
-  if (kind === "user") {
-    return `個人（${displayName}）`;
-  }
-  return `${displayName}（組織）`;
-};
 
 interface OwnerSelection {
   readonly scope: ConsoleScope;
@@ -74,3 +68,4 @@ export const useOwnerSelection = (user: CurrentUser): OwnerSelection => {
     },
   };
 };
+

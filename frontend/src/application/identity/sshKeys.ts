@@ -18,6 +18,15 @@ export interface SshKeyPort {
   readonly remove: (id: string) => Promise<ApiResult<undefined>>;
 }
 
+/** Browser file handle shape kept independent from the DOM File type. */
+export interface SshPublicKeyFile {
+  readonly name: string;
+}
+
+export interface SshKeyFileReaderPort {
+  readonly read: (file: SshPublicKeyFile) => Promise<string>;
+}
+
 export const createSshKeyUseCases = (port: SshKeyPort): SshKeyPort => ({
   list: (): Promise<ApiResult<readonly SshKey[]>> => port.list(),
   register: (input: RegisterSshKey): Promise<ApiResult<SshKey>> => port.register(input),

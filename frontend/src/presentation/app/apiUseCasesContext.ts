@@ -4,7 +4,7 @@ import type {
   OwnerPreference,
   SessionApi,
 } from "../../application/identity/session.ts";
-import type { SshKeyPort } from "../../application/identity/sshKeys.ts";
+import type { SshKeyFileReaderPort, SshKeyPort } from "../../application/identity/sshKeys.ts";
 import type { ConsoleReads } from "../../application/lending/consoleReads.ts";
 import type { SubmitOperation } from "../../application/operation/operation.ts";
 import type { PollOperation } from "../../application/operation/pollOperation.ts";
@@ -14,6 +14,7 @@ export interface ApiUseCases {
   readonly loginReturn: LoginReturn;
   readonly ownerPreference: OwnerPreference;
   readonly session: SessionApi;
+  readonly sshKeyFileReader: SshKeyFileReaderPort;
   readonly sshKeys: SshKeyPort;
   readonly prepareInstanceStart: (instanceId: string) => SubmitOperation;
   readonly pollOperation: PollOperation;

@@ -7,7 +7,7 @@ import { ownerChoices } from "../domain/identity/owner.ts";
 import type { components } from "../infrastructure/api/schema.gen.ts";
 import { browserOwnerPreference } from "../infrastructure/identity/consolePreferences.ts";
 import { ownerQueryKey } from "../presentation/query/queryKeys.ts";
-import { listenConsole, mockMe, organization, personal } from "./consoleFixtures.ts";
+import { listenConsole, mockMe, mockSshKeys, organization, personal } from "./consoleFixtures.ts";
 import { mockApiOrigin } from "./mockApi.ts";
 import { renderConsole } from "./renderApiContainer.tsx";
 
@@ -99,6 +99,21 @@ describe("持ち主と API の対象", () => {
       expect(await screen.findByText("一時停止中")).toBeDefined();
       expect(ids).toStrictEqual([organization.id]);
       expect(screen.getByText("持ち主: Lab（組織）")).toBeDefined();
+    } finally {
+      closeOwnerTest(server);
+    }
+  });
+
+  it("組織を選んでいても接続の鍵では個人の持ち主を表示する", async () => {
+    const server = listenConsole(mockMe("borrower", [personal, organization]), mockSshKeys());
+    try {
+      renderConsole("/console/borrower/keys");
+      await screen.findByRole("heading", { level: 1 });
+      fireEvent.change(screen.getByRole("combobox"), {
+        target: { value: ownerKey(organization) },
+      });
+      expect(screen.getByText("持ち主: 個人（Alice）")).toBeDefined();
+      expect(screen.queryByText("持ち主: Lab（組織）")).toBeNull();
     } finally {
       closeOwnerTest(server);
     }
