@@ -1,0 +1,74 @@
+name: E2E
+
+# pnpm run test:e2e を実行する。画面を埋め込んだ Backend を起動し、公開 API と画面を操作する。
+on:
+  pull_request:
+    # E2E がビルド・実行するファイルの変更でだけ走らせる。
+    # Backend は生成済みのコードで動き、api/openapi.yaml を読まないため含めない。
+    paths: &paths
+      - frontend/**
+      - backend/**
+      - e2e/**
+      - package.json
+      - pnpm-lock.yaml
+      - pnpm-workspace.yaml
+      - tsconfig.base.json
+      - .node-version
+      - .github/workflows/e2e.yml
+      # ビルドにも E2E にも使わない Markdown、単体テスト、lint の設定。
+      - "!**/*.md"
+      - "!backend/**/*_test.go"
+      - "!frontend/**/*.test.ts"
+      - "!frontend/**/*.test.tsx"
+      - "!**/biome.jsonc"
+      - "!backend/golangci.yml"
+  push:
+    branches: [main]
+    paths: *paths
+
+permissions:
+  contents: read
+
+# プルリクは最新の push だけを検査する。main は push ごとに結果を残す。
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      # pnpm は package.json の packageManager、Node は .node-version、Go は backend/go.mod の版を使う。
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          cache: true
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      # 画面を操作する E2E は Playwright のヘッドレス Chromium を使う。
+      - name: Install Chromium
+        run: pnpm -F e2e exec playwright install --with-deps --only-shell chromium
+      - name: E2E
+        run: pnpm run test:e2e
+      - name: Upload Playwright traces
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-traces
+          path: e2e/test-results/
+          if-no-files-found: ignore
+          retention-days: 7

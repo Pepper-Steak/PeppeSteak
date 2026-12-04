@@ -26,7 +26,7 @@ D-14（[ADR](adr/d-14.md)）に従う。
 | `.dependency-cruiser.json` | Frontend と E2E の依存方向 |
 | `scripts/tsconfig.json` | 開発用スクリプト（`.mts`）の型検査。ビルドせず Node の型除去で実行するため、`erasableSyntaxOnly` で変換が要る構文を禁じる |
 | `backend/golangci.yml` | Go の全リンターと DDD の import 制約 |
-| `.github/workflows/` | Discord への通知、Claude Code、資料の索引の検査 |
+| `.github/workflows/` | CI（`check` と E2E）、Discord への通知、Claude Code、資料の索引の検査 |
 
 版の正本は `package.json`・`pnpm-lock.yaml`・`backend/go.mod`。それ以外に入れるツールは [セットアップ](setup.md)。
 

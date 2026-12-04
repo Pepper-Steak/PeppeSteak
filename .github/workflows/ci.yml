@@ -1,0 +1,63 @@
+name: CI
+
+# AGENTS.md の「変更後の確認」を実行する。検査の中身はルートの package.json が正本。E2E は e2e.yml。
+on:
+  pull_request:
+    # Biome が Markdown・YAML・JSON も検査するため、資料の変更でも走らせる。
+    # 除くのは Biome の対象外で、check のどの手順も読まないファイルだけ。
+    paths-ignore: &paths-ignore
+      - docs/decisions.md
+      - docs/design/mock/**
+      - docs/design/system/**
+  push:
+    branches: [main]
+    paths-ignore: *paths-ignore
+
+permissions:
+  contents: read
+
+# プルリクは最新の push だけを検査する。main は push ごとに結果を残す。
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      # pnpm は package.json の packageManager、Node は .node-version、Go は backend/go.mod の版を使う。
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          cache: true
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+
+      # golangci-lint の版は backend/makefile の GOLANGCI_LINT_VERSION を使う。
+      - name: Read golangci-lint version
+        id: golangci-lint
+        run: |
+          version=$(sed -n 's/^GOLANGCI_LINT_VERSION := //p' backend/makefile)
+          test -n "$version"
+          echo "version=v$version" >> "$GITHUB_OUTPUT"
+      - name: Install golangci-lint
+        uses: golangci/golangci-lint-action@v9
+        with:
+          version: ${{ steps.golangci-lint.outputs.version }}
+          install-only: true
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Check
+        run: pnpm run check
