@@ -1,8 +1,20 @@
 name: Docs index
 
 on:
-  pull_request: {}
-  push: {}
+  pull_request:
+    # 索引の生成が読むファイル、生成物、生成の手順の変更でだけ走らせる。
+    paths: &paths
+      - docs/facts/**
+      - docs/adr/**
+      - docs/open-questions.json
+      - docs/decisions.md
+      - docs/catalog.json
+      - scripts/docs/generate-index.mjs
+      - scripts/docs/index-template.md
+      - .node-version
+      - .github/workflows/docs-index.yml
+  push:
+    paths: *paths
 
 permissions:
   contents: read
@@ -12,10 +24,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v7.0.1
+        uses: actions/checkout@v7
       - name: Set up Node.js
-        uses: actions/setup-node@v7.1.0
+        uses: actions/setup-node@v7
         with:
-          node-version: 26
+          node-version-file: .node-version
       - name: Check generated docs index
         run: node scripts/docs/generate-index.mjs --check
