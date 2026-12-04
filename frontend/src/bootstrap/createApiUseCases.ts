@@ -13,6 +13,7 @@ import {
 } from "../infrastructure/identity/consolePreferences.ts";
 import { createSessionApi } from "../infrastructure/identity/sessionApi.ts";
 import { createSshKeyApi } from "../infrastructure/identity/sshKeyApi.ts";
+import { browserSshKeyFileReader } from "../infrastructure/identity/sshKeyFileReader.ts";
 import { createConsoleReads } from "../infrastructure/lending/consoleReadsApi.ts";
 import {
   browserPollingClock,
@@ -36,6 +37,7 @@ export const createApiUseCases = (
       generateIdempotencyKey,
     ),
     session: createSessionUseCases(createSessionApi(api)),
+    sshKeyFileReader: browserSshKeyFileReader,
     sshKeys: createSshKeyUseCases(createSshKeyApi(api)),
   };
 };

@@ -33,6 +33,9 @@ export const mockMe = (
     },
   });
 
+export const mockSshKeys = (): HttpHandler =>
+  mockApiJson("get", "/ssh-keys", ok, { body: { items: [] } });
+
 export const listenConsole = (...handlers: HttpHandler[]): ReturnType<typeof setupServer> => {
   const server = setupServer(...handlers);
   server.listen({ onUnhandledFrame: "error" });

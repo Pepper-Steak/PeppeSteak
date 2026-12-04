@@ -1,5 +1,6 @@
 import { createBrowserRouter, type DataRouter, type RouteObject } from "react-router";
 import type { ConsoleRole } from "../../application/identity/session.ts";
+import { SshKeysContainer } from "../identity/sshKeys/SshKeysContainer.tsx";
 import { ConsoleEntryContainer } from "./ConsoleEntryContainer.tsx";
 import { ConsoleErrorContainer } from "./ConsoleErrorContainer.tsx";
 import { ConsoleLayoutContainer } from "./ConsoleLayoutContainer.tsx";
@@ -15,9 +16,16 @@ const homeElements: Readonly<Record<ConsoleRole, RouteObject["element"]>> = {
   owner: <LenderHomeContainer />,
 };
 
+const pageElement = (role: ConsoleRole, path: string, label: string): RouteObject["element"] => {
+  if (role === "borrower" && path === "keys") {
+    return <SshKeysContainer />;
+  }
+  return <ConsolePageContainer title={label} />;
+};
+
 const roleRoute = (role: ConsoleRole): RouteObject => {
   const pages = menuPages[role].map(({ label, path }) => ({
-    element: <ConsolePageContainer title={label} />,
+    element: pageElement(role, path, label),
     path,
   }));
   if (role === "owner") {

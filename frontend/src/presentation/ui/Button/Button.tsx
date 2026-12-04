@@ -27,6 +27,7 @@ export type ButtonSize = "default" | "compact";
 
 export interface ButtonProps {
   readonly children: ReactNode;
+  readonly "aria-label"?: string | undefined;
   readonly variant?: ButtonVariant | undefined;
   readonly size?: ButtonSize | undefined;
   /**
@@ -44,6 +45,7 @@ export interface ButtonProps {
 
 export const Button = ({
   children,
+  "aria-label": ariaLabel,
   variant = "secondary",
   size = "default",
   busy = false,
@@ -61,6 +63,7 @@ export const Button = ({
   };
   return (
     <button
+      aria-label={ariaLabel}
       aria-busy={busy}
       aria-disabled={busy}
       aria-pressed={pressed}

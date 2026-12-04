@@ -9,7 +9,7 @@ if (baseUrl === undefined) {
 }
 
 // biome-ignore lint/style/useNamingConvention: Playwright names this option `baseURL`.
-const config = defineConfig({ testDir: "./tests", use: { baseURL: baseUrl } });
+const config = defineConfig({ testDir: "./tests", use: { baseURL: baseUrl }, workers: 1 });
 
 // biome-ignore lint/style/noDefaultExport: Playwright discovers its configuration by default export.
 export default config;
