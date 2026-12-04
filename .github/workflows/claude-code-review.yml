@@ -4,18 +4,18 @@ name: Claude Code Review
 # 差分へのコメントは1件ずつ付くため、Discord には discord_notifications.yml が実行の終わりにまとめて通知する。
 on:
   pull_request:
-    types: [opened, synchronize, ready_for_review, reopened]
+    types: [opened, ready_for_review, reopened]
 
 # 同じプルリクのレビューは1件ずつ実行する。途中で止めると指摘が一部だけ投稿されるため、
-# 実行中のものは止めない。待っているものは最新の push の1件にまとまる。
+# 実行中のものは止めない。待っているものは最新の1件にまとまる。
 concurrency:
   group: claude-code-review-${{ github.event.pull_request.number }}
   cancel-in-progress: false
 
 jobs:
   claude-review:
-    # 下書きは ready_for_review でレビューする。fork のプルリクには秘密情報が渡らない。
-    if: github.event.pull_request.draft == false && github.event.pull_request.head.repo.fork != true
+    # fork のプルリクには秘密情報が渡らない。
+    if: github.event.pull_request.head.repo.fork != true
     runs-on: ubuntu-latest
     timeout-minutes: 20
     # Claude は App のトークンで GitHub を操作する。GITHUB_TOKEN は checkout と、App のトークンとの交換に使う。
