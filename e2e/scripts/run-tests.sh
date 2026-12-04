@@ -23,6 +23,9 @@ trap 'exit 143' TERM
 port=$(node -e 'const net = require("node:net"); const server = net.createServer(); server.listen(0, "127.0.0.1", () => { const address = server.address(); if (address && typeof address !== "string") console.log(address.port); server.close(); });')
 base_url="http://127.0.0.1:$port"
 
+# バイナリに実際の画面を埋め込むため、Go のビルド前にフロントエンドをビルドする。
+pnpm --dir "$repo_dir" -F frontend build
+
 cd "$backend_dir"
 go build -o "$temporary_dir/PeppeSteak" ./cmd/PeppeSteak
 "$temporary_dir/PeppeSteak" \

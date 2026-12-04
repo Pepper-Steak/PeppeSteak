@@ -19,13 +19,13 @@
 
 ## 層の早見表
 
-| 書きたいこと                                                             | 置く場所         |
-| ------------------------------------------------------------------------ | ---------------- |
-| 「この値は不正」「この状態からは遷移できない」                           | domain           |
-| 「この人はこの対象を操作してよいか」「トランザクションの範囲」「再試行」 | application      |
-| SQL、外部 API、鍵の解析、乱数、時計                                      | infrastructure   |
-| JSON と DTO の変換、HTTP status                                          | presentation     |
-| 依存の組み立て、フラグ、環境変数                                         | `cmd/PeppeSteak` |
+| 書きたいこと | 置く場所 |
+| --- | --- |
+| 「この値は不正」「この状態からは遷移できない」 | domain |
+| 「この人はこの対象を操作してよいか」「トランザクションの範囲」「再試行」 | application |
+| SQL、外部 API、鍵の解析、乱数、時計 | infrastructure |
+| JSON と DTO の変換、HTTP status | presentation |
+| 依存の組み立て、フラグ、環境変数 | `cmd/PeppeSteak` |
 
 ## やってはいけないこと
 
@@ -41,7 +41,7 @@
 
 ```sh
 make -C backend generate   # 契約か Ent の schema を変えたとき
-make -C backend check      # 生成物の差分、lint、テスト（golangci-lint 2.14.0 が必要）
+make -C backend check      # 生成物の差分、lint、テスト（golangci-lint 2.15.0 が必要）
 ```
 
 テストは `-race` でも通す。開発用に起動するには `go run ./cmd/PeppeSteak -dev-auth -allowed-origin http://127.0.0.1:8080`。

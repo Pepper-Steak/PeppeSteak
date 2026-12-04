@@ -16,12 +16,12 @@
 
 それぞれの層には、次の役割があります。
 
-| 層             | 保存場所                            | 役割                                                      |
-| -------------- | ----------------------------------- | --------------------------------------------------------- |
-| domain         | `internal/domain/<context>`         | 正しい値や状態の変化など、業務ルールを守る                |
-| application    | `internal/application/<context>`    | 処理の手順や利用者の権限を確認する                        |
-| infrastructure | `internal/infrastructure/<context>` | データベースや外部サービスとやり取りする                  |
-| presentation   | `internal/presentation/<context>`   | HTTP の入力を受け取り、application を呼び出して結果を返す |
+| 層 | 保存場所 | 役割 |
+| --- | --- | --- |
+| domain | `internal/domain/<context>` | 正しい値や状態の変化など、業務ルールを守る |
+| application | `internal/application/<context>` | 処理の手順や利用者の権限を確認する |
+| infrastructure | `internal/infrastructure/<context>` | データベースや外部サービスとやり取りする |
+| presentation | `internal/presentation/<context>` | HTTP の入力を受け取り、application を呼び出して結果を返す |
 
 ### 3. 部品をつないでテストを書く
 

@@ -3,7 +3,7 @@
 
 GO ?= go
 GOLANGCI_LINT ?= golangci-lint
-GOLANGCI_LINT_VERSION := 2.14.0
+GOLANGCI_LINT_VERSION := 2.15.0
 
 .PHONY: help check generate check-generated lint lint-config lint-format format test build run
 

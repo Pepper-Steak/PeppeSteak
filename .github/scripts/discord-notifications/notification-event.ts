@@ -9,7 +9,7 @@ type Schemas = components["schemas"];
 /** 通知に使う GitHub のプルリクの REST API。 */
 export type PullRequestsApi = Pick<
   ReturnType<typeof getOctokit>["rest"]["pulls"],
-  "get" | "listCommentsForReview"
+  "get" | "listCommentsForReview" | "listReviewComments"
 >;
 
 export interface Repository {
@@ -30,12 +30,15 @@ export type ReviewSubmittedPayload = Schemas["webhook-pull-request-review-submit
 
 export type IssueCommentCreatedPayload = Schemas["webhook-issue-comment-created"];
 
+export type WorkflowRunCompletedPayload = Schemas["webhook-workflow-run-completed"];
+
 /** eventName で payload の型が決まる。workflow の on と揃える。 */
 export type NotificationEvent =
   | { readonly eventName: "issues"; readonly payload: IssuesPayload }
   | { readonly eventName: "pull_request"; readonly payload: PullRequestPayload }
   | { readonly eventName: "pull_request_review"; readonly payload: ReviewSubmittedPayload }
-  | { readonly eventName: "issue_comment"; readonly payload: IssueCommentCreatedPayload };
+  | { readonly eventName: "issue_comment"; readonly payload: IssueCommentCreatedPayload }
+  | { readonly eventName: "workflow_run"; readonly payload: WorkflowRunCompletedPayload };
 
 export interface Notifier {
   readonly mentions: Mentions;

@@ -117,7 +117,8 @@ func TestRequireDirectLoopbackRejectsPublicHost(t *testing.T) {
 	handler := requireDirectLoopback(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
 		nextCalled = true
 	}))
-	request := httptest.NewRequest(
+	request := httptest.NewRequestWithContext(
+		t.Context(),
 		http.MethodPost,
 		"http://api.example.test/dev/login/dev-alice",
 		http.NoBody,
@@ -211,7 +212,11 @@ func TestRunPersistsStartupAndShutdownAuditEvents(t *testing.T) {
 	t.Cleanup(func() {
 		if !runCompleted {
 			cancel()
-			<-done
+
+			runErr := <-done
+			if runErr != nil {
+				t.Logf("run after cleanup = %v", runErr)
+			}
 		}
 	})
 
@@ -412,7 +417,10 @@ func TestShutdownTimeoutStillPersistsFailureAuditEvent(t *testing.T) {
 
 		_ = server.Close()
 
-		<-serveDone
+		serveErr := <-serveDone
+		if !errors.Is(serveErr, http.ErrServerClosed) {
+			t.Errorf("serve = %v, want %v", serveErr, http.ErrServerClosed)
+		}
 	})
 
 	requestDone := make(chan error, 1)

@@ -1,0 +1,63 @@
+@layer ui {
+  .ps-field {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-6);
+    font-size: var(--font-size-small);
+  }
+
+  .ps-field__label {
+    font-weight: var(--font-weight-medium);
+  }
+
+  .ps-field__message {
+    margin: 0;
+    font-weight: var(--font-weight-medium);
+  }
+
+  .ps-field__message[data-tone="hint"] {
+    color: var(--ink-muted);
+    font-weight: var(--font-weight-regular);
+  }
+
+  .ps-field__message[data-tone="error"] {
+    color: var(--status-error);
+  }
+
+  .ps-field__message[data-tone="ok"] {
+    color: var(--status-ok);
+  }
+
+  .ps-field__message[data-tone="ok"]:empty {
+    position: absolute;
+  }
+
+  .ps-input {
+    inline-size: 100%;
+    min-block-size: var(--control-height);
+    padding-inline: var(--space-12);
+    border: var(--border-thin) solid var(--border-input);
+    border-radius: var(--radius-control);
+    background: var(--surface-card);
+    color: var(--ink);
+    font: inherit;
+    font-size: var(--font-size-body);
+  }
+
+  .ps-input:hover {
+    border-color: var(--border-input-strong);
+  }
+
+  .ps-input[aria-invalid="true"] {
+    border-color: var(--status-error);
+  }
+
+  .ps-input[data-mono="true"] {
+    font-family: var(--font-mono);
+    font-size: var(--font-size-code);
+  }
+
+  textarea.ps-input {
+    padding-block: var(--space-8);
+  }
+}

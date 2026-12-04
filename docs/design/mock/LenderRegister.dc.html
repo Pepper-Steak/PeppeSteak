@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>借り手の登録</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+JP:wght@400;500;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible{outline:3px solid #1A1A1A;outline-offset:2px}nav a:focus-visible{outline-color:#FFFFFF}
+code{font-family:inherit}
+a{color:#1A1A1A;text-decoration:underline;text-decoration-color:#A8A8A8;text-underline-offset:3px}a:hover{color:#9A3412;text-decoration-color:currentColor}
+@media (max-width: 720px){nav[aria-label="メインメニュー"]{flex-basis:100%!important;flex-direction:row!important;flex-wrap:wrap!important;align-items:center!important;gap:8px 16px!important;padding:10px 16px!important}nav[aria-label="メインメニュー"]>div:first-of-type{flex-direction:row!important;overflow-x:auto;max-width:100%;gap:4px!important}nav[aria-label="メインメニュー"]>div:first-of-type>a{white-space:nowrap;flex:0 0 auto}nav[aria-label="メインメニュー"]>div:last-of-type{display:none!important}}
+</style>
+</helmet>
+<div style="min-height: 100vh; display: flex; flex-wrap: wrap; background: #EDF1F6; color: #1A1A1A; font-family: 'IBM Plex Sans JP', system-ui, sans-serif; font-size: 17px; line-height: 1.6; font-variant-numeric: tabular-nums">
+
+<nav aria-label="メインメニュー" style="flex: 1 1 232px; background: #1A1A1A; color: #E8E8E8; padding: 24px 16px; box-sizing: border-box; display: flex; flex-direction: column; gap: 28px">
+<a href="LenderAdmin.dc.html" style="display: flex; align-items: center; gap: 10px; padding: 4px 8px; color: #FFFFFF; text-decoration: none">
+<svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="12" fill="#EA580C"></circle><circle cx="10" cy="11" r="2.2" fill="#1A1A1A"></circle><circle cx="17.5" cy="9.5" r="1.8" fill="#1A1A1A"></circle><circle cx="16" cy="17.5" r="2.4" fill="#1A1A1A"></circle></svg>
+<span style="font-size: 19px; font-weight: 700; letter-spacing: 0.01em">PeppeSteak</span>
+</a>
+<div style="display: flex; flex-direction: column; gap: 2px">
+<a href="LenderAdmin.dc.html" style="display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; border-radius: 6px; color: #CFCFCF; text-decoration: none"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5V21h-6v-6H9v6H3z"></path></svg>ホーム</a>
+<a href="LenderBorrowers.dc.html" aria-current="page" style="display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; border-radius: 6px; background: #2E2E2E; color: #FFFFFF; font-weight: 500; text-decoration: none"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"></circle><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14.8c1.9.7 3.1 2.4 3.5 5.2"></path></svg>借り手</a>
+<a href="LenderOrgs.dc.html" style="display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; border-radius: 6px; color: #CFCFCF; text-decoration: none"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"></circle><path d="M3 19c.8-3.2 3.2-5 6-5s5.2 1.8 6 5"></path><path d="M16 4.5a3.5 3.5 0 0 1 0 7"></path><path d="M18 14.5c1.7.7 2.7 2.2 3 4.5"></path></svg>組織</a>
+<a href="LenderHosts.dc.html" style="display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; border-radius: 6px; color: #CFCFCF; text-decoration: none"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="1.5"></rect><rect x="3" y="13" width="18" height="7" rx="1.5"></rect><path d="M7 7.5h.01M7 16.5h.01" stroke-linecap="round" stroke-width="2.4"></path></svg>提供ホスト</a>
+<a href="LenderHistory.dc.html" style="display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; border-radius: 6px; color: #CFCFCF; text-decoration: none"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg>処理履歴</a>
+<a href="LenderGuide.dc.html" style="display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; border-radius: 6px; color: #CFCFCF; text-decoration: none"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"></path><path d="M4 21V5M8 7h7"></path></svg>利用案内</a>
+</div>
+<div style="margin-top: auto; display: flex; flex-direction: column; gap: 12px; padding: 16px 12px 0; border-top: 1px solid #333333; font-size: 15px">
+<div style="display: flex; flex-direction: column">
+<span style="color: #FFFFFF; font-weight: 500">owner@example.com</span>
+<span style="color: #A8A8A8">貸し手</span>
+</div>
+<a href="Landing.dc.html" style="color: #CFCFCF">ログアウト</a>
+</div>
+</nav>
+
+<main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 32px clamp(16px, 4vw, 48px) 56px; display: flex; flex-direction: column; gap: 24px; max-width: 1240px">
+
+<header style="display: flex; flex-direction: column; gap: 2px">
+<a href="LenderBorrowers.dc.html" style="font-size: 15px">借り手の一覧へ戻る</a>
+<h1 style="margin: 0; font-size: 31px; font-weight: 700; line-height: 1.3">借り手を登録</h1>
+</header>
+
+<sc-if value="{{draftLeave}}" hint-placeholder-val="{{false}}"><div role="alertdialog" aria-labelledby="dl-t" style="display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; border-radius: 8px; background: #FEF3C7"><strong id="dl-t">入力中の借り手の登録があります</strong><span style="font-size: 15px">このまま移動すると、入力した内容は下書きとして残ります。次に開いたときに戻せます。</span><div style="display: flex; flex-wrap: wrap; gap: 12px"><button type="button" onClick="{{stayDraft}}" style="min-height: 44px; padding: 0 20px; border: 0; border-radius: 6px; background: #EDF1F6; color: #1A1A1A; font: inherit; font-weight: 500; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 10px; text-decoration: none; background: #FFFFFF">入力を続ける</button><button type="button" style="min-height: 44px; padding: 0; border: 0; background: transparent; color: #B42318; font: inherit; font-size: 15px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer">下書きを捨てて移動</button></div></div></sc-if>
+<sc-if value="{{draftRestored}}" hint-placeholder-val="{{false}}"><div role="status" style="display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; padding: 10px 16px; border-radius: 8px; background: #EDF1F6; font-size: 15px"><span>前回の下書きを戻しました（2026-10-19 13:50）</span><button type="button" onClick="{{clearDraft}}" style="margin-left: auto; min-height: 44px; padding: 0; border: 0; background: transparent; color: #1A1A1A; font: inherit; font-size: 15px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer">下書きを消す</button></div></sc-if>
+<section aria-label="借り手の登録フォーム" style="background: #FFFFFF; border-radius: 8px; padding: 20px; display: flex; flex-direction: column; gap: 16px; max-width: 720px">
+<fieldset style="margin: 0; padding: 0; border: 0; display: flex; flex-direction: column; gap: 8px"><legend style="padding: 0; margin-bottom: 8px; font-weight: 500; font-size: 15px">使いみち</legend><div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px"><sc-for list="{{presets}}" as="p" hint-placeholder-count="3"><button type="button" aria-pressed="{{p.selected}}" onClick="{{p.pick}}" style="text-align: left; min-height: 72px; padding: 12px 14px; border: 2px solid {{p.border}}; border-radius: 8px; background: #FFFFFF; font: inherit; color: #1A1A1A; cursor: pointer; display: flex; flex-direction: column; gap: 2px"><span style="font-weight: 700">{{p.name}}</span><span style="color: #555555; font-size: 15px">{{p.desc}}</span></button></sc-for></div><span style="color: #555555; font-size: 15px">選ぶと期限と上限が入ります。あとから数字を直せます。</span></fieldset>
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px">
+<div style="display: flex; flex-direction: column; gap: 6px; grid-column: span 2">
+<div style="display: flex; align-items: center; gap: 8px">
+<label for="b-acc" style="font-weight: 500; font-size: 15px">メモ（誰に渡すか）</label>
+<span style="position: relative; display: inline-flex">
+<button type="button" aria-label="アカウントについて" onClick="{{toggle_acc}}" style="width: 44px; height: 44px; margin: -12px -8px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: #555555; cursor: pointer; display: inline-flex; align-items: center; justify-content: center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v5.5M12 7.6v.01"></path></svg></button>
+<sc-if value="{{open_acc}}" hint-placeholder-val="{{false}}">
+<span role="note" style="position: absolute; top: 34px; left: -12px; z-index: 10; width: 280px; min-height: 68px; box-sizing: border-box; display: flex; align-items: center; padding: 10px 12px; border-radius: 6px; background: #1A1A1A; color: #FFFFFF; font-size: 15px; font-weight: 400; line-height: 1.6; text-align: left; white-space: normal; box-shadow: 0 6px 20px rgba(21, 23, 28, 0.18)">登録したアカウントだけログインできます。</span>
+</sc-if>
+</span></div>
+<input id="b-acc" type="text" placeholder="例: 研究室の kobayashi さん" aria-describedby="b-acc-h" style="min-height: 44px; padding: 0 12px; border: 1px solid #CFCFCF; border-radius: 6px; background: #FFFFFF; font: inherit; box-sizing: border-box">
+<span id="b-acc-h" style="color: #555555; font-size: 15px">メールアドレスは保存しません。リンクを受け入れた人のアカウントが紐付きます。</span>
+</div>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<label for="b-exp" style="font-weight: 500; font-size: 15px">貸出の期限</label>
+<input id="b-exp" type="date" value="{{f.exp}}" onChange="{{on_exp}}" style="min-height: 44px; padding: 0 12px; border: 1px solid #CFCFCF; border-radius: 6px; background: #FFFFFF; font: inherit; box-sizing: border-box">
+</div>
+</div>
+<fieldset style="margin: 0; padding: 0; border: 0; display: flex; flex-direction: column; gap: 8px">
+<legend style="padding: 0; margin-bottom: 8px; font-weight: 500; font-size: 15px">上限</legend>
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 12px">
+<label style="display: flex; flex-direction: column; gap: 4px; font-size: 15px; color: #555555">vCPU<input type="number" value="{{f.cpu}}" onChange="{{on_cpu}}" style="min-height: 44px; padding: 0 12px; border: 1px solid #CFCFCF; border-radius: 6px; background: #FFFFFF; font: inherit; color: #1A1A1A; box-sizing: border-box"></label>
+<label style="display: flex; flex-direction: column; gap: 4px; font-size: 15px; color: #555555">メモリ（GiB）<input type="number" value="{{f.mem}}" onChange="{{on_mem}}" style="min-height: 44px; padding: 0 12px; border: 1px solid #CFCFCF; border-radius: 6px; background: #FFFFFF; font: inherit; color: #1A1A1A; box-sizing: border-box"></label>
+<label style="display: flex; flex-direction: column; gap: 4px; font-size: 15px; color: #555555">ディスク（GiB）<input type="number" value="{{f.disk}}" onChange="{{on_disk}}" style="min-height: 44px; padding: 0 12px; border: 1px solid #CFCFCF; border-radius: 6px; background: #FFFFFF; font: inherit; color: #1A1A1A; box-sizing: border-box"></label>
+<label style="display: flex; flex-direction: column; gap: 4px; font-size: 15px; color: #555555">VM 数<input type="number" value="{{f.vm}}" onChange="{{on_vm}}" style="min-height: 44px; padding: 0 12px; border: 1px solid #CFCFCF; border-radius: 6px; background: #FFFFFF; font: inherit; color: #1A1A1A; box-sizing: border-box"></label>
+<label style="display: flex; flex-direction: column; gap: 4px; font-size: 15px; color: #555555">公開名<input type="number" value="{{f.pub}}" onChange="{{on_pub}}" style="min-height: 44px; padding: 0 12px; border: 1px solid #CFCFCF; border-radius: 6px; background: #FFFFFF; font: inherit; color: #1A1A1A; box-sizing: border-box"></label>
+</div>
+</fieldset>
+<div style="display: flex; flex-wrap: wrap; gap: 12px; align-items: center">
+<button type="button" onClick="{{issue}}" style="min-height: 44px; padding: 0 20px; border: 0; border-radius: 6px; background: #C2410C; color: #FFFFFF; font: inherit; font-weight: 700; cursor: pointer">借り手を登録</button>
+<a href="LenderBorrowers.dc.html" style="display: inline-flex; align-items: center; min-height: 44px; padding: 0 20px; border-radius: 6px; background: #EDF1F6; color: #1A1A1A; text-decoration: none">キャンセル</a>
+</div>
+</section>
+<sc-if value="{{issued}}" hint-placeholder-val="{{false}}"><section aria-label="招待リンク" role="status" style="background: #FFFFFF; border-radius: 8px; padding: 20px; display: flex; flex-direction: column; gap: 14px; max-width: 720px"><div style="display: flex; flex-direction: column; gap: 2px"><strong style="font-size: 17px">招待リンクを発行しました</strong><span style="color: #555555; font-size: 15px">PeppeSteak からはメールを送りません。このリンクを借り手に渡してください。</span></div><div style="display: flex; flex-wrap: wrap; gap: 8px"><input readonly aria-label="招待リンク" value="https://iaas.tukushityann.net/invite/7Kx2…q9" style="min-height: 44px; padding: 0 12px; border: 1px solid #CFCFCF; border-radius: 6px; background: #FFFFFF; font: inherit; box-sizing: border-box; flex: 1 1 320px; font-family: 'IBM Plex Mono', monospace; font-size: 15px"><button type="button" onClick="{copyLink}" style="min-height: 44px; padding: 0 20px; border: 0; border-radius: 6px; background: #EDF1F6; color: #1A1A1A; font: inherit; font-weight: 500; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 10px; text-decoration: none">{copyLinkLabel}</button></div><span style="color: #555555; font-size: 15px">2026-10-22 14:02 まで（72 時間）· 1 回だけ使えます · 受け入れると借り手の一覧に「有効」で出ます</span></section></sc-if>
+
+
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"draft":{"editor":"enum","options":["none","leaving","restored"],"default":"none"},"$preview":{"width":1440,"height":1150}}'>
+class Component extends DCLogic {
+constructor(props) {
+super(props);
+this.state = { info: null, preset: 'class', f: { exp: '2026-11-18', cpu: 2, mem: 4, disk: 40, vm: 2, pub: 2 } };
+}
+renderVals() {
+return {
+draftLeave: this.props.draft === 'leaving' && !this.state.stay, stayDraft: () => this.setState({ stay: true }), draftRestored: this.props.draft === 'restored' && !this.state.cleared, clearDraft: () => this.setState({ cleared: true }),
+issued: !!this.state.issued, issue: () => this.setState({ issued: true }), copyLinkLabel: this.state.linkCopied ? 'コピーしました' : 'リンクをコピー', copyLink: () => { try { navigator.clipboard.writeText('https://iaas.tukushityann.net/invite/7Kx2q9').catch(() => {}); } catch (e) {} this.setState({ linkCopied: true }); },
+...(() => { const P = [
+{ id: 'class', name: '授業の課題用', desc: 'small 2 台 · 30 日', f: { exp: '2026-11-18', cpu: 2, mem: 4, disk: 40, vm: 2, pub: 2 } },
+{ id: 'lab', name: '研究用', desc: 'medium 3 台 · 90 日', f: { exp: '2027-01-17', cpu: 4, mem: 8, disk: 100, vm: 3, pub: 5 } },
+{ id: 'custom', name: '自分で決める', desc: '数字をすべて入力', f: null }
+];
+const set = (k) => (e) => this.setState({ preset: 'custom', f: Object.assign({}, this.state.f, { [k]: e.target.value }) });
+return { presets: P.map((p) => ({ name: p.name, desc: p.desc, selected: this.state.preset === p.id, border: this.state.preset === p.id ? '#C2410C' : '#CFCFCF', pick: () => this.setState({ preset: p.id, f: p.f ? Object.assign({}, p.f) : this.state.f }) })),
+f: this.state.f, on_exp: set('exp'), on_cpu: set('cpu'), on_mem: set('mem'), on_disk: set('disk'), on_vm: set('vm'), on_pub: set('pub') }; })(),
+open_acc: this.state.info === 'acc',
+toggle_acc: () => this.setState({ info: this.state.info === 'acc' ? null : 'acc' }),
+dummy: false
+};
+}
+}
+</script>
+</body>
+</html>
