@@ -102,8 +102,17 @@ func (s *AuditService) Record(ctx context.Context, original *AuditEvent) {
 	}
 
 	if err != nil {
-		failureAttributes := append(append([]slog.Attr(nil), attributes...), slog.Any("error", err))
-		s.logger.LogAttrs(ctx, slog.LevelError, "persist audit record", failureAttributes...)
+		// 保存の失敗は状態の知らせなので result を付けない。続く "audit record" の行とは
+		// request_id・action・target でつなぐ。
+		s.logger.LogAttrs(
+			ctx,
+			slog.LevelError,
+			"persist audit record",
+			slog.String("request_id", event.RequestID),
+			slog.String("action", event.Action),
+			slog.String("target", event.Target),
+			slog.Any("error", err),
+		)
 	}
 
 	s.logger.LogAttrs(ctx, event.Result.Level(), "audit record", attributes...)

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"strings"
 	"testing"
@@ -147,5 +148,54 @@ func TestAuditRecordLevelFollowsResult(t *testing.T) {
 				t.Fatalf("audit log = %v, want level %s result %s", record, test.level, test.result)
 			}
 		})
+	}
+}
+
+type failingAuditRecorder struct{}
+
+var errAuditStore = errors.New("audit store unavailable")
+
+func (failingAuditRecorder) Record(context.Context, *app.AuditEvent) error {
+	return errAuditStore
+}
+
+// 保存の失敗は状態の知らせなので、result=success の行に故障を混ぜない。
+func TestAuditPersistFailureLineHasNoResult(t *testing.T) {
+	t.Parallel()
+
+	var logs bytes.Buffer
+
+	logger := slog.New(slog.NewJSONHandler(&logs, nil))
+	audit := app.NewAuditService(failingAuditRecorder{}, logger)
+	audit.Record(context.Background(), &app.AuditEvent{
+		RequestID: "request-123",
+		Action:    "ssh_key.register",
+		Target:    "ssh_key/SHA256:abc",
+		Result:    outcome.Success(),
+	})
+
+	lines := strings.Split(strings.TrimSpace(logs.String()), "\n")
+	if len(lines) != 2 {
+		t.Fatalf("log lines = %d, want 2: %s", len(lines), logs.String())
+	}
+
+	var failure map[string]any
+
+	err := json.Unmarshal([]byte(lines[0]), &failure)
+	if err != nil {
+		t.Fatalf("decode persist failure log as JSON: %v", err)
+	}
+
+	if failure["msg"] != "persist audit record" || failure["level"] != "ERROR" {
+		t.Fatalf("first line = %v, want the ERROR persist failure", failure)
+	}
+
+	if _, ok := failure["result"]; ok {
+		t.Fatalf("persist failure line has result: %v", failure)
+	}
+
+	if failure["request_id"] != "request-123" || failure["action"] != "ssh_key.register" ||
+		failure["target"] != "ssh_key/SHA256:abc" || failure["error"] != errAuditStore.Error() {
+		t.Fatalf("persist failure line is missing fields to join the audit record: %v", failure)
 	}
 }

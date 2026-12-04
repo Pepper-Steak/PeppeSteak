@@ -8,7 +8,6 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/outcome"
 )
 
@@ -30,6 +29,7 @@ func TestResultFromStatus(t *testing.T) {
 		{http.StatusMethodNotAllowed, outcome.Rejected()},
 		{http.StatusConflict, outcome.Rejected()},
 		{http.StatusGone, outcome.Rejected()},
+		{http.StatusRequestEntityTooLarge, outcome.Rejected()},
 		{http.StatusUnprocessableEntity, outcome.Rejected()},
 		{http.StatusInternalServerError, outcome.Error()},
 		{http.StatusNotImplemented, outcome.Error()},
@@ -51,22 +51,8 @@ func TestResultFromStatus(t *testing.T) {
 func TestResultFromStatusMatchesResultFromKind(t *testing.T) {
 	t.Parallel()
 
-	kinds := []apperror.Kind{
-		apperror.KindInvalid,
-		apperror.KindUnauthenticated,
-		apperror.KindForbidden,
-		apperror.KindNotFound,
-		apperror.KindConflict,
-		apperror.KindUnavailable,
-		apperror.KindGone,
-	}
-
-	for _, kind := range kinds {
-		status, ok := statusByKind[kind]
-		if !ok {
-			t.Fatalf("statusByKind has no entry for kind %d", kind)
-		}
-
+	// statusByKind に全 Kind があることは exhaustive の mapliteral が保つ。
+	for kind, status := range statusByKind {
 		if got, want := resultFromStatus(status), outcome.FromKind(kind); got != want {
 			t.Fatalf("kind %d: resultFromStatus(%d) = %v, want %v", kind, status, got, want)
 		}
