@@ -9,7 +9,7 @@ on:
       - docs/open-questions.json
       - docs/decisions.md
       - docs/catalog.json
-      - scripts/docs/generate-index.mjs
+      - scripts/docs/generate-index.mts
       - scripts/docs/index-template.md
       - .node-version
       - .github/workflows/docs-index.yml
@@ -30,4 +30,4 @@ jobs:
         with:
           node-version-file: .node-version
       - name: Check generated docs index
-        run: node scripts/docs/generate-index.mjs --check
+        run: node scripts/docs/generate-index.mts --check
