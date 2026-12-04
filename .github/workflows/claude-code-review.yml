@@ -14,8 +14,8 @@ concurrency:
 
 jobs:
   claude-review:
-    # 下書きは ready_for_review でレビューする。fork のプルリクには秘密情報が渡らない。
-    if: github.event.pull_request.draft == false && github.event.pull_request.head.repo.fork != true
+    # fork のプルリクには秘密情報が渡らない。
+    if: github.event.pull_request.head.repo.fork != true
     runs-on: ubuntu-latest
     timeout-minutes: 20
     # Claude は App のトークンで GitHub を操作する。GITHUB_TOKEN は checkout と、App のトークンとの交換に使う。
