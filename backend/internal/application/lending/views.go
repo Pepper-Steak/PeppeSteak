@@ -40,7 +40,7 @@ type CreateCommand struct {
 	Limits    ResourcesData
 }
 
-func resourcesView(resources domain.Resources) ResourcesData {
+func resourcesData(resources domain.Resources) ResourcesData {
 	return ResourcesData{
 		CPUCores: resources.CPUCores(), MemoryMiB: resources.MemoryMiB(),
 		StorageGiB: resources.StorageGiB(), InstanceCount: resources.InstanceCount(),
@@ -48,7 +48,7 @@ func resourcesView(resources domain.Resources) ResourcesData {
 	}
 }
 
-func borrowerView(borrower domain.Borrower) BorrowerData {
+func borrowerData(borrower domain.Borrower) BorrowerData {
 	kind := identity.BorrowerKindUser
 	if borrower.OrganizationID() != "" {
 		kind = identity.BorrowerKindOrganization
@@ -59,8 +59,8 @@ func borrowerView(borrower domain.Borrower) BorrowerData {
 
 func lendingView(lending domain.Lending, usage domain.Resources) View {
 	return View{
-		ID: string(lending.ID()), Borrower: borrowerView(lending.Borrower()),
+		ID: string(lending.ID()), Borrower: borrowerData(lending.Borrower()),
 		Status: lending.Status().String(), ExpiresAt: lending.ExpiresAt(),
-		Limits: resourcesView(lending.Limits()), Usage: resourcesView(usage),
+		Limits: resourcesData(lending.Limits()), Usage: resourcesData(usage),
 	}
 }

@@ -101,7 +101,7 @@ func operationView(record OperationRecord, lending domain.Lending) OperationView
 
 	return OperationView{
 		ID: record.ID, Kind: record.Kind, TargetType: targetLending, TargetID: record.TargetID,
-		Borrower: borrowerView(lending.Borrower()), LendingID: string(lending.ID()),
+		Borrower: borrowerData(lending.Borrower()), LendingID: string(lending.ID()),
 		RequestedBy: record.ActorID, Status: record.Status, Steps: steps,
 		CreatedAt: record.CreatedAt, UpdatedAt: record.CreatedAt,
 	}
