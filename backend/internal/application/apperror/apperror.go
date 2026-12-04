@@ -21,8 +21,6 @@ const (
 	KindConflict
 	// KindUnavailable はユースケースが未実装であることを示す（HTTP 501）。
 	KindUnavailable
-	// KindGone indicates an expired or consumed invitation (HTTP 410).
-	KindGone
 )
 
 // Error はクライアントが対処できるエラーを表す。Code は安定した識別子として Frontend に返す。

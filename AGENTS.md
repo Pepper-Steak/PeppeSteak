@@ -31,23 +31,6 @@ AI が資料を参照するときは、このファイルの指針を確認し�
 - E2E は利用者の操作と公開 API で検証し、製品内部の package を import しない。
 - 汎用の utils / services / models に業務ルールを集めない。
 
-## 画面の実装
-
-画面を作るときは、次の順に読む。モックの値や仮のデータをそのまま写さない。
-
-1. `docs/architecture/screens.md`（画面ごとの状態と API。仕様の正本）
-2. `docs/architecture/ui-guidelines.md`（見た目と振る舞いの決まり）
-3. `docs/design/README.md`（モックとデザインシステムの読み方、画面とファイルの対応）
-4. `docs/architecture/frontend.md` の「実装の方針」と `docs/adr/2026-11-20-frontend-react-vite.md`
-
-- 画面はコンテナ・プレゼンテーションパターンで分ける（`docs/architecture/frontend.md` の「コンテナとプレゼンテーショナル部品」）。コンテナ（`<画面>Container.tsx`）が取得・ユースケース・ルーティングを扱い、プレゼンテーショナル部品（`<画面>Presentational.tsx`）は props だけから描く。状態ごとのテストはプレゼンテーショナル部品に props を渡して行う。
-- 画面は `frontend/src/presentation/ui/` の共通部品で組む。使い方は `frontend/src/presentation/ui/README.md`、見本は開発サーバーの `/console/_ui`。
-- 色・文字・余白は役割のトークン（`var(--accent)` など）で書く。値の正本は `frontend/src/presentation/ui/tokens/tokens.json` で、`docs/design/system/` の値は写さない。インラインの `style` と値の直書きはしない（`pnpm run lint:design`）。
-- 部品が足りないときは、画面の中で作らず `presentation/ui/` に足すか、Issue でデザイン担当に知らせる。
-- `screens.md` の `設定名: 値` は、画面がとりうる状態の一覧。状態ごとに表示を作り、テストで確かめる。
-- 「API なし」の機能と、`ui-guidelines.md` の「まだ決まっていないこと」は実装済みとして扱わない。
-- 仕様とモックが食い違うときは仕様を優先し、Issue で知らせる。
-
 ## 開発ツール
 
 ルート `package.json` は共通ツールと全体コマンド。

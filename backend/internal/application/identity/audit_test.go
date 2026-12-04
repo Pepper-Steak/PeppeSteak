@@ -86,7 +86,6 @@ func TestAuditServiceReplacesNonPrintableTargetCharacters(t *testing.T) {
 	t.Parallel()
 
 	var logs bytes.Buffer
-
 	logger := slog.New(slog.NewJSONHandler(&logs, nil))
 	capture := &auditCapture{}
 	audit := app.NewAuditService(capture, logger)
@@ -100,12 +99,9 @@ func TestAuditServiceReplacesNonPrintableTargetCharacters(t *testing.T) {
 	}
 
 	var record map[string]any
-
-	err := json.Unmarshal(logs.Bytes(), &record)
-	if err != nil {
+	if err := json.Unmarshal(logs.Bytes(), &record); err != nil {
 		t.Fatalf("decode audit log as JSON: %v", err)
 	}
-
 	if loggedTarget, ok := record["target"].(string); !ok || loggedTarget != wantTarget {
 		t.Fatalf("logged target = %v, want %q", record["target"], wantTarget)
 	}

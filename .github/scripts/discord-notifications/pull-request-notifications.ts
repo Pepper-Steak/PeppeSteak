@@ -1,6 +1,5 @@
 // プルリクの作成・レビュー依頼・マージを通知する。
-import type { Mentions } from "./mentions.ts";
-import { isCopilot, isSameUser, loginOf } from "./mentions.ts";
+import { isCopilot, loginOf } from "./mentions.ts";
 import type { Notifier, PullRequestPayload } from "./notification-event.ts";
 
 type ReviewRequestedPayload = Extract<PullRequestPayload, { action: "review_requested" }>;
@@ -62,14 +61,6 @@ export const notifyPullRequestOpened = async (
   await webhook.post(message, [author, ...reviewers]);
 };
 
-/** マージしたプルリクの持ち主。自分のプルリクなら作成者を呼ばない。 */
-export const pullRequestOwnerOf = (merger: string, author: string, mentions: Mentions): string => {
-  if (isSameUser(merger, author)) {
-    return "自分";
-  }
-  return mentions.of(author);
-};
-
 export const notifyPullRequestMerged = async (
   { pull_request: pullRequest, sender }: ClosedPayload,
   { mentions, webhook }: Notifier,
@@ -80,7 +71,7 @@ export const notifyPullRequestMerged = async (
   const merger = pullRequest.merged_by?.login ?? loginOf(sender);
   const author = loginOf(pullRequest.user);
   const message = [
-    `✅ ${mentions.of(merger)}が${pullRequestOwnerOf(merger, author, mentions)}のプルリクをマージしました！`,
+    `✅ ${mentions.of(merger)}が${mentions.of(author)}のプルリクをマージしました！`,
     `[**${pullRequest.title}**](${pullRequest.html_url})`,
   ].join("\n");
   await webhook.post(message, [merger, author]);

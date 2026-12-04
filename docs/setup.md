@@ -5,14 +5,14 @@
 
 ## 必要なツール
 
-| ツール | バージョン | 用途 |
-| --- | --- | --- |
-| Git | 使用中の安定版 | ソースの取得と変更管理 |
-| Node.js | 26 | Frontend / E2E と共通開発ツール |
-| pnpm | 12.9.1 | workspace の依存解決 |
-| Go | 1.27.4 以上 | Backend のビルドと検証 |
-| golangci-lint | 2.15.0 | Go の lint と整形 |
-| GNU Make | 使用中の安定版 | Backend とルートの共通コマンド |
+| ツール        | バージョン     | 用途                            |
+| ------------- | -------------- | ------------------------------- |
+| Git           | 使用中の安定版 | ソースの取得と変更管理          |
+| Node.js       | 26             | Frontend / E2E と共通開発ツール |
+| pnpm          | 12.9.1         | workspace の依存解決            |
+| Go            | 1.27.4 以上    | Backend のビルドと検証          |
+| golangci-lint | 2.14.0         | Go の lint と整形               |
+| GNU Make      | 使用中の安定版 | Backend とルートの共通コマンド  |
 
 Windows は各ツールの実行ファイルを PATH に通す。GNU Make は MSYS2 等で用意する。
 Biome・TypeScript 7・dependency-cruiser・SWC・Playwright は `pnpm install` でリポジトリ固有の固定バージョンを導入する。
@@ -24,7 +24,7 @@ SWC の native cache でアクセス権のエラーが出る Windows 環境で�
 $env:SWC_NATIVE_BINDING_CACHE = Join-Path $env:USERPROFILE '.peppesteak-swc-cache'
 ```
 
-設定ファイルの役割は [開発ツール](tooling.md)を参照する。
+設定の役割とバージョンの根拠は [開発ツール](tooling.md)を参照する。
 
 ## 初回の確認
 
@@ -38,7 +38,7 @@ golangci-lint version
 make --version
 pnpm install --frozen-lockfile
 pnpm run check
-pnpm run build
+pnpm run build:backend
 ```
 
 依存はルートの `pnpm-lock.yaml` で固定する。frontend / e2e に個別の lockfile を作らない。
@@ -65,4 +65,6 @@ Go 側だけは `make -C backend check`、Frontend 側だけは `pnpm --filter @
 
 ## E2E
 
-`pnpm run test:e2e` で実行する。ブラウザーのインストールは不要。対象と仕組みは [E2E](../e2e/README.md)を参照する。
+`pnpm --filter @peppesteak/e2e install:browsers` で Chromium を用意する。
+アプリケーションと専用のテストデータ、`*.spec.ts` が揃った後に `pnpm run test:e2e` を実行する。
+テストデータと実行方法は [E2E](../e2e/README.md)を参照する。

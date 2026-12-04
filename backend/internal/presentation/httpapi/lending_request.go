@@ -6,12 +6,9 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
-	"unicode/utf8"
 
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
 )
-
-const minimumInvitationTokenRunes = 32
 
 func writeJSONValidationError(
 	w http.ResponseWriter,
@@ -37,41 +34,6 @@ func validateRequestJSON(r *http.Request, contents []byte) error {
 
 	if r.Method == http.MethodPost && r.URL.Path == "/api/v1/admin/lendings" {
 		return validateLendingFields(contents)
-	}
-
-	if r.Method == http.MethodPost && r.URL.Path == "/api/v1/invitations/accept" {
-		return validateAcceptInvitationFields(contents)
-	}
-
-	return nil
-}
-
-func validateAcceptInvitationFields(contents []byte) error {
-	var fields map[string]json.RawMessage
-
-	err := json.Unmarshal(contents, &fields)
-	if err != nil {
-		return fmt.Errorf("decode invitation fields: %w", err)
-	}
-
-	err = requireFields(fields, "", []string{"token"})
-	if err != nil {
-		return err
-	}
-
-	var token string
-
-	err = json.Unmarshal(fields["token"], &token)
-	if err != nil {
-		return fmt.Errorf("decode invitation token: %w", err)
-	}
-
-	if utf8.RuneCountInString(token) < minimumInvitationTokenRunes {
-		return apperror.Invalid(
-			"token",
-			"invitation.invalid_token",
-			"token must be at least 32 characters",
-		)
 	}
 
 	return nil

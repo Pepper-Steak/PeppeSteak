@@ -129,7 +129,6 @@ const buildCatalog = (facts, decisions, questions) => ({
   schemaVersion: catalogSchemaVersion,
   facts: facts.map((fact) => {
     let anchor = "";
-    // biome-ignore lint/nursery/noNull: 生成するカタログでは旧 ID がない項目にも null を書く。
     let legacyId = null;
     if (fact.isLegacyId) {
       anchor = `#${fact.heading.toLowerCase()}`;
@@ -143,7 +142,6 @@ const buildCatalog = (facts, decisions, questions) => ({
     };
   }),
   decisions: decisions.map((decision) => {
-    // biome-ignore lint/nursery/noNull: 生成するカタログでは旧 ID がない項目にも null を書く。
     let legacyId = null;
     if (decision.isLegacyId) {
       legacyId = decision.label;
@@ -191,7 +189,7 @@ const buildArtifacts = async () => {
     .replace("<!-- decisions -->", decisionRows)
     .replace("<!-- questions -->", questionRows);
   const catalog = buildCatalog(facts, decisions, questions);
-  return { catalog: `${JSON.stringify(catalog, undefined, 2)}\n`, index };
+  return { catalog: `${JSON.stringify(catalog, null, 2)}\n`, index };
 };
 
 const persistArtifacts = async ({ catalog, index }, check) => {
@@ -200,7 +198,7 @@ const persistArtifacts = async ({ catalog, index }, check) => {
       [indexPath, catalogPath].map((path) =>
         readFile(path, "utf8").catch((error) => {
           if (error.code === "ENOENT") {
-            return;
+            return null;
           }
           throw error;
         }),

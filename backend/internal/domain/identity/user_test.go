@@ -70,6 +70,8 @@ func TestNewUserRejectsInvalidValues(t *testing.T) {
 func TestAddSSHKey(t *testing.T) {
 	t.Parallel()
 
+	const temporaryKeyLimit = 10
+
 	now := time.Date(2026, 10, 26, 9, 0, 0, 0, time.UTC)
 
 	t.Run("registers a key", func(t *testing.T) {
@@ -130,14 +132,6 @@ func TestAddSSHKey(t *testing.T) {
 			}
 		}
 	})
-}
-
-func TestAddSSHKeyRejectsInvalidState(t *testing.T) {
-	t.Parallel()
-
-	const temporaryKeyLimit = 10
-
-	now := time.Date(2026, 10, 26, 9, 0, 0, 0, time.UTC)
 
 	t.Run("rejects an empty key ID", func(t *testing.T) {
 		t.Parallel()

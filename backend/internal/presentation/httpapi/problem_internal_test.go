@@ -11,8 +11,6 @@ import (
 	"testing"
 )
 
-var errMalformedRequestBody = errors.New(`invalid JSON near "api_key=must-not-be-logged"`)
-
 var errMalformedDatabase = errors.New("database disk image is malformed; session=secret-validator")
 
 func TestInternalErrorLogKeepsCauseAndStageButHidesDetailsFromResponse(t *testing.T) {
@@ -65,7 +63,6 @@ func TestMalformedRequestLogDoesNotIncludeInputText(t *testing.T) {
 	t.Parallel()
 
 	var output strings.Builder
-
 	logger := slog.New(slog.NewJSONHandler(&output, nil))
 	request := httptest.NewRequestWithContext(
 		t.Context(),
@@ -74,17 +71,17 @@ func TestMalformedRequestLogDoesNotIncludeInputText(t *testing.T) {
 		http.NoBody,
 	)
 	response := httptest.NewRecorder()
-	handleRequestError(logger)(response, request, errMalformedRequestBody)
+	err := errors.New(`invalid JSON near "api_key=must-not-be-logged"`)
+
+	handleRequestError(logger)(response, request, err)
 
 	if response.Code != http.StatusBadRequest {
 		t.Fatalf("status = %d, want %d", response.Code, http.StatusBadRequest)
 	}
-
 	if strings.Contains(output.String(), "must-not-be-logged") ||
 		strings.Contains(output.String(), "invalid JSON") {
 		t.Fatalf("request input leaked into application log: %s", output.String())
 	}
-
 	if !strings.Contains(output.String(), "httpapi.handleRequestError") {
 		t.Fatalf("log lacks error stage: %s", output.String())
 	}

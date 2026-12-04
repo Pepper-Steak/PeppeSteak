@@ -175,13 +175,7 @@ func TestOpenResolvesRelativePathAndEscapesURICharacters(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Windows does not allow "?" in file names; "#", "%" and the space still exercise the URI escaping there.
-	fileName := "database ?#%.db"
-	if runtime.GOOS == "windows" {
-		fileName = "database #%.db"
-	}
-
-	databasePath := filepath.Join(t.TempDir(), fileName)
+	databasePath := filepath.Join(t.TempDir(), "database ?#%.db")
 
 	relativePath, err := filepath.Rel(workingDirectory, databasePath)
 	if err != nil {

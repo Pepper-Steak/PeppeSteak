@@ -345,7 +345,6 @@ func TestSuccessfulSSHKeyChangesAreAudited(t *testing.T) {
 		SourceIP:  "192.0.2.10",
 		Method:    "POST",
 	})
-
 	view, err := env.service.RegisterSSHKey(registerCtx, env.alice, "laptop", "k")
 	if err != nil {
 		t.Fatal(err)
@@ -356,9 +355,7 @@ func TestSuccessfulSSHKeyChangesAreAudited(t *testing.T) {
 		SourceIP:  "192.0.2.10",
 		Method:    "DELETE",
 	})
-
-	err = env.service.DeleteSSHKey(deleteCtx, env.alice, view.ID)
-	if err != nil {
+	if err := env.service.DeleteSSHKey(deleteCtx, env.alice, view.ID); err != nil {
 		t.Fatal(err)
 	}
 
@@ -377,7 +374,6 @@ func TestSuccessfulSSHKeyChangesAreAudited(t *testing.T) {
 			Action:     "ssh_key.register",
 			Target:     "ssh_key/" + key.Fingerprint(),
 			Result:     "success",
-			Reason:     "normal",
 		},
 		{
 			OccurredAt: time.Date(2026, 10, 26, 9, 0, 0, 0, time.UTC),
@@ -388,7 +384,6 @@ func TestSuccessfulSSHKeyChangesAreAudited(t *testing.T) {
 			Action:     "ssh_key.delete",
 			Target:     "ssh_key/" + key.Fingerprint(),
 			Result:     "success",
-			Reason:     "normal",
 		},
 	} {
 		if events[index] != want {
@@ -441,12 +436,10 @@ func TestRegisterSSHKeyEnforcesPerUserLimit(t *testing.T) {
 	t.Parallel()
 
 	const temporaryKeyLimit = 10
-
 	keys := make(map[string]domain.SSHPublicKey, temporaryKeyLimit+1)
 	for index := range temporaryKeyLimit + 1 {
 		keys[fmt.Sprintf("key-%d", index)] = newPublicKey(t)
 	}
-
 	env := newFixture(t, fakeParser{keys: keys})
 
 	for index := range temporaryKeyLimit {
@@ -599,7 +592,6 @@ func TestDeleteSSHKeyDenialSanitizesRequestedID(t *testing.T) {
 	if len(events) != 1 {
 		t.Fatalf("audit events = %d, want 1", len(events))
 	}
-
 	if strings.ContainsAny(events[0].Target, "\r\n\x00") {
 		t.Fatalf("audit target contains control characters: %q", events[0].Target)
 	}

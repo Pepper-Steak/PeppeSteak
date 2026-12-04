@@ -2,8 +2,7 @@
   "extends": "../tsconfig.base.json",
   "compilerOptions": {
     "lib": ["ES2024", "DOM", "DOM.Iterable"],
-    "jsx": "react-jsx",
-    "types": ["vite/client"]
+    "types": []
   },
-  "include": ["main.ts", "vite.config.ts", "src/**/*.ts", "src/**/*.tsx"]
+  "include": ["main.ts", "src/**/*.ts"]
 }

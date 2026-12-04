@@ -1,26 +1,9 @@
-/** Browser composition root. */
-import React from "react";
-import { createRoot } from "react-dom/client";
-import { createApiUseCases } from "./src/bootstrap/createApiUseCases.ts";
-import { App } from "./src/presentation/app/App.tsx";
-import { createAppRouter } from "./src/presentation/app/routes.tsx";
-import { createQueryClient } from "./src/presentation/query/queryClient.ts";
-
-const bootstrap = (): void => {
-  const container = document.querySelector("#root");
-  if (container === null) {
-    throw new Error("index.html に #root がありません。");
-  }
-  const apiUseCases = createApiUseCases(globalThis.location.origin);
-  const queryClient = createQueryClient();
-  const router = createAppRouter(import.meta.env.BASE_URL);
-  createRoot(container).render(
-    React.createElement(
-      React.StrictMode,
-      undefined,
-      React.createElement(App, { apiUseCases, queryClient, router }),
-    ),
-  );
+/**
+ * ブラウザ側の composition root。
+ * src/application のユースケースに src/infrastructure の adapter を注入し、
+ * src/presentation の UI を起動する入口。業務ルールはここに置かない。
+ * UI フレームワークと API 契約が決まった段階で起動処理を実装する。
+ */
+export const bootstrap = (): never => {
+  throw new Error("Frontend bootstrap is not implemented.");
 };
-
-bootstrap();

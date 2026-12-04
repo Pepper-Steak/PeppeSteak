@@ -10,7 +10,7 @@ help:
 	@echo "typecheck    Frontend, E2E and GitHub Actions script TypeScript"
 	@echo "format       Format TypeScript/JSON and Go"
 	@echo "test         Backend and E2E tests (E2E requires a running application)"
-	@echo "build        Build the frontend, then the backend binary with it embedded"
+	@echo "build        Build the backend skeleton"
 
 install:
 	pnpm install --frozen-lockfile
@@ -37,5 +37,4 @@ test-e2e:
 	pnpm run test:e2e
 
 build:
-	pnpm -F frontend build
 	$(MAKE) -C backend build

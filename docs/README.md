@@ -2,15 +2,15 @@
 
 このページは運用案内です。要件・事実・決定・Issue の正本は、それぞれ以下の場所に置きます。
 
-| 内容 | 正本 | 追加・更新方法 |
-| --- | --- | --- |
-| 目的・完成条件 | [PRD](PRD.md) | プロダクトの範囲や完成条件を更新 |
-| 設計 | [architecture/](architecture/) | 実現方法やコンテキスト間の契約を更新 |
-| 事実 | [facts/](facts/) | 対象ごとのファイルに記録 |
-| 決定 | [adr/](adr/) | 1決定につき1つの ADR を追加 |
-| 未決事項・調査・作業・不具合 | GitHub Issues | 内容に合う Issue Form から登録 |
-| 一覧 | [decisions.md](decisions.md) | 生成物。直接編集しない |
-| AI 向け参照カタログ | [catalog.json](catalog.json) | 生成物。参照先だけを持つ |
+| 内容                         | 正本                           | 追加・更新方法                       |
+| ---------------------------- | ------------------------------ | ------------------------------------ |
+| 目的・完成条件               | [PRD](PRD.md)                  | プロダクトの範囲や完成条件を更新     |
+| 設計                         | [architecture/](architecture/) | 実現方法やコンテキスト間の契約を更新 |
+| 事実                         | [facts/](facts/)               | 対象ごとのファイルに記録             |
+| 決定                         | [adr/](adr/)                   | 1決定につき1つの ADR を追加          |
+| 未決事項・調査・作業・不具合 | GitHub Issues                  | 内容に合う Issue Form から登録       |
+| 一覧                         | [decisions.md](decisions.md)   | 生成物。直接編集しない               |
+| AI 向け参照カタログ          | [catalog.json](catalog.json)   | 生成物。参照先だけを持つ             |
 
 ## 事実を追加する
 
@@ -46,12 +46,12 @@ YAML front matter の後にタイトルと「背景」「決定」「理由」�
 
 `.github/ISSUE_TEMPLATE/` のフォームを内容に合わせて選びます。ラベルはフォームが付けます。
 
-| フォーム | 用途 |
-| --- | --- |
-| [question.yml](../.github/ISSUE_TEMPLATE/question.yml) | 仕様・運用の未決事項 |
+| フォーム                                                         | 用途                           |
+| ---------------------------------------------------------------- | ------------------------------ |
+| [question.yml](../.github/ISSUE_TEMPLATE/question.yml)           | 仕様・運用の未決事項           |
 | [investigation.yml](../.github/ISSUE_TEMPLATE/investigation.yml) | 実機・機器・外部サービスの調査 |
-| [task.yml](../.github/ISSUE_TEMPLATE/task.yml) | 実装・文書化・運用準備 |
-| [bug.yml](../.github/ISSUE_TEMPLATE/bug.yml) | 不具合 |
+| [task.yml](../.github/ISSUE_TEMPLATE/task.yml)                   | 実装・文書化・運用準備         |
+| [bug.yml](../.github/ISSUE_TEMPLATE/bug.yml)                     | 不具合                         |
 
 新しい Issue に Q-xx の連番は割り当てず、文書や API からは Issue 番号（`#123`）で参照します。移行前の Q-ID は、既存Issueのタイトルと索引で対応を確認できます。`docs/open-questions.json` はその移行対応表で、新しいIssueの登録簿ではありません。
 

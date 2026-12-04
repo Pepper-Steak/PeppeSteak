@@ -1,5 +1,6 @@
+// biome-ignore lint/correctness/noUnresolvedImports: Playwright re-exports these types through its package declarations, which TypeScript resolves.
 import { type APIRequestContext, type APIResponse, expect, test as it } from "@playwright/test";
-import { login, originOf, sameOriginHeaders } from "../fixtures/session.ts";
+import { login, sameOriginHeaders } from "../fixtures/session.ts";
 
 const status = { ok: 200, created: 201, forbidden: 403, notFound: 404 } as const;
 const dayInMilliseconds = 86_400_000;
@@ -118,12 +119,16 @@ const runLendingFlow = async (client: APIRequestContext, origin: string): Promis
   return lending;
 };
 
-it.describe("公開 API の貸出", () => {
-  // biome-ignore lint/security/noSecrets: the test title is Japanese prose, not a credential.
-  it("借り手は自分が操作できる借り手の貸出だけを見られる", async ({ request }, testInfo) => {
-    const origin = originOf(testInfo.project.use.baseURL);
-    expect(await runLendingFlow(request, origin)).toMatchObject({
-      borrower: { kind: "user", id: "dev-alice" },
-    });
+// biome-ignore lint/security/noSecrets: the test title is Japanese prose, not a credential.
+it("借り手は自分が操作できる借り手の貸出だけを公開 API で見られる", async ({
+  request,
+}, testInfo) => {
+  const baseUrl = testInfo.project.use.baseURL;
+  if (typeof baseUrl !== "string") {
+    throw new Error("Playwright baseURL must point to the temporary PeppeSteak process");
+  }
+  const { origin } = new URL(baseUrl);
+  expect(await runLendingFlow(request, origin)).toMatchObject({
+    borrower: { kind: "user", id: "dev-alice" },
   });
 });

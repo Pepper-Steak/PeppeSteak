@@ -58,58 +58,6 @@
       }
     },
     {
-      "name": "ui-stays-generic",
-      "severity": "error",
-      "comment": "共通部品（presentation/ui）は業務の意味を持たない。画面・ユースケース・他の層に依存しない。",
-      "from": {
-        "path": "^frontend/src/presentation/ui/"
-      },
-      "to": {
-        "path": "^frontend/",
-        "pathNot": "^frontend/src/presentation/ui/"
-      }
-    },
-    {
-      "name": "presentational-uses-props-only",
-      "severity": "error",
-      "comment": "画面のプレゼンテーショナル部品（*Presentational.tsx）は props だけから描く。取得・ユースケース・Router・コンテナ・フックはコンテナが扱う。",
-      "from": {
-        "path": "^frontend/src/presentation/.+Presentational\\.tsx$"
-      },
-      "to": {
-        "path": [
-          "^frontend/src/application/",
-          "node_modules/(react-router|@tanstack/react-query|openapi-fetch)/",
-          "^frontend/src/presentation/.+Container\\.tsx$",
-          "^frontend/src/presentation/.*/use[A-Z][^/]*\\.tsx?$"
-        ]
-      }
-    },
-    {
-      "name": "catalog-is-dev-only",
-      "severity": "error",
-      "comment": "部品の一覧は開発用。画面から読み込まない（routes.tsx の開発時だけの読み込みを除く）。",
-      "from": {
-        "path": "^frontend/",
-        "pathNot": "^frontend/src/presentation/(catalog/|app/routes\\.tsx$)"
-      },
-      "to": {
-        "path": "^frontend/src/presentation/catalog/"
-      }
-    },
-    {
-      "name": "catalog-is-loaded-dynamically",
-      "severity": "error",
-      "comment": "routes.tsx の開発用カタログは dynamic import で読み込む。",
-      "from": {
-        "path": "^frontend/src/presentation/app/routes\\.tsx$"
-      },
-      "to": {
-        "path": "^frontend/src/presentation/catalog/",
-        "dependencyTypesNot": ["dynamic-import"]
-      }
-    },
-    {
       "name": "product-does-not-import-e2e",
       "severity": "error",
       "from": {
@@ -178,11 +126,6 @@
     "doNotFollow": {
       "path": "node_modules"
     },
-    "parser": "swc",
-    "enhancedResolveOptions": {
-      "exportsFields": ["exports"],
-      "conditionNames": ["import", "module-sync", "default", "types"],
-      "mainFields": ["module", "main", "types"]
-    }
+    "parser": "swc"
   }
 }

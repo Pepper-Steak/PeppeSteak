@@ -11,4 +11,3 @@ data/
 *.sqlite
 *.sqlite-shm
 *.sqlite-wal
-internal/presentation/console/web/dist/
