@@ -28,8 +28,8 @@
     "build:backend": "make -C backend build",
     "generate:api": "pnpm -F api-tools generate",
     "generate:tokens": "node scripts/design/generate-tokens.mts",
-    "docs:index": "node scripts/docs/generate-index.mjs",
-    "docs:index:check": "node scripts/docs/generate-index.mjs --check",
+    "docs:index": "node scripts/docs/generate-index.mts",
+    "docs:index:check": "node scripts/docs/generate-index.mts --check",
     "ncu": "ncu --workspaces --peer"
   },
   "devDependencies": {

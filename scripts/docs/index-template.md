@@ -1,6 +1,6 @@
 # 事実・決定・未決事項の索引
 
-<!-- このファイルは scripts/docs/generate-index.mjs が生成します。直接編集しないでください。 -->
+<!-- このファイルは scripts/docs/generate-index.mts が生成します。直接編集しないでください。 -->
 
 事実は対象ごとのファイル、決定は ADR、未決事項は GitHub Issues で管理します。状態の正本は各リンク先です。
 

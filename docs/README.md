@@ -40,6 +40,8 @@
 
 新しい Issue に Q-xx の連番は割り当てず、文書や API からは Issue 番号（`#123`）で参照します。移行前の Q-ID は、既存Issueのタイトルと索引で対応を確認できます。`docs/open-questions.json` はその移行対応表で、新しいIssueの登録簿ではありません。
 
+既存 Q-ID の一括移行には `scripts/docs/migrate-open-questions.mts` を使います。引数なしでは dry-run で、`--apply` を付けると不足分の Issue を作成して対応表を更新します。これは既存Qの移行用で、新しい Issue の登録には使いません。
+
 Issue の結論が出たら、調査結果は対象別の事実ファイルへ、採用した判断は ADR へ反映し、Issue を閉じます。PRで作業を完了する場合は `Closes #123` で関連付けます。
 
 ## 生成索引を更新する
