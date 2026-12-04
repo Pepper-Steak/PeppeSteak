@@ -6,7 +6,7 @@ HEAD SHA が与えられていなければ、`gh pr view <番号> --json headRef
 ## 読むもの
 
 1. `gh pr view <番号>` で目的と検証の結果を、`gh pr diff <番号>` で差分を読む。
-2. `AGENTS.md` の指針と、`docs/lead-guide.md` の「8. レビューの観点」を読む。`backend/` の変更は `backend/AGENTS.md`、画面の変更は `AGENTS.md` の「画面の実装」に挙げた資料も読む。
+2. `AGENTS.md` の指針と、`docs/lead-guide.md` の「レビューの観点」を読む。`backend/` の変更は `backend/AGENTS.md`、画面の変更は `AGENTS.md` の「画面の実装」に挙げた資料も読む。
 3. 変更に関係する事実・ADR は `docs/catalog.json` から探し、リンク先を読む。未決事項は `gh issue view <番号>` で Issue を読む。
 4. これまでの指摘を読み、同じ指摘を繰り返さない。差分へのコメントは `gh api repos/{owner}/{repo}/pulls/<番号>/comments --paginate`、会話のコメントとレビューは `gh pr view <番号> --comments` で読む。
 

@@ -26,10 +26,9 @@ DNS は Route 53 で完結させ、公開・解除では Worker が公開名の 
 | [フロントエンド](docs/architecture/frontend.md) | 画面、接続案内、状態の表示 |
 | [UI の決まり](docs/architecture/ui-guidelines.md) | 配置、ボタンと確認の段階、状態とお知らせ、入力、言葉、日時、一覧、アクセシビリティ |
 | [画面ごとの仕様](docs/architecture/screens.md) | 各画面の目的、行き来、とりうる状態、使う API、未決事項 |
-| [画面の見本](docs/design/README.md) | モックとデザインシステムの写し、読み方、画面とファイルの対応 |
+| [画面の見本](docs/design/README.md) | モックとデザインシステムの写し、読み方 |
 | [チーム開発の進め方](docs/development-plan.md) | 担当領域、段階的な実装、統合・検証の方針 |
-| [DDD と依存関係](docs/architecture/ddd.md) | コンテキスト、集約、層の依存方向、非同期処理 |
-| [開発ツール](docs/tooling.md) | lint の方針、設定ファイルの役割、コマンド |
+| [開発ツール](docs/tooling.md) | lint の方針、コマンド |
 | [セットアップ](docs/setup.md) | ローカル開発環境の準備と最初の確認 |
 
 PRD とアーキテクチャ全体から読む。決定は ADR、未決事項はリンク先の GitHub Issue で確認する。
@@ -43,14 +42,4 @@ pnpm install --frozen-lockfile
 pnpm run check
 ```
 
-ルートは共通設定と全体コマンド、frontend / e2e は実行環境固有の設定、backend は Go の設定を担当する。
-pnpm の lockfile はルートに集約する。Biome は nursery を含む全ルールを error、Go は全リンターを有効にし、違反は原則コードを直して解消する。
-コード全体で DDD を使い、依存方向を自動検査する。詳細は [DDD 方針](docs/architecture/ddd.md)と [開発ツール](docs/tooling.md)を参照する。
-
 起動入口は配置を示す雛形であり、サーバーや UI はまだ起動しない。E2E の spec も未実装。
-
-## 資料の扱い
-
-[共有会話](https://chatgpt.com/share/6ac32e5e-dc98-83ee-9e17-e14717502566)を起点に整理している。
-`hoge.md` は共有会話の選定メモ。PowerDNS の自宅運用は採用しなかった（[D-03](docs/adr/d-03.md)）。
-`self hosted IaaS.md` は過去の構想であり、現行設計の根拠には含めない。

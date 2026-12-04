@@ -1,6 +1,6 @@
 # Backend の実装手順（AI 向け）
 
-全体の方針は `../AGENTS.md`、層と用語は `../docs/architecture/ddd.md`、API の規約は `../docs/architecture/api.md`。
+全体の方針は `../AGENTS.md`、API の規約は `../docs/architecture/api.md`。
 **見本は identity の SSH 公開鍵**。新しい操作は同じ形で足す。迷ったら見本のファイルを先に読む。
 
 ## 操作を1つ追加する手順
