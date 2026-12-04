@@ -1,7 +1,7 @@
 # E2E
 
 `tests/` に `*.spec.ts`、共通のログイン・データ準備は `fixtures/` に置く。
-シナリオ名と期待値は [PRD](../docs/PRD.md)・[DDD 方針](../docs/architecture/ddd.md)の用語に揃える。
+シナリオ名と期待値は [PRD](../docs/PRD.md) の用語に揃える。
 テストは実行入口が起動したプロセスの公開 API を操作し、Frontend/Backend の内部コードを import しない。
 
 ルートで `pnpm run test:e2e` を実行すると、先にフロントエンドをビルドして Backend に埋め込み（`backend/internal/presentation/console/web/dist` を上書きする）、続けて Backend をビルドして一時 DB・空きポートで起動し、終了後にプロセスとデータを片付ける。

@@ -13,13 +13,12 @@
 | --- | --- | --- |
 | 1 | [PRD](PRD.md) | 何を作り、何ができたら完成か（Acceptance Criteria） |
 | 2 | [アーキテクチャ](architecture/architecture.md) | 構成、主なリソース、処理の流れ |
-| 3 | [DDD と依存関係](architecture/ddd.md) | コンテキスト、集約、不変条件、層の依存方向 |
-| 4 | [管理 UI 向け API](architecture/api.md) と `api/openapi.yaml` | Frontend と Backend の契約、エラーと status の規約 |
-| 5 | [バックエンド](architecture/backend.md) | Worker、認証・セッション、外部製品との連携、管理データ |
-| 6 | [フロントエンド](architecture/frontend.md) | 画面一覧と状態の表示 |
-| 7 | [`backend/AGENTS.md`](../backend/AGENTS.md) | 操作を1つ足す手順（AI にもこれを読ませる） |
-| 8 | [開発ツール](tooling.md)・[セットアップ](setup.md) | lint 方針とコマンド |
-| 9 | [チーム開発の進め方](development-plan.md) | 担当と工程の案 |
+| 3 | [管理 UI 向け API](architecture/api.md) と `api/openapi.yaml` | Frontend と Backend の契約、エラーと status の規約 |
+| 4 | [バックエンド](architecture/backend.md) | Worker、認証・セッション、外部製品との連携、管理データ |
+| 5 | [フロントエンド](architecture/frontend.md) | 画面一覧と状態の表示 |
+| 6 | [`backend/AGENTS.md`](../backend/AGENTS.md) | 操作を1つ足す手順（AI にもこれを読ませる） |
+| 7 | [開発ツール](tooling.md)・[セットアップ](setup.md) | lint 方針とコマンド |
+| 8 | [チーム開発の進め方](development-plan.md) | 担当と工程の案 |
 | 参考 | [インフラ構成](architecture/infrastructure.md)・[ネットワーク構成](architecture/network.md) | インフラ担当との境界を理解するときだけ |
 
 `hoge.md` と `self hosted IaaS.md` は過去のメモなので、要件の根拠にしない。
@@ -152,7 +151,7 @@ flowchart LR
 
 ### 4.2 不変条件の早見
 
-正本は [ddd.md の集約と不変条件](architecture/ddd.md#集約と不変条件)。レビューで一番見るべきところ。
+レビューで一番見るべきところ。
 
 | 集約 | 一言でいうと |
 | --- | --- |

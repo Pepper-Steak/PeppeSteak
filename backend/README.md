@@ -38,7 +38,7 @@
    - **データを保存する** — [identity/repository.go](internal/infrastructure/identity/repository.go) が利用者と公開鍵を SQLite に保存します。
 3. **部品をつなぐ** — [wire.go](cmd/PeppeSteak/wire.go) が repository や service などを作り、handler から使えるようにします。保存に成功すると handler が `201` の応答に変換します。
 
-動きを追うときは、[domain のテスト](internal/domain/identity/user_test.go)、[application のテスト](internal/application/identity/service_test.go)、[infrastructure のテスト](internal/infrastructure/identity/repository_test.go)も参考になります。層の考え方は[DDD の説明](../docs/architecture/ddd.md)、実装上の注意点は[バックエンドの実装手順](AGENTS.md)を参照してください。
+動きを追うときは、[domain のテスト](internal/domain/identity/user_test.go)、[application のテスト](internal/application/identity/service_test.go)、[infrastructure のテスト](internal/infrastructure/identity/repository_test.go)も参考になります。層の考え方は[DDD 方針](../AGENTS.md#コード全体で-ddd-を徹底する)、実装上の注意点は[バックエンドの実装手順](AGENTS.md)を参照してください。
 
 ### 4. 整形して全体を確認する
 

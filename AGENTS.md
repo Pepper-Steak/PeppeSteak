@@ -13,7 +13,7 @@ AI が資料を参照するときは、このファイルの指針を確認し�
 
 ## コード全体で DDD を徹底する
 
-詳細は `docs/architecture/ddd.md`。Backend・Frontend・Worker・テストに同じ用語を使う。
+Backend・Frontend・Worker・テストに同じ用語を使う。
 
 - identity / lending / compute / publication を初期の境界づけられたコンテキストとする。
 - 各層の下をコンテキストで分け、`domain/<context>` などに配置する。

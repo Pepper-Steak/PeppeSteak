@@ -17,10 +17,10 @@
 | 管理 UI 向け API の契約と規約 | [管理 UI 向け API](api.md) |
 | Worker、外部製品との連携 | [バックエンド](backend.md) |
 | 画面と状態表示 | [フロントエンド](frontend.md) |
-| コンテキスト、集約、層の依存 | [DDD と依存関係](ddd.md) |
 
 ## 構成
 
+コードは DDD に沿って書く（D-01）。
 管理 VM に、管理 UI・Backend・Worker・管理 DB・Caddy をまとめる。管理 UI・Backend・Worker は1つのバイナリで配る（D-52）。踏み台は同じ管理ホスト上の別の VM とする。
 借り手の VM は提供ホスト3台に置く（D-39）。管理ホストは PeppeSteak 専用とし、VM の配置先にしない（D-38）。
 計画メンテナンス時は、管理用 VM 一式を貸し手の PC の Hyper-V VM `Hyper-Proxmox` 内へ手動で退避する（D-43、D-44）。手順と成立条件は [管理ホストの計画メンテナンス](infrastructure.md#管理ホストの計画メンテナンス) を参照する。
@@ -117,7 +117,6 @@ xygame.iaas.tukushityann.net. CNAME  iaas.tukushityann.net.     ; 公開名の�
 - IP の状態は、空き・予約・使用中・予備・冷却中。貸出中に削除された VM の IP は、その貸出の予備に戻る（D-15）。借り手による自分の VM の削除は D-37、削除時の資源処理の詳細は #29。
 - VM が Proxmox 上に残っている間、その IP は停止中や貸出の終了後も使用中のままにする（D-46）。
 - VM の希望する状態は、借り手が最後に選んだ起動・停止とし、Proxmox の `onboot` に写す。VM の中からの shutdown も停止として扱う（D-47）。
-- 集約の境界と不変条件は [DDD と依存関係](ddd.md) で定める。
 
 ## 処理の流れ
 

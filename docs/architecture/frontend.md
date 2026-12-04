@@ -3,7 +3,7 @@
 状態: 設計たたき台
 
 貸し手と借り手のための管理画面。処理の進み具合と、失敗した箇所が分かることを優先する。
-UI は React と Vite で作る（[ADR](../adr/2026-11-20-frontend-react-vite.md)、#23）。層の配置は [DDD と依存関係](ddd.md) に従い、`main.ts` は依存の組み立てだけを行う。
+UI は React と Vite で作る（[ADR](../adr/2026-11-20-frontend-react-vite.md)、#23）。`main.ts` は依存の組み立てだけを行う。
 ビルド結果は Backend のバイナリに埋め込み、API と同じ版で配る（D-52）。
 
 詳しい決まりは [UI の決まり](ui-guidelines.md)、画面ごとの状態と API は [画面ごとの仕様](screens.md) に置く。
@@ -59,7 +59,7 @@ UI は React と Vite で作る（[ADR](../adr/2026-11-20-frontend-react-vite.md
 
 ### 層とコンテキスト
 
-[DDD と依存関係](ddd.md) の4層を、identity・lending・compute・publication の4コンテキストに分ける。
+domain・application・infrastructure・presentation の4層を、identity・lending・compute・publication の4コンテキストに分ける。
 
 | コンテキスト | 主な画面 |
 | --- | --- |
@@ -68,7 +68,7 @@ UI は React と Vite で作る（[ADR](../adr/2026-11-20-frontend-react-vite.md
 | `compute` | VM の一覧・作成・詳細、提供ホスト、テンプレート |
 | `publication` | Web で公開 |
 
-- 借り手の操作履歴と貸し手の処理履歴・要対応は、持ち主や貸出で操作を探す画面として `presentation/lending/` に置く。Operation は処理を担当する各コンテキストの application が永続化する記録とし、画面は公開された application の照会・再試行の契約を使う（[DDD と依存関係](ddd.md)、[Operation の ADR](../adr/2026-11-20-operation-contract.md)）。
+- 借り手の操作履歴と貸し手の処理履歴・要対応は、持ち主や貸出で操作を探す画面として `presentation/lending/` に置く。Operation は処理を担当する各コンテキストの application が永続化する記録とし、画面は公開された application の照会・再試行の契約を使う（[Operation の ADR](../adr/2026-11-20-operation-contract.md)）。
 - `domain`: 画面の状態と値の意味。例: 期限の段階（通常・7 日以内・1 日以内）、公開名の形式、状態の丸の種類。相対時間の表記は見た目の決まりなので、共通部品の `DateTime` が持つ。時刻は引数で受け取り、`Date.now()` を直接呼ばない。
 - `application`: ユースケースと port。例: 「VM を作成する」「公開を解除して元に戻す」。`Idempotency-Key` の生成と時刻は port で受け取る。
 - `infrastructure`: openapi-fetch での呼び出し、通信 DTO と application の DTO の変換、`crypto.randomUUID`・時計・クリップボードの adapter。
