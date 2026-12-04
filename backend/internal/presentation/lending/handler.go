@@ -93,12 +93,12 @@ func (h *Handler) AdminCreateLending(
 	}
 
 	view, err := h.service.Create(ctx, caller, app.CreateCommand{
-		Borrower: app.BorrowerView{
+		Borrower: app.BorrowerData{
 			Kind: string(request.Body.Borrower.Kind),
 			ID:   request.Body.Borrower.Id,
 		},
 		ExpiresAt: request.Body.ExpiresAt,
-		Limits: app.ResourcesView{
+		Limits: app.ResourcesData{
 			CPUCores:        request.Body.Limits.CpuCores,
 			MemoryMiB:       request.Body.Limits.MemoryMiB,
 			StorageGiB:      request.Body.Limits.StorageGiB,
@@ -238,7 +238,7 @@ func toOperation(view *app.OperationView) openapi.Operation {
 	}
 }
 
-func toBorrowerRef(borrower app.BorrowerView) openapi.BorrowerRef {
+func toBorrowerRef(borrower app.BorrowerData) openapi.BorrowerRef {
 	return openapi.BorrowerRef{Kind: openapi.BorrowerKind(borrower.Kind), Id: borrower.ID}
 }
 

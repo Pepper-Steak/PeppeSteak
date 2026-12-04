@@ -1,19 +1,7 @@
 # 管理 UI 向け API
 
 Frontend と Backend の契約。対象は管理 UI から使う API だけで、踏み台向けの照会専用入口とホスト鍵の受付口は含まない（[バックエンド](backend.md)）。
-正本は [`api/openapi.yaml`](../../api/openapi.yaml)（D-90）。この資料は、そこに書けない規約と「なぜそうするか」を持つ。
-
-## 契約から実装まで
-
-```text
-api/openapi.yaml ──┬─ oapi-codegen ─→ backend/internal/presentation/openapi/*.gen.go
-   (手で書く)      └─ openapi-typescript → frontend/src/infrastructure/api/schema.gen.ts
-```
-
-- `*.gen.go` と `schema.gen.ts` は手で編集しない。契約を変えたら `make -C backend generate` と `pnpm run generate:api` を実行して一緒にコミットする。
-- `make -C backend check` は生成し直して差分が出ないことを確かめる。契約だけ変えて生成を忘れると失敗する。
-- `pnpm run lint:api` は Redocly で契約自体を検査する。
-- 実装していない操作は、生成された `Unimplemented` が 501（`api.not_implemented`）を返す。契約を先に全部書き、実装を1本ずつ足せる。
+正本は [`api/openapi.yaml`](../../api/openapi.yaml)（D-90）。
 
 ## 規約
 
@@ -49,10 +37,6 @@ api/openapi.yaml ──┬─ oapi-codegen ─→ backend/internal/presentation/
 | 501 | 契約にあるが未実装 | `api.not_implemented` |
 | 500 | 想定外。内容は返さずログにだけ残す | `internal` |
 
-## ログイン
-
-開発用の `-dev-auth` はループバックのリスナーだけで起動できる。`POST /dev/login/{userID}` は直接のループバック接続だけを受け付け、転送ヘッダーがあるリクエストを拒否する。本番環境では有効にしない。
-
 ## SSH 公開鍵
 
 - 受け付けるのは `ssh-ed25519` の1行だけ（F-13）。`authorized_keys` のオプション付きの行、複数行、秘密鍵は拒否する。
@@ -62,4 +46,4 @@ api/openapi.yaml ──┬─ oapi-codegen ─→ backend/internal/presentation/
 
 ## 新しい操作の追加
 
-手順は [`backend/AGENTS.md`](../../backend/AGENTS.md)。見本は SSH 公開鍵（`internal/*/identity`）。
+手順は [`backend/AGENTS.md`](../../backend/AGENTS.md)。

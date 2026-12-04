@@ -3,7 +3,7 @@
 状態: 設計たたき台
 
 API、Worker、照会専用入口、VM 向けの受付口、外部製品との連携を扱う。
-処理の流れは [アーキテクチャ](architecture.md#処理の流れ)、層とコンテキストは [DDD と依存関係](ddd.md) を正本とする。
+処理の流れは [アーキテクチャ](architecture.md#処理の流れ) を正本とする。
 
 ## 実行単位
 
@@ -15,7 +15,7 @@ API、Worker、照会専用入口、VM 向けの受付口、外部製品との�
 - VM 向けの受付口（借り手の VM からのホスト鍵の受け取りと、鍵の照会）
 
 照会専用入口と VM 向けの受付口は、管理 UI 向けの API とは別の listener で待ち受ける。そうすることで、踏み台や借り手の VM から他の API へ届かないようにする。
-依存の組み立ては `cmd/PeppeSteak/main.go` で行う。HTTP ルーティングは標準の `net/http` と oapi-codegen の生成コード（D-90）。
+依存の組み立ては `cmd/PeppeSteak` で行う。HTTP ルーティングは標準の `net/http` と oapi-codegen の生成コード（D-90）。
 UI のビルド結果とマイグレーションの SQL はバイナリに埋め込み、管理 UI も同じプロセスから配る（D-52。実装は `internal/presentation/console`）。配置と更新は [インフラ構成](infrastructure.md#管理-vm-の配置と更新)。
 
 ## ログインと認可
@@ -126,7 +126,7 @@ GitHub の Org の同期は、Worker が10分ごとに行う（D-80）。
 - 受け付ける形式は OpenSSH の `ssh-ed25519` だけとする（F-13）。
 - 鍵はパーサーで解析し、表記の種別と鍵データの中身がどちらも Ed25519 であることを確かめる。先頭の文字列だけでは判定しない。
 - 他の種別、壊れたデータ、秘密鍵、形式外の入力は拒否する。
-- 解析には `golang.org/x/crypto/ssh` などの外部パッケージを使う。そのため解析は infrastructure の adapter で行い、domain は解析済みの値（種別、鍵データ）を受け取って不変条件を守り、SHA256 fingerprint は鍵データから domain が計算する。詳細は [DDD](ddd.md#集約と不変条件)。
+- 解析には `golang.org/x/crypto/ssh` などの外部パッケージを使う。そのため解析は infrastructure の adapter で行い、domain は解析済みの値（種別、鍵データ）を受け取って不変条件を守り、SHA256 fingerprint は鍵データから domain が計算する。
 - fingerprint はすべての利用者の間で一意とする。同じ鍵が複数の利用者に紐付くと、踏み台や VM の鍵の照会で利用者を特定できないため。
 - 公開鍵は管理 DB に保存し、VM の Cloud-Init、照会専用入口の応答、VM の鍵の照会の応答に使う。
 

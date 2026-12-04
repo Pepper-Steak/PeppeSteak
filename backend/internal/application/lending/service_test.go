@@ -68,7 +68,7 @@ func newFixture() fixture {
 		command: app.CreateCommand{
 			Borrower:  individual("alice"),
 			ExpiresAt: clock.Time.Add(time.Hour),
-			Limits: app.ResourcesView{
+			Limits: app.ResourcesData{
 				CPUCores:        2,
 				MemoryMiB:       2048,
 				StorageGiB:      20,
@@ -79,12 +79,12 @@ func newFixture() fixture {
 	}
 }
 
-func individual(id string) app.BorrowerView {
-	return app.BorrowerView{Kind: identity.BorrowerKindUser, ID: id}
+func individual(id string) app.BorrowerData {
+	return app.BorrowerData{Kind: identity.BorrowerKindUser, ID: id}
 }
 
-func organization(id string) app.BorrowerView {
-	return app.BorrowerView{Kind: identity.BorrowerKindOrganization, ID: id}
+func organization(id string) app.BorrowerData {
+	return app.BorrowerData{Kind: identity.BorrowerKindOrganization, ID: id}
 }
 
 func create(t *testing.T, env *fixture) app.View {
@@ -135,7 +135,7 @@ func TestCreateAndRead(t *testing.T) {
 	view := create(t, &env)
 	if view.Status != "active" || view.Borrower != individual("alice") ||
 		view.Limits != env.command.Limits ||
-		view.Usage != (app.ResourcesView{}) {
+		view.Usage != (app.ResourcesData{}) {
 		t.Fatalf("created = %+v", view)
 	}
 

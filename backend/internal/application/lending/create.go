@@ -19,7 +19,7 @@ func (s *Service) Create(
 		reference identity.BorrowerReference
 	)
 
-	prepare := func() error {
+	verifyBorrowerBeforeTransaction := func() error {
 		var err error
 
 		reference, err = s.verifyBorrower(ctx, command.Borrower)
@@ -27,34 +27,21 @@ func (s *Service) Create(
 		return err
 	}
 
-	err := s.transactPrepared(ctx, caller, "owner", prepare, func(tx Transaction) error {
-		lending, err := s.newLending(command, reference)
-		if err != nil {
-			return err
-		}
+	err := s.transactPrepared(
+		ctx,
+		caller,
+		"owner",
+		verifyBorrowerBeforeTransaction,
+		func(tx Transaction) error {
+			var txErr error
 
-		lendings, err := tx.List(ctx)
-		if err != nil {
-			return err
-		}
+			result, txErr = s.createInTransaction(ctx, tx, command, reference)
 
-		for _, existing := range lendings {
-			if existing.Borrower() == lending.Borrower() && existing.Status() != domain.Terminated {
-				return domain.ErrDuplicate
-			}
-		}
-
-		err = tx.Add(ctx, lending)
-		if err != nil {
-			return err
-		}
-
-		result = lendingView(lending, domain.Resources{})
-
-		return nil
-	})
+			return txErr
+		},
+	)
 	if err != nil {
-		return View{}, toError(err)
+		return View{}, err
 	}
 
 	s.record(ctx, caller, "lending.create", result.ID, "success", "")
@@ -62,10 +49,40 @@ func (s *Service) Create(
 	return result, nil
 }
 
+func (s *Service) createInTransaction(
+	ctx context.Context,
+	tx Transaction,
+	command CreateCommand,
+	reference identity.BorrowerReference,
+) (View, error) {
+	lending, err := s.newLending(command, reference)
+	if err != nil {
+		return View{}, err
+	}
+
+	lendings, err := tx.List(ctx)
+	if err != nil {
+		return View{}, err
+	}
+
+	for _, existing := range lendings {
+		if existing.Borrower() == lending.Borrower() && existing.Status() != domain.Terminated {
+			return View{}, domain.ErrDuplicate
+		}
+	}
+
+	err = tx.Add(ctx, lending)
+	if err != nil {
+		return View{}, err
+	}
+
+	return lendingView(lending, domain.Resources{}), nil
+}
+
 // verifyBorrower は種別と ID の形を確かめてから、identity に登録・承認を問い合わせる。
 func (s *Service) verifyBorrower(
 	ctx context.Context,
-	borrower BorrowerView,
+	borrower BorrowerData,
 ) (identity.BorrowerReference, error) {
 	reference, err := borrowerReference(borrower)
 	if err != nil {
@@ -80,7 +97,7 @@ func (s *Service) verifyBorrower(
 	return reference, nil
 }
 
-func borrowerReference(borrower BorrowerView) (identity.BorrowerReference, error) {
+func borrowerReference(borrower BorrowerData) (identity.BorrowerReference, error) {
 	if strings.TrimSpace(borrower.ID) == "" {
 		return identity.BorrowerReference{}, invalidBorrower(
 			"borrower.id",

@@ -53,7 +53,7 @@ pnpm run check
 ```
 
 Go 側だけは `make -C backend check`、Frontend 側だけは `pnpm --filter @peppesteak/frontend typecheck` で確認する。
-コードの追加は [DDD 方針](architecture/ddd.md)に従い、コンテキストと層を決めて配置する。
+コードの追加は [DDD 方針](../AGENTS.md#コード全体で-ddd-を徹底する)に従う。
 新しい外部ライブラリは利用する package に追加し、lockfile を更新する。
 
 ## 実装を始める前の未決事項
