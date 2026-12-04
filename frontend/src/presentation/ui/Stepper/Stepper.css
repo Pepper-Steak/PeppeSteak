@@ -1,0 +1,39 @@
+@layer ui {
+  .ps-steps {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-8);
+    margin: 0;
+    padding: 0;
+    font-size: var(--font-size-small);
+    list-style: none;
+  }
+
+  .ps-steps__item {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-6);
+  }
+
+  .ps-steps__item + .ps-steps__item::before {
+    flex: 1 1 var(--step-line-min);
+    min-inline-size: var(--step-line-min);
+    block-size: var(--border-thick);
+    margin-inline-end: var(--space-8);
+    background: var(--border-input);
+    content: "";
+  }
+
+  .ps-steps__item[data-state="done"] {
+    color: var(--status-ok);
+  }
+
+  .ps-steps__item[data-state="now"] {
+    font-weight: var(--font-weight-bold);
+  }
+
+  .ps-steps__item[data-state="later"] {
+    color: var(--ink-muted);
+  }
+}

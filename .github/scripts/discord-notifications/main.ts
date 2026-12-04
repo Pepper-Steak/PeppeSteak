@@ -1,6 +1,7 @@
 // GitHub のイベントを Discord の webhook に通知する入口。
 // actions/github-script が Node の型除去でこのファイルを読み込み、依存を渡して呼ぶ。
 // 実行時の import はこのディレクトリの .ts だけで、依存のインストールは不要。
+import { notifyClaudeReviewRun } from "./claude-review-notifications.ts";
 import { DiscordWebhook } from "./discord-webhook.ts";
 import { notifyIssueAssigned, notifyIssueComment } from "./issue-notifications.ts";
 import { Mentions } from "./mentions.ts";
@@ -41,6 +42,9 @@ export const notifyDiscord = async (dependencies: NotifierDependencies): Promise
       break;
     case "issue_comment":
       await notifyIssueComment(context.payload, github.rest.pulls, context.repo, notifier);
+      break;
+    case "workflow_run":
+      await notifyClaudeReviewRun(context.payload, github.rest.pulls, context.repo, notifier);
       break;
     default:
       break;

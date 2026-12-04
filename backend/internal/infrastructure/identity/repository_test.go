@@ -134,11 +134,13 @@ func TestRepositorySaveWorksWithNewUserAfterAdd(t *testing.T) {
 	repo := newRepository(t)
 	user := newUser(t, "alice")
 
-	if err := repo.Add(ctx, user); err != nil {
+	err := repo.Add(ctx, user)
+	if err != nil {
 		t.Fatal(err)
 	}
 
-	if err := repo.Save(ctx, user); err != nil {
+	err = repo.Save(ctx, user)
+	if err != nil {
 		t.Fatalf("save newly added user: %v", err)
 	}
 

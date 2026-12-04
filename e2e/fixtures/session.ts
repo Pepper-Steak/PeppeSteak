@@ -1,7 +1,15 @@
-// biome-ignore lint/correctness/noUnresolvedImports: Playwright re-exports this type through its package declarations, which TypeScript resolves.
 import { type APIRequestContext, expect } from "@playwright/test";
 
 const noContent = 204;
+
+/** Playwright の baseURL（一時プロセスのアドレス）からオリジンを得る。 */
+export const originOf = (baseUrl: unknown): string => {
+  if (typeof baseUrl !== "string") {
+    throw new Error("Playwright baseURL must point to the temporary PeppeSteak process");
+  }
+
+  return new URL(baseUrl).origin;
+};
 
 /** 開発ログインで利用者のセッション cookie を得る。 */
 export const login = async (

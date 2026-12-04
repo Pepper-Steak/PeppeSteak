@@ -7,7 +7,7 @@
 ## 事実
 
 | ID / 見出し | 対象 | 内容 | 記録 |
-| ----------- | ---- | ---- | ---- |
+| --- | --- | --- | --- |
 | F-01 | プロジェクト | 目的は、自身の計算資源を他人へ容易かつセキュアに貸し出すこと | [開く](facts/project.md#f-01) |
 | F-02 | プロジェクト | ある程度の開発経験がある学生5人が、約3か月のチーム開発カリキュラムとして作る。Codex Pro・Claude MAX 等を用いたコーディングを前提とする | [開く](facts/project.md#f-02) |
 | F-03 | プロジェクト | 利用者は自分と信頼できる少人数 | [開く](facts/project.md#f-03) |
@@ -41,11 +41,12 @@
 | F-34 | 提供ホスト | 貸し手の回答: PeppeSteak の機器に UPS はない | [開く](facts/hosts/provided-hosts.md#f-34) |
 | F-35 | Route 53 | 権威サーバ（`ns-879.awsdns-45.net`）への問い合わせで確認: 既存 DDNS が更新するゾーン頂点の A の TTL は 300 | [開く](facts/dns/route53.md#f-35) |
 | F-36 | 提供ホスト | 貸し手の回答: 提供ホスト3台（9020・3070・8100）のディスクはすべて SSD。9020 の容量は未確認 | [開く](facts/hosts/provided-hosts.md#f-36) |
+| 認証・利用者管理のユースケース | 認証・利用者管理 API | 2026-11-26、ログアウト、招待受諾、利用者一覧、個人の利用者登録と招待発行、既存利用者への招待発行、外部 ID 解除の Domain・Application・Presentation を実装した。貸し手専用 A… | [開く](facts/identity-api.md) |
 
 ## 決定
 
 | ID / ファイル名 | 決定 | 記録 |
-| --------------- | ---- | ---- |
+| --- | --- | --- |
 | D-01 | Backend は Go、Frontend は TypeScript。管理アプリはモジュラーモノリスとし、identity / lending / compute / publication の4コンテキストで DDD… | [ADR](adr/d-01.md) |
 | D-02 | 踏み台の接続許可は照会型。sshd の `AuthorizedKeysCommand` が認証のたびに管理 VM へ問い合わせ、踏み台には鍵も許可も置かない | [ADR](adr/d-02.md) |
 | D-03 | DNS は Route 53 の `tukushityann.net` ゾーンで完結させる。自宅に権威 DNS を置かない | [ADR](adr/d-03.md) |
@@ -130,16 +131,18 @@
 | D-90 | 管理 UI 向け API は REST + JSON とし、`api/openapi.yaml` を正本にする。Go は oapi-codegen の strict server（標準の `net/http`）、Typ… | [ADR](adr/d-90.md) |
 | 2026-11-19-lender-management-api | 次を API に加える。 | [ADR](adr/2026-11-19-lender-management-api.md) |
 | 2026-11-20-borrower-scoped-api | - 借り手は、種別（`user` か `organization`）と ID の組で表す。貸出の応答と作成の要求は、この組を `borrower` に持つ。 | [ADR](adr/2026-11-20-borrower-scoped-api.md) |
+| 2026-11-20-frontend-react-vite | 管理画面は React と Vite で、TSX を使った静的な SPA として作る。型検査はルートの TypeScript 7 の `tsc` で行い、ビルドは Vite で行う。画面の切り替えはブラウザの履歴で行い… | [ADR](adr/2026-11-20-frontend-react-vite.md) |
 | 2026-11-20-instance-lifecycle-and-keys | - VM は、作成から削除までの段階（`lifecycle`）と、電源の希望する状態・観測した状態を別々に持つ。段階は `creating`・`awaiting_first_boot`・`ready`・`deletin… | [ADR](adr/2026-11-20-instance-lifecycle-and-keys.md) |
 | 2026-11-20-operation-contract | - Operation の状態は `pending`・`running`・`succeeded`・`failed`・`waiting_for_input`・`canceled` の6つとする。`failed` は再試行… | [ADR](adr/2026-11-20-operation-contract.md) |
 | 2026-11-20-organization-api | - 招待制の組織の申請は、`pending` の組織を作る操作（`POST /organizations`）とする。取り下げと却下は、その組織を消す。 | [ADR](adr/2026-11-20-organization-api.md) |
+| 2026-11-24-frontend-container-presentational | `presentation/<コンテキスト>/` の画面は、コンテナ・プレゼンテーションパターンで2つに分ける。 | [ADR](adr/2026-11-24-frontend-container-presentational.md) |
 
 ## 未決事項
 
 未決事項の本文・議論・状態は GitHub Issue を正本にします。旧 Q-ID は移行時の参照用です。
 
 | 旧 ID | GitHub Issue |
-| ----- | ------------ |
+| --- | --- |
 | Q-06 | [#21](https://github.com/Pepper-Steak/PeppeSteak/issues/21) |
 | Q-07 | [#22](https://github.com/Pepper-Steak/PeppeSteak/issues/22) |
 | Q-08 | [#23](https://github.com/Pepper-Steak/PeppeSteak/issues/23) |

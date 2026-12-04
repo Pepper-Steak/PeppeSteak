@@ -1,145 +1,67 @@
-# 開発ツールのたたき台
+# 開発ツール
 
 ## lint の方針
 
 D-14（[ADR](adr/d-14.md)）に従う。
 
-1. 全ルールを有効にし、違反はコードを直して解消する。ルールの無効化とインライン抑制は原則として使わない。
-2. コードの性質上避けられない箇所に限り、抑制を許す。対象のルールを指定し、理由を書く（`//nolint:<linter> // 理由`、`// biome-ignore <rule>: 理由`）。
-3. 同じルールの抑制が増えた場合は、PR で理由を示したうえで、そのルールを設定で無効化してよい。
+1. 全ルールを有効にし、違反はコードを直す。
+2. 避けられない箇所だけ、ルールを指定し理由を書いて抑制する（`//nolint:<linter> // 理由`、`// biome-ignore <rule>: 理由`）。
+3. 同じルールの抑制が増えたら、PR で理由を示して設定で無効化してよい。
 
-現在の設定はたたき台であり、この方針の範囲で変更してよい。変更するときはこの資料も更新する。
+ルールの無効化・調整と対象外のファイルの理由は、設定ファイルのコメントに書く。設定はこの方針の範囲で変えてよい。
 
 ## 既知の課題
 
-設定はまだ変更していない。実装を始めるまでに対応する。
+- depguard の deny は import path の前方一致なので、`net` を拒否すると `net/netip`、`log` を拒否すると `log/slog` まで拒否する。IP 割当の Value Object には `net/netip` が要るため、`net/http` など具体的な package に絞る。domain では `log/slog` を使わず、application では注入した `*slog.Logger` を使う（D-76）。
 
-- depguard の deny は import path の前方一致で判定される。そのため domain と application で `net` を拒否すると `net/netip` まで、`log` を拒否すると `log/slog` まで拒否される（一時ファイルで確認）。
-  - IP 割当の Value Object には `net/netip` が必要。拒否する対象は `net/http` など具体的な package に絞る。
-  - domain では `log/slog` を使わず、application では注入した `*slog.Logger` を使う（D-76）。depguard の設定はこれに合わせて変える。
-- 生成コード（oapi-codegen と Ent）は標準ヘッダー（`Code generated ... DO NOT EDIT.`）で lint・整形の対象から外している（`exclusions.generated: strict`、2026-10-26）。
-  - 手書きの Ent schema と `scripts/` の出力は検査される。生成スクリプトの出力には標準ヘッダーを付ける。
-  - `domain`・`application`・`presentation` が Ent を import できないことは depguard の許可リストで担保している。
-- Biome の domains で、react・vue・solid・svelte・qwik・next・reactNative・astro などをすべて `all` にしている。
-  - UI フレームワーク（#23）が決まったら、採用したものと実際に使うものだけに絞る。
-  - 複数のフレームワークのルールを同時に有効にしたときの衝突は未検証。
+## 設定ファイル
 
-## 2026-10-26 に変更した golangci-lint のルール
+| ファイル | 担当 |
+| --- | --- |
+| `package.json` | 依存とコマンド。workspace と lockfile はルートに1つ |
+| `tools/api/package.json` | 型生成 CLI を TypeScript 5 で固定し、ルートの TypeScript 7 と分ける |
+| `api/openapi.yaml` | API の契約の正本（D-90） |
+| `frontend/src/presentation/ui/tokens/tokens.json` | デザインの値の正本。`generate:tokens` が CSS と型を生成し、`lint:design` が検査する |
+| `biome.jsonc` | 全ルールの有効化。子の `biome.jsonc` は実行環境の違いだけを扱う |
+| `.dependency-cruiser.json` | Frontend と E2E の依存方向 |
+| `scripts/tsconfig.json` | 開発用スクリプト（`.mts`）の型検査。ビルドせず Node の型除去で実行するため、`erasableSyntaxOnly` で変換が要る構文を禁じる |
+| `backend/golangci.yml` | Go の全リンターと DDD の import 制約 |
+| `.github/workflows/` | Discord への通知、Claude Code、資料の索引の検査 |
 
-最初の API 実装で多数の指摘が出たものだけを、理由を付けて調整した（D-14）。
+版の正本は `package.json`・`pnpm-lock.yaml`・`backend/go.mod`。それ以外に入れるツールは [セットアップ](setup.md)。
 
-| 変更                                                                                                | 理由                                                                                                      |
-| --------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| revive `line-length-limit`・`add-constant` を無効化                                                 | 80 桁は golines（100 桁）と矛盾し、数値は mnd・文字列は goconst と重複する（約 380 件）                   |
-| revive `cognitive-complexity` 15、`cyclomatic` 15、`function-length` 50/80、cyclop 15、funlen 80/50 | 既定値は入力検証や HTTP の変換には厳しい。複雑なものは分割する                                            |
-| revive `max-public-structs` 10                                                                      | application の package はユースケースごとの DTO と port の値を公開し、既定の 5 では identity だけで超える |
-| テストで cyclop・funlen・goconst・exhaustruct_v5 と、revive の複雑度系を除外                        | 表形式のテストは長く、同じ文字列を繰り返す                                                                |
-| govet `fieldalignment` を無効化                                                                     | 意味のまとまりでフィールドを並べる                                                                        |
-| gocritic `hugeParam` を 128 byte に                                                                 | 不変の集約・Value Object は値渡しにする                                                                   |
-| iface `unused`・`unusedmethod` を無効化                                                             | 別 package が使う port を未使用と誤判定する                                                               |
-| ireturn に `ResponseObject$` を許可                                                                 | oapi-codegen の応答 interface を返す必要がある                                                            |
-| wrapcheck で同一 module の package を除外                                                           | 自分たちのエラーは文脈を持つので重ねてラップしない                                                        |
-| 非推奨の `exhaustruct`・`wsl` を無効化                                                              | 後継の `*_v5` と二重に報告される                                                                          |
-| varnamelen の許可名（`db`・`tx`・`id`・`w`・`r` など）                                              | Go で慣用の短い名前                                                                                       |
+## Biome
 
-`noinlineerr` は無効化せずコードを直した。`err` は宣言して使い回し、shadow しない。
+- nursery 以外の7群は `"error"` で全ルールが有効になる。nursery のうち domain に属するルールは群の指定では有効にならないため、スキーマの `$defs.Nursery` の全ルールを名前で並べる。版を上げたら、この一覧と domain をスキーマから作り直す。
+- Markdown は整形しない。表は桁をそろえない最小の形で書く。
 
-## 設定の役割
+## 依存方向の検査
 
-| ファイル                                | 担当                                                                                                                            |
-| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| ルート package.json                     | 共通の Biome / TypeScript / dependency-cruiser / SWC と全体コマンド。`lint:api`（Redocly）も lockfile に固定した CLI を実行する |
-| tools/api/package.json                  | 型生成 CLI を TypeScript 5 とともに独立した workspace に固定する。ルートの TypeScript 7 の型チェックとは依存を分ける            |
-| api/openapi.yaml                        | Frontend と Backend の契約の正本（D-90）。`backend/oapi-codegen.yaml` と `generate:api` が入力にする                            |
-| .node-version / package.json の engines | Node.js 26 の指定                                                                                                               |
-| pnpm-workspace.yaml / pnpm-lock.yaml    | frontend・e2e・tools/api・.github/scripts の依存解決と固定。lockfile はルートの一つだけ                                         |
-| frontend/package.json                   | ブラウザ側固有の依存と lint / format / typecheck                                                                                |
-| e2e/package.json                        | Playwright と Node の型、受入シナリオの実行                                                                                     |
-| .github/scripts/package.json            | GitHub Actions から読み込むスクリプトの型の依存と lint / format / typecheck                                                     |
-| ルート biome.json                       | 全ルールの error 化、formatter、Git ignore の利用                                                                               |
-| frontend/biome.json                     | ルートを継承し、ブラウザの global を指定                                                                                        |
-| e2e/biome.json                          | ルートを継承し、受入検証向け domain を明記                                                                                      |
-| tsconfig.base.json                      | TypeScript の strict な共通設定                                                                                                 |
-| frontend/tsconfig.json                  | DOM の型と Frontend の対象ファイル                                                                                              |
-| e2e/tsconfig.json                       | Node の型と E2E の対象ファイル                                                                                                  |
-| .github/scripts/tsconfig.json           | Node の型除去で実行できる構文への制限と、スクリプトの対象ファイル                                                               |
-| .dependency-cruiser.json                | Frontend と E2E の依存境界                                                                                                      |
-| ルート makefile                         | ワークスペース共通コマンドと Backend への委譲                                                                                   |
-| backend/makefile                        | Go の lint / format / test / build / run                                                                                        |
-| backend/golangci.yml                    | Go の全リンター、error 出力、DDD の import 制約                                                                                 |
-| ルート .gitignore                       | 環境・秘密情報・依存キャッシュ                                                                                                  |
-| 各 .gitignore                           | Frontend の build、Go の binary/DB、E2E の結果と認証状態                                                                        |
-| .vscode/settings.json                   | 保存時の整形と正しい lint 設定の参照                                                                                            |
-| AGENTS.md / PR template                 | DDD の実装・レビュー基準                                                                                                        |
+dependency-cruiser の SWC parser で解析し、TypeScript 7 の compiler API は使わない（[ADR](adr/2026-11-20-frontend-react-vite.md)）。SWC parser は非推奨なので、dependency-cruiser を上げるときに対応を確かめる。`enhancedResolveOptions` は、`exports` だけで公開する React Router を解決するために指定する。
 
-`.gitkeep` は空ディレクトリを保持するための印。内容を書き込まない。
-Node のツールは workspace で共用し、Go は独立した module として管理する。
-Backend の実行入口は `backend/cmd/PeppeSteak` に置き、composition root で依存を組み立てる。Frontend と E2E はそれぞれ `frontend/` と `e2e/` に置く。
+## GitHub Actions のスクリプト
 
-## バージョンと公式スキーマ
+`.github/scripts` の `.ts` は、`actions/github-script` が Node の型除去でそのまま読み込む。ビルドしないため、`erasableSyntaxOnly` で変換が要る構文を禁じ、パッケージからは `import type` で型だけを読む。
 
-公式リリース・npm registry・スキーマで確認した。
-
-- Biome: 2.6.3。[設定リファレンス](https://biomejs.dev/reference/configuration/)、スキーマはインストール済み CLI の `node_modules/@biomejs/biome/configuration_schema.json` を参照する。
-- golangci-lint: 2.14.0。[設定リファレンス](https://golangci-lint.run/docs/configuration/file/)、[固定スキーマ](https://raw.githubusercontent.com/golangci/golangci-lint/v2.14.0/jsonschema/golangci.jsonschema.json)。
-- TypeScript: 7.0.2。Playwright: 1.63.0。dependency-cruiser: 18.5.0。SWC: 1.16.13。
-- Node.js: 26。pnpm: 12.9.1 を packageManager に固定。
-- Go: 1.27.4 以上。`backend/go.mod` の最低要件を1.27.4にし、`GOTOOLCHAIN=auto` では不足時に対応する Go ツールチェーンを選ぶ。更新時は1.27系の最新 patch を最低要件にし、開発とタグからのリリースビルドを揃える。
-- GitHub Actions のスクリプト: `actions/github-script` v9（Node 24）。型の依存は `@actions/github` 9.1.0、`@types/node` 24.19.2、`@octokit/openapi-webhooks-types` 12.2.0。
-
-`.github/scripts` の `.ts` は、`actions/github-script` が Node 24 の型除去でそのまま読み込む。ビルドと依存のインストールは行わない。
-スクリプトごとにディレクトリを分け（例: `discord-notifications/`）、workflow はその `main.ts` を読み込む。`package.json` と `tsconfig.json` は全スクリプトで共有する。
-そのため `erasableSyntaxOnly` で enum など変換が要る構文を禁じ、パッケージからは型だけを `import type` で読み込む。
-型の依存は v9 が同梱する `@actions/github` と、実行する Node の系列に合わせる。
-
-Node.js 26 は2026年10月に LTS へ移行する系列として採用する。
-[Node.js の公式スケジュール](https://github.com/nodejs/Release/blob/main/schedule.json)を参照する。
-型検査には TypeScript 7.0.2 を使い、DDD の依存解析には dependency-cruiser の SWC parser を使う。
-TypeScript 7 の compiler API を依存解析ツールから呼び出さず、型だけの import も解析する。
-SWC parser を読み込めない場合は Node の `--import` で検査を開始前に失敗させる。
-`lint:architecture` では native cache を利用者のホームに置き、既存の `SWC_NATIVE_BINDING_CACHE` の指定を優先する。
-pnpm の `shellEmulator` で Windows / POSIX の環境変数指定を揃える。
-SWC parser は dependency-cruiser 18.5.0 で提供されるが非推奨のため、同ツールの更新時に対応状況を確認する。
-[parser の公式リファレンス](https://github.com/sverweij/dependency-cruiser/blob/v18.5.0/doc/options-reference.md#parser)。
-現時点では相対 import と package import を使う。tsconfig の paths を導入するときは、依存解析側の解決設定と型 import の検出も検証する。
-子の Biome 設定は `../biome.json` を明示的に継承し、Windows でも同じ親設定を解決する。
-
-Biome は8ルール群をそれぞれ `"error"` にする。
-最新スキーマではこの指定だけで各群の全ルールが有効になる。nursery も含める。
-`preset: "all"` だけでは nursery が含まれないため、この指定を使う。
-E2E は Node.js 上で実行するため、`e2e/biome.json` では Node.js 組み込みモジュール禁止と Qwik の
-lexical-scope ルールだけを対象外にし、Playwright とテストのルールを有効にする。
-ルールの上書きは lint の方針に従い、子設定ではなくルートで行う。
-設定済みの全 domain を `all` にして、依存パッケージからの自動推定に頼らず有効化する。
-
-golangci-lint は v2 の `linters.default: all` と `severity.default: error` を使う。
-govet / gocritic / revive / staticcheck / testifylint の全チェック指定と、
-iface / exhaustive / spancheck の利用可能なチェックも明記する。
-廃止済みリンターはツール側の仕様に従う。無効化と抑制は上記の lint の方針に従う。
-`exclusions.generated: disable` は生成ファイルの自動除外を止め、生成コードも検査対象にする指定。ルールの無効化ではない。
-新しいコードは有効なルールを満たすように実装する。
-format は書き換え、lint は読み取りと検査を担当する。
-
-バージョン更新時はスキーマ・依存の固定値・lockfile・この資料を同時に更新する。
-ルート設定で全群を error にしているため、新しいルールも同じ群に追加されれば有効になる。
-新しい群・domain・コンテキストの追加も確認する。
-
-## 開発コマンド
-
-Node 26、pnpm 12.9.1、Go 1.27.4 以上、golangci-lint 2.14.0、GNU Make を用意する。
-Windows は Go の PATH と GNU Make（例: MSYS2）の PATH を通す。
+## コマンド
 
 ```sh
 pnpm install --frozen-lockfile
-pnpm run check
+pnpm run check   # 生成物の差分、lint、型検査、Frontend と Go のテスト
 pnpm run format
-pnpm run build:backend
 ```
 
-`make check` も全体の確認入口になる。
-`make -C backend check` で Go 側だけ、`pnpm --filter @peppesteak/frontend typecheck` で Frontend だけを確認できる。
-golangci-lint の config verify と整形の読み取り検査も lint に含まれる。
+- 開発サーバーは、Backend を `-dev-auth -allowed-origin http://127.0.0.1:5173` で起動してから `pnpm -F frontend dev` で起動し、`http://127.0.0.1:5173/console/` を開く（部品の一覧は `/console/_ui`）。開発ログインの手順は [フロントエンド](architecture/frontend.md#構成)。
+- 画面を埋め込んだ実行用のバイナリは `pnpm run build`（フロントエンド、Backend の順）で作る。
+- Go だけなら `make -C backend check`。
+- E2E は `check` に含まれない。実行は `pnpm run test:e2e`（[E2E](../e2e/README.md)）。
 
-受入テストはアプリケーションと spec ができてから `pnpm run test:e2e` で実行する。
-現時点の `check` は E2E の lint と型検査までで、製品の受入検証は行わない。
-Go の雛形に振る舞いのテストはなく、`go test` はビルド可能性だけを確認する。
+## Claude Code の GitHub Actions
+
+Claude GitHub App（`claude[bot]`）として動く。細かい挙動は各 workflow のコメントに書く。
+Claude Code の設定は `.github/claude/settings.json`、レビューの手順は `.github/claude/review.md` で両方の workflow に揃える。どちらも既定のブランチから読むため、変更はマージしてから効く。
+
+- `claude-code-review.yml`: プルリクを自動でレビューする。観点は `AGENTS.md` と [レビューの観点](lead-guide.md#8-レビューの観点)。
+- `claude.yml`: `@claude` で呼び出す。書き込み権限のある人だけが起動できる。
+- 認証は秘密情報 `CLAUDE_CODE_OAUTH_TOKEN`（`claude setup-token` で作り、1年で切れる）。トークンを作った人のサブスクリプションの利用枠を使い、月額の API クレジットは使えない。
+- workflow を変えるプルリクでは、マージするまでその workflow は動かない。止まった実行のチェックは成功と表示される。

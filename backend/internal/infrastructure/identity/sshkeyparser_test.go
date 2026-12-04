@@ -60,6 +60,7 @@ func TestSSHKeyParser(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	largePrivateKey := "-----BEGIN RSA PRIVATE KEY-----\n" +
 		strings.Repeat("A", contractKeyLimit+500) +
 		"\n-----END RSA PRIVATE KEY-----\n"

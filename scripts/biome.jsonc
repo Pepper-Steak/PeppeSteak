@@ -1,0 +1,13 @@
+{
+  "$schema": "../node_modules/@biomejs/biome/configuration_schema.json",
+  "root": false,
+  "extends": ["../biome.jsonc"],
+  "linter": {
+    "rules": {
+      "correctness": {
+        // Node.js 上で実行するため、Node.js の組み込みモジュールを使う。
+        "noNodejsModules": "off"
+      }
+    }
+  }
+}
