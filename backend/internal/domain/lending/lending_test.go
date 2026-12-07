@@ -169,6 +169,75 @@ func TestNewAndRestore(t *testing.T) {
 	}
 }
 
+func TestIsOpenFor(t *testing.T) {
+	t.Parallel()
+
+	user, err := lending.NewBorrower("alice", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	otherUser, err := lending.NewBorrower("bob", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	organization, err := lending.NewBorrower("", "alice")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, test := range []struct {
+		name     string
+		status   lending.Status
+		borrower lending.Borrower
+		expired  bool
+		want     bool
+	}{
+		{name: "active", status: lending.Active, borrower: user, want: true},
+		{name: "paused", status: lending.Paused, borrower: user, want: true},
+		{name: "terminating", status: lending.Terminating, borrower: user, want: true},
+		{name: "terminated", status: lending.Terminated, borrower: user},
+		{name: "expired", status: lending.Active, borrower: user, expired: true, want: true},
+		{name: "different user", status: lending.Active, borrower: otherUser},
+		{name: "same id different borrower kind", status: lending.Active, borrower: organization},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			loan := newLending(t, test.status)
+			if test.expired {
+				var restoreErr error
+
+				loan, restoreErr = lending.Restore(
+					loan.ID(),
+					loan.Borrower(),
+					time.Date(
+						2000,
+						1,
+						1,
+						0,
+						0,
+						0,
+						0,
+						time.UTC,
+					),
+					loan.Limits(),
+					test.status,
+					loan.Version(),
+				)
+				if restoreErr != nil {
+					t.Fatal(restoreErr)
+				}
+			}
+
+			if got := loan.IsOpenFor(test.borrower); got != test.want {
+				t.Fatalf("IsOpenFor() = %t, want %t", got, test.want)
+			}
+		})
+	}
+}
+
 func TestStateTransitions(t *testing.T) {
 	t.Parallel()
 
