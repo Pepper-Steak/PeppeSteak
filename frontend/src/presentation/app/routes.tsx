@@ -1,11 +1,17 @@
 import { createBrowserRouter, type DataRouter, type RouteObject } from "react-router";
 import type { ConsoleRole } from "../../application/identity/session.ts";
+import { InstanceCreateContainer } from "../compute/create/InstanceCreateContainer.tsx";
+import { InstanceDetailContainer } from "../compute/detail/InstanceDetailContainer.tsx";
+import { InstanceListContainer } from "../compute/instances/InstanceListContainer.tsx";
 import { SshKeysContainer } from "../identity/sshKeys/SshKeysContainer.tsx";
+import { BorrowerHomeContainer } from "../lending/home/BorrowerHomeContainer.tsx";
+import { OperationListContainer } from "../lending/operations/OperationListContainer.tsx";
+import { BorrowerStartContainer } from "../lending/start/BorrowerStartContainer.tsx";
 import { ConsoleEntryContainer } from "./ConsoleEntryContainer.tsx";
 import { ConsoleErrorContainer } from "./ConsoleErrorContainer.tsx";
 import { ConsoleLayoutContainer } from "./ConsoleLayoutContainer.tsx";
 import { ConsolePageContainer } from "./ConsolePageContainer.tsx";
-import { BorrowerHomeContainer, LenderHomeContainer } from "./consoleHomes.tsx";
+import { LenderHomeContainer } from "./consoleHomes.tsx";
 import { menuPages, roleHome } from "./consoleMenu.ts";
 import { RouteErrorContainer } from "./RouteErrorContainer.tsx";
 
@@ -20,6 +26,12 @@ const pageElement = (role: ConsoleRole, path: string, label: string): RouteObjec
   if (role === "borrower" && path === "keys") {
     return <SshKeysContainer />;
   }
+  if (role === "borrower" && path === "vms") {
+    return <InstanceListContainer />;
+  }
+  if (role === "borrower" && path === "operations") {
+    return <OperationListContainer />;
+  }
   return <ConsolePageContainer title={label} />;
 };
 
@@ -28,8 +40,16 @@ const roleRoute = (role: ConsoleRole): RouteObject => {
     element: pageElement(role, path, label),
     path,
   }));
+  const roleSpecificPages: RouteObject[] = [];
   if (role === "owner") {
     pages.push({ element: <ConsolePageContainer title="要対応" />, path: "actions" });
+  }
+  if (role === "borrower") {
+    roleSpecificPages.push(
+      { element: <BorrowerStartContainer />, path: "start" },
+      { element: <InstanceCreateContainer />, path: "vms/create" },
+      { element: <InstanceDetailContainer />, path: "vms/:instanceId" },
+    );
   }
   return {
     children: [
@@ -38,6 +58,7 @@ const roleRoute = (role: ConsoleRole): RouteObject => {
         index: true,
       },
       ...pages,
+      ...roleSpecificPages,
     ],
     element: <ConsoleLayoutContainer role={role} />,
     path: roleHome[role],
