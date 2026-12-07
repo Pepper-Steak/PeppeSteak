@@ -12,9 +12,47 @@ const (
 	maxAuditTargetRunes = 512
 )
 
+// AuditResultSuccess は操作が成功したことを表す監査結果。
+const AuditResultSuccess = "success"
+
 // AuditLogger decorates the audit store with consistent bounds and structured logging.
 type AuditLogger interface {
 	Record(ctx context.Context, event *AuditEvent)
+}
+
+// AuditDecision はユースケースが判断した操作の対象と結果。
+type AuditDecision struct {
+	Action string
+	Target string
+	Result string
+	Reason string
+}
+
+// RecordRequestDecision は操作した利用者、時刻、リクエスト情報を加えて監査に記録する。
+func RecordRequestDecision(
+	ctx context.Context,
+	logger AuditLogger,
+	clock Clock,
+	caller Principal,
+	decision AuditDecision,
+) {
+	if logger == nil {
+		return
+	}
+
+	metadata := AuditMetadataFromContext(ctx)
+	event := AuditEvent{
+		OccurredAt: clock.Now().UTC(),
+		RequestID:  metadata.RequestID,
+		ActorID:    caller.UserID,
+		SourceIP:   metadata.SourceIP,
+		Method:     metadata.Method,
+		Action:     decision.Action,
+		Target:     decision.Target,
+		Result:     decision.Result,
+		Reason:     decision.Reason,
+	}
+	logger.Record(ctx, &event)
 }
 
 // AuditService records and logs security and lifecycle events.
@@ -38,7 +76,7 @@ func (s *AuditService) Record(ctx context.Context, original *AuditEvent) {
 	event := *original
 
 	event.Target = TruncateAuditTarget(event.Target)
-	if event.Result == "success" && event.Reason == "" {
+	if event.Result == AuditResultSuccess && event.Reason == "" {
 		event.Reason = "normal"
 	}
 

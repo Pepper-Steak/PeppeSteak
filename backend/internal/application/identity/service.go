@@ -34,44 +34,6 @@ func NewService(
 	return &Service{users: users, parser: parser, clock: clock, ids: ids, audit: audit}
 }
 
-// BorrowerView は呼び出し元が借り手として操作できる対象を表す。
-// Kind は BorrowerKindUser か BorrowerKindOrganization。
-type BorrowerView struct {
-	Kind        string
-	ID          string
-	DisplayName string
-	// OrganizationAdmin は、組織の借り手で呼び出し元がその組織の管理者のときに true（D-82）。
-	OrganizationAdmin bool
-}
-
-// MeView は Frontend に表示するログイン中の利用者を表す。
-// Borrowers は本人を先頭に、所属が有効な組織を続ける。
-type MeView struct {
-	ID          string
-	DisplayName string
-	Role        string
-	// CanCreateOrganization は招待制の組織を申請できる立場かを表す（D-79）。
-	CanCreateOrganization bool
-	Borrowers             []BorrowerView
-}
-
-// NewMeView は保存済みの利用者から MeView を作る。
-// 組織と所属は identity に未実装のため、借り手は本人だけになり、組織は申請できない（Issue #10）。
-func NewMeView(user *domain.User) MeView {
-	return MeView{
-		ID:                    string(user.ID()),
-		DisplayName:           user.DisplayName(),
-		Role:                  string(user.Role()),
-		CanCreateOrganization: false,
-		Borrowers: []BorrowerView{{
-			Kind:              BorrowerKindUser,
-			ID:                string(user.ID()),
-			DisplayName:       user.DisplayName(),
-			OrganizationAdmin: false,
-		}},
-	}
-}
-
 // SSHKeyView は Frontend に表示する登録済みの公開鍵を表す。
 type SSHKeyView struct {
 	ID          string
@@ -80,26 +42,18 @@ type SSHKeyView struct {
 	CreatedAt   time.Time
 }
 
-// GetMe は呼び出し元のプロフィールを返す。
-func (s *Service) GetMe(ctx context.Context, caller Principal) (MeView, error) {
-	user, err := s.findUser(ctx, caller)
-	if err != nil {
-		return MeView{}, err
-	}
-
-	return NewMeView(&user), nil
-}
-
 // ListSSHKeys は呼び出し元の公開鍵の一覧を返す。
 func (s *Service) ListSSHKeys(ctx context.Context, caller Principal) ([]SSHKeyView, error) {
-	user, err := s.findUser(ctx, caller)
+	user, err := s.loadCaller(ctx, caller)
 	if err != nil {
 		return nil, err
 	}
 
-	views := make([]SSHKeyView, 0, len(user.SSHKeys()))
-	for _, key := range user.SSHKeys() {
-		views = append(views, toView(key))
+	keys := user.SSHKeys()
+
+	views := make([]SSHKeyView, 0, len(keys))
+	for _, key := range keys {
+		views = append(views, sshKeyView(key))
 	}
 
 	return views, nil
@@ -119,21 +73,19 @@ func (s *Service) RegisterSSHKey(
 	keyID := s.ids.NewSSHKeyID()
 	createdAt := s.clock.Now()
 
-	err = s.update(ctx, caller, func(user *domain.User) error {
+	err = s.updateCaller(ctx, caller, func(user *domain.User) error {
 		return user.AddSSHKey(keyID, name, publicKey, createdAt)
 	})
 	if err != nil {
 		return SSHKeyView{}, err
 	}
 
-	s.recordSSHKeyChange(
-		ctx,
-		caller,
-		"ssh_key/"+publicKey.Fingerprint(),
-		"ssh_key.register",
-		"success",
-		"",
-	)
+	RecordRequestDecision(ctx, s.audit, s.clock, caller, AuditDecision{
+		Action: "ssh_key.register",
+		Target: "ssh_key/" + publicKey.Fingerprint(),
+		Result: AuditResultSuccess,
+		Reason: "",
+	})
 
 	return SSHKeyView{
 		ID:          string(keyID),
@@ -146,83 +98,47 @@ func (s *Service) RegisterSSHKey(
 // DeleteSSHKey は呼び出し元の公開鍵を削除する。他の利用者の鍵 ID は、
 // 存在しない ID と同じく対象なしとして扱う。
 func (s *Service) DeleteSSHKey(ctx context.Context, caller Principal, keyID string) error {
-	fingerprint := ""
+	var removedKey domain.SSHKey
 
-	err := s.update(ctx, caller, func(user *domain.User) error {
-		fingerprint = ""
+	err := s.updateCaller(ctx, caller, func(user *domain.User) error {
+		var removeErr error
 
-		for _, key := range user.SSHKeys() {
-			if key.ID() == domain.SSHKeyID(keyID) {
-				fingerprint = key.PublicKey().Fingerprint()
+		removedKey, removeErr = user.RemoveSSHKey(domain.SSHKeyID(keyID))
 
-				break
-			}
-		}
-
-		return user.RemoveSSHKey(domain.SSHKeyID(keyID))
+		return removeErr
 	})
 	if err == nil {
-		s.recordSSHKeyChange(
-			ctx,
-			caller,
-			"ssh_key/"+fingerprint,
-			"ssh_key.delete",
-			"success",
-			"",
-		)
+		RecordRequestDecision(ctx, s.audit, s.clock, caller, AuditDecision{
+			Action: "ssh_key.delete",
+			Target: "ssh_key/" + removedKey.PublicKey().Fingerprint(),
+			Result: AuditResultSuccess,
+			Reason: "",
+		})
 
 		return nil
 	}
 
-	if !isNotFoundError(err) {
+	if !isSSHKeyNotFound(err) {
 		return err
 	}
 
-	s.recordSSHKeyChange(
-		ctx,
-		caller,
-		"ssh_key_id/"+keyID,
-		"ssh_key.delete",
-		"denied",
-		"ssh_key.not_found",
-	)
+	RecordRequestDecision(ctx, s.audit, s.clock, caller, AuditDecision{
+		Action: "ssh_key.delete",
+		Target: "ssh_key_id/" + keyID,
+		Result: "denied",
+		Reason: "ssh_key.not_found",
+	})
 
 	return err
 }
 
-func (s *Service) recordSSHKeyChange(
-	ctx context.Context,
-	caller Principal,
-	target string,
-	action, result, reason string,
-) {
-	if s.audit == nil {
-		return
-	}
-
-	metadata := AuditMetadataFromContext(ctx)
-	event := AuditEvent{
-		OccurredAt: s.clock.Now().UTC(),
-		RequestID:  metadata.RequestID,
-		ActorID:    caller.UserID,
-		SourceIP:   metadata.SourceIP,
-		Method:     metadata.Method,
-		Action:     action,
-		Target:     target,
-		Result:     result,
-		Reason:     reason,
-	}
-
-	s.audit.Record(ctx, &event)
-}
-
-func isNotFoundError(err error) bool {
+func isSSHKeyNotFound(err error) bool {
 	appErr, ok := apperror.As(err)
 
 	return ok && appErr.Kind == apperror.KindNotFound && appErr.Code == "ssh_key.not_found"
 }
 
-func (s *Service) findUser(ctx context.Context, caller Principal) (domain.User, error) {
+func (s *Service) loadCaller(ctx context.Context, caller Principal) (domain.User, error) {
 	user, err := s.users.FindByID(ctx, domain.UserID(caller.UserID))
 	if errors.Is(err, domain.ErrUserNotFound) {
 		return domain.User{}, apperror.Unauthenticated()
@@ -235,15 +151,15 @@ func (s *Service) findUser(ctx context.Context, caller Principal) (domain.User, 
 	return user, nil
 }
 
-// update は呼び出し元を読み込み、変更して保存する。バージョン競合時は
+// updateCaller は呼び出し元を読み込み、変更して保存する。バージョン競合時は
 // 読み直して変更を再適用し、業務ルールを再確認する。
-func (s *Service) update(
+func (s *Service) updateCaller(
 	ctx context.Context,
 	caller Principal,
 	change func(*domain.User) error,
 ) error {
 	for range maxSaveAttempts {
-		user, err := s.findUser(ctx, caller)
+		user, err := s.loadCaller(ctx, caller)
 		if err != nil {
 			return err
 		}
@@ -272,7 +188,7 @@ func (s *Service) update(
 	)
 }
 
-func toView(key domain.SSHKey) SSHKeyView {
+func sshKeyView(key domain.SSHKey) SSHKeyView {
 	return SSHKeyView{
 		ID:          string(key.ID()),
 		Name:        key.Name(),

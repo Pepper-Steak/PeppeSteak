@@ -426,7 +426,7 @@ func TestRepositorySaveAddsAndRemovesKeys(t *testing.T) {
 		t.Fatalf("after add: version %d keys %d err %v", user.Version(), len(user.SSHKeys()), err)
 	}
 
-	err = user.RemoveSSHKey("key-1")
+	_, err = user.RemoveSSHKey("key-1")
 	if err != nil {
 		t.Fatal(err)
 	}

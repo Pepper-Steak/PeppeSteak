@@ -1,0 +1,65 @@
+package lending
+
+import (
+	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/lending"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/openapi"
+)
+
+func toOperation(view *app.OperationView) openapi.Operation {
+	steps := make([]openapi.OperationStep, 0, len(view.Steps))
+	for _, step := range view.Steps {
+		steps = append(steps, openapi.OperationStep{
+			Name:   openapi.OperationStepName(step.Name),
+			Status: openapi.OperationStepStatus(step.Status),
+		})
+	}
+
+	var requestedBy *string
+	if view.RequestedBy != "" {
+		requestedBy = &view.RequestedBy
+	}
+
+	return openapi.Operation{
+		Id:   view.ID,
+		Kind: openapi.OperationKind(view.Kind),
+		Target: openapi.OperationTarget{
+			Type: openapi.OperationTargetType(view.TargetType),
+			Id:   view.TargetID,
+		},
+		Borrower:    toBorrowerRef(view.Borrower),
+		LendingId:   view.LendingID,
+		RequestedBy: requestedBy,
+		Status:      openapi.OperationStatus(view.Status),
+		Steps:       steps,
+		Failure:     nil,
+		CreatedAt:   view.CreatedAt,
+		UpdatedAt:   view.UpdatedAt,
+	}
+}
+
+func toBorrowerRef(borrower app.BorrowerData) openapi.BorrowerRef {
+	return openapi.BorrowerRef{Kind: openapi.BorrowerKind(borrower.Kind), Id: borrower.ID}
+}
+
+func toLending(view *app.View) openapi.Lending {
+	return openapi.Lending{
+		Id:        view.ID,
+		Borrower:  toBorrowerRef(view.Borrower),
+		Status:    openapi.LendingStatus(view.Status),
+		ExpiresAt: view.ExpiresAt,
+		Limits: openapi.Quota{
+			CpuCores:        view.Limits.CPUCores,
+			MemoryMiB:       view.Limits.MemoryMiB,
+			StorageGiB:      view.Limits.StorageGiB,
+			InstanceCount:   view.Limits.InstanceCount,
+			PublicNameCount: view.Limits.PublicNameCount,
+		},
+		Usage: openapi.ResourceUsage{
+			CpuCores:        view.Usage.CPUCores,
+			MemoryMiB:       view.Usage.MemoryMiB,
+			StorageGiB:      view.Usage.StorageGiB,
+			InstanceCount:   view.Usage.InstanceCount,
+			PublicNameCount: view.Usage.PublicNameCount,
+		},
+	}
+}

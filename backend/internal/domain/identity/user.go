@@ -146,14 +146,15 @@ func isSSHKeyNameControl(character rune) bool {
 	return unicode.IsControl(character) || unicode.Is(unicode.Cf, character)
 }
 
-// RemoveSSHKey は利用者の公開鍵を1つ削除する。
-func (u *User) RemoveSSHKey(id SSHKeyID) error {
+// RemoveSSHKey は利用者の公開鍵を削除し、監査用に削除した鍵を返す。
+func (u *User) RemoveSSHKey(id SSHKeyID) (SSHKey, error) {
 	index := slices.IndexFunc(u.keys, func(k SSHKey) bool { return k.id == id })
 	if index < 0 {
-		return ErrSSHKeyNotFound
+		return SSHKey{}, ErrSSHKeyNotFound
 	}
 
+	removed := u.keys[index]
 	u.keys = slices.Delete(slices.Clone(u.keys), index, index+1)
 
-	return nil
+	return removed, nil
 }

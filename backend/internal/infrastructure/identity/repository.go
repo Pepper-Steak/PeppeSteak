@@ -54,31 +54,9 @@ func (r *Repository) FindByID(ctx context.Context, id domain.UserID) (domain.Use
 		return domain.User{}, fmt.Errorf("get user: %w", err)
 	}
 
-	rows, err := r.client.SSHKey.Query().
-		Where(sshkey.UserID(string(id))).
-		Order(ent.Asc(sshkey.FieldCreatedAt), ent.Asc(sshkey.FieldID)).
-		All(ctx)
+	keys, err := r.loadSSHKeys(ctx, id)
 	if err != nil {
-		return domain.User{}, fmt.Errorf("list ssh keys: %w", err)
-	}
-
-	keys := make([]domain.SSHKey, 0, len(rows))
-
-	for _, keyRow := range rows {
-		publicKey, err := domain.NewSSHPublicKey(keyRow.Algorithm, keyRow.KeyData)
-		if err != nil {
-			return domain.User{}, fmt.Errorf("stored ssh key %s is invalid: %w", keyRow.ID, err)
-		}
-
-		keys = append(
-			keys,
-			domain.RestoreSSHKey(
-				domain.SSHKeyID(keyRow.ID),
-				keyRow.Name,
-				publicKey,
-				keyRow.CreatedAt,
-			),
-		)
+		return domain.User{}, err
 	}
 
 	return domain.RestoreUser(
@@ -133,6 +111,37 @@ func (r *Repository) Save(ctx context.Context, account domain.User) error {
 
 		return insertKeys(ctx, tx, account.ID(), added)
 	})
+}
+
+func (r *Repository) loadSSHKeys(ctx context.Context, id domain.UserID) ([]domain.SSHKey, error) {
+	keyRows, err := r.client.SSHKey.Query().
+		Where(sshkey.UserID(string(id))).
+		Order(ent.Asc(sshkey.FieldCreatedAt), ent.Asc(sshkey.FieldID)).
+		All(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("list ssh keys: %w", err)
+	}
+
+	keys := make([]domain.SSHKey, 0, len(keyRows))
+
+	for _, keyRow := range keyRows {
+		publicKey, err := domain.NewSSHPublicKey(keyRow.Algorithm, keyRow.KeyData)
+		if err != nil {
+			return nil, fmt.Errorf("stored ssh key %s is invalid: %w", keyRow.ID, err)
+		}
+
+		keys = append(
+			keys,
+			domain.RestoreSSHKey(
+				domain.SSHKeyID(keyRow.ID),
+				keyRow.Name,
+				publicKey,
+				keyRow.CreatedAt,
+			),
+		)
+	}
+
+	return keys, nil
 }
 
 func insertKeys(ctx context.Context, tx *ent.Tx, owner domain.UserID, keys []domain.SSHKey) error {

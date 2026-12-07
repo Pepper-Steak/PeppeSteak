@@ -34,8 +34,8 @@ type Transaction interface {
 	// FindOperation は依頼者を問わずに引く。未登録なら ErrOperationNotFound。
 	// 誰に返すかは application が借り手から判定する。
 	FindOperation(ctx context.Context, id string) (OperationRecord, error)
-	// HasPendingOperation は対象に pending/running の Operation があれば true。
-	HasPendingOperation(ctx context.Context, id domain.ID) (bool, error)
+	// HasUnfinishedOperation は対象に pending/running の Operation があれば true。
+	HasUnfinishedOperation(ctx context.Context, id domain.ID) (bool, error)
 	// AddReceipt は Operation と依頼キーを保存する。
 	// (Operation.ActorID, Key) と Operation.ID の一意性を守る。
 	AddReceipt(ctx context.Context, receipt Receipt) error

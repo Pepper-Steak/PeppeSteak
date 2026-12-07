@@ -121,7 +121,7 @@ func (tx *transaction) Add(_ context.Context, lending domain.Lending) error {
 	}
 
 	for _, existing := range tx.lendings {
-		if existing.Borrower() == lending.Borrower() && existing.Status() != domain.Terminated {
+		if existing.IsOpenFor(lending.Borrower()) {
 			return domain.ErrDuplicate
 		}
 	}
@@ -186,7 +186,7 @@ func (tx *transaction) FindOperation(_ context.Context, id string) (app.Operatio
 	return app.OperationRecord{}, app.ErrOperationNotFound
 }
 
-func (tx *transaction) HasPendingOperation(_ context.Context, id domain.ID) (bool, error) {
+func (tx *transaction) HasUnfinishedOperation(_ context.Context, id domain.ID) (bool, error) {
 	return tx.busy[id], tx.store.fail("pending")
 }
 

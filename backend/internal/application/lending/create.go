@@ -44,7 +44,12 @@ func (s *Service) Create(
 		return View{}, err
 	}
 
-	s.record(ctx, caller, "lending.create", result.ID, "success", "")
+	identity.RecordRequestDecision(ctx, s.audit, s.clock, caller, identity.AuditDecision{
+		Action: "lending.create",
+		Target: result.ID,
+		Result: identity.AuditResultSuccess,
+		Reason: "normal",
+	})
 
 	return result, nil
 }
@@ -66,7 +71,7 @@ func (s *Service) createInTransaction(
 	}
 
 	for _, existing := range lendings {
-		if existing.Borrower() == lending.Borrower() && existing.Status() != domain.Terminated {
+		if existing.IsOpenFor(lending.Borrower()) {
 			return View{}, domain.ErrDuplicate
 		}
 	}

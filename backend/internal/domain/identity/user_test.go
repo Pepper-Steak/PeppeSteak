@@ -227,14 +227,18 @@ func TestRemoveSSHKey(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	err = user.RemoveSSHKey("missing")
+	_, err = user.RemoveSSHKey("missing")
 	if !errors.Is(err, identity.ErrSSHKeyNotFound) {
 		t.Fatalf("error = %v, want ErrSSHKeyNotFound", err)
 	}
 
-	err = user.RemoveSSHKey("key-1")
+	removedKey, err := user.RemoveSSHKey("key-1")
 	if err != nil {
 		t.Fatal(err)
+	}
+
+	if removedKey.ID() != "key-1" || removedKey.Name() != "laptop" {
+		t.Fatalf("unexpected removed key: %v", removedKey.ID())
 	}
 
 	if len(user.SSHKeys()) != 0 {
@@ -261,7 +265,7 @@ func TestRemoveSSHKeyDoesNotMutateValueCopy(t *testing.T) {
 
 	clone := original
 
-	err = clone.RemoveSSHKey("key-a")
+	_, err = clone.RemoveSSHKey("key-a")
 	if err != nil {
 		t.Fatal(err)
 	}

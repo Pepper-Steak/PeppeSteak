@@ -57,26 +57,34 @@ func (s *Service) GetForBorrower(
 			return err
 		}
 
-		lendings, err := tx.List(ctx)
-		if err != nil {
-			return err
-		}
+		result, err = readBorrowerLending(ctx, tx, borrower)
 
-		for _, lending := range lendings {
-			if lending.Borrower() == borrower && lending.Status() != domain.Terminated {
-				result, err = readView(ctx, tx, lending)
-
-				return err
-			}
-		}
-
-		return domain.ErrNotFound
+		return err
 	})
 	if err != nil {
 		return View{}, toError(err)
 	}
 
 	return result, nil
+}
+
+func readBorrowerLending(
+	ctx context.Context,
+	tx Transaction,
+	borrower domain.Borrower,
+) (View, error) {
+	lendings, err := tx.List(ctx)
+	if err != nil {
+		return View{}, err
+	}
+
+	for _, lending := range lendings {
+		if lending.IsOpenFor(borrower) {
+			return readView(ctx, tx, lending)
+		}
+	}
+
+	return View{}, domain.ErrNotFound
 }
 
 // List は貸し手へ終了済みを含む全貸出を返す。
@@ -198,32 +206,15 @@ func (s *Service) authorize(
 	}
 
 	if requiredRole != "" && profile.Role != requiredRole {
-		s.record(ctx, caller, "authorization.denied", "lending", "denied", "auth.owner_required")
+		identity.RecordRequestDecision(ctx, s.audit, s.clock, caller, identity.AuditDecision{
+			Action: "authorization.denied",
+			Target: "lending",
+			Result: "denied",
+			Reason: "auth.owner_required",
+		})
 
 		return apperror.New(apperror.KindForbidden, "auth.owner_required", "owner role required")
 	}
 
 	return nil
-}
-
-func (s *Service) record(
-	ctx context.Context,
-	caller identity.Principal,
-	action, target, result, reason string,
-) {
-	if s.audit == nil {
-		return
-	}
-
-	if reason == "" {
-		reason = "normal"
-	}
-
-	metadata := identity.AuditMetadataFromContext(ctx)
-	event := identity.AuditEvent{
-		OccurredAt: s.clock.Now().UTC(), RequestID: metadata.RequestID, ActorID: caller.UserID,
-		SourceIP: metadata.SourceIP, Method: metadata.Method,
-		Action: action, Target: target, Result: result, Reason: reason,
-	}
-	s.audit.Record(ctx, &event)
 }
