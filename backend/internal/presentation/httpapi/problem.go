@@ -37,10 +37,12 @@ func resultFromStatus(status int) outcome.Result {
 		return outcome.Success()
 	case status == http.StatusUnauthorized, status == http.StatusForbidden:
 		return outcome.Denied()
-	case status >= http.StatusInternalServerError:
-		return outcome.Error()
-	default:
+	case status < http.StatusInternalServerError:
+		// 401・403 以外の 4xx
 		return outcome.Rejected()
+	default:
+		// 5xx 以上
+		return outcome.Error()
 	}
 }
 
