@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"entgo.io/ent/dialect/sql"
-	"entgo.io/ent/dialect/sql/sqlgraph"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/identity/ent/predicate"
 )
 
@@ -333,29 +332,6 @@ func ConsumedEQ(v bool) predicate.Invitation {
 // ConsumedNEQ applies the NEQ predicate on the "consumed" field.
 func ConsumedNEQ(v bool) predicate.Invitation {
 	return predicate.Invitation(sql.FieldNEQ(FieldConsumed, v))
-}
-
-// HasUser applies the HasEdge predicate on the "user" edge.
-func HasUser() predicate.Invitation {
-	return predicate.Invitation(func(s *sql.Selector) {
-		step := sqlgraph.NewStep(
-			sqlgraph.From(Table, FieldID),
-			sqlgraph.Edge(sqlgraph.M2O, true, UserTable, UserColumn),
-		)
-		sqlgraph.HasNeighbors(s, step)
-	})
-}
-
-// HasUserWith applies the HasEdge predicate on the "user" edge with a given conditions (other predicates).
-func HasUserWith(preds ...predicate.User) predicate.Invitation {
-	return predicate.Invitation(func(s *sql.Selector) {
-		step := newUserStep()
-		sqlgraph.HasNeighborsWith(s, step, func(s *sql.Selector) {
-			for _, p := range preds {
-				p(s)
-			}
-		})
-	})
 }
 
 // And groups predicates with the AND operator between them.

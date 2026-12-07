@@ -33,7 +33,6 @@ func (User) Fields() []ent.Field {
 func (User) Edges() []ent.Edge {
 	return []ent.Edge{
 		edge.To("ssh_keys", SSHKey.Type),
-		edge.To("invitations", Invitation.Type),
 		edge.To("external_identities", ExternalIdentity.Type),
 	}
 }

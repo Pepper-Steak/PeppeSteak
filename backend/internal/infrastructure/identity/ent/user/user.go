@@ -20,8 +20,6 @@ const (
 	FieldVersion = "version"
 	// EdgeSSHKeys holds the string denoting the ssh_keys edge name in mutations.
 	EdgeSSHKeys = "ssh_keys"
-	// EdgeInvitations holds the string denoting the invitations edge name in mutations.
-	EdgeInvitations = "invitations"
 	// EdgeExternalIdentities holds the string denoting the external_identities edge name in mutations.
 	EdgeExternalIdentities = "external_identities"
 	// Table holds the table name of the user in the database.
@@ -33,13 +31,6 @@ const (
 	SSHKeysInverseTable = "identity_ssh_keys"
 	// SSHKeysColumn is the table column denoting the ssh_keys relation/edge.
 	SSHKeysColumn = "user_id"
-	// InvitationsTable is the table that holds the invitations relation/edge.
-	InvitationsTable = "identity_invitations"
-	// InvitationsInverseTable is the table name for the Invitation entity.
-	// It exists in this package in order to avoid circular dependency with the "invitation" package.
-	InvitationsInverseTable = "identity_invitations"
-	// InvitationsColumn is the table column denoting the invitations relation/edge.
-	InvitationsColumn = "user_id"
 	// ExternalIdentitiesTable is the table that holds the external_identities relation/edge.
 	ExternalIdentitiesTable = "identity_external_identities"
 	// ExternalIdentitiesInverseTable is the table name for the ExternalIdentity entity.
@@ -115,20 +106,6 @@ func BySSHKeys(term sql.OrderTerm, terms ...sql.OrderTerm) OrderOption {
 	}
 }
 
-// ByInvitationsCount orders the results by invitations count.
-func ByInvitationsCount(opts ...sql.OrderTermOption) OrderOption {
-	return func(s *sql.Selector) {
-		sqlgraph.OrderByNeighborsCount(s, newInvitationsStep(), opts...)
-	}
-}
-
-// ByInvitations orders the results by invitations terms.
-func ByInvitations(term sql.OrderTerm, terms ...sql.OrderTerm) OrderOption {
-	return func(s *sql.Selector) {
-		sqlgraph.OrderByNeighborTerms(s, newInvitationsStep(), append([]sql.OrderTerm{term}, terms...)...)
-	}
-}
-
 // ByExternalIdentitiesCount orders the results by external_identities count.
 func ByExternalIdentitiesCount(opts ...sql.OrderTermOption) OrderOption {
 	return func(s *sql.Selector) {
@@ -147,13 +124,6 @@ func newSSHKeysStep() *sqlgraph.Step {
 		sqlgraph.From(Table, FieldID),
 		sqlgraph.To(SSHKeysInverseTable, FieldID),
 		sqlgraph.Edge(sqlgraph.O2M, false, SSHKeysTable, SSHKeysColumn),
-	)
-}
-func newInvitationsStep() *sqlgraph.Step {
-	return sqlgraph.NewStep(
-		sqlgraph.From(Table, FieldID),
-		sqlgraph.To(InvitationsInverseTable, FieldID),
-		sqlgraph.Edge(sqlgraph.O2M, false, InvitationsTable, InvitationsColumn),
 	)
 }
 func newExternalIdentitiesStep() *sqlgraph.Step {

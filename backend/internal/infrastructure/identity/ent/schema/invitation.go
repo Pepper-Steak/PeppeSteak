@@ -24,18 +24,6 @@ func (Invitation) Fields() []ent.Field {
 	}
 }
 
-// Edges links each invitation to its recipient.
-func (Invitation) Edges() []ent.Edge {
-	return []ent.Edge{
-		edge.From("user", User.Type).
-			Ref("invitations").
-			Field("user_id").
-			Unique().
-			Required().
-			Immutable(),
-	}
-}
-
 // Indexes prevents two invitations from using the same token digest.
 func (Invitation) Indexes() []ent.Index {
 	return []ent.Index{index.Fields("digest").Unique(), index.Fields("user_id")}

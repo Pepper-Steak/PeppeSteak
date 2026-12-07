@@ -32,13 +32,11 @@ type User struct {
 type UserEdges struct {
 	// SSHKeys holds the value of the ssh_keys edge.
 	SSHKeys []*SSHKey `json:"ssh_keys,omitempty"`
-	// Invitations holds the value of the invitations edge.
-	Invitations []*Invitation `json:"invitations,omitempty"`
 	// ExternalIdentities holds the value of the external_identities edge.
 	ExternalIdentities []*ExternalIdentity `json:"external_identities,omitempty"`
 	// loadedTypes holds the information for reporting if a
 	// type was loaded (or requested) in eager-loading or not.
-	loadedTypes [3]bool
+	loadedTypes [2]bool
 }
 
 // SSHKeysOrErr returns the SSHKeys value or an error if the edge
@@ -50,19 +48,10 @@ func (e UserEdges) SSHKeysOrErr() ([]*SSHKey, error) {
 	return nil, &NotLoadedError{edge: "ssh_keys"}
 }
 
-// InvitationsOrErr returns the Invitations value or an error if the edge
-// was not loaded in eager-loading.
-func (e UserEdges) InvitationsOrErr() ([]*Invitation, error) {
-	if e.loadedTypes[1] {
-		return e.Invitations, nil
-	}
-	return nil, &NotLoadedError{edge: "invitations"}
-}
-
 // ExternalIdentitiesOrErr returns the ExternalIdentities value or an error if the edge
 // was not loaded in eager-loading.
 func (e UserEdges) ExternalIdentitiesOrErr() ([]*ExternalIdentity, error) {
-	if e.loadedTypes[2] {
+	if e.loadedTypes[1] {
 		return e.ExternalIdentities, nil
 	}
 	return nil, &NotLoadedError{edge: "external_identities"}
@@ -132,11 +121,6 @@ func (_m *User) Value(name string) (ent.Value, error) {
 // QuerySSHKeys queries the "ssh_keys" edge of the User entity.
 func (_m *User) QuerySSHKeys() *SSHKeyQuery {
 	return NewUserClient(_m.config).QuerySSHKeys(_m)
-}
-
-// QueryInvitations queries the "invitations" edge of the User entity.
-func (_m *User) QueryInvitations() *InvitationQuery {
-	return NewUserClient(_m.config).QueryInvitations(_m)
 }
 
 // QueryExternalIdentities queries the "external_identities" edge of the User entity.

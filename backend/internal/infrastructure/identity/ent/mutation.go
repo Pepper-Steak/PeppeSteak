@@ -1401,13 +1401,12 @@ type InvitationMutation struct {
 	op              Op
 	typ             string
 	id              *string
+	user_id         *string
 	organization_id *string
 	digest          *string
 	expires_at      *time.Time
 	consumed        *bool
 	clearedFields   map[string]struct{}
-	user            *string
-	cleareduser     bool
 	done            bool
 	oldValue        func(context.Context) (*Invitation, error)
 	predicates      []predicate.Invitation
@@ -1519,12 +1518,12 @@ func (m *InvitationMutation) IDs(ctx context.Context) ([]string, error) {
 
 // SetUserID sets the "user_id" field.
 func (m *InvitationMutation) SetUserID(s string) {
-	m.user = &s
+	m.user_id = &s
 }
 
 // UserID returns the value of the "user_id" field in the mutation.
 func (m *InvitationMutation) UserID() (r string, exists bool) {
-	v := m.user
+	v := m.user_id
 	if v == nil {
 		return
 	}
@@ -1550,7 +1549,7 @@ func (m *InvitationMutation) OldUserID(ctx context.Context) (v string, err error
 
 // ResetUserID resets all changes to the "user_id" field.
 func (m *InvitationMutation) ResetUserID() {
-	m.user = nil
+	m.user_id = nil
 }
 
 // SetOrganizationID sets the "organization_id" field.
@@ -1697,33 +1696,6 @@ func (m *InvitationMutation) ResetConsumed() {
 	m.consumed = nil
 }
 
-// ClearUser clears the "user" edge to the User entity.
-func (m *InvitationMutation) ClearUser() {
-	m.cleareduser = true
-	m.clearedFields[invitation.FieldUserID] = struct{}{}
-}
-
-// UserCleared reports if the "user" edge to the User entity was cleared.
-func (m *InvitationMutation) UserCleared() bool {
-	return m.cleareduser
-}
-
-// UserIDs returns the "user" edge IDs in the mutation.
-// Note that IDs always returns len(IDs) <= 1 for unique edges, and you should use
-// UserID instead. It exists only for internal usage by the builders.
-func (m *InvitationMutation) UserIDs() (ids []string) {
-	if id := m.user; id != nil {
-		ids = append(ids, *id)
-	}
-	return
-}
-
-// ResetUser resets all changes to the "user" edge.
-func (m *InvitationMutation) ResetUser() {
-	m.user = nil
-	m.cleareduser = false
-}
-
 // Where appends a list predicates to the InvitationMutation builder.
 func (m *InvitationMutation) Where(ps ...predicate.Invitation) {
 	m.predicates = append(m.predicates, ps...)
@@ -1759,7 +1731,7 @@ func (m *InvitationMutation) Type() string {
 // AddedFields().
 func (m *InvitationMutation) Fields() []string {
 	fields := make([]string, 0, 5)
-	if m.user != nil {
+	if m.user_id != nil {
 		fields = append(fields, invitation.FieldUserID)
 	}
 	if m.organization_id != nil {
@@ -1925,28 +1897,19 @@ func (m *InvitationMutation) ResetField(name string) error {
 
 // AddedEdges returns all edge names that were set/added in this mutation.
 func (m *InvitationMutation) AddedEdges() []string {
-	edges := make([]string, 0, 1)
-	if m.user != nil {
-		edges = append(edges, invitation.EdgeUser)
-	}
+	edges := make([]string, 0, 0)
 	return edges
 }
 
 // AddedIDs returns all IDs (to other nodes) that were added for the given edge
 // name in this mutation.
 func (m *InvitationMutation) AddedIDs(name string) []ent.Value {
-	switch name {
-	case invitation.EdgeUser:
-		if id := m.user; id != nil {
-			return []ent.Value{*id}
-		}
-	}
 	return nil
 }
 
 // RemovedEdges returns all edge names that were removed in this mutation.
 func (m *InvitationMutation) RemovedEdges() []string {
-	edges := make([]string, 0, 1)
+	edges := make([]string, 0, 0)
 	return edges
 }
 
@@ -1958,42 +1921,25 @@ func (m *InvitationMutation) RemovedIDs(name string) []ent.Value {
 
 // ClearedEdges returns all edge names that were cleared in this mutation.
 func (m *InvitationMutation) ClearedEdges() []string {
-	edges := make([]string, 0, 1)
-	if m.cleareduser {
-		edges = append(edges, invitation.EdgeUser)
-	}
+	edges := make([]string, 0, 0)
 	return edges
 }
 
 // EdgeCleared returns a boolean which indicates if the edge with the given name
 // was cleared in this mutation.
 func (m *InvitationMutation) EdgeCleared(name string) bool {
-	switch name {
-	case invitation.EdgeUser:
-		return m.cleareduser
-	}
 	return false
 }
 
 // ClearEdge clears the value of the edge with the given name. It returns an error
 // if that edge is not defined in the schema.
 func (m *InvitationMutation) ClearEdge(name string) error {
-	switch name {
-	case invitation.EdgeUser:
-		m.ClearUser()
-		return nil
-	}
 	return fmt.Errorf("unknown Invitation unique edge %s", name)
 }
 
 // ResetEdge resets all changes to the edge with the given name in this mutation.
 // It returns an error if the edge is not defined in the schema.
 func (m *InvitationMutation) ResetEdge(name string) error {
-	switch name {
-	case invitation.EdgeUser:
-		m.ResetUser()
-		return nil
-	}
 	return fmt.Errorf("unknown Invitation edge %s", name)
 }
 
@@ -2667,9 +2613,6 @@ type UserMutation struct {
 	ssh_keys                   map[string]struct{}
 	removedssh_keys            map[string]struct{}
 	clearedssh_keys            bool
-	invitations                map[string]struct{}
-	removedinvitations         map[string]struct{}
-	clearedinvitations         bool
 	external_identities        map[string]struct{}
 	removedexternal_identities map[string]struct{}
 	clearedexternal_identities bool
@@ -2964,60 +2907,6 @@ func (m *UserMutation) ResetSSHKeys() {
 	m.removedssh_keys = nil
 }
 
-// AddInvitationIDs adds the "invitations" edge to the Invitation entity by ids.
-func (m *UserMutation) AddInvitationIDs(ids ...string) {
-	if m.invitations == nil {
-		m.invitations = make(map[string]struct{})
-	}
-	for i := range ids {
-		m.invitations[ids[i]] = struct{}{}
-	}
-}
-
-// ClearInvitations clears the "invitations" edge to the Invitation entity.
-func (m *UserMutation) ClearInvitations() {
-	m.clearedinvitations = true
-}
-
-// InvitationsCleared reports if the "invitations" edge to the Invitation entity was cleared.
-func (m *UserMutation) InvitationsCleared() bool {
-	return m.clearedinvitations
-}
-
-// RemoveInvitationIDs removes the "invitations" edge to the Invitation entity by IDs.
-func (m *UserMutation) RemoveInvitationIDs(ids ...string) {
-	if m.removedinvitations == nil {
-		m.removedinvitations = make(map[string]struct{})
-	}
-	for i := range ids {
-		delete(m.invitations, ids[i])
-		m.removedinvitations[ids[i]] = struct{}{}
-	}
-}
-
-// RemovedInvitations returns the removed IDs of the "invitations" edge to the Invitation entity.
-func (m *UserMutation) RemovedInvitationsIDs() (ids []string) {
-	for id := range m.removedinvitations {
-		ids = append(ids, id)
-	}
-	return
-}
-
-// InvitationsIDs returns the "invitations" edge IDs in the mutation.
-func (m *UserMutation) InvitationsIDs() (ids []string) {
-	for id := range m.invitations {
-		ids = append(ids, id)
-	}
-	return
-}
-
-// ResetInvitations resets all changes to the "invitations" edge.
-func (m *UserMutation) ResetInvitations() {
-	m.invitations = nil
-	m.clearedinvitations = false
-	m.removedinvitations = nil
-}
-
 // AddExternalIdentityIDs adds the "external_identities" edge to the ExternalIdentity entity by ids.
 func (m *UserMutation) AddExternalIdentityIDs(ids ...string) {
 	if m.external_identities == nil {
@@ -3254,12 +3143,9 @@ func (m *UserMutation) ResetField(name string) error {
 
 // AddedEdges returns all edge names that were set/added in this mutation.
 func (m *UserMutation) AddedEdges() []string {
-	edges := make([]string, 0, 3)
+	edges := make([]string, 0, 2)
 	if m.ssh_keys != nil {
 		edges = append(edges, user.EdgeSSHKeys)
-	}
-	if m.invitations != nil {
-		edges = append(edges, user.EdgeInvitations)
 	}
 	if m.external_identities != nil {
 		edges = append(edges, user.EdgeExternalIdentities)
@@ -3277,12 +3163,6 @@ func (m *UserMutation) AddedIDs(name string) []ent.Value {
 			ids = append(ids, id)
 		}
 		return ids
-	case user.EdgeInvitations:
-		ids := make([]ent.Value, 0, len(m.invitations))
-		for id := range m.invitations {
-			ids = append(ids, id)
-		}
-		return ids
 	case user.EdgeExternalIdentities:
 		ids := make([]ent.Value, 0, len(m.external_identities))
 		for id := range m.external_identities {
@@ -3295,12 +3175,9 @@ func (m *UserMutation) AddedIDs(name string) []ent.Value {
 
 // RemovedEdges returns all edge names that were removed in this mutation.
 func (m *UserMutation) RemovedEdges() []string {
-	edges := make([]string, 0, 3)
+	edges := make([]string, 0, 2)
 	if m.removedssh_keys != nil {
 		edges = append(edges, user.EdgeSSHKeys)
-	}
-	if m.removedinvitations != nil {
-		edges = append(edges, user.EdgeInvitations)
 	}
 	if m.removedexternal_identities != nil {
 		edges = append(edges, user.EdgeExternalIdentities)
@@ -3318,12 +3195,6 @@ func (m *UserMutation) RemovedIDs(name string) []ent.Value {
 			ids = append(ids, id)
 		}
 		return ids
-	case user.EdgeInvitations:
-		ids := make([]ent.Value, 0, len(m.removedinvitations))
-		for id := range m.removedinvitations {
-			ids = append(ids, id)
-		}
-		return ids
 	case user.EdgeExternalIdentities:
 		ids := make([]ent.Value, 0, len(m.removedexternal_identities))
 		for id := range m.removedexternal_identities {
@@ -3336,12 +3207,9 @@ func (m *UserMutation) RemovedIDs(name string) []ent.Value {
 
 // ClearedEdges returns all edge names that were cleared in this mutation.
 func (m *UserMutation) ClearedEdges() []string {
-	edges := make([]string, 0, 3)
+	edges := make([]string, 0, 2)
 	if m.clearedssh_keys {
 		edges = append(edges, user.EdgeSSHKeys)
-	}
-	if m.clearedinvitations {
-		edges = append(edges, user.EdgeInvitations)
 	}
 	if m.clearedexternal_identities {
 		edges = append(edges, user.EdgeExternalIdentities)
@@ -3355,8 +3223,6 @@ func (m *UserMutation) EdgeCleared(name string) bool {
 	switch name {
 	case user.EdgeSSHKeys:
 		return m.clearedssh_keys
-	case user.EdgeInvitations:
-		return m.clearedinvitations
 	case user.EdgeExternalIdentities:
 		return m.clearedexternal_identities
 	}
@@ -3377,9 +3243,6 @@ func (m *UserMutation) ResetEdge(name string) error {
 	switch name {
 	case user.EdgeSSHKeys:
 		m.ResetSSHKeys()
-		return nil
-	case user.EdgeInvitations:
-		m.ResetInvitations()
 		return nil
 	case user.EdgeExternalIdentities:
 		m.ResetExternalIdentities()

@@ -66,35 +66,27 @@ var (
 	// IdentityInvitationsColumns holds the columns for the "identity_invitations" table.
 	IdentityInvitationsColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeString},
+		{Name: "user_id", Type: field.TypeString},
 		{Name: "organization_id", Type: field.TypeString, Default: ""},
 		{Name: "digest", Type: field.TypeString},
 		{Name: "expires_at", Type: field.TypeTime},
 		{Name: "consumed", Type: field.TypeBool, Default: false},
-		{Name: "user_id", Type: field.TypeString},
 	}
 	// IdentityInvitationsTable holds the schema information for the "identity_invitations" table.
 	IdentityInvitationsTable = &schema.Table{
 		Name:       "identity_invitations",
 		Columns:    IdentityInvitationsColumns,
 		PrimaryKey: []*schema.Column{IdentityInvitationsColumns[0]},
-		ForeignKeys: []*schema.ForeignKey{
-			{
-				Symbol:     "identity_invitations_identity_users_invitations",
-				Columns:    []*schema.Column{IdentityInvitationsColumns[5]},
-				RefColumns: []*schema.Column{IdentityUsersColumns[0]},
-				OnDelete:   schema.NoAction,
-			},
-		},
 		Indexes: []*schema.Index{
 			{
 				Name:    "invitation_digest",
 				Unique:  true,
-				Columns: []*schema.Column{IdentityInvitationsColumns[2]},
+				Columns: []*schema.Column{IdentityInvitationsColumns[3]},
 			},
 			{
 				Name:    "invitation_user_id",
 				Unique:  false,
-				Columns: []*schema.Column{IdentityInvitationsColumns[5]},
+				Columns: []*schema.Column{IdentityInvitationsColumns[1]},
 			},
 		},
 	}
@@ -165,7 +157,6 @@ func init() {
 	IdentityExternalIdentitiesTable.Annotation = &entsql.Annotation{
 		Table: "identity_external_identities",
 	}
-	IdentityInvitationsTable.ForeignKeys[0].RefTable = IdentityUsersTable
 	IdentityInvitationsTable.Annotation = &entsql.Annotation{
 		Table: "identity_invitations",
 	}

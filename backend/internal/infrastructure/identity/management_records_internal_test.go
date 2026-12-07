@@ -9,6 +9,7 @@ import (
 
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/identity"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/database"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/identity/ent"
 )
 
 func TestManagementRecords(t *testing.T) {
@@ -72,6 +73,8 @@ func TestManagementRecords(t *testing.T) {
 		t.Fatalf("missing invitation: %v", err)
 	}
 
+	checkInvitationStates(ctx, t, tx, now)
+
 	link, err := domain.NewExternalIdentity("link", "issuer", "subject", "Alice", now)
 	if err != nil {
 		t.Fatal(err)
@@ -108,5 +111,68 @@ func TestManagementRecords(t *testing.T) {
 	err = tx.Commit()
 	if err != nil {
 		t.Fatal(err)
+	}
+}
+
+func checkInvitationStates(ctx context.Context, t *testing.T, tx *ent.Tx, now time.Time) {
+	t.Helper()
+
+	duplicate, err := domain.NewInvitation("invite-duplicate", "alice", "", "digest", now)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = insertInvitation(ctx, tx, duplicate)
+	if !ent.IsConstraintError(err) {
+		t.Fatalf("duplicate digest: %v", err)
+	}
+
+	expired, err := domain.RestoreInvitation(
+		"old",
+		"alice",
+		"",
+		"old-digest",
+		now.Add(-time.Hour),
+		false,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = insertInvitation(ctx, tx, expired)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := findInvitation(ctx, tx, "old-digest")
+	if err != nil || got.Consumed() || !got.ExpiresAt().Equal(expired.ExpiresAt()) {
+		t.Fatalf("expired invitation = %v, %v", got, err)
+	}
+
+	_, err = got.Consume(now)
+	if !errors.Is(err, domain.ErrInvitationGone) {
+		t.Fatalf("consume expired invitation: %v", err)
+	}
+
+	used, err := domain.RestoreInvitation(
+		"used",
+		"alice",
+		"",
+		"used-digest",
+		now.Add(time.Hour),
+		true,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = insertInvitation(ctx, tx, used)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	got, err = findInvitation(ctx, tx, "used-digest")
+	if err != nil || !got.Consumed() || !got.ExpiresAt().Equal(used.ExpiresAt()) {
+		t.Fatalf("consumed invitation = %v, %v", got, err)
 	}
 }

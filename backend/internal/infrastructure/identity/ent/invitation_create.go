@@ -11,7 +11,6 @@ import (
 	"entgo.io/ent/dialect/sql/sqlgraph"
 	"entgo.io/ent/schema/field"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/identity/ent/invitation"
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/identity/ent/user"
 )
 
 // InvitationCreate is the builder for creating a Invitation entity.
@@ -71,11 +70,6 @@ func (_c *InvitationCreate) SetNillableConsumed(v *bool) *InvitationCreate {
 func (_c *InvitationCreate) SetID(v string) *InvitationCreate {
 	_c.mutation.SetID(v)
 	return _c
-}
-
-// SetUser sets the "user" edge to the User entity.
-func (_c *InvitationCreate) SetUser(v *User) *InvitationCreate {
-	return _c.SetUserID(v.ID)
 }
 
 // Mutation returns the InvitationMutation object of the builder.
@@ -155,9 +149,6 @@ func (_c *InvitationCreate) check() error {
 			return &ValidationError{Name: "id", err: fmt.Errorf(`ent: validator failed for field "Invitation.id": %w`, err)}
 		}
 	}
-	if len(_c.mutation.UserIDs()) == 0 {
-		return &ValidationError{Name: "user", err: errors.New(`ent: missing required edge "Invitation.user"`)}
-	}
 	return nil
 }
 
@@ -193,6 +184,10 @@ func (_c *InvitationCreate) createSpec() (*Invitation, *sqlgraph.CreateSpec) {
 		_node.ID = id
 		_spec.ID.Value = id
 	}
+	if value, ok := _c.mutation.UserID(); ok {
+		_spec.SetField(invitation.FieldUserID, field.TypeString, value)
+		_node.UserID = value
+	}
 	if value, ok := _c.mutation.OrganizationID(); ok {
 		_spec.SetField(invitation.FieldOrganizationID, field.TypeString, value)
 		_node.OrganizationID = value
@@ -208,23 +203,6 @@ func (_c *InvitationCreate) createSpec() (*Invitation, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.Consumed(); ok {
 		_spec.SetField(invitation.FieldConsumed, field.TypeBool, value)
 		_node.Consumed = value
-	}
-	if nodes := _c.mutation.UserIDs(); len(nodes) > 0 {
-		edge := &sqlgraph.EdgeSpec{
-			Rel:     sqlgraph.M2O,
-			Inverse: true,
-			Table:   invitation.UserTable,
-			Columns: []string{invitation.UserColumn},
-			Bidi:    false,
-			Target: &sqlgraph.EdgeTarget{
-				IDSpec: sqlgraph.NewFieldSpec(user.FieldID, field.TypeString),
-			},
-		}
-		for _, k := range nodes {
-			edge.Target.Nodes = append(edge.Target.Nodes, k)
-		}
-		_node.UserID = nodes[0]
-		_spec.Edges = append(_spec.Edges, edge)
 	}
 	return _node, _spec
 }
