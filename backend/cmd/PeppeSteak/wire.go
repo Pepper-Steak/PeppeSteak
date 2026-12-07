@@ -111,7 +111,7 @@ func newHandlerWithLending(
 	root := http.NewServeMux()
 	root.Handle("/api/v1/", httpapi.NewHandler(httpapi.Config{
 		Server: httpapi.NewServer(
-			presidentity.NewHandlerWithManagement(
+			presidentity.NewHandlerWithUserManagement(
 				identityService,
 				newManagementService(client, auditLogger),
 			),
