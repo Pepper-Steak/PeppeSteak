@@ -33,7 +33,7 @@ const bodyText = (props: ErrorPagePresentationalProps): string => {
   if (props.kind === "forbidden" && props.contact !== "none") {
     return `${body}${text.forbiddenContact[props.contact]}`;
   }
-  if (props.kind === "notfound" && props.audience === "borrower") {
+  if (props.kind === "notfound" && props.ownerSwitch === "available") {
     return `${body}${text.notfoundOwnerSwitch}`;
   }
   return body;
@@ -76,8 +76,8 @@ export type ErrorPagePresentationalProps =
       readonly kind: "notfound";
       /** 対象の一覧があればその一覧、なければホーム。 */
       readonly back: BackLink;
-      /** 持ち主の切り替えの案内は、借り手の画面（`borrower`）でだけ出す。 */
-      readonly audience: "borrower" | "lender";
+      /** 持ち主を切り替えられる場合だけ案内を出す。 */
+      readonly ownerSwitch: "available" | "none";
     };
 
 /**
@@ -92,7 +92,7 @@ export const ErrorPagePresentational = (props: ErrorPagePresentationalProps): Re
       <PageHeader title={title} />
       <Stack>
         <Text>{bodyText(props)}</Text>
-        <ButtonLink to={back.to} variant="primary">
+        <ButtonLink to={back.to} variant="text">
           {text.back[back.target]}
         </ButtonLink>
       </Stack>

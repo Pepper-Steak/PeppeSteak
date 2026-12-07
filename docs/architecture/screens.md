@@ -98,10 +98,10 @@ flowchart LR
 ### エラー画面
 
 - 目的: 権限のない画面を開いたとき、存在しない対象を開いたときに、戻り先を示す。ログインが切れたとき（401）はこの画面を出さず、ログイン画面へ移す（「入口」）。
-- 状態: `kind: forbidden`（403）/ `notfound`（404）、`contact: lender` / `orgAdmin` / `none`（403 の相談先）、`audience: borrower` / `lender`（どちらの画面で開いたか）、`back: home` / `vmList` / `borrowers`（404 の戻り先）。
+- 状態: `kind: forbidden`（403）/ `notfound`（404）、`contact: lender` / `orgAdmin` / `none`（403 の相談先）、`ownerSwitch: available` / `none`（持ち主を切り替えられるか）、`back: home` / `vmList` / `borrowers`（404 の戻り先）。
   - `forbidden` は、相談先を拒否の理由から決める。貸し手だけの操作（`auth.owner_required`）は貸し手、組織の管理者だけの操作（`organization.admin_required`）は組織の管理者。貸し手自身が見る場合や、相談しても解決しない拒否（`request.cross_origin` など）は相談先を出さない。
-  - `notfound` の「持ち主」の切り替えの案内は、持ち主を切り替えられる借り手の画面でだけ出す。
-  - 戻るボタンには行き先の画面名を書く（「ホームへ」「VM の一覧へ」「借り手の一覧へ」）。
+  - `notfound` の「持ち主」の切り替えの案内は、持ち主の候補が2つ以上あり、メニューで切り替えられる借り手の画面でだけ出す。
+  - 戻る文字リンクには行き先の画面名を書く（「ホームへ」「VM の一覧へ」「借り手の一覧へ」）。
 - API: 各 API の Problem 応答を受けて出す。
 
 ## 借り手

@@ -18,6 +18,8 @@
 - **API が無い機能。** `screens.md` で「API なし」と書いたものは、契約ができるまで画面に出さない。
 - **未決の値。** `ui-guidelines.md` の「まだ決まっていないこと」と `screens.md` の「未決」にある値は仮。定数にまとめ、Issue の番号を添える。
 
+`ErrorStates.dc.html` と `MockGuide.dc.html` は仕様に合わせて写しを修正済み。claude.ai の原本への反映と写し直しは #184 で追う。
+
 ## 画面とファイルの対応
 
 ### 公開側
@@ -27,7 +29,7 @@
 | 紹介ページ | [`mock/Landing.dc.html`](mock/Landing.dc.html) | 公開側 › 紹介 | — |
 | ログイン | [`mock/Login.dc.html`](mock/Login.dc.html) | 公開側 › ログイン | `state`: normal / session / unregistered / excluded |
 | 招待の受け入れ | [`mock/Invite.dc.html`](mock/Invite.dc.html) | 公開側 › 招待の受け入れ | `state`: personal / organization / expired / used |
-| エラー画面（権限なし・見つからない） | [`mock/ErrorStates.dc.html`](mock/ErrorStates.dc.html) | 公開側 › エラー画面 | `kind`: forbidden / notfound<br>`contact`: lender / orgAdmin / none<br>`audience`: borrower / lender<br>`back`: home / vmList / borrowers |
+| エラー画面（権限なし・見つからない） | [`mock/ErrorStates.dc.html`](mock/ErrorStates.dc.html) | 公開側 › エラー画面 | `kind`: forbidden / notfound<br>`contact`: lender / orgAdmin / none<br>`ownerSwitch`: available / none<br>`back`: vmList / home / borrowers |
 
 ### 借り手
 
