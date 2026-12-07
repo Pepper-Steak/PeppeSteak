@@ -118,12 +118,64 @@ const runLendingFlow = async (client: APIRequestContext, origin: string): Promis
   return lending;
 };
 
+// 3 日。作成時の期限（1 日後）より後になる。
+const extensionInMilliseconds: number = 259_200_000;
+
+interface Extension {
+  id: string;
+  expiresAt: string;
+  updated: APIResponse;
+  seen: APIResponse;
+}
+
+const idOf = (value: unknown): string => {
+  if (
+    typeof value === "object" &&
+    value !== null &&
+    "id" in value &&
+    typeof value.id === "string"
+  ) {
+    return value.id;
+  }
+  throw new Error("response has no id");
+};
+
+const extendExpiry = async (client: APIRequestContext, origin: string): Promise<Extension> => {
+  const owner = sameOriginHeaders(await login(client, "dev-owner", origin), origin);
+  const alice = sameOriginHeaders(await login(client, "dev-alice", origin), origin);
+  const current = await lendingOf(client, alice, "dev-alice");
+  const id = idOf(await current.json());
+  const expiresAt = new Date(Date.now() + extensionInMilliseconds).toISOString();
+
+  const updated = await client.patch(`/api/v1/admin/lendings/${id}`, {
+    headers: owner,
+    data: { expiresAt },
+  });
+  const seen = await lendingOf(client, alice, "dev-alice");
+
+  return { id, expiresAt, updated, seen };
+};
+
 it.describe("公開 API の貸出", () => {
+  // 後のテストは、先のテストが作った dev-alice の貸出を使う。
+  it.describe.configure({ mode: "serial" });
+
   // biome-ignore lint/security/noSecrets: the test title is Japanese prose, not a credential.
   it("借り手は自分が操作できる借り手の貸出だけを見られる", async ({ request }, testInfo) => {
     const origin = originOf(testInfo.project.use.baseURL);
     expect(await runLendingFlow(request, origin)).toMatchObject({
       borrower: { kind: "user", id: "dev-alice" },
     });
+  });
+
+  // biome-ignore lint/security/noSecrets: the test title is Japanese prose, not a credential.
+  it("貸し手が期限を延ばすと借り手に新しい期限が見える", async ({ request }, testInfo) => {
+    const origin = originOf(testInfo.project.use.baseURL);
+    const { id, expiresAt, updated, seen } = await extendExpiry(request, origin);
+
+    expect(updated.status()).toBe(status.ok);
+    expect(await updated.json()).toMatchObject({ id, status: "active", expiresAt, limits });
+    expect(seen.status()).toBe(status.ok);
+    expect(await seen.json()).toMatchObject({ id, expiresAt });
   });
 });
