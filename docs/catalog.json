@@ -651,6 +651,11 @@
       "reference": "2026-11-24-frontend-container-presentational",
       "path": "docs/adr/2026-11-24-frontend-container-presentational.md",
       "legacyId": null
+    },
+    {
+      "reference": "2026-12-03-mise-development-tools",
+      "path": "docs/adr/2026-12-03-mise-development-tools.md",
+      "legacyId": null
     }
   ],
   "legacyQuestionIssues": [

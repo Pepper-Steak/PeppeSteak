@@ -18,7 +18,7 @@ D-14（[ADR](adr/d-14.md)）に従う。
 
 | ファイル | 担当 |
 | --- | --- |
-| `mise.toml` | 開発に使う Node.js、pnpm、Go、golangci-lint のバージョン |
+| `mise.toml` | 開発に使う Node.js、pnpm、Go、golangci-lint の選択版と任意の mise 設定 |
 | `package.json` | 依存とコマンド。workspace と lockfile はルートに1つ |
 | `tools/api/package.json` | 型生成 CLI を TypeScript 5 で固定し、ルートの TypeScript 7 と分ける |
 | `api/openapi.yaml` | API の契約の正本（D-90） |
@@ -29,7 +29,7 @@ D-14（[ADR](adr/d-14.md)）に従う。
 | `backend/golangci.yml` | Go の全リンターと DDD の import 制約 |
 | `.github/workflows/` | Discord への通知、Claude Code、資料の索引の検査 |
 
-開発ツールの選択版は `mise.toml`、パッケージの依存関係は `package.json`・`pnpm-lock.yaml`・`backend/go.mod` が定める。導入方法は [セットアップ](setup.md)。
+開発ツールの共通の選択版は `mise.toml`、パッケージの依存関係は `package.json`・`pnpm-lock.yaml`・`backend/go.mod` が定める。mise の利用は任意。導入方法は [セットアップ](setup.md)。
 
 ## Biome
 

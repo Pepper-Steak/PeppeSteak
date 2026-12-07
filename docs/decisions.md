@@ -136,6 +136,7 @@
 | 2026-11-20-operation-contract | - Operation の状態は `pending`・`running`・`succeeded`・`failed`・`waiting_for_input`・`canceled` の6つとする。`failed` は再試行… | [ADR](adr/2026-11-20-operation-contract.md) |
 | 2026-11-20-organization-api | - 招待制の組織の申請は、`pending` の組織を作る操作（`POST /organizations`）とする。取り下げと却下は、その組織を消す。 | [ADR](adr/2026-11-20-organization-api.md) |
 | 2026-11-24-frontend-container-presentational | `presentation/<コンテキスト>/` の画面は、コンテナ・プレゼンテーションパターンで2つに分ける。 | [ADR](adr/2026-11-24-frontend-container-presentational.md) |
+| 2026-12-03-mise-development-tools | Node.js、pnpm、Go、golangci-lint の共通の選択版を `mise.toml` に記す。mise の利用は任意とし、別の方法でも同じ版を導入できる。mise を使う場合は、対応プラットフォームの配… | [ADR](adr/2026-12-03-mise-development-tools.md) |
 
 ## 未決事項
 
