@@ -49,3 +49,10 @@ func (r Resources) validateQuota() error {
 
 	return nil
 }
+
+// within は全項目が上限以下かを返す。上限と等しい項目は範囲内とする。
+func (r Resources) within(limits Resources) bool {
+	return r.cpuCores <= limits.cpuCores && r.memoryMiB <= limits.memoryMiB &&
+		r.storageGiB <= limits.storageGiB && r.instanceCount <= limits.instanceCount &&
+		r.publicNameCount <= limits.publicNameCount
+}

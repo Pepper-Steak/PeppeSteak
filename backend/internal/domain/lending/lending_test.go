@@ -389,3 +389,223 @@ func TestResourceLimits(t *testing.T) {
 		}
 	}
 }
+
+func TestChangeExpiry(t *testing.T) {
+	t.Parallel()
+
+	original := newLending(t, lending.Active)
+	now := original.ExpiresAt().Add(-time.Hour)
+
+	for _, test := range []struct {
+		name   string
+		status lending.Status
+		expiry time.Time
+		now    time.Time
+		want   error
+	}{
+		{name: "active future", status: lending.Active, expiry: now.Add(time.Hour), now: now},
+		{name: "paused future", status: lending.Paused, expiry: now.Add(time.Hour), now: now},
+		{
+			name:   "expired but active can be extended",
+			status: lending.Active,
+			expiry: original.ExpiresAt().Add(24 * time.Hour),
+			now:    original.ExpiresAt().Add(time.Hour),
+		},
+		{
+			name:   "non UTC is normalized",
+			status: lending.Active,
+			expiry: now.Add(time.Hour).In(time.FixedZone("JST", 9*60*60)),
+			now:    now,
+		},
+		{
+			name:   "terminating",
+			status: lending.Terminating,
+			expiry: now.Add(time.Hour),
+			now:    now,
+			want:   lending.ErrNotModifiable,
+		},
+		{
+			name:   "terminated",
+			status: lending.Terminated,
+			expiry: now.Add(time.Hour),
+			now:    now,
+			want:   lending.ErrNotModifiable,
+		},
+		{
+			name:   "status is checked before expiry",
+			status: lending.Terminated,
+			expiry: now.Add(-time.Hour),
+			now:    now,
+			want:   lending.ErrNotModifiable,
+		},
+		{name: "past", status: lending.Active, expiry: now.Add(-time.Hour), now: now, want: lending.ErrExpiryNotFuture},
+		{name: "now", status: lending.Paused, expiry: now, now: now, want: lending.ErrExpiryNotFuture},
+		{name: "zero", status: lending.Active, expiry: time.Time{}, now: now, want: lending.ErrInvalidExpiry},
+		{
+			name:   "year beyond 9999",
+			status: lending.Active,
+			expiry: time.Date(10000, 1, 1, 0, 0, 0, 0, time.UTC),
+			now:    now,
+			want:   lending.ErrInvalidExpiry,
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			target := newLending(t, test.status)
+
+			changed, err := target.ChangeExpiry(test.expiry, test.now)
+			if !errors.Is(err, test.want) {
+				t.Fatalf("err = %v, want %v", err, test.want)
+			}
+
+			if target.ExpiresAt() != original.ExpiresAt() {
+				t.Fatalf("original mutated: %v", target.ExpiresAt())
+			}
+
+			if test.want != nil {
+				return
+			}
+
+			if !changed.ExpiresAt().Equal(test.expiry) ||
+				changed.ExpiresAt().Location() != time.UTC {
+				t.Fatalf("expiresAt = %v, want %v in UTC", changed.ExpiresAt(), test.expiry)
+			}
+
+			if changed.Status() != test.status || changed.Version() != target.Version() ||
+				changed.Limits() != target.Limits() || changed.ID() != target.ID() {
+				t.Fatalf("unrelated fields changed: %+v", changed)
+			}
+		})
+	}
+}
+
+func TestChangeLimits(t *testing.T) {
+	t.Parallel()
+
+	resources := func(cpu, memory, storage, instances, names int) lending.Resources {
+		t.Helper()
+
+		result, err := lending.NewResources(cpu, memory, storage, instances, names)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		return result
+	}
+
+	// 現在の上限は (2, 2048, 20, 2, 1)。
+	newLimits := resources(4, 4096, 40, 4, 2)
+	zeroNames := resources(2, 2048, 20, 2, 0)
+
+	for _, test := range []struct {
+		name   string
+		status lending.Status
+		limits lending.Resources
+		usage  lending.Resources
+		want   error
+	}{
+		{name: "active", status: lending.Active, limits: newLimits, usage: resources(1, 1, 1, 1, 1)},
+		{name: "paused", status: lending.Paused, limits: newLimits, usage: resources(1, 1, 1, 1, 1)},
+		{name: "public names may be zero", status: lending.Active, limits: zeroNames, usage: resources(0, 0, 0, 0, 0)},
+		{name: "equal to usage", status: lending.Active, limits: newLimits, usage: newLimits},
+		{
+			name:   "shrink above usage",
+			status: lending.Active,
+			limits: resources(1, 1024, 10, 1, 0),
+			usage:  resources(1, 1024, 10, 1, 0),
+		},
+		{
+			name:   "terminating",
+			status: lending.Terminating,
+			limits: newLimits,
+			usage:  resources(0, 0, 0, 0, 0),
+			want:   lending.ErrNotModifiable,
+		},
+		{
+			name:   "terminated",
+			status: lending.Terminated,
+			limits: newLimits,
+			usage:  resources(0, 0, 0, 0, 0),
+			want:   lending.ErrNotModifiable,
+		},
+		{
+			name:   "cpu below usage",
+			status: lending.Active,
+			limits: newLimits,
+			usage:  resources(5, 1, 1, 1, 1),
+			want:   lending.ErrLimitsBelowUsage,
+		},
+		{
+			name:   "memory below usage",
+			status: lending.Active,
+			limits: newLimits,
+			usage:  resources(1, 4097, 1, 1, 1),
+			want:   lending.ErrLimitsBelowUsage,
+		},
+		{
+			name:   "storage below usage",
+			status: lending.Paused,
+			limits: newLimits,
+			usage:  resources(1, 1, 41, 1, 1),
+			want:   lending.ErrLimitsBelowUsage,
+		},
+		{
+			name:   "instances below usage",
+			status: lending.Active,
+			limits: newLimits,
+			usage:  resources(1, 1, 1, 5, 1),
+			want:   lending.ErrLimitsBelowUsage,
+		},
+		{
+			name:   "public names below usage",
+			status: lending.Active,
+			limits: newLimits,
+			usage:  resources(1, 1, 1, 1, 3),
+			want:   lending.ErrLimitsBelowUsage,
+		},
+		{
+			name:   "invalid cpu",
+			status: lending.Active,
+			limits: resources(0, 1, 1, 1, 0),
+			usage:  resources(0, 0, 0, 0, 0),
+			want:   lending.ErrInvalidResources,
+		},
+		{
+			name:   "zero value quota",
+			status: lending.Active,
+			limits: lending.Resources{},
+			usage:  resources(0, 0, 0, 0, 0),
+			want:   lending.ErrInvalidResources,
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			target := newLending(t, test.status)
+			before := target.Limits()
+
+			changed, err := target.ChangeLimits(test.limits, test.usage)
+			if !errors.Is(err, test.want) {
+				t.Fatalf("err = %v, want %v", err, test.want)
+			}
+
+			if target.Limits() != before {
+				t.Fatalf("original mutated: %+v", target.Limits())
+			}
+
+			if test.want != nil {
+				return
+			}
+
+			if changed.Limits() != test.limits {
+				t.Fatalf("limits = %+v, want %+v", changed.Limits(), test.limits)
+			}
+
+			if changed.Status() != test.status || changed.Version() != target.Version() ||
+				!changed.ExpiresAt().Equal(target.ExpiresAt()) {
+				t.Fatalf("unrelated fields changed: %+v", changed)
+			}
+		})
+	}
+}
