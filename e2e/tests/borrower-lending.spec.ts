@@ -140,6 +140,19 @@ const idOf = (value: unknown): string => {
   throw new Error("response has no id");
 };
 
+// Backend は末尾の 0 を削った RFC 3339 で返すので、文字列ではなく時刻の値で比べる。
+const expiryOf = (value: unknown): number => {
+  if (
+    typeof value === "object" &&
+    value !== null &&
+    "expiresAt" in value &&
+    typeof value.expiresAt === "string"
+  ) {
+    return Date.parse(value.expiresAt);
+  }
+  throw new Error("response has no expiresAt");
+};
+
 const extendExpiry = async (client: APIRequestContext, origin: string): Promise<Extension> => {
   const owner = sameOriginHeaders(await login(client, "dev-owner", origin), origin);
   const alice = sameOriginHeaders(await login(client, "dev-alice", origin), origin);
@@ -174,8 +187,12 @@ it.describe("公開 API の貸出", () => {
     const { id, expiresAt, updated, seen } = await extendExpiry(request, origin);
 
     expect(updated.status()).toBe(status.ok);
-    expect(await updated.json()).toMatchObject({ id, status: "active", expiresAt, limits });
+    const updatedBody: unknown = await updated.json();
+    expect(updatedBody).toMatchObject({ id, status: "active", limits });
+    expect(expiryOf(updatedBody)).toBe(Date.parse(expiresAt));
     expect(seen.status()).toBe(status.ok);
-    expect(await seen.json()).toMatchObject({ id, expiresAt });
+    const seenBody: unknown = await seen.json();
+    expect(seenBody).toMatchObject({ id });
+    expect(expiryOf(seenBody)).toBe(Date.parse(expiresAt));
   });
 });
