@@ -1,21 +1,16 @@
 import type { ReactElement } from "react";
-import { useParams } from "react-router";
-import type { InstanceEndpoint } from "../../../application/compute/instances.ts";
+import { Navigate, useParams } from "react-router";
+import type { ComputeInstance, InstanceEndpoint } from "../../../application/compute/instances.ts";
 import type { BorrowerOwner } from "../../../application/identity/ownerSelection.ts";
-import type {
-  ConsoleLending,
-  NoConsoleLending,
-} from "../../../application/lending/consoleReads.ts";
-import type { ComputeInstance } from "../../../domain/compute/instance.ts";
+import type { Lending } from "../../../application/lending/consoleReads.ts";
 import { useConsoleScope } from "../../app/consoleScope.ts";
 import { useNow } from "../../ui/DateTime/useNow.ts";
 import { InstanceDetailPresentational } from "./InstanceDetailPresentational.tsx";
 import type { InstanceDetailState } from "./instanceDetailTypes.ts";
+import { isInstanceForOwner } from "./instanceDetailTypes.ts";
 import type { InstanceDetailActions } from "./useInstanceDetailActions.ts";
 import { useInstanceDetailActions } from "./useInstanceDetailActions.ts";
 import { type InstanceDetailReads, useInstanceDetailReads } from "./useInstanceDetailReads.ts";
-
-type Lending = ConsoleLending | NoConsoleLending;
 
 interface DetailData {
   readonly instance: ComputeInstance;
@@ -73,7 +68,7 @@ const detailState = ({
   if (hasReadError(reads)) {
     const onRetry = async (): Promise<void> => retryReads(reads);
     return {
-      message: "VM の情報を取得できませんでした。",
+      errors: [reads.instance.error, reads.lending.error, reads.endpoints.error],
       onRetry,
       ownerLabel,
       state: "error",
@@ -111,5 +106,12 @@ export const InstanceDetailContainer = (): ReactElement => {
   const actions = useInstanceDetailActions({ instanceId, instanceKey: reads.instanceKey, owner });
   const now = useNow();
   const state = detailState({ actions, instanceId, now, owner, ownerLabel, reads });
+  if (
+    state.state === "ready" &&
+    owner !== undefined &&
+    !isInstanceForOwner(state.instance, owner)
+  ) {
+    return <Navigate replace={true} state={{ kind: "notfound" }} to="/error" />;
+  }
   return <InstanceDetailPresentational {...state} />;
 };

@@ -1,10 +1,13 @@
 import { type QueryKey, type UseQueryResult, useQuery } from "@tanstack/react-query";
 import type { ReactElement } from "react";
 import { useLocation } from "react-router";
-import type { BorrowerOwner } from "../../../application/identity/ownerSelection.ts";
+import type { ComputeInstance } from "../../../application/compute/instances.ts";
+import {
+  type BorrowerOwner,
+  requireOwnerId,
+} from "../../../application/identity/ownerSelection.ts";
 import type { CurrentUser } from "../../../application/identity/session.ts";
 import type { SshKey } from "../../../application/identity/sshKeys.ts";
-import type { ComputeInstance } from "../../../domain/compute/instance.ts";
 import { unwrapApiResult } from "../../api/apiErrors.ts";
 import { useApiUseCases } from "../../app/apiUseCasesContext.ts";
 import { useConsoleScope } from "../../app/consoleScope.ts";
@@ -14,13 +17,6 @@ import { BorrowerStartPresentational } from "./BorrowerStartPresentational.tsx";
 
 const noUserKeysKey: QueryKey = ["identity", "no-user", "ssh-keys"];
 const noOwnerInstancesKey: QueryKey = ["compute", "no-owner", "instances"];
-
-const getOwnerId = (owner: BorrowerOwner | undefined): string => {
-  if (owner === undefined) {
-    throw new Error("表示できる持ち主がありません。");
-  }
-  return owner.id;
-};
 
 const keysQueryKey = (userId: string | undefined): QueryKey => {
   if (userId === undefined) {
@@ -54,7 +50,7 @@ const useStartReads = (
   const instances = useQuery<readonly ComputeInstance[]>({
     enabled: owner !== undefined,
     queryFn: async (): Promise<readonly ComputeInstance[]> =>
-      unwrapApiResult(await compute.listInstances(getOwnerId(owner))),
+      unwrapApiResult(await compute.listInstances(requireOwnerId(owner))),
     queryKey: instancesQueryKey(owner),
   });
   return { instances, keys };
@@ -91,18 +87,19 @@ const renderStart = ({
   routeState,
   onRetry,
 }: StartRenderState): ReactElement => {
-  if (owner === undefined) {
-    return <BorrowerStartPresentational ownerLabel={ownerLabel} state="no-owner" />;
-  }
   if (me.isError || reads.keys.isError || reads.instances.isError) {
     return (
       <BorrowerStartPresentational
+        errors={[me.error, reads.keys.error, reads.instances.error]}
         message="利用開始の準備状況を取得できませんでした。"
         onRetry={onRetry}
         ownerLabel={ownerLabel}
         state="error"
       />
     );
+  }
+  if (owner === undefined) {
+    return <BorrowerStartPresentational ownerLabel={ownerLabel} state="no-owner" />;
   }
   if (
     me.data === undefined ||

@@ -1,13 +1,12 @@
 import type { ReactElement } from "react";
-import type {
-  ConsoleLending,
-  NoConsoleLending,
-} from "../../../application/lending/consoleReads.ts";
-import type {
-  ComputeInstance,
-  InstanceLifecycle,
-  ObservedPowerState,
-} from "../../../domain/compute/instance.ts";
+import type { ComputeInstance } from "../../../application/compute/instances.ts";
+import type { Lending } from "../../../application/lending/consoleReads.ts";
+import {
+  instanceLifecycleLabel,
+  instanceLifecycleTone,
+  instancePowerLabel,
+  instancePowerTone,
+} from "../../instanceLabels.ts";
 import { Button } from "../../ui/Button/Button.tsx";
 import { Card, Section } from "../../ui/Card/Card.tsx";
 import { ConfirmPanel } from "../../ui/ConfirmPanel/ConfirmPanel.tsx";
@@ -23,50 +22,6 @@ import {
 } from "./instanceDetailConnection.tsx";
 import { instanceDetailCopy as copy } from "./instanceDetailCopy.ts";
 import type { ReadyInstanceDetailProps } from "./instanceDetailTypes.ts";
-
-type Lending = ConsoleLending | NoConsoleLending;
-
-const lifecycleLabel = (
-  lifecycle: InstanceLifecycle,
-): "作成中" | "初回起動待ち" | "削除中" | "利用可能" => {
-  if (lifecycle === "creating") {
-    return "作成中";
-  }
-  if (lifecycle === "awaiting_first_boot") {
-    return "初回起動待ち";
-  }
-  if (lifecycle === "deleting") {
-    return "削除中";
-  }
-  return copy.ready;
-};
-
-const lifecycleTone = (lifecycle: InstanceLifecycle): "ok" | "running" => {
-  if (lifecycle === "ready") {
-    return "ok";
-  }
-  return "running";
-};
-
-const powerLabel = (state: ObservedPowerState): "稼働中" | "停止中" | "不明" => {
-  if (state === "running") {
-    return "稼働中";
-  }
-  if (state === "stopped") {
-    return "停止中";
-  }
-  return copy.unknown;
-};
-
-const powerTone = (state: ObservedPowerState): "ok" | "off" | "warn" => {
-  if (state === "running") {
-    return "ok";
-  }
-  if (state === "stopped") {
-    return "off";
-  }
-  return "warn";
-};
 
 const isLendingPaused = (lending: Lending): boolean => {
   if (lending.kind === "none") {
@@ -117,15 +72,15 @@ const InstanceState = ({
           <Row align="between">
             <Text>{copy.lifecycle}</Text>
             <StatusPill
-              label={lifecycleLabel(instance.lifecycle)}
-              tone={lifecycleTone(instance.lifecycle)}
+              label={instanceLifecycleLabel(instance.lifecycle)}
+              tone={instanceLifecycleTone(instance.lifecycle)}
             />
           </Row>
           <Row align="between">
             <Text>{copy.power}</Text>
             <StatusPill
-              label={powerLabel(instance.observedState)}
-              tone={powerTone(instance.observedState)}
+              label={instancePowerLabel(instance.observedState)}
+              tone={instancePowerTone(instance.observedState)}
             />
           </Row>
           {observedAt}

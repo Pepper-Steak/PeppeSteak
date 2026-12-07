@@ -8,18 +8,33 @@ import { Notice } from "../ui/Notice/Notice.tsx";
 const retryLabel = "再試行";
 
 interface Props {
-  readonly error: Error;
+  readonly error?: Error;
+  readonly errors?: readonly (Error | null | undefined)[];
   readonly onRetry: () => void;
   readonly title: string;
 }
 
-export const ApiReadFeedback = ({ error, onRetry, title }: Props): ReactElement => {
+const isRoutableApiError = (candidate: Error): candidate is ApiQueryError =>
+  candidate instanceof ApiQueryError && apiErrorRoute(candidate.failure, "/") !== undefined;
+
+const selectError = (
+  error: Error | undefined,
+  errors: readonly (Error | null | undefined)[] | undefined,
+): Error | undefined => {
+  const candidates = [...(errors ?? []), error].filter(
+    (candidate): candidate is Error => candidate instanceof Error,
+  );
+  return candidates.find(isRoutableApiError) ?? candidates[0];
+};
+
+export const ApiReadFeedback = ({ error, errors, onRetry, title }: Props): ReactElement => {
+  const selectedError = selectError(error, errors);
+  if (selectedError instanceof ApiQueryError && isRoutableApiError(selectedError)) {
+    return <ApiErrorRedirect failure={selectedError.failure} />;
+  }
   let message: string | undefined;
-  if (error instanceof ApiQueryError) {
-    if (apiErrorRoute(error.failure, "/") !== undefined) {
-      return <ApiErrorRedirect failure={error.failure} />;
-    }
-    ({ message } = error);
+  if (selectedError instanceof ApiQueryError) {
+    ({ message } = selectedError);
   }
   return (
     <Notice

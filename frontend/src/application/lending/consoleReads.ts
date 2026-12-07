@@ -26,6 +26,8 @@ export interface NoConsoleLending {
   readonly kind: "none";
 }
 
+export type Lending = ConsoleLending | NoConsoleLending;
+
 export interface ConsoleReads {
   readonly getLendingStatus: (borrowerId: string) => Promise<ApiResult<ConsoleLendingStatus>>;
   readonly getLending: (

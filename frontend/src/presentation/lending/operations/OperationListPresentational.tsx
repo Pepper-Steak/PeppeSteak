@@ -1,5 +1,5 @@
 import type { ReactElement } from "react";
-import { canRetryOperation, type Operation } from "../../../application/operation/operation.ts";
+import { ApiReadFeedback } from "../../app/ApiReadFeedback.tsx";
 import { ConsolePagePresentational } from "../../app/ConsolePagePresentational.tsx";
 import { Button } from "../../ui/Button/Button.tsx";
 import { Card, CardRow } from "../../ui/Card/Card.tsx";
@@ -12,7 +12,7 @@ import type { StepState } from "../../ui/Stepper/Stepper.tsx";
 import { Stepper } from "../../ui/Stepper/Stepper.tsx";
 import { Text } from "../../ui/Text/Text.tsx";
 import { operationStatusLabel, operationStatusTone, operationTitle } from "../operationLabels.ts";
-import type { CopyFeedback } from "./operationListTypes.ts";
+import type { CopyFeedback, OperationListItem } from "./operationListTypes.ts";
 
 const copy = {
   copyFailed: "情報をコピーできませんでした。操作 ID を相談先に伝えてください。",
@@ -20,7 +20,6 @@ const copy = {
   copyTitle: "相談用にコピー",
   emptyBody: "VM の作成や電源操作の進み具合をここで確認できます。",
   emptyTitle: "操作履歴はありません。",
-  errorRetry: "再試行",
   failureSuffix: "で停止しました。",
   loading: "操作履歴を読み込んでいます",
   noOwner: "表示できる持ち主がありません。",
@@ -35,18 +34,18 @@ const copy = {
 } as const;
 
 interface RowProps {
-  readonly operation: Operation;
+  readonly operation: OperationListItem;
   readonly now: Date;
   readonly viewerId: string;
   readonly retrying: boolean;
   readonly retryError: string | undefined;
-  readonly onRetry: (operation: Operation) => void;
-  readonly onCopy: (operation: Operation) => void;
+  readonly onRetry: (operationId: string) => void;
+  readonly onCopy: (operationId: string) => void;
 }
 
 const stepLabel = (name: string): string => name.replaceAll("_", " ");
 
-const stepState = (operation: Operation, index: number): StepState => {
+const stepState = (operation: OperationListItem, index: number): StepState => {
   const step = operation.steps[index];
   if (step === undefined) {
     return "later";
@@ -61,7 +60,7 @@ const stepState = (operation: Operation, index: number): StepState => {
 };
 
 const requestedByLabel = (
-  operation: Operation,
+  operation: OperationListItem,
   viewerId: string,
 ): "製品による操作" | "自分が依頼" | "ほかの利用者が依頼" => {
   if (operation.requestedBy === null || operation.requestedBy === undefined) {
@@ -73,7 +72,7 @@ const requestedByLabel = (
   return copy.unknownViewer;
 };
 
-const failureSummary = (operation: Operation): string | undefined => {
+const failureSummary = (operation: OperationListItem): string | undefined => {
   if (operation.failure === undefined) {
     return undefined;
   }
@@ -85,14 +84,14 @@ const OperationRetryButton = ({
   busy,
   onRetry,
 }: {
-  readonly operation: Operation;
+  readonly operation: OperationListItem;
   readonly busy: boolean;
-  readonly onRetry: (operation: Operation) => void;
+  readonly onRetry: (operationId: string) => void;
 }): ReactElement | undefined => {
-  if (!canRetryOperation(operation, "borrower")) {
+  if (!operation.canRetry) {
     return undefined;
   }
-  const retry = (): void => onRetry(operation);
+  const retry = (): void => onRetry(operation.id);
   return (
     <Button busy={busy} onClick={retry} variant="secondary">
       {copy.retry}
@@ -103,7 +102,7 @@ const OperationRetryButton = ({
 const OperationStepList = ({
   operation,
 }: {
-  readonly operation: Operation;
+  readonly operation: OperationListItem;
 }): ReactElement | undefined => {
   if (operation.steps.length === 0) {
     return undefined;
@@ -111,7 +110,7 @@ const OperationStepList = ({
   return (
     <Stepper
       label={`${operationTitle(operation.kind)}の段階`}
-      steps={operation.steps.map((step: Operation["steps"][number], index: number) => ({
+      steps={operation.steps.map((step: OperationListItem["steps"][number], index: number) => ({
         label: stepLabel(step.name),
         state: stepState(operation, index),
       }))}
@@ -123,7 +122,7 @@ const OperationTime = ({
   operation,
   now,
 }: {
-  readonly operation: Operation;
+  readonly operation: OperationListItem;
   readonly now: Date;
 }): ReactElement => (
   <Text>
@@ -136,7 +135,7 @@ const OperationRowNotices = ({
   operation,
   retryError,
 }: {
-  readonly operation: Operation;
+  readonly operation: OperationListItem;
   readonly retryError: string | undefined;
 }): ReactElement => {
   let waitingNotice: ReactElement | undefined;
@@ -171,12 +170,12 @@ const OperationRowActions = ({
   onRetry,
   onCopy,
 }: {
-  readonly operation: Operation;
+  readonly operation: OperationListItem;
   readonly retrying: boolean;
-  readonly onRetry: (operation: Operation) => void;
-  readonly onCopy: (operation: Operation) => void;
+  readonly onRetry: (operationId: string) => void;
+  readonly onCopy: (operationId: string) => void;
 }): ReactElement => {
-  const onCopyCurrent = (): void => onCopy(operation);
+  const onCopyCurrent = (): void => onCopy(operation.id);
   return (
     <Row>
       <OperationRetryButton busy={retrying} onRetry={onRetry} operation={operation} />
@@ -226,19 +225,20 @@ type Props =
       readonly state: "error";
       readonly ownerLabel: string | undefined;
       readonly message: string;
+      readonly errors: readonly (Error | null | undefined)[];
       readonly onRetry: () => void;
     }
   | {
       readonly state: "ready";
       readonly ownerLabel: string | undefined;
-      readonly operations: readonly Operation[];
+      readonly operations: readonly OperationListItem[];
       readonly now: Date;
       readonly viewerId: string;
       readonly retryingId: string | undefined;
       readonly retryError: { readonly operationId: string; readonly message: string } | undefined;
       readonly copyFeedback: CopyFeedback | undefined;
-      readonly onRetry: (operation: Operation) => void;
-      readonly onCopy: (operation: Operation) => void;
+      readonly onRetry: (operationId: string) => void;
+      readonly onCopy: (operationId: string) => void;
       readonly onReload: () => void;
     };
 
@@ -268,7 +268,7 @@ const ReadyBody = (props: Extract<Props, { readonly state: "ready" }>): ReactEle
         status={listStatus}
       >
         <Card variant="list">
-          {props.operations.map((operation: Operation) => (
+          {props.operations.map((operation: OperationListItem) => (
             <OperationRow
               key={operation.id}
               now={props.now}
@@ -287,7 +287,7 @@ const ReadyBody = (props: Extract<Props, { readonly state: "ready" }>): ReactEle
 };
 
 const getRetryError = (
-  operation: Operation,
+  operation: OperationListItem,
   props: Extract<Props, { readonly state: "ready" }>,
 ): string | undefined => {
   if (props.retryError?.operationId !== operation.id) {
@@ -304,17 +304,7 @@ const ScreenBody = (props: Props): ReactElement => {
     return <Notice title={copy.noOwner} tone="note" />;
   }
   if (props.state === "error") {
-    return (
-      <Notice
-        actions={
-          <Button onClick={props.onRetry} variant="on-tint">
-            {copy.errorRetry}
-          </Button>
-        }
-        title={props.message}
-        tone="error"
-      />
-    );
+    return <ApiReadFeedback errors={props.errors} onRetry={props.onRetry} title={props.message} />;
   }
   return <ReadyBody {...props} />;
 };

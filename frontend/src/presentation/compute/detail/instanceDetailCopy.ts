@@ -11,7 +11,6 @@ export const instanceDetailCopy = {
   deleteWhat: "削除するもの",
   emptyEndpoints: "この VM の公開設定はありません。",
   endpoint: "Web で公開",
-  errorRetry: "再試行",
   hostKeyUnknown: "ホスト鍵不明",
   hostKeyWarning:
     "VM のホスト鍵を確認できません。接続可否は未決のため、接続を開始しないでください。",

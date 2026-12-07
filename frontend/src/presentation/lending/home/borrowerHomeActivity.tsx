@@ -1,6 +1,7 @@
 import type { ReactElement } from "react";
+import type { ComputeInstance } from "../../../application/compute/instances.ts";
 import type { Operation } from "../../../application/operation/operation.ts";
-import type { ComputeInstance } from "../../../domain/compute/instance.ts";
+import { instanceStatusLabel, instanceStatusTone } from "../../instanceLabels.ts";
 import { ButtonLink } from "../../ui/Button/Button.tsx";
 import { Card, CardRow, Section } from "../../ui/Card/Card.tsx";
 import { Row } from "../../ui/Stack/Stack.tsx";
@@ -17,46 +18,6 @@ const copy = {
   vmCreate: "VM を作成",
   vmList: "VM",
 } as const;
-
-const instanceStatusLabel = (
-  instance: ComputeInstance,
-): "作成中" | "削除中" | "初回起動待ち" | "状態: 不明" | "稼働中" | "停止中" => {
-  if (instance.lifecycle === "creating") {
-    return "作成中";
-  }
-  if (instance.lifecycle === "deleting") {
-    return "削除中";
-  }
-  if (instance.lifecycle === "awaiting_first_boot") {
-    return "初回起動待ち";
-  }
-  return observedStatusLabel(instance.observedState);
-};
-
-const observedStatusLabel = (
-  state: ComputeInstance["observedState"],
-): "状態: 不明" | "稼働中" | "停止中" => {
-  if (state === "unknown") {
-    return "状態: 不明";
-  }
-  if (state === "running") {
-    return "稼働中";
-  }
-  return "停止中";
-};
-
-const instanceStatusTone = (instance: ComputeInstance): "ok" | "off" | "running" | "warn" => {
-  if (instance.lifecycle !== "ready") {
-    return "running";
-  }
-  if (instance.observedState === "running") {
-    return "ok";
-  }
-  if (instance.observedState === "stopped") {
-    return "off";
-  }
-  return "warn";
-};
 
 const VmRow = ({ instance }: { readonly instance: ComputeInstance }): ReactElement => (
   <CardRow>

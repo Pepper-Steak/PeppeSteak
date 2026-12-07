@@ -1,11 +1,11 @@
 import { type QueryKey, type UseQueryResult, useQuery } from "@tanstack/react-query";
 import type { ReactElement } from "react";
-import type { BorrowerOwner } from "../../../application/identity/ownerSelection.ts";
-import type {
-  ConsoleLending,
-  NoConsoleLending,
-} from "../../../application/lending/consoleReads.ts";
-import type { ComputeInstance } from "../../../domain/compute/instance.ts";
+import type { ComputeInstance } from "../../../application/compute/instances.ts";
+import {
+  type BorrowerOwner,
+  requireOwnerId,
+} from "../../../application/identity/ownerSelection.ts";
+import type { Lending } from "../../../application/lending/consoleReads.ts";
 import { unwrapApiResult } from "../../api/apiErrors.ts";
 import { useApiUseCases } from "../../app/apiUseCasesContext.ts";
 import { useConsoleScope } from "../../app/consoleScope.ts";
@@ -25,13 +25,6 @@ const noOwnerLendingKey: QueryKey = ["lending", "no-owner"];
 interface QuerySnapshot<Data> {
   readonly state: { readonly data: Data | undefined };
 }
-
-const getOwnerId = (owner: BorrowerOwner | undefined): string => {
-  if (owner === undefined) {
-    throw new Error("表示できる持ち主がありません。");
-  }
-  return owner.id;
-};
 
 const instancesQueryKey = (owner: BorrowerOwner | undefined): QueryKey => {
   if (owner === undefined) {
@@ -63,20 +56,20 @@ const useInstanceListReads = (
   owner: BorrowerOwner | undefined,
 ): {
   readonly instances: UseQueryResult<readonly ComputeInstance[], Error>;
-  readonly lending: UseQueryResult<ConsoleLending | NoConsoleLending, Error>;
+  readonly lending: UseQueryResult<Lending, Error>;
 } => {
   const { compute, consoleReads } = useApiUseCases();
   const instances = useQuery<readonly ComputeInstance[]>({
     enabled: owner !== undefined,
     queryFn: async (): Promise<readonly ComputeInstance[]> =>
-      unwrapApiResult(await compute.listInstances(getOwnerId(owner))),
+      unwrapApiResult(await compute.listInstances(requireOwnerId(owner))),
     queryKey: instancesQueryKey(owner),
     refetchInterval: refreshWhileOperationsRun,
   });
-  const lending = useQuery<ConsoleLending | NoConsoleLending>({
+  const lending = useQuery<Lending>({
     enabled: owner !== undefined,
-    queryFn: async (): Promise<ConsoleLending | NoConsoleLending> =>
-      unwrapApiResult(await consoleReads.getLending(getOwnerId(owner))),
+    queryFn: async (): Promise<Lending> =>
+      unwrapApiResult(await consoleReads.getLending(requireOwnerId(owner))),
     queryKey: lendingQueryKey(owner),
   });
   return { instances, lending };
@@ -84,7 +77,7 @@ const useInstanceListReads = (
 
 const refetchReads = async (
   instances: UseQueryResult<readonly ComputeInstance[], Error>,
-  lending: UseQueryResult<ConsoleLending | NoConsoleLending, Error>,
+  lending: UseQueryResult<Lending, Error>,
 ): Promise<void> => {
   await Promise.all([instances.refetch(), lending.refetch()]);
 };
@@ -115,6 +108,7 @@ const renderList = (
   if (message !== undefined) {
     return (
       <InstanceListPresentational
+        errors={[reads.instances.error, reads.lending.error]}
         message={message}
         onRetry={onRetry}
         ownerLabel={ownerLabel}

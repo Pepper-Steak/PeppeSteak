@@ -1,13 +1,13 @@
 import type { ReactElement } from "react";
+import { ApiReadFeedback } from "../../app/ApiReadFeedback.tsx";
 import { ConsolePagePresentational } from "../../app/ConsolePagePresentational.tsx";
-import { Button, ButtonLink } from "../../ui/Button/Button.tsx";
+import { ButtonLink } from "../../ui/Button/Button.tsx";
 import { Card, Section } from "../../ui/Card/Card.tsx";
 import { Notice } from "../../ui/Notice/Notice.tsx";
 import { Stack } from "../../ui/Stack/Stack.tsx";
 import { Stepper } from "../../ui/Stepper/Stepper.tsx";
 
 const copy = {
-  errorRetry: "再試行",
   firstStep: "接続の鍵を登録",
   heading: "はじめに",
   inviteAccepted: "招待を受け入れました。",
@@ -32,6 +32,7 @@ type Props =
       readonly state: "error";
       readonly ownerLabel: string | undefined;
       readonly message: string;
+      readonly errors: readonly (Error | null | undefined)[];
       readonly onRetry: () => void;
     }
   | {
@@ -119,24 +120,6 @@ const ReadyBody = (props: ReadyProps): ReactElement => (
   </Stack>
 );
 
-const ErrorBody = ({
-  message,
-  onRetry,
-}: {
-  readonly message: string;
-  readonly onRetry: () => void;
-}): ReactElement => (
-  <Notice
-    actions={
-      <Button onClick={onRetry} variant="on-tint">
-        {copy.errorRetry}
-      </Button>
-    }
-    title={message}
-    tone="error"
-  />
-);
-
 const ScreenBody = (props: Props): ReactElement => {
   if (props.state === "no-owner") {
     return <Notice title={copy.noOwner} tone="note" />;
@@ -145,7 +128,7 @@ const ScreenBody = (props: Props): ReactElement => {
     return <Notice title={copy.loading} tone="note" />;
   }
   if (props.state === "error") {
-    return <ErrorBody message={props.message} onRetry={props.onRetry} />;
+    return <ApiReadFeedback errors={props.errors} onRetry={props.onRetry} title={props.message} />;
   }
   return <ReadyBody {...props} />;
 };

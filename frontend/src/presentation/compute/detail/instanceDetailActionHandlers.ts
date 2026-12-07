@@ -2,9 +2,9 @@ import type { QueryClient, QueryKey } from "@tanstack/react-query";
 import type { NavigateFunction } from "react-router";
 import type { ComputeUseCases } from "../../../application/compute/instances.ts";
 import type { BorrowerOwner } from "../../../application/identity/ownerSelection.ts";
-import type { SubmitOperation } from "../../../application/operation/operation.ts";
+import type { Operation, SubmitOperation } from "../../../application/operation/operation.ts";
 import type { PollingResult } from "../../../application/operation/pollOperation.ts";
-import { unwrapApiResult } from "../../api/apiErrors.ts";
+import { isDefinitiveApiRejection, unwrapApiResult } from "../../api/apiErrors.ts";
 import { ownerQueryKey } from "../../query/queryKeys.ts";
 import type { useOperationPolling } from "../../query/useOperationPolling.ts";
 import type { ReadyInstanceDetailProps } from "./instanceDetailTypes.ts";
@@ -17,6 +17,7 @@ type SetActionError = (message: string | undefined) => void;
 
 interface ActionState {
   readonly busy: boolean;
+  readonly busyRef: { current: boolean };
   readonly setBusy: (busy: boolean) => void;
   readonly confirmingDelete: boolean;
   readonly setConfirmingDelete: (confirming: boolean) => void;
@@ -50,7 +51,7 @@ interface ResultOptions {
 interface RunOperationOptions {
   readonly command: SubmitOperation;
   readonly kind: ActionKind;
-  readonly isBusy: boolean;
+  readonly busyRef: { current: boolean };
   readonly setBusy: (busy: boolean) => void;
   readonly setActionError: SetActionError;
   readonly setStopped: (stopped: boolean) => void;
@@ -58,6 +59,7 @@ interface RunOperationOptions {
   readonly affectedKeys: readonly QueryKey[];
   readonly navigate: NavigateFunction;
   readonly onFinished: () => void;
+  readonly onRejected: () => void;
 }
 
 type RunOperation = (createCommand: () => SubmitOperation, kind: ActionKind) => Promise<void>;
@@ -127,7 +129,15 @@ const handlePollingResult = async (options: ResultOptions): Promise<void> => {
 };
 
 const submitAndPoll = async (options: RunOperationOptions): Promise<PollingResult> => {
-  const operation = unwrapApiResult(await options.command());
+  let operation: Operation;
+  try {
+    operation = unwrapApiResult(await options.command());
+  } catch (error) {
+    if (isDefinitiveApiRejection(error)) {
+      options.onRejected();
+    }
+    throw error;
+  }
   return options.poll(
     operation,
     { intervalMs: pollIntervalMs, timeoutMs: pollTimeoutMs },
@@ -144,7 +154,7 @@ const executeOperation = async (options: RunOperationOptions): Promise<void> => 
 };
 
 const runOperation = async (options: RunOperationOptions): Promise<void> => {
-  if (options.isBusy) {
+  if (options.busyRef.current) {
     return;
   }
   options.setBusy(true);
@@ -193,13 +203,15 @@ const createRunOperation = (dependencies: ActionDependencies): RunOperation => {
     }
     const command = cachedCommand(kind, createCommand, dependencies.state);
     const onFinished = (): void => clearCachedCommand(kind, dependencies.state);
+    const onRejected = (): void => clearCachedCommand(kind, dependencies.state);
     return runOperation({
       affectedKeys: keys,
+      busyRef: dependencies.state.busyRef,
       command,
-      isBusy: dependencies.state.busy,
       kind,
       navigate: dependencies.navigate,
       onFinished,
+      onRejected,
       poll: dependencies.poll,
       setActionError: dependencies.state.setActionError,
       setBusy: dependencies.state.setBusy,

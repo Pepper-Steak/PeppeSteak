@@ -1,11 +1,13 @@
 import type { ReactElement, ReactNode } from "react";
-import type {
-  ConsoleLending,
-  NoConsoleLending,
-} from "../../../application/lending/consoleReads.ts";
-import type { ComputeInstance } from "../../../domain/compute/instance.ts";
+import { ApiReadFeedback } from "../../app/ApiReadFeedback.tsx";
 import { ConsolePagePresentational } from "../../app/ConsolePagePresentational.tsx";
-import { Button, ButtonLink } from "../../ui/Button/Button.tsx";
+import {
+  instanceLifecycleLabel,
+  instanceLifecycleTone,
+  instancePowerLabel,
+  instancePowerTone,
+} from "../../instanceLabels.ts";
+import { ButtonLink } from "../../ui/Button/Button.tsx";
 import { Card, Section } from "../../ui/Card/Card.tsx";
 import { type DataColumn, DataTable } from "../../ui/DataTable/DataTable.tsx";
 import { DateTime } from "../../ui/DateTime/DateTime.tsx";
@@ -13,6 +15,11 @@ import { ListState } from "../../ui/ListState/ListState.tsx";
 import { Notice } from "../../ui/Notice/Notice.tsx";
 import { StatusPill } from "../../ui/StatusPill/StatusPill.tsx";
 import { UsageBar } from "../../ui/UsageBar/UsageBar.tsx";
+import type {
+  InstanceListItem,
+  InstanceListLending,
+  InstanceListProps,
+} from "./instanceListTypes.ts";
 
 const copy = {
   create: "VM を作成",
@@ -29,115 +36,69 @@ const copy = {
   usageTitle: "VM の上限",
 } as const;
 
-type Lending = ConsoleLending | NoConsoleLending;
-
 interface ReadyProps {
-  readonly instances: readonly ComputeInstance[];
-  readonly lending: Lending;
+  readonly instances: readonly InstanceListItem[];
+  readonly lending: InstanceListLending;
   readonly now: Date;
   readonly onRetry: () => void;
 }
 
-type Props =
-  | { readonly state: "no-owner"; readonly ownerLabel: string | undefined }
-  | { readonly state: "loading"; readonly ownerLabel: string | undefined }
-  | {
-      readonly state: "error";
-      readonly ownerLabel: string | undefined;
-      readonly message: string;
-      readonly onRetry: () => void;
-    }
-  | (ReadyProps & { readonly state: "ready"; readonly ownerLabel: string | undefined });
+type Props = InstanceListProps;
 
-const lifecycleLabel = (
-  instance: ComputeInstance,
-): "作成中" | "削除中" | "初回起動待ち" | "利用可能" => {
-  if (instance.lifecycle === "creating") {
-    return "作成中";
-  }
-  if (instance.lifecycle === "deleting") {
-    return "削除中";
-  }
-  if (instance.lifecycle === "awaiting_first_boot") {
-    return "初回起動待ち";
-  }
-  return "利用可能";
-};
-
-const lifecycleTone = (instance: ComputeInstance): "ok" | "running" => {
-  if (instance.lifecycle === "ready") {
-    return "ok";
-  }
-  return "running";
-};
-
-const powerLabel = (state: ComputeInstance["observedState"]): "稼働中" | "停止中" | "不明" => {
-  if (state === "running") {
-    return "稼働中";
-  }
-  if (state === "stopped") {
-    return "停止中";
-  }
-  return copy.unknown;
-};
-
-const powerTone = (state: ComputeInstance["observedState"]): "ok" | "off" | "warn" => {
-  if (state === "running") {
-    return "ok";
-  }
-  if (state === "stopped") {
-    return "off";
-  }
-  return "warn";
-};
-
-const instanceLink = (instance: ComputeInstance): ReactElement => (
+const instanceLink = (instance: InstanceListItem): ReactElement => (
   <ButtonLink to={`/borrower/vms/${encodeURIComponent(instance.id)}`} variant="text">
     {instance.name}
   </ButtonLink>
 );
 
-const observedAt = (instance: ComputeInstance, now: Date): ReactNode => {
+const observedAt = (instance: InstanceListItem, now: Date): ReactNode => {
   if (instance.observedAt === null) {
     return copy.unknown;
   }
   return <DateTime now={now} value={new globalThis.Date(instance.observedAt)} />;
 };
 
-const instanceColumns = (now: Date): readonly DataColumn<ComputeInstance>[] => [
+const instanceColumns = (now: Date): readonly DataColumn<InstanceListItem>[] => [
   {
-    cell: (instance: ComputeInstance): ReactNode => instanceLink(instance),
+    cell: (instance: InstanceListItem): ReactNode => instanceLink(instance),
     header: "VM",
     key: "name",
   },
   {
-    cell: (instance: ComputeInstance): ReactElement => (
-      <StatusPill label={lifecycleLabel(instance)} tone={lifecycleTone(instance)} />
+    cell: (instance: InstanceListItem): ReactElement => (
+      <StatusPill
+        label={instanceLifecycleLabel(instance.lifecycle)}
+        tone={instanceLifecycleTone(instance.lifecycle)}
+      />
     ),
     header: "作成から削除まで",
     key: "lifecycle",
   },
   {
-    cell: (instance: ComputeInstance): ReactElement => (
+    cell: (instance: InstanceListItem): ReactElement => (
       <StatusPill
-        label={powerLabel(instance.observedState)}
-        tone={powerTone(instance.observedState)}
+        label={instancePowerLabel(instance.observedState)}
+        tone={instancePowerTone(instance.observedState)}
       />
     ),
     header: "電源",
     key: "power",
   },
   {
-    cell: (instance: ComputeInstance): ReactNode => observedAt(instance, now),
+    cell: (instance: InstanceListItem): ReactNode => observedAt(instance, now),
     header: "最終取得",
     key: "observedAt",
   },
 ];
 
-const instanceRowKey = (instance: ComputeInstance): string => instance.id;
+const instanceRowKey = (instance: InstanceListItem): string => instance.id;
 const noAction = (): void => undefined;
 
-const Usage = ({ lending }: { readonly lending: Lending }): ReactElement | undefined => {
+const Usage = ({
+  lending,
+}: {
+  readonly lending: InstanceListLending;
+}): ReactElement | undefined => {
   if (lending.kind === "none") {
     return undefined;
   }
@@ -155,7 +116,11 @@ const Usage = ({ lending }: { readonly lending: Lending }): ReactElement | undef
   );
 };
 
-const PausedNotice = ({ lending }: { readonly lending: Lending }): ReactElement | undefined => {
+const PausedNotice = ({
+  lending,
+}: {
+  readonly lending: InstanceListLending;
+}): ReactElement | undefined => {
   if (lending.kind === "none" || lending.status !== "paused") {
     return undefined;
   }
@@ -197,22 +162,14 @@ const ReadyList = ({ instances, lending, now, onRetry }: ReadyProps): ReactEleme
 };
 
 const ErrorNotice = ({
+  errors,
   message,
   onRetry,
 }: {
+  readonly errors: readonly (Error | null | undefined)[];
   readonly message: string;
   readonly onRetry: () => void;
-}): ReactElement => (
-  <Notice
-    actions={
-      <Button onClick={onRetry} variant="on-tint">
-        {copy.retry}
-      </Button>
-    }
-    title={message}
-    tone="error"
-  />
-);
+}): ReactElement => <ApiReadFeedback errors={errors} onRetry={onRetry} title={message} />;
 
 const ScreenBody = (props: Props): ReactElement => {
   if (props.state === "no-owner") {
@@ -233,7 +190,7 @@ const ScreenBody = (props: Props): ReactElement => {
     );
   }
   if (props.state === "error") {
-    return <ErrorNotice message={props.message} onRetry={props.onRetry} />;
+    return <ErrorNotice errors={props.errors} message={props.message} onRetry={props.onRetry} />;
   }
   return <ReadyList {...props} />;
 };

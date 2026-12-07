@@ -1,12 +1,8 @@
-import type {
-  ConsoleLending,
-  NoConsoleLending,
-} from "../../../application/lending/consoleReads.ts";
+import type { ComputeInstance } from "../../../application/compute/instances.ts";
+import type { Lending } from "../../../application/lending/consoleReads.ts";
+import type { ExpiryStage } from "../../../application/lending/expiry.ts";
 import type { Operation } from "../../../application/operation/operation.ts";
-import type { ComputeInstance } from "../../../domain/compute/instance.ts";
-import type { ExpiryStage } from "../../../domain/lending/expiryStage.ts";
 
-export type Lending = ConsoleLending | NoConsoleLending;
 export type DoneKind = "none" | "created" | "published" | "failed";
 export type NextAction = "start" | "create" | "publish" | "retry";
 
@@ -18,6 +14,7 @@ export type BorrowerHomeProps =
       readonly ownerLabel: string | undefined;
       readonly onRetry: () => void;
       readonly message: string;
+      readonly errors: readonly (Error | null | undefined)[];
     }
   | {
       readonly state: "ready";

@@ -1,6 +1,6 @@
 import type { ReactElement } from "react";
+import { ApiReadFeedback } from "../../app/ApiReadFeedback.tsx";
 import { ConsolePagePresentational } from "../../app/ConsolePagePresentational.tsx";
-import { Button } from "../../ui/Button/Button.tsx";
 import { Notice } from "../../ui/Notice/Notice.tsx";
 import { InstanceDetailActions } from "./InstanceDetailActions.tsx";
 import { instanceDetailCopy as copy } from "./instanceDetailCopy.ts";
@@ -15,14 +15,10 @@ const ScreenBody = (props: InstanceDetailState): ReactElement => {
   }
   if (props.state === "error") {
     return (
-      <Notice
-        actions={
-          <Button onClick={props.onRetry} variant="on-tint">
-            {copy.errorRetry}
-          </Button>
-        }
-        title={props.message}
-        tone="error"
+      <ApiReadFeedback
+        errors={props.errors}
+        onRetry={props.onRetry}
+        title="VM の情報を取得できませんでした。"
       />
     );
   }

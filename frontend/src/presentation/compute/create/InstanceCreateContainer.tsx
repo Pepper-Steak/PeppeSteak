@@ -1,11 +1,11 @@
 import { type QueryKey, type UseQueryResult, useQuery } from "@tanstack/react-query";
 import type { ReactElement } from "react";
 import type { InstanceSize, InstanceTemplate } from "../../../application/compute/instances.ts";
-import type { BorrowerOwner } from "../../../application/identity/ownerSelection.ts";
-import type {
-  ConsoleLending,
-  NoConsoleLending,
-} from "../../../application/lending/consoleReads.ts";
+import {
+  type BorrowerOwner,
+  requireOwnerId,
+} from "../../../application/identity/ownerSelection.ts";
+import type { Lending } from "../../../application/lending/consoleReads.ts";
 import { unwrapApiResult } from "../../api/apiErrors.ts";
 import { useApiUseCases } from "../../app/apiUseCasesContext.ts";
 import { useConsoleScope } from "../../app/consoleScope.ts";
@@ -17,17 +17,6 @@ import { useCreateForm } from "./useInstanceCreateForm.ts";
 const noOwnerLendingKey: QueryKey = ["lending", "no-owner"];
 const templateCatalogKey: QueryKey = ["compute", "catalog", "templates"];
 const sizeCatalogKey: QueryKey = ["compute", "catalog", "sizes"];
-const unavailableOwnerMessage = "表示できる持ち主がありません。";
-
-type Lending = ConsoleLending | NoConsoleLending;
-
-const getOwnerId = (owner: BorrowerOwner | undefined): string => {
-  if (owner === undefined) {
-    throw new Error(unavailableOwnerMessage);
-  }
-  return owner.id;
-};
-
 const lendingQueryKey = (owner: BorrowerOwner | undefined): QueryKey => {
   if (owner === undefined) {
     return noOwnerLendingKey;
@@ -46,7 +35,7 @@ const useCreationReads = (owner: BorrowerOwner | undefined): CreationReads => {
   const lending = useQuery<Lending>({
     enabled: owner !== undefined,
     queryFn: async (): Promise<Lending> =>
-      unwrapApiResult(await consoleReads.getLending(getOwnerId(owner))),
+      unwrapApiResult(await consoleReads.getLending(requireOwnerId(owner))),
     queryKey: lendingQueryKey(owner),
   });
   const templates = useQuery<readonly InstanceTemplate[]>({
@@ -103,6 +92,7 @@ const renderCreatePage = (
     const onRetry = async (): Promise<void> => retryReads(reads);
     return (
       <InstanceCreatePresentational
+        errors={[reads.lending.error, reads.templates.error, reads.sizes.error]}
         message="VM の作成情報を取得できませんでした。"
         onRetry={onRetry}
         ownerLabel={ownerLabel}

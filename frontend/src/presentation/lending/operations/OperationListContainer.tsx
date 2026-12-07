@@ -5,9 +5,12 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import type { ReactElement } from "react";
-import type { BorrowerOwner } from "../../../application/identity/ownerSelection.ts";
+import {
+  type BorrowerOwner,
+  requireOwnerId,
+} from "../../../application/identity/ownerSelection.ts";
 import type { CurrentUser } from "../../../application/identity/session.ts";
-import type { Operation } from "../../../application/operation/operation.ts";
+import { canRetryOperation, type Operation } from "../../../application/operation/operation.ts";
 import { unwrapApiResult } from "../../api/apiErrors.ts";
 import { useApiUseCases } from "../../app/apiUseCasesContext.ts";
 import { useConsoleScope } from "../../app/consoleScope.ts";
@@ -16,7 +19,7 @@ import { ownerQueryKey } from "../../query/queryKeys.ts";
 import { useNow } from "../../ui/DateTime/useNow.ts";
 import { OperationListPresentational } from "./OperationListPresentational.tsx";
 import { useOperationControls } from "./operationListControls.ts";
-import type { OperationControls } from "./operationListTypes.ts";
+import type { OperationListItem } from "./operationListTypes.ts";
 
 const refreshIntervalMs = 3000;
 type RefreshSchedule = typeof refreshIntervalMs | false;
@@ -30,13 +33,6 @@ interface OperationReads {
   readonly operations: UseQueryResult<readonly Operation[], Error>;
   readonly operationQueryKey: QueryKey;
 }
-
-const ownerId = (owner: BorrowerOwner | undefined): string => {
-  if (owner === undefined) {
-    throw new Error("表示できる持ち主がありません。");
-  }
-  return owner.id;
-};
 
 const operationsKey = (owner: BorrowerOwner | undefined): QueryKey => {
   if (owner === undefined) {
@@ -63,7 +59,7 @@ const useOperationReads = (owner: BorrowerOwner | undefined): OperationReads => 
   const operationQuery = useQuery<readonly Operation[]>({
     enabled: owner !== undefined,
     queryFn: async (): Promise<readonly Operation[]> =>
-      unwrapApiResult(await operations.list(ownerId(owner))),
+      unwrapApiResult(await operations.list(requireOwnerId(owner))),
     queryKey,
     refetchInterval: refreshWhileRunning,
   });
@@ -83,7 +79,7 @@ interface OperationListContentProps {
   readonly me: UseQueryResult<CurrentUser, Error>;
   readonly reads: OperationReads;
   readonly now: Date;
-  readonly controls: OperationControls;
+  readonly controls: ReturnType<typeof useOperationControls>;
   readonly client: ReturnType<typeof useQueryClient>;
 }
 
@@ -95,6 +91,7 @@ const renderOperationListError = (
   const onRetry = async (): Promise<void> => retryQuery(reads.operations, me);
   return (
     <OperationListPresentational
+      errors={[reads.operations.error, me.error]}
       message="操作履歴を取得できませんでした。"
       onRetry={onRetry}
       ownerLabel={ownerLabel}
@@ -105,6 +102,33 @@ const renderOperationListError = (
 
 const renderReadyOperationList = (props: OperationListContentProps): ReactElement => {
   const { controls, reads, now, ownerLabel, me, client } = props;
+  const operations = (reads.operations.data ?? []).map(
+    (operation): OperationListItem => ({
+      id: operation.id,
+      kind: operation.kind,
+      target: operation.target,
+      requestedBy: operation.requestedBy,
+      status: operation.status,
+      steps: operation.steps,
+      failure: operation.failure,
+      createdAt: operation.createdAt,
+      canRetry: canRetryOperation(operation, "borrower"),
+    }),
+  );
+  const findOperation = (operationId: string): Operation | undefined =>
+    reads.operations.data?.find((operation) => operation.id === operationId);
+  const onRetry = async (operationId: string): Promise<void> => {
+    const operation = findOperation(operationId);
+    if (operation !== undefined) {
+      await controls.onRetry(operation);
+    }
+  };
+  const onCopy = async (operationId: string): Promise<void> => {
+    const operation = findOperation(operationId);
+    if (operation !== undefined) {
+      await controls.onCopy(operation);
+    }
+  };
   const onReload = async (): Promise<void> => {
     await client.invalidateQueries({ queryKey: reads.operationQueryKey });
   };
@@ -112,10 +136,10 @@ const renderReadyOperationList = (props: OperationListContentProps): ReactElemen
     <OperationListPresentational
       copyFeedback={controls.copyFeedback}
       now={now}
-      onCopy={controls.onCopy}
+      onCopy={onCopy}
       onReload={onReload}
-      onRetry={controls.onRetry}
-      operations={reads.operations.data ?? []}
+      onRetry={onRetry}
+      operations={operations}
       ownerLabel={ownerLabel}
       retryError={controls.retryError}
       retryingId={controls.retryingId}
@@ -127,11 +151,11 @@ const renderReadyOperationList = (props: OperationListContentProps): ReactElemen
 
 const OperationListContent = (props: OperationListContentProps): ReactElement => {
   const { owner, ownerLabel, reads, me } = props;
-  if (owner === undefined) {
-    return <OperationListPresentational ownerLabel={ownerLabel} state="no-owner" />;
-  }
   if (reads.operations.isError || me.isError) {
     return renderOperationListError(ownerLabel, reads, me);
+  }
+  if (owner === undefined) {
+    return <OperationListPresentational ownerLabel={ownerLabel} state="no-owner" />;
   }
   if (reads.operations.data === undefined || me.data === undefined) {
     return <OperationListPresentational ownerLabel={ownerLabel} state="loading" />;

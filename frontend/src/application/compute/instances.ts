@@ -3,6 +3,12 @@ import type { ApiResult } from "../api/ApiResult.ts";
 import type { GenerateIdempotencyKey, Operation, SubmitOperation } from "../operation/operation.ts";
 import { prepareOperationSubmission } from "../operation/operation.ts";
 
+export type {
+  ComputeInstance,
+  InstanceLifecycle,
+  ObservedPowerState,
+} from "../../domain/compute/instance.ts";
+
 export interface InstanceTemplate {
   readonly id: string;
   readonly name: string;

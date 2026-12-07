@@ -15,6 +15,7 @@ import { toOperation } from "../operation/operationApi.ts";
 
 type WireInstance = components["schemas"]["Instance"];
 type WireEndpoint = components["schemas"]["Endpoint"];
+type WireConnection = components["schemas"]["Connection"];
 
 const toInstance = (wire: WireInstance): ComputeInstance => ({
   activeOperationId: wire.activeOperationId ?? undefined,
@@ -31,6 +32,17 @@ const toInstance = (wire: WireInstance): ComputeInstance => ({
   observedState: wire.observedState,
   sizeId: wire.sizeId,
   templateId: wire.templateId,
+});
+
+const toConnection = (wire: WireConnection): InstanceConnection => ({
+  bastionHost: wire.bastionHost,
+  bastionHostKeyFingerprint: wire.bastionHostKeyFingerprint,
+  bastionPort: wire.bastionPort,
+  bastionUser: wire.bastionUser,
+  instanceAddress: wire.instanceAddress,
+  instanceHostKeyFingerprint: wire.instanceHostKeyFingerprint,
+  instanceUser: wire.instanceUser,
+  status: wire.status,
 });
 
 const createInstancesApi = (client: ApiClient): ComputePort => ({
@@ -99,7 +111,7 @@ const getConnection = (
       client.request("get", "/instances/{instanceId}/connection", {
         params: { path: { instanceId } },
       }),
-    (wire) => wire,
+    toConnection,
   );
 
 const getInstance = (client: ApiClient, instanceId: string): Promise<ApiResult<ComputeInstance>> =>

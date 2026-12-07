@@ -1,5 +1,5 @@
 import { useMutation } from "@tanstack/react-query";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import type {
   ComputeUseCases,
@@ -8,18 +8,10 @@ import type {
   InstanceTemplate,
 } from "../../../application/compute/instances.ts";
 import type { BorrowerOwner } from "../../../application/identity/ownerSelection.ts";
+import { requireOwnerId } from "../../../application/identity/ownerSelection.ts";
 import type { SubmitOperation } from "../../../application/operation/operation.ts";
-import { unwrapApiResult } from "../../api/apiErrors.ts";
+import { isDefinitiveApiRejection, unwrapApiResult } from "../../api/apiErrors.ts";
 import type { useApiUseCases } from "../../app/apiUseCasesContext.ts";
-
-const unavailableOwnerMessage = "表示できる持ち主がありません。";
-
-const getOwnerId = (owner: BorrowerOwner | undefined): string => {
-  if (owner === undefined) {
-    throw new Error(unavailableOwnerMessage);
-  }
-  return owner.id;
-};
 
 const selectId = (selectedId: string, firstId: string | undefined): string => {
   if (selectedId.length > 0) {
@@ -146,20 +138,21 @@ const useCreateForm = ({
   clipboard,
 }: UseCreateFormOptions): CreateFormState => {
   const navigate = useNavigate();
+  const isSubmittingRef = useRef<boolean>(false);
   const values = useCreateFormValues();
   const [submission, setSubmission] = useState<SubmitOperation | undefined>(undefined);
   const [error, setError] = useState<string | undefined>(undefined);
   const errorCopy = useCreateErrorCopy(clipboard, values.name, error);
   const mutation = useMutation({
     mutationFn: async (): Promise<string> => {
-      const ownerId = getOwnerId(owner);
+      const borrowerId = requireOwnerId(owner);
       const input: CreateInstanceInput = {
         keyLookupEnabled: true,
         name: values.name.trim(),
         sizeId: selectId(values.sizeId, sizes?.[0]?.id),
         templateId: selectId(values.templateId, templates?.[0]?.id),
       };
-      const send = submission ?? compute.createInstance(ownerId, input);
+      const send = submission ?? compute.createInstance(borrowerId, input);
       setSubmission(send);
       const operation = unwrapApiResult(await send());
       return operation.target.id;
@@ -170,6 +163,9 @@ const useCreateForm = ({
     },
     onError: (cause: Error): void => {
       setError(cause.message);
+      if (isDefinitiveApiRejection(cause)) {
+        setSubmission(undefined);
+      }
     },
     onSuccess: async (instanceId: string): Promise<void> => {
       await navigate(`/borrower/vms/${encodeURIComponent(instanceId)}`);
@@ -181,7 +177,17 @@ const useCreateForm = ({
     setSubmission,
     values,
   });
-  const create = (): void => mutation.mutate();
+  const create = (): void => {
+    if (isSubmittingRef.current) {
+      return;
+    }
+    isSubmittingRef.current = true;
+    mutation.mutate(undefined, {
+      onSettled: (): void => {
+        isSubmittingRef.current = false;
+      },
+    });
+  };
   return {
     busy: mutation.isPending,
     copyFeedback: errorCopy.feedback,

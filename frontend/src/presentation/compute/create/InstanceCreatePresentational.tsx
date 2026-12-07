@@ -1,9 +1,5 @@
 import type { ReactElement } from "react";
-import type { InstanceSize, InstanceTemplate } from "../../../application/compute/instances.ts";
-import type {
-  ConsoleLending,
-  NoConsoleLending,
-} from "../../../application/lending/consoleReads.ts";
+import { ApiReadFeedback } from "../../app/ApiReadFeedback.tsx";
 import { ConsolePagePresentational } from "../../app/ConsolePagePresentational.tsx";
 import { Button } from "../../ui/Button/Button.tsx";
 import { Card, Section } from "../../ui/Card/Card.tsx";
@@ -14,6 +10,13 @@ import { Notice } from "../../ui/Notice/Notice.tsx";
 import { Row, Stack } from "../../ui/Stack/Stack.tsx";
 import { Text } from "../../ui/Text/Text.tsx";
 import { UsageBar } from "../../ui/UsageBar/UsageBar.tsx";
+import type {
+  InstanceCreateLending,
+  InstanceCreateProps,
+  InstanceCreateReadyProps,
+  InstanceSizeOption,
+  InstanceTemplateOption,
+} from "./instanceCreateTypes.ts";
 
 const copy = {
   create: "VM を作成",
@@ -24,57 +27,42 @@ const copy = {
     "用途に合う Linux とサイズを選んでください。用途別の組み合わせは現在決まっていないため、テンプレートとサイズを選択します。",
   loading: "作成できる VM を確認しています。",
   maxReached: "VM の台数上限に達しています。貸し手に相談してください。",
+  noCapacity: "選択したサイズは貸出の残り上限を超えています。",
   nameHint: "VM の一覧に表示する名前です。",
   noLending: "貸出がありません。貸し手に相談してください。",
   paused: "貸出は一時停止中のため、VM を作成できません。",
+  ended: "貸出が終了中または終了済みのため、VM を作成できません。",
   retry: "再試行",
   title: "VM の作成",
 } as const;
 
-type Lending = ConsoleLending | NoConsoleLending;
+type Props = InstanceCreateProps;
+type ReadyProps = InstanceCreateReadyProps;
 
-type Props =
-  | { readonly state: "no-owner"; readonly ownerLabel: string | undefined }
-  | { readonly state: "loading"; readonly ownerLabel: string | undefined }
-  | {
-      readonly state: "error";
-      readonly ownerLabel: string | undefined;
-      readonly message: string;
-      readonly onRetry: () => void;
-    }
-  | {
-      readonly state: "ready";
-      readonly ownerLabel: string | undefined;
-      readonly lending: Lending;
-      readonly templates: readonly InstanceTemplate[];
-      readonly sizes: readonly InstanceSize[];
-      readonly name: string;
-      readonly templateId: string;
-      readonly sizeId: string;
-      readonly busy: boolean;
-      readonly error: string | undefined;
-      readonly copyFeedback: string | undefined;
-      readonly onNameChange: (value: string) => void;
-      readonly onTemplateChange: (value: string) => void;
-      readonly onSizeChange: (value: string) => void;
-      readonly onCreate: () => void;
-      readonly onRetry: () => void;
-      readonly onCopyError: () => Promise<void>;
-    };
-
-type ReadyProps = Extract<Props, { readonly state: "ready" }>;
-
-const canCreate = (lending: Lending): boolean => {
-  if (lending.kind === "none" || lending.status !== "active") {
+const hasResourcesRemaining = (
+  lending: InstanceCreateLending,
+  size: InstanceSizeOption,
+): boolean => {
+  if (lending.kind === "none") {
     return false;
   }
-  return lending.usage.instanceCount < lending.limits.instanceCount;
+  return (
+    size.cpuCores <= lending.limits.cpuCores - lending.usage.cpuCores &&
+    size.memoryMiB <= lending.limits.memoryMiB - lending.usage.memoryMiB &&
+    size.storageGiB <= lending.limits.storageGiB - lending.usage.storageGiB
+  );
 };
+
+const canCreate = (lending: InstanceCreateLending, size: InstanceSizeOption): boolean =>
+  lending.kind === "present" &&
+  lending.status === "active" &&
+  lending.usage.instanceCount < lending.limits.instanceCount &&
+  hasResourcesRemaining(lending, size);
 
 const LendingRestriction = ({
   lending,
 }: {
-  readonly lending: Lending;
+  readonly lending: InstanceCreateLending;
 }): ReactElement | undefined => {
   if (lending.kind === "none") {
     return <Notice title={copy.noLending} tone="warn" />;
@@ -82,13 +70,20 @@ const LendingRestriction = ({
   if (lending.status === "paused") {
     return <Notice title={copy.paused} tone="warn" />;
   }
+  if (lending.status === "terminating" || lending.status === "terminated") {
+    return <Notice title={copy.ended} tone="warn" />;
+  }
   if (lending.usage.instanceCount >= lending.limits.instanceCount) {
     return <Notice title={copy.maxReached} tone="warn" />;
   }
   return undefined;
 };
 
-const LendingUsage = ({ lending }: { readonly lending: Lending }): ReactElement | undefined => {
+const LendingUsage = ({
+  lending,
+}: {
+  readonly lending: InstanceCreateLending;
+}): ReactElement | undefined => {
   if (lending.kind === "none") {
     return undefined;
   }
@@ -110,8 +105,8 @@ const CatalogUnavailable = ({
   templates,
   sizes,
 }: {
-  readonly templates: readonly InstanceTemplate[];
-  readonly sizes: readonly InstanceSize[];
+  readonly templates: readonly InstanceTemplateOption[];
+  readonly sizes: readonly InstanceSizeOption[];
 }): ReactElement | undefined => {
   if (templates.length > 0 && sizes.length > 0) {
     return undefined;
@@ -158,26 +153,21 @@ const CreateError = ({
 };
 
 const ReadError = ({
+  errors,
   message,
   onRetry,
 }: {
+  readonly errors: readonly (Error | null | undefined)[];
   readonly message: string;
   readonly onRetry: () => void;
-}): ReactElement => (
-  <Notice
-    actions={
-      <Button onClick={onRetry} variant="on-tint">
-        {copy.retry}
-      </Button>
-    }
-    title={message}
-    tone="error"
-  />
-);
+}): ReactElement => <ApiReadFeedback errors={errors} onRetry={onRetry} title={message} />;
 
 const CreateForm = (props: ReadyProps): ReactElement => {
+  const selectedSize = props.sizes.find((item) => item.id === props.sizeId);
+  const sizeFits = selectedSize !== undefined && hasResourcesRemaining(props.lending, selectedSize);
+  const canCreateWithSize = selectedSize !== undefined && canCreate(props.lending, selectedSize);
   const isCreateDisabled =
-    !canCreate(props.lending) ||
+    !canCreateWithSize ||
     props.name.trim().length === 0 ||
     props.templates.length === 0 ||
     props.sizes.length === 0;
@@ -233,6 +223,9 @@ const CreateForm = (props: ReadyProps): ReactElement => {
                 value={props.sizeId}
               />
             </Field>
+            {!sizeFits && selectedSize !== undefined && props.lending.kind === "present" && (
+              <Notice title={copy.noCapacity} tone="warn" />
+            )}
             <Button
               busy={props.busy}
               disabled={isCreateDisabled}
@@ -257,7 +250,7 @@ export const InstanceCreatePresentational = (props: Props): ReactElement => {
   } else if (props.state === "loading") {
     body = <Notice title={copy.loading} tone="note" />;
   } else if (props.state === "error") {
-    body = <ReadError message={props.message} onRetry={props.onRetry} />;
+    body = <ReadError errors={props.errors} message={props.message} onRetry={props.onRetry} />;
   } else {
     body = <ReadyBody {...props} />;
   }

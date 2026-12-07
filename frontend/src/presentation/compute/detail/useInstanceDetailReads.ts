@@ -1,16 +1,15 @@
 import { type QueryKey, type UseQueryResult, useQuery } from "@tanstack/react-query";
 import type {
+  ComputeInstance,
   ComputeUseCases,
   InstanceConnection,
   InstanceEndpoint,
 } from "../../../application/compute/instances.ts";
-import type { BorrowerOwner } from "../../../application/identity/ownerSelection.ts";
-import type {
-  ConsoleLending,
-  ConsoleReads,
-  NoConsoleLending,
-} from "../../../application/lending/consoleReads.ts";
-import type { ComputeInstance } from "../../../domain/compute/instance.ts";
+import {
+  type BorrowerOwner,
+  requireOwnerId,
+} from "../../../application/identity/ownerSelection.ts";
+import type { ConsoleReads, Lending } from "../../../application/lending/consoleReads.ts";
 import { unwrapApiResult } from "../../api/apiErrors.ts";
 import { useApiUseCases } from "../../app/apiUseCasesContext.ts";
 import { itemQueryKey, ownerQueryKey } from "../../query/queryKeys.ts";
@@ -20,7 +19,6 @@ const noOwnerInstanceKey: QueryKey = ["compute", "no-owner", "instance"];
 const noOwnerEndpointsKey: QueryKey = ["publication", "no-owner", "endpoints"];
 const noOwnerLendingKey: QueryKey = ["lending", "no-owner"];
 
-type Lending = ConsoleLending | NoConsoleLending;
 type RefreshSchedule = typeof refreshIntervalMs | false;
 
 interface QuerySnapshot<Data> {
@@ -34,13 +32,6 @@ interface InstanceDetailReads {
   readonly lending: UseQueryResult<Lending, Error>;
   readonly instanceKey: QueryKey;
 }
-
-const ownerId = (owner: BorrowerOwner | undefined): string => {
-  if (owner === undefined) {
-    throw new Error("表示できる持ち主がありません。");
-  }
-  return owner.id;
-};
 
 const instanceKey = (owner: BorrowerOwner | undefined, instanceId: string): QueryKey => {
   if (owner === undefined) {
@@ -93,6 +84,13 @@ const endpointsRefreshFor =
     return false;
   };
 
+const connectionKey = (owner: BorrowerOwner | undefined, instanceId: string): QueryKey => {
+  if (owner === undefined) {
+    return ["compute", "none", "", "connection", instanceId];
+  }
+  return itemQueryKey("compute", owner, "connection", instanceId);
+};
+
 const useInstanceDetailQueries = (
   owner: BorrowerOwner | undefined,
   instanceId: string,
@@ -111,19 +109,19 @@ const useInstanceDetailQueries = (
     enabled: instance.data !== undefined,
     queryFn: async (): Promise<InstanceConnection> =>
       unwrapApiResult(await compute.getConnection(instanceId)),
-    queryKey: ["compute", owner?.kind ?? "none", owner?.id ?? "", "connection", instanceId],
+    queryKey: connectionKey(owner, instanceId),
     refetchInterval: refreshConnection,
   });
   const endpoints = useQuery<readonly InstanceEndpoint[]>({
     enabled: owner !== undefined,
     queryFn: async (): Promise<readonly InstanceEndpoint[]> =>
-      unwrapApiResult(await compute.listEndpoints(ownerId(owner))),
+      unwrapApiResult(await compute.listEndpoints(requireOwnerId(owner))),
     queryKey: endpointsKey(owner),
     refetchInterval: endpointsRefreshFor(instanceId),
   });
   const lending = useQuery<Lending>({
     enabled: owner !== undefined,
-    queryFn: async (): Promise<Lending> => unwrapApiResult(await getLending(ownerId(owner))),
+    queryFn: async (): Promise<Lending> => unwrapApiResult(await getLending(requireOwnerId(owner))),
     queryKey: lendingKey(owner),
   });
   return { connection, endpoints, instance, instanceKey: key, lending };

@@ -1,6 +1,6 @@
 import type { ReactElement } from "react";
-import type { ConsoleLending } from "../../../application/lending/consoleReads.ts";
-import type { ExpiryStage } from "../../../domain/lending/expiryStage.ts";
+import type { ConsoleLending, Lending } from "../../../application/lending/consoleReads.ts";
+import type { ExpiryStage } from "../../../application/lending/expiry.ts";
 import { ButtonLink } from "../../ui/Button/Button.tsx";
 import { Card, Section } from "../../ui/Card/Card.tsx";
 import { DateTime } from "../../ui/DateTime/DateTime.tsx";
@@ -8,7 +8,7 @@ import { Notice } from "../../ui/Notice/Notice.tsx";
 import { Row, Stack } from "../../ui/Stack/Stack.tsx";
 import { Text } from "../../ui/Text/Text.tsx";
 import { UsageBar } from "../../ui/UsageBar/UsageBar.tsx";
-import type { DoneKind, Lending, NextAction } from "./borrowerHomeTypes.ts";
+import type { DoneKind, NextAction } from "./borrowerHomeTypes.ts";
 
 const copy = {
   extendHelp: "期限の延長については貸し手に相談してください。",
@@ -20,6 +20,7 @@ const copy = {
 } as const;
 
 const expiryTitles: Readonly<Record<ExpiryStage, string>> = {
+  expired: "貸出の期限が切れています",
   normal: "貸出の期限",
   soon: "貸出の期限が近づいています",
   urgent: "貸出の期限がまもなく到来します",

@@ -1,16 +1,15 @@
 import { type QueryKey, type UseQueryResult, useQuery } from "@tanstack/react-query";
 import type { ReactElement } from "react";
 import { useLocation } from "react-router";
-import type { BorrowerOwner } from "../../../application/identity/ownerSelection.ts";
+import type { ComputeInstance } from "../../../application/compute/instances.ts";
+import {
+  type BorrowerOwner,
+  requireOwnerId,
+} from "../../../application/identity/ownerSelection.ts";
 import type { CurrentUser } from "../../../application/identity/session.ts";
 import type { SshKey } from "../../../application/identity/sshKeys.ts";
-import type {
-  ConsoleLending,
-  NoConsoleLending,
-} from "../../../application/lending/consoleReads.ts";
+import type { Lending } from "../../../application/lending/consoleReads.ts";
 import type { Operation } from "../../../application/operation/operation.ts";
-import type { ComputeInstance } from "../../../domain/compute/instance.ts";
-import { type ExpiryStage, expiryStage } from "../../../domain/lending/expiryStage.ts";
 import { unwrapApiResult } from "../../api/apiErrors.ts";
 import { useApiUseCases } from "../../app/apiUseCasesContext.ts";
 import { useConsoleScope } from "../../app/consoleScope.ts";
@@ -18,6 +17,8 @@ import { useMe } from "../../identity/useMe.ts";
 import { ownerQueryKey } from "../../query/queryKeys.ts";
 import { useNow } from "../../ui/DateTime/useNow.ts";
 import { BorrowerHomePresentational } from "./BorrowerHomePresentational.tsx";
+import { borrowerHomeExpiry } from "./borrowerHomeExpiry.ts";
+import { borrowerHomeNextAction } from "./borrowerHomeNextAction.ts";
 
 const refreshIntervalMs = 3000;
 type RefreshSchedule = typeof refreshIntervalMs | false;
@@ -26,9 +27,7 @@ const noOwnerInstancesKey: QueryKey = ["compute", "no-owner", "instances"];
 const noOwnerOperationsKey: QueryKey = ["lending", "no-owner", "operations"];
 const noUserKeysKey: QueryKey = ["identity", "ssh-keys", "no-user"];
 
-type Lending = ConsoleLending | NoConsoleLending;
 type DoneKind = "none" | "created" | "published" | "failed";
-type NextAction = "start" | "create" | "publish" | "retry";
 
 interface QuerySnapshot<Data> {
   readonly state: { readonly data: Data | undefined };
@@ -47,13 +46,6 @@ interface HomeData {
   readonly operations: readonly Operation[];
   readonly keys: readonly SshKey[];
 }
-
-const getOwnerId = (owner: BorrowerOwner | undefined): string => {
-  if (owner === undefined) {
-    throw new Error("表示できる持ち主がありません。");
-  }
-  return owner.id;
-};
 
 const lendingQueryKey = (owner: BorrowerOwner | undefined): QueryKey => {
   if (owner === undefined) {
@@ -80,7 +72,7 @@ const keysQueryKey = (userId: string | undefined): QueryKey => {
   if (userId === undefined) {
     return noUserKeysKey;
   }
-  return ["identity", "ssh-keys", userId];
+  return ownerQueryKey("identity", { id: userId, kind: "user" }, "ssh-keys");
 };
 
 const hasActiveInstanceOperation = ({
@@ -106,13 +98,13 @@ const useHomeReads = (owner: BorrowerOwner | undefined, userId: string | undefin
   const lending = useQuery<Lending>({
     enabled: owner !== undefined,
     queryFn: async (): Promise<Lending> =>
-      unwrapApiResult(await consoleReads.getLending(getOwnerId(owner))),
+      unwrapApiResult(await consoleReads.getLending(requireOwnerId(owner))),
     queryKey: lendingQueryKey(owner),
   });
   const instances = useQuery<readonly ComputeInstance[]>({
     enabled: owner !== undefined,
     queryFn: async (): Promise<readonly ComputeInstance[]> =>
-      unwrapApiResult(await compute.listInstances(getOwnerId(owner))),
+      unwrapApiResult(await compute.listInstances(requireOwnerId(owner))),
     queryKey: instancesQueryKey(owner),
     refetchInterval: (snapshot: QuerySnapshot<readonly ComputeInstance[]>): number | false =>
       refreshWhenActive(hasActiveInstanceOperation(snapshot)),
@@ -120,7 +112,7 @@ const useHomeReads = (owner: BorrowerOwner | undefined, userId: string | undefin
   const operationList = useQuery<readonly Operation[]>({
     enabled: owner !== undefined,
     queryFn: async (): Promise<readonly Operation[]> =>
-      unwrapApiResult(await operations.list(getOwnerId(owner))),
+      unwrapApiResult(await operations.list(requireOwnerId(owner))),
     queryKey: operationsQueryKey(owner),
     refetchInterval: (snapshot: QuerySnapshot<readonly Operation[]>): number | false =>
       refreshWhenActive(hasRunningOperation(snapshot)),
@@ -170,23 +162,6 @@ const homeData = (reads: HomeReads): HomeData | undefined => {
   };
 };
 
-const nextAction = (data: HomeData): NextAction => {
-  const hasFailedOperation = data.operations.some(
-    (operation: Operation) =>
-      operation.status === "failed" || operation.status === "waiting_for_input",
-  );
-  if (hasFailedOperation) {
-    return "retry";
-  }
-  if (data.instances.length > 0) {
-    return "publish";
-  }
-  if (data.keys.length === 0) {
-    return "start";
-  }
-  return "create";
-};
-
 const doneFrom = (state: unknown): DoneKind => {
   if (typeof state !== "object" || state === null || !("done" in state)) {
     return "none";
@@ -196,13 +171,6 @@ const doneFrom = (state: unknown): DoneKind => {
     return value;
   }
   return "none";
-};
-
-const expiryFor = (lending: Lending, now: Date): ExpiryStage | undefined => {
-  if (lending.kind === "none") {
-    return undefined;
-  }
-  return expiryStage(lending.expiresAt, now);
 };
 
 interface HomeRenderState {
@@ -222,19 +190,26 @@ const renderHome = ({
   now,
   routeState,
 }: HomeRenderState): ReactElement => {
-  if (owner === undefined) {
-    return <BorrowerHomePresentational ownerLabel={ownerLabel} state="no-owner" />;
-  }
   if (hasReadError(reads, me)) {
     const onRetry = async (): Promise<void> => retryReads(reads, me);
     return (
       <BorrowerHomePresentational
+        errors={[
+          reads.lending.error,
+          reads.instances.error,
+          reads.operations.error,
+          reads.keys.error,
+          me.error,
+        ]}
         message="ホームの情報を取得できませんでした。"
         onRetry={onRetry}
         ownerLabel={ownerLabel}
         state="failed"
       />
     );
+  }
+  if (owner === undefined) {
+    return <BorrowerHomePresentational ownerLabel={ownerLabel} state="no-owner" />;
   }
   const data = homeData(reads);
   if (data === undefined || me.data === undefined) {
@@ -243,10 +218,14 @@ const renderHome = ({
   return (
     <BorrowerHomePresentational
       done={doneFrom(routeState)}
-      expiry={expiryFor(data.lending, now)}
+      expiry={borrowerHomeExpiry(data.lending, now)}
       instances={data.instances}
       lending={data.lending}
-      next={nextAction(data)}
+      next={borrowerHomeNextAction({
+        hasInstances: data.instances.length > 0,
+        hasKeys: data.keys.length > 0,
+        operations: data.operations,
+      })}
       now={now}
       operations={data.operations}
       ownerLabel={ownerLabel}

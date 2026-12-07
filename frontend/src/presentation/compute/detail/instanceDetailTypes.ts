@@ -1,14 +1,15 @@
 import type {
+  ComputeInstance,
   InstanceConnection,
   InstanceEndpoint,
 } from "../../../application/compute/instances.ts";
-import type {
-  ConsoleLending,
-  NoConsoleLending,
-} from "../../../application/lending/consoleReads.ts";
-import type { ComputeInstance } from "../../../domain/compute/instance.ts";
+import type { BorrowerOwner } from "../../../application/identity/ownerSelection.ts";
+import type { Lending } from "../../../application/lending/consoleReads.ts";
 
-type Lending = ConsoleLending | NoConsoleLending;
+export const isInstanceForOwner = (
+  instance: Pick<ComputeInstance, "borrowerId">,
+  owner: Pick<BorrowerOwner, "id">,
+): boolean => instance.borrowerId === owner.id;
 
 export interface ReadyInstanceDetailProps {
   readonly state: "ready";
@@ -24,13 +25,13 @@ export interface ReadyInstanceDetailProps {
   readonly confirmingDelete: boolean;
   readonly stopped: boolean;
   readonly onRetryConnection: () => void;
-  readonly onStart: () => void;
-  readonly onStop: () => void;
+  readonly onStart: () => Promise<void>;
+  readonly onStop: () => Promise<void>;
   readonly onDelete: () => void;
-  readonly onConfirmDelete: () => void;
+  readonly onConfirmDelete: () => Promise<void>;
   readonly onCancelDelete: () => void;
-  readonly onToggleKeyLookup: (isEnabled: boolean) => void;
-  readonly onUndoStop: () => void;
+  readonly onToggleKeyLookup: (isEnabled: boolean) => Promise<void>;
+  readonly onUndoStop: () => Promise<void>;
 }
 
 export type InstanceDetailState =
@@ -39,7 +40,7 @@ export type InstanceDetailState =
   | {
       readonly state: "error";
       readonly ownerLabel: string | undefined;
-      readonly message: string;
+      readonly errors: readonly (Error | null | undefined)[];
       readonly onRetry: () => void;
     }
   | ReadyInstanceDetailProps;

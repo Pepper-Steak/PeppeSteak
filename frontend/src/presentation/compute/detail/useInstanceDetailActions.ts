@@ -1,5 +1,5 @@
 import { type QueryKey, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import type { BorrowerOwner } from "../../../application/identity/ownerSelection.ts";
 import type { SubmitOperation } from "../../../application/operation/operation.ts";
@@ -19,7 +19,12 @@ interface UseDetailActionsOptions {
 }
 
 const useActionState = (): ActionState => {
-  const [busy, setBusy] = useState<boolean>(false);
+  const [busy, setIsBusy] = useState<boolean>(false);
+  const busyRef = useRef<boolean>(false);
+  const setBusy = (isBusyValue: boolean): void => {
+    busyRef.current = isBusyValue;
+    setIsBusy(isBusyValue);
+  };
   const [confirmingDelete, setConfirmingDelete] = useState<boolean>(false);
   const [actionError, setActionError] = useState<string | undefined>(undefined);
   const [stopped, setStopped] = useState<boolean>(false);
@@ -29,6 +34,7 @@ const useActionState = (): ActionState => {
   return {
     actionError,
     busy,
+    busyRef,
     confirmingDelete,
     setActionError,
     setBusy,

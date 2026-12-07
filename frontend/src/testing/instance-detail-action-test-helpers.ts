@@ -1,0 +1,268 @@
+// biome-ignore-all lint/security/noSecrets: 合成の VM 操作データを使う。
+import { QueryClient, type QueryKey } from "@tanstack/react-query";
+import type { NavigateFunction } from "react-router";
+import type { ApiResult } from "../application/api/ApiResult.ts";
+import {
+  type ComputePort,
+  type ComputeUseCases,
+  createComputeUseCases,
+  type InstanceConnection,
+  type InstanceEndpoint,
+  type InstanceSize,
+  type InstanceTemplate,
+} from "../application/compute/instances.ts";
+import type { BorrowerOwner } from "../application/identity/ownerSelection.ts";
+import type { Operation, SubmitOperation } from "../application/operation/operation.ts";
+import type { PollingResult } from "../application/operation/pollOperation.ts";
+import type { ComputeInstance } from "../domain/compute/instance.ts";
+import type {
+  ActionKind,
+  ActionState,
+} from "../presentation/compute/detail/instanceDetailActionHandlers.ts";
+import { createActionHandlers } from "../presentation/compute/detail/instanceDetailActionHandlers.ts";
+import type { useOperationPolling } from "../presentation/query/useOperationPolling.ts";
+
+const owner: BorrowerOwner = {
+  displayName: "Alice",
+  id: "alice",
+  kind: "user",
+  organizationAdmin: false,
+};
+const runningOperation: Operation = {
+  borrower: { id: owner.id, kind: "user" },
+  createdAt: "2026-12-07T00:00:00.000Z",
+  failure: undefined,
+  id: "operation-1",
+  kind: "start_instance",
+  lendingId: "lending-1",
+  requestedBy: owner.id,
+  status: "running",
+  steps: [],
+  target: { id: "vm-1", type: "instance" },
+  updatedAt: "2026-12-07T00:00:00.000Z",
+};
+const succeededOperation: Operation = { ...runningOperation, status: "succeeded" };
+const successResult = <Data>(data: Data): ApiResult<Data> => ({ data, kind: "success" });
+
+interface MutableState {
+  readonly action: ActionState;
+  readonly get: () => {
+    readonly busy: boolean;
+    readonly stopped: boolean;
+    readonly error: string | undefined;
+  };
+}
+
+const mutableState = (): MutableState => {
+  let isBusy = false;
+  let isConfirmingDelete = false;
+  let actionError: string | undefined;
+  let hasStopped = false;
+  let submissionCommands: ReadonlyMap<ActionKind, SubmitOperation> = new Map();
+  const busyRef = { current: false };
+  const action: ActionState = {
+    get actionError(): string | undefined {
+      return actionError;
+    },
+    get busy(): boolean {
+      return isBusy;
+    },
+    busyRef,
+    get confirmingDelete(): boolean {
+      return isConfirmingDelete;
+    },
+    get stopped(): boolean {
+      return hasStopped;
+    },
+    setActionError: (message: string | undefined): void => {
+      actionError = message;
+    },
+    setBusy: (isBusyValue: boolean): void => {
+      isBusy = isBusyValue;
+      busyRef.current = isBusyValue;
+    },
+    setConfirmingDelete: (isConfirmingDeleteValue: boolean): void => {
+      isConfirmingDelete = isConfirmingDeleteValue;
+    },
+    setStopped: (didStop: boolean): void => {
+      hasStopped = didStop;
+    },
+    get submissionCommands(): ReadonlyMap<ActionKind, SubmitOperation> {
+      return submissionCommands;
+    },
+    setSubmissionCommands: (value: ReadonlyMap<ActionKind, SubmitOperation>): void => {
+      submissionCommands = value;
+    },
+  };
+  return {
+    action,
+    get: (): {
+      readonly busy: boolean;
+      readonly stopped: boolean;
+      readonly error: string | undefined;
+    } => ({
+      busy: isBusy,
+      error: actionError,
+      stopped: hasStopped,
+    }),
+  };
+};
+
+type PollingRun = ReturnType<typeof useOperationPolling>;
+type PollingArguments = Parameters<PollingRun>;
+
+const createHandlers = (
+  compute: ComputeUseCases,
+  poll: PollingRun,
+  state: ActionState,
+): ReturnType<typeof createActionHandlers> => {
+  const navigate: NavigateFunction = (): void => undefined;
+  return createActionHandlers({
+    client: new QueryClient(),
+    compute,
+    instanceId: "vm-1",
+    instanceKey: ["compute", "instances", owner.id, "vm-1"] satisfies QueryKey,
+    navigate,
+    owner,
+    poll,
+    state,
+  });
+};
+
+const instanceFixture: ComputeInstance = {
+  activeOperationId: undefined,
+  borrowerId: owner.id,
+  createdAt: "2026-12-07T00:00:00.000Z",
+  desiredState: "running",
+  id: "vm-1",
+  ipAddress: "192.0.2.10",
+  keyLookupEnabled: true,
+  lendingId: "lending-1",
+  lifecycle: "ready",
+  name: "web-server",
+  observedAt: "2026-12-07T00:00:00.000Z",
+  observedState: "running",
+  sizeId: "small",
+  templateId: "linux",
+};
+const connectionFixture: InstanceConnection = {
+  bastionHost: "bastion.example.test",
+  bastionHostKeyFingerprint: "SHA256:bastion",
+  bastionPort: 2222,
+  bastionUser: "alice",
+  instanceAddress: "192.0.2.10",
+  instanceHostKeyFingerprint: "SHA256:vm",
+  instanceUser: "ubuntu",
+  status: "ready",
+};
+const templateFixture: InstanceTemplate = { id: "linux", name: "Linux" };
+const sizeFixture: InstanceSize = {
+  cpuCores: 2,
+  id: "small",
+  memoryMiB: 2048,
+  name: "Small",
+  storageGiB: 20,
+};
+
+const createPort = (
+  sentKeys: string[],
+  stopResponses: ApiResult<Operation>[] = [],
+): ComputePort => ({
+  createInstance: (): Promise<ApiResult<Operation>> =>
+    Promise.resolve(successResult(runningOperation)),
+  deleteInstance: (): Promise<ApiResult<Operation>> =>
+    Promise.resolve(successResult(runningOperation)),
+  getConnection: (): Promise<ApiResult<InstanceConnection>> =>
+    Promise.resolve(successResult(connectionFixture)),
+  getInstance: (): Promise<ApiResult<ComputeInstance>> =>
+    Promise.resolve(successResult(instanceFixture)),
+  listEndpoints: (): Promise<ApiResult<readonly InstanceEndpoint[]>> =>
+    Promise.resolve(successResult([])),
+  listInstances: (): Promise<ApiResult<readonly ComputeInstance[]>> =>
+    Promise.resolve(successResult([])),
+  listSizes: (): Promise<ApiResult<readonly InstanceSize[]>> =>
+    Promise.resolve(successResult([sizeFixture])),
+  listTemplates: (): Promise<ApiResult<readonly InstanceTemplate[]>> =>
+    Promise.resolve(successResult([templateFixture])),
+  startInstance: (_instanceId: string, key: string): Promise<ApiResult<Operation>> => {
+    sentKeys.push(key);
+    return Promise.resolve(successResult(runningOperation));
+  },
+  stopInstance: (_instanceId: string, key: string): Promise<ApiResult<Operation>> => {
+    sentKeys.push(key);
+    return Promise.resolve(stopResponses.shift() ?? successResult(runningOperation));
+  },
+  updateKeyLookup: (): Promise<ApiResult<ComputeInstance>> =>
+    Promise.resolve(successResult(instanceFixture)),
+});
+
+const makePoller = (results: PollingResult[]): PollingRun => {
+  const poll: PollingRun = (
+    _operation: PollingArguments[0],
+    _options: PollingArguments[1],
+    _affectedKeys: PollingArguments[2],
+  ): Promise<PollingResult> => {
+    const result = results.shift();
+    if (result === undefined) {
+      return Promise.reject(new Error("No polling result was prepared."));
+    }
+    return Promise.resolve(result);
+  };
+  return poll;
+};
+
+const readyResult = (operation = succeededOperation): PollingResult => ({
+  kind: "finished",
+  operation,
+});
+
+interface ActionScenario {
+  readonly handlers: ReturnType<typeof createActionHandlers>;
+  readonly state: MutableState;
+  readonly sentKeys: string[];
+  readonly nextKey: () => number;
+}
+
+const createActionScenario = (
+  poll: PollingRun,
+  stopResponses: ApiResult<Operation>[] = [],
+): ActionScenario => {
+  let nextKey = 0;
+  const sentKeys: string[] = [];
+  const compute = createComputeUseCases(createPort(sentKeys, stopResponses), (): string => {
+    nextKey += 1;
+    return `request-${String(nextKey)}`;
+  });
+  const state = mutableState();
+  const handlers = createHandlers(compute, poll, state.action);
+  return { handlers, nextKey: () => nextKey, sentKeys, state };
+};
+
+interface DeferredActionScenario extends ActionScenario {
+  readonly releasePoll: (result: PollingResult) => void;
+}
+
+const createDeferredActionScenario = (): DeferredActionScenario => {
+  let releasePoll: (result: PollingResult) => void = () => undefined;
+  const poll: PollingRun = (
+    _operation: PollingArguments[0],
+    _options: PollingArguments[1],
+    _affectedKeys: PollingArguments[2],
+  ): Promise<PollingResult> =>
+    new Promise<PollingResult>((resolve) => {
+      releasePoll = resolve;
+    });
+  return {
+    ...createActionScenario(poll),
+    releasePoll: (result: PollingResult): void => releasePoll(result),
+  };
+};
+
+export type { ActionScenario, PollingRun };
+export {
+  createActionScenario,
+  createDeferredActionScenario,
+  makePoller,
+  readyResult,
+  runningOperation,
+};
