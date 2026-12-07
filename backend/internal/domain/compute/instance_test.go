@@ -3,6 +3,7 @@ package compute_test
 import (
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/compute"
 )
@@ -10,46 +11,78 @@ import (
 func TestInstanceTransitions(t *testing.T) {
 	t.Parallel()
 
+	const newOperation = "new-op"
+
 	for _, testCase := range []struct {
-		stage, desired, observed, busy, action string
-		allowed                                bool
+		stage, desired, observed, busy, action, operationID string
+		allowed                                             bool
 	}{
-		{"creating", "running", "unknown", "", compute.Delete, true},
-		{"creating", "running", "unknown", "op", compute.Delete, false},
-		{"creating", "running", "unknown", "", compute.Stop, false},
-		{"awaiting_first_boot", "running", "running", "", compute.Stop, false},
-		{"ready", "running", "running", "", compute.Start, false},
-		{"ready", "running", "running", "", compute.Stop, true},
-		{"ready", "stopped", "stopped", "", compute.Start, true},
-		{"ready", "stopped", "stopped", "op", compute.Start, false},
-		{"deleting", "stopped", "unknown", "", compute.Lookup, false},
-		{"creating", "running", "unknown", "op", compute.Lookup, true},
-		{"awaiting_first_boot", "running", "unknown", "op", compute.Lookup, true},
-		{"ready", "running", "running", "", compute.Lookup, true},
+		{"creating", "running", "unknown", "", compute.Delete, newOperation, true},
+		{"creating", "running", "unknown", "op", compute.Delete, newOperation, false},
+		{"creating", "running", "unknown", "", compute.Start, newOperation, false},
+		{"creating", "running", "unknown", "", compute.Stop, newOperation, false},
+		{"awaiting_first_boot", "running", "running", "", compute.Stop, newOperation, false},
+		{"ready", "running", "running", "", compute.Start, newOperation, true},
+		{"ready", "stopped", "stopped", "", compute.Stop, newOperation, true},
+		{"ready", "running", "running", "", compute.Stop, newOperation, true},
+		{"ready", "stopped", "stopped", "", compute.Start, newOperation, true},
+		{"ready", "stopped", "running", "", compute.Start, newOperation, true},
+		{"ready", "running", "stopped", "", compute.Stop, newOperation, true},
+		{"ready", "stopped", "unknown", "", compute.Start, newOperation, true},
+		{"ready", "running", "unknown", "", compute.Stop, newOperation, true},
+		{"ready", "stopped", "stopped", "op", compute.Start, newOperation, false},
+		{"ready", "running", "running", "op", compute.Stop, newOperation, false},
+		{"ready", "running", "running", "", compute.Start, "", false},
+		{"ready", "stopped", "stopped", "", compute.Stop, "", false},
+		{"deleting", "stopped", "unknown", "", compute.Lookup, newOperation, false},
+		{"creating", "running", "unknown", "op", compute.Lookup, newOperation, true},
+		{"awaiting_first_boot", "running", "unknown", "op", compute.Lookup, newOperation, true},
+		{"ready", "running", "running", "", compute.Lookup, newOperation, true},
 	} {
 		state := compute.Snapshot{
 			Lifecycle:         testCase.stage,
 			Desired:           testCase.desired,
 			Observed:          testCase.observed,
+			ObservedAt:        time.Unix(100, 0).UTC(),
 			ActiveOperationID: testCase.busy,
 			LookupEnabled:     true,
 		}
 		instance := compute.Restore(&state)
 
-		err := instance.Apply(testCase.action, "new-op", false)
+		err := instance.Apply(testCase.action, testCase.operationID, false)
 		if testCase.allowed != (err == nil) {
 			t.Errorf("%+v: %v", testCase, err)
 		}
 
-		if err != nil && (!errors.Is(err, compute.ErrState) || instance.Snapshot() != state) {
-			t.Errorf("rejected transition mutated state: %+v", testCase)
+		if err != nil {
+			if !errors.Is(err, compute.ErrState) || instance.Snapshot() != state {
+				t.Errorf(
+					"rejected transition must preserve state and return ErrState: %+v",
+					testCase,
+				)
+			}
+
+			continue
 		}
 
-		if err == nil && testCase.action == compute.Lookup {
+		switch testCase.action {
+		case compute.Start:
+			state.Desired = compute.PowerRunning
+			state.ActiveOperationID = testCase.operationID
+		case compute.Stop:
+			state.Desired = compute.PowerStopped
+			state.ActiveOperationID = testCase.operationID
+		case compute.Lookup:
 			state.LookupEnabled = false
-			if instance.Snapshot() != state {
-				t.Errorf("lookup changed other VM fields: %+v", testCase)
-			}
+		case compute.Delete:
+			state.Lifecycle = compute.LifecycleDeleting
+			state.ActiveOperationID = testCase.operationID
+		default:
+			t.Fatalf("missing expected transition for %q", testCase.action)
+		}
+
+		if got := instance.Snapshot(); got != state {
+			t.Errorf("%+v: snapshot = %+v, want %+v", testCase, got, state)
 		}
 	}
 }

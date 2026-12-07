@@ -96,10 +96,6 @@ func (i *Instance) Apply(action, operationID string, lookup bool) error {
 			target = PowerStopped
 		}
 
-		if state.Desired == target && state.Observed == target {
-			return ErrState
-		}
-
 		state.Desired = target
 	case Delete:
 		state.Lifecycle = LifecycleDeleting

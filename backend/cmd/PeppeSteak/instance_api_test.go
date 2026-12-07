@@ -549,6 +549,81 @@ func TestInstanceHTTPFlow(t *testing.T) {
 	)
 }
 
+func TestInstancePowerAlreadyAtTarget(t *testing.T) {
+	t.Parallel()
+
+	for _, testCase := range []struct {
+		action, power, kind, step string
+	}{
+		{"start", domain.PowerRunning, app.Start, "power_on"},
+		{"stop", domain.PowerStopped, app.Stop, "power_off"},
+	} {
+		t.Run(testCase.action, func(t *testing.T) {
+			t.Parallel()
+
+			api := newVMAPI()
+			created := api.call(t, "alice", http.MethodPost, createPath, "create-key", createBody)
+			expectVMStatus(t, created, http.StatusAccepted)
+
+			instance := api.store.data.vm
+			instance.Lifecycle = domain.LifecycleReady
+			instance.Desired = testCase.power
+			instance.Observed = testCase.power
+			instance.ObservedAt = time.Unix(100, 0).UTC()
+			instance.ActiveOperationID = ""
+			api.store.data.vm = instance
+			path := "/api/v1/instances/" + instance.ID + "/" + testCase.action
+
+			first := api.call(t, "alice", http.MethodPost, path, "power-key", "")
+			expectVMStatus(t, first, http.StatusAccepted)
+
+			var operation openapi.Operation
+
+			err := json.Unmarshal(first.Body.Bytes(), &operation)
+			if err != nil || operation.Id == "" || string(operation.Kind) != testCase.kind ||
+				operation.Target.Id != instance.ID || operation.Status != "pending" ||
+				len(operation.Steps) != 1 || string(operation.Steps[0].Name) != testCase.step ||
+				operation.Steps[0].Status != "pending" {
+				t.Fatalf("unexpected power Operation: %s", first.Body)
+			}
+
+			location := first.Header().Get("Location")
+			if location != "/api/v1/operations/"+operation.Id {
+				t.Fatalf("unexpected Operation Location: %q", location)
+			}
+
+			poll := api.call(t, "alice", http.MethodGet, location, "", "")
+			expectVMStatus(t, poll, http.StatusOK)
+
+			if poll.Body.String() != first.Body.String() {
+				t.Fatalf("stored Operation differs from acceptance: %s", poll.Body)
+			}
+
+			replay := api.call(t, "alice", http.MethodPost, path, "power-key", "")
+			expectVMStatus(t, replay, http.StatusAccepted)
+
+			if replay.Body.String() != first.Body.String() ||
+				replay.Header().Get("Location") != location {
+				t.Fatal("replay must return the original acceptance")
+			}
+
+			expectVMStatus(
+				t,
+				api.call(t, "alice", http.MethodPost, path, "another-key", ""),
+				http.StatusConflict,
+			)
+
+			instance.ActiveOperationID = operation.Id
+			if api.store.data.vm != instance || len(api.store.data.operations) != 2 ||
+				len(api.store.data.receipts) != 2 || api.store.data.count != 1 {
+				t.Fatal(
+					"power requests changed observations or duplicated the operation or reservation",
+				)
+			}
+		})
+	}
+}
+
 func TestInstanceReservation(t *testing.T) {
 	t.Parallel()
 
