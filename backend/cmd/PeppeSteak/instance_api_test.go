@@ -22,6 +22,7 @@ import (
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/compute"
 	pres "github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/compute"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/httpapi"
+	lendinghandler "github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/lending"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/openapi"
 )
 
@@ -36,9 +37,12 @@ type vmTx struct {
 	offer      app.Offer
 	vm         domain.Snapshot
 	receipts   map[[2]string]app.Receipt
+	operations map[string]lending.OperationView
 	keys       []string
 	count, seq int
 	fail       bool
+	noKeys     bool
+	readError  error
 }
 
 func (s *vmStore) Transact(_ context.Context, fn func(app.Tx) error) error {
@@ -47,6 +51,7 @@ func (s *vmStore) Transact(_ context.Context, fn func(app.Tx) error) error {
 
 	tx := s.data
 	tx.receipts = maps.Clone(tx.receipts)
+	tx.operations = maps.Clone(tx.operations)
 
 	err := fn(&tx)
 	if err == nil && s.conflicts > 0 {
@@ -71,7 +76,14 @@ func (s *vmTx) Instance(id string) (domain.Snapshot, error) {
 	return s.vm, nil
 }
 func (s *vmTx) Offer(string, string) (app.Offer, error) { return s.offer, nil }
-func (*vmTx) PublicKeys(id string) ([]string, error)    { return []string{id + "-key"}, nil }
+func (s *vmTx) PublicKeys(id string) ([]string, error) {
+	if s.noKeys {
+		return nil, nil
+	}
+
+	return []string{id + "-key"}, nil
+}
+
 func (s *vmTx) Reserve(_, _ string, _ lending.Reservation) error {
 	s.count++
 	s.lease.Free.Instances--
@@ -92,14 +104,18 @@ func (s *vmTx) Receipt(actor, key string) (app.Receipt, bool, error) {
 }
 
 func (s *vmTx) Operation(id string) (lending.OperationView, bool, error) {
-	for key := range s.receipts {
-		r := s.receipts[key]
-		if r.Operation.ID == id {
-			return r.Operation, true, nil
-		}
-	}
+	op, ok := s.operations[id]
 
-	return lending.OperationView{}, false, nil
+	return op, ok, s.readError
+}
+
+func (s *vmTx) CancelCreation(id string, now time.Time) error {
+	op := s.operations[id]
+	op.Status = "canceled"
+	op.UpdatedAt = now
+	s.operations[id] = op
+
+	return nil
 }
 
 func (*vmTx) IsOwner(id string) (bool, error) { return id == "owner", nil }
@@ -112,7 +128,11 @@ func (s *vmTx) Accept(r *app.Receipt, keys []string) error {
 	}
 
 	s.receipts[[2]string{r.Operation.RequestedBy, r.Request.Key}] = *r
-	s.keys = keys
+	s.operations[r.Operation.ID] = r.Operation
+
+	if r.Request.Action == app.Create {
+		s.keys = keys
+	}
 
 	return nil
 }
@@ -159,7 +179,8 @@ func newVMAPI() *vmAPI {
 				Size:    resources,
 				Hosts:   []app.Host{{ID: "host", Free: resources}},
 			},
-			receipts: make(map[[2]string]app.Receipt),
+			receipts:   make(map[[2]string]app.Receipt),
+			operations: make(map[string]lending.OperationView),
 		},
 	}
 	server := httpapi.NewServer(
@@ -179,6 +200,45 @@ func newVMAPI() *vmAPI {
 				AllowedOrigin: testOrigin,
 			},
 		),
+	}
+}
+
+func TestOperationPollingWithoutLending(t *testing.T) {
+	t.Parallel()
+
+	api := newVMAPI()
+	path := "/api/v1/operations/missing"
+	expectVMStatus(t, api.call(t, "alice", http.MethodGet, path, "", ""), http.StatusNotImplemented)
+	api.store.data.readError = errVMWrite
+	expectVMStatus(
+		t,
+		api.call(t, "alice", http.MethodGet, path, "", ""),
+		http.StatusInternalServerError,
+	)
+	api.store.data.readError = apperror.New(
+		apperror.KindForbidden,
+		"auth.owner_required",
+		"forbidden",
+	)
+	expectVMStatus(t, api.call(t, "alice", http.MethodGet, path, "", ""), http.StatusForbidden)
+}
+
+func TestOperationPollingWithoutStore(t *testing.T) {
+	t.Parallel()
+
+	for _, handler := range []*lendinghandler.Handler{nil, lendinghandler.NewHandler(nil)} {
+		server := httpapi.NewServer(nil, handler, nil, pres.Handler{})
+		api := vmAPI{http: httpapi.NewHandler(httpapi.Config{
+			Server: server, Authenticator: vmSessions{}, Logger: slog.New(slog.DiscardHandler),
+			AllowedOrigin: testOrigin,
+		})}
+		path := "/api/v1/operations/missing"
+		expectVMStatus(t, api.call(t, "", http.MethodGet, path, "", ""), http.StatusUnauthorized)
+		expectVMStatus(
+			t,
+			api.call(t, "alice", http.MethodGet, path, "", ""),
+			http.StatusNotImplemented,
+		)
 	}
 }
 
@@ -214,6 +274,175 @@ func expectVMStatus(t *testing.T, r *httptest.ResponseRecorder, want int) {
 
 	if r.Code != want {
 		t.Fatalf("status %d, want %d: %s", r.Code, want, r.Body)
+	}
+}
+
+func TestDeleteRejectedForUnavailableLending(t *testing.T) {
+	t.Parallel()
+
+	for _, leaseStatus := range []string{"paused", "terminating", "terminated", "expired"} {
+		t.Run(leaseStatus, func(t *testing.T) {
+			t.Parallel()
+
+			api := newVMAPI()
+			expectVMStatus(
+				t,
+				api.call(t, "alice", http.MethodPost, createPath, "create-key", createBody),
+				202,
+			)
+			instance := &api.store.data.vm
+			instance.Lifecycle = domain.LifecycleReady
+			instance.ActiveOperationID = ""
+
+			if leaseStatus == "expired" {
+				api.store.data.lease.ExpiresAt = time.Now()
+			} else {
+				api.store.data.lease.Status = leaseStatus
+			}
+
+			res := api.call(
+				t,
+				"alice",
+				http.MethodDelete,
+				"/api/v1/instances/"+instance.ID,
+				"delete-key",
+				"",
+			)
+			expectVMStatus(t, res, 409)
+
+			if !strings.Contains(res.Body.String(), "lending.inactive") ||
+				instance.Lifecycle != domain.LifecycleReady || api.store.data.count != 1 ||
+				len(api.store.data.receipts) != 1 {
+				t.Fatalf("unexpected rejection: %s", res.Body)
+			}
+		})
+	}
+}
+
+func TestDeleteAfterInterruptedCreation(t *testing.T) {
+	t.Parallel()
+
+	for _, status := range []string{"failed", "waiting_for_input", "pending", "running"} {
+		t.Run(status, func(t *testing.T) {
+			t.Parallel()
+			testDeleteAfterCreation(t, status)
+		})
+	}
+}
+
+func testDeleteAfterCreation(t *testing.T, status string) {
+	t.Helper()
+
+	api := newVMAPI()
+	create := func() *httptest.ResponseRecorder {
+		return api.call(t, "alice", http.MethodPost, createPath, "create-key", createBody)
+	}
+	first := create()
+	expectVMStatus(t, first, 202)
+
+	instance := api.store.data.vm
+	creation := api.store.data.operations[instance.ActiveOperationID]
+	creation.Status = status
+	creation.Failure = &lending.OperationFailureView{
+		Step: "configure_cloud_init",
+		Code: "instance.test_failure",
+	}
+	api.store.data.operations[creation.ID] = creation
+	deleteVM := func() *httptest.ResponseRecorder {
+		return api.call(
+			t,
+			"alice",
+			http.MethodDelete,
+			"/api/v1/instances/"+instance.ID,
+			"delete-key",
+			"",
+		)
+	}
+
+	if status == "pending" || status == "running" {
+		expectVMStatus(t, deleteVM(), 409)
+
+		if api.store.data.vm != instance ||
+			api.store.data.operations[creation.ID].Status != status {
+			t.Fatal("deletion changed an ongoing creation")
+		}
+
+		return
+	}
+
+	api.store.data.fail = true
+
+	expectVMStatus(t, deleteVM(), 500)
+
+	if api.store.data.vm != instance || api.store.data.operations[creation.ID].Status != status {
+		t.Fatal("failed deletion did not roll back")
+	}
+
+	api.store.data.fail = false
+
+	accepted := deleteVM()
+	expectVMStatus(t, accepted, 202)
+	checkAcceptedDeletion(t, api, accepted, instance.IPAddress)
+	poll := api.call(t, "alice", http.MethodGet, first.Header().Get("Location"), "", "")
+	expectVMStatus(t, poll, 200)
+
+	if !strings.Contains(poll.Body.String(), `"status":"canceled"`) ||
+		!strings.Contains(poll.Body.String(), `"code":"instance.test_failure"`) {
+		t.Fatalf("creation cancellation is not visible: %s", poll.Body)
+	}
+
+	if create().Body.String() != first.Body.String() ||
+		deleteVM().Body.String() != accepted.Body.String() ||
+		len(api.store.data.receipts) != 2 {
+		t.Fatal("replays must retain the two original receipts")
+	}
+}
+
+func checkAcceptedDeletion(
+	t *testing.T,
+	api *vmAPI,
+	res *httptest.ResponseRecorder,
+	address string,
+) {
+	t.Helper()
+
+	var deletion openapi.Operation
+
+	err := json.Unmarshal(res.Body.Bytes(), &deletion)
+	if err != nil || deletion.Kind != app.Delete || deletion.Status != "pending" ||
+		deletion.Steps == nil || len(deletion.Steps) != 0 ||
+		res.Header().Get("Location") != "/api/v1/operations/"+deletion.Id {
+		t.Fatalf("unexpected deletion acceptance: %s", res.Body)
+	}
+
+	saved := api.store.data.vm
+	if saved.ActiveOperationID != deletion.Id || saved.Lifecycle != domain.LifecycleDeleting ||
+		saved.IPAddress != address || api.store.data.count != 1 || api.store.data.lease.Free.Instances != 0 {
+		t.Fatal("deletion must leave the reservation in place")
+	}
+}
+
+func TestInstanceCreationWithEmptyRegisteredKeys(t *testing.T) {
+	t.Parallel()
+
+	for _, lookup := range []string{"true", "false"} {
+		t.Run(lookup, func(t *testing.T) {
+			t.Parallel()
+
+			api := newVMAPI()
+			api.store.data.noKeys = true
+			body := strings.TrimSuffix(createBody, "}") + `,"keyLookupEnabled":` + lookup + "}"
+			expectVMStatus(
+				t,
+				api.call(t, "alice", http.MethodPost, createPath, "create-key", body),
+				202,
+			)
+
+			if len(api.store.data.keys) != 0 ||
+				api.store.data.vm.LookupEnabled != (lookup == "true") {
+				t.Fatal("an empty key snapshot must not change the requested lookup setting")
+			}
+		})
 	}
 }
 
@@ -258,6 +487,13 @@ func TestInstanceHTTPFlow(t *testing.T) {
 		t.Fatal("non-idempotent replay")
 	}
 
+	members := api.store.data.scope.Members
+	api.store.data.scope.Members = []string{"bob"}
+
+	expectVMStatus(t, create("alice", createBody), 404)
+
+	api.store.data.scope.Members = members
+
 	expectVMStatus(t, create("alice", strings.Replace(createBody, "demo", "other", 1)), 422)
 
 	path := "/api/v1/instances/" + operation.Target.Id
@@ -268,7 +504,8 @@ func TestInstanceHTTPFlow(t *testing.T) {
 		200,
 	)
 
-	if api.store.data.vm.LookupEnabled || len(api.store.data.receipts) != 1 {
+	if api.store.data.vm.LookupEnabled || api.store.data.vm.Lifecycle != domain.LifecycleCreating ||
+		api.store.data.vm.ActiveOperationID != operation.Id || len(api.store.data.receipts) != 1 {
 		t.Fatal("PATCH must only change lookup")
 	}
 
@@ -348,7 +585,12 @@ func TestInstanceConflictRetry(t *testing.T) {
 	submit := func() *httptest.ResponseRecorder {
 		return api.call(t, "alice", http.MethodPost, createPath, "retry-key", createBody)
 	}
-	expectVMStatus(t, submit(), 409)
+	res := submit()
+	expectVMStatus(t, res, 409)
+
+	if !strings.Contains(res.Body.String(), "request.concurrent_update") {
+		t.Fatalf("unexpected exhausted-retry response: %s", res.Body)
+	}
 
 	if api.store.data.count != 0 {
 		t.Fatal("conflicted reservations committed")

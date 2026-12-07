@@ -175,7 +175,7 @@ func (h *Handler) caller(ctx context.Context) (identity.Principal, error) {
 		return identity.Principal{}, err
 	}
 
-	if h.service == nil {
+	if h == nil || h.service == nil {
 		return identity.Principal{}, openapi.ErrNotImplemented
 	}
 

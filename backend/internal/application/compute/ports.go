@@ -61,6 +61,7 @@ type Tx interface {
 	Instance(id string) (domain.Snapshot, error)
 	// Offer returns the specified template and fixed size, with eligible registered hosts only.
 	Offer(template, size string) (Offer, error)
+	// PublicKeys returns registered SSH keys whose fingerprints are unique across all users.
 	PublicKeys(userID string) ([]string, error)
 	// Reserve claims host and borrower capacity and an IP, preferring the lending's spare IPs.
 	Reserve(instanceID, lendingID string, reservation lending.Reservation) error
@@ -75,6 +76,9 @@ type operationStore interface {
 	Receipt(actor, key string) (Receipt, bool, error)
 	// Operation reads current worker progress, independent of the original acceptance receipt.
 	Operation(id string) (lending.OperationView, bool, error)
+	// CancelCreation atomically cancels a stopped creation, retaining its steps and failure.
+	// A concurrent status change must return ErrConcurrentUpdate. The receipt stays unchanged.
+	CancelCreation(id string, now time.Time) error
 	// Accept saves the global actor/key receipt, pollable Operation and worker key snapshot.
 	Accept(receipt *Receipt, keys []string) error
 }

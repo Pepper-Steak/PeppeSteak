@@ -32,6 +32,14 @@ func OperationDTO(view *app.OperationView) openapi.Operation {
 		requestedBy = &view.RequestedBy
 	}
 
+	var failure *openapi.OperationFailure
+	if view.Failure != nil {
+		failure = &openapi.OperationFailure{
+			Step: openapi.OperationStepName(view.Failure.Step),
+			Code: view.Failure.Code,
+		}
+	}
+
 	return openapi.Operation{
 		Id:   view.ID,
 		Kind: openapi.OperationKind(view.Kind),
@@ -44,7 +52,7 @@ func OperationDTO(view *app.OperationView) openapi.Operation {
 		RequestedBy: requestedBy,
 		Status:      openapi.OperationStatus(view.Status),
 		Steps:       steps,
-		Failure:     nil,
+		Failure:     failure,
 		CreatedAt:   view.CreatedAt,
 		UpdatedAt:   view.UpdatedAt,
 	}

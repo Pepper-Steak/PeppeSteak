@@ -2,11 +2,50 @@ package compute
 
 import (
 	"context"
+	"time"
 
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/lending"
+	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/compute"
 )
+
+const operationTargetInstance = "instance"
+
+func applyToInstance(
+	tx Tx,
+	state *domain.Snapshot,
+	cmd Command,
+	id string,
+	now time.Time,
+) (domain.Snapshot, error) {
+	instance := domain.Restore(state)
+	if cmd.Action != Delete || state.Lifecycle != domain.LifecycleCreating ||
+		state.ActiveOperationID == "" {
+		err := instance.Apply(cmd.Action, id, cmd.LookupEnabled)
+
+		return instance.Snapshot(), err
+	}
+
+	creation, found, err := tx.Operation(state.ActiveOperationID)
+	if err != nil {
+		return *state, err
+	}
+
+	if !found || creation.Kind != Create || creation.TargetType != operationTargetInstance ||
+		creation.TargetID != state.ID || (creation.Status != "failed" && creation.Status != "waiting_for_input") {
+		return *state, domain.ErrState
+	}
+
+	err = instance.DeleteAfterInterruptedCreation(state.ActiveOperationID, id)
+	if err != nil {
+		return *state, err
+	}
+
+	err = tx.CancelCreation(state.ActiveOperationID, now)
+
+	return instance.Snapshot(), err
+}
 
 // FindOperation returns found=false for IDs outside compute, allowing the existing lending reader to handle them.
 func (s *Service) FindOperation(

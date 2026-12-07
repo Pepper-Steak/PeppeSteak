@@ -46,6 +46,12 @@ type OperationStepView struct {
 	Status string
 }
 
+// OperationFailureView は処理が止まった段階と公開用の理由を表す。
+type OperationFailureView struct {
+	Step string
+	Code string
+}
+
 // OperationView は Operation の読み取り結果。段階の実行と進捗管理は Worker が担う。
 // Worker が進めるまで、Status と各段階は pending のまま、UpdatedAt は CreatedAt と同じになる。
 type OperationView struct {
@@ -58,6 +64,7 @@ type OperationView struct {
 	RequestedBy string
 	Status      string
 	Steps       []OperationStepView
+	Failure     *OperationFailureView
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
 }
@@ -108,6 +115,7 @@ func operationView(record OperationRecord, lending domain.Lending) OperationView
 		RequestedBy: record.ActorID,
 		Status:      record.Status,
 		Steps:       steps,
+		Failure:     nil,
 		CreatedAt:   record.CreatedAt,
 		UpdatedAt:   record.CreatedAt,
 	}

@@ -663,6 +663,11 @@
       "reference": "2026-11-24-frontend-container-presentational",
       "path": "docs/adr/2026-11-24-frontend-container-presentational.md",
       "legacyId": null
+    },
+    {
+      "reference": "2026-12-07-delete-interrupted-instance",
+      "path": "docs/adr/2026-12-07-delete-interrupted-instance.md",
+      "legacyId": null
     }
   ],
   "legacyQuestionIssues": [

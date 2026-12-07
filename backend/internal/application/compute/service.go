@@ -28,7 +28,8 @@ type Command struct {
 	LookupEnabled                                 bool
 }
 
-// Result contains the accepted operation or synchronous VM representation.
+// Result contains Instance only for Lookup and Operation only for asynchronous commands,
+// including replays of the original receipt.
 type Result struct {
 	Instance  domain.Snapshot
 	Operation lending.OperationView
@@ -181,9 +182,7 @@ func execute(tx Tx, actor string, cmd Command, now time.Time) (Result, error) {
 	if cmd.Action == Create {
 		state, keys, err = createVM(tx, scope, &lease, cmd, operationID, now)
 	} else {
-		instance := domain.Restore(&state)
-		err = instance.Apply(cmd.Action, operationID, cmd.LookupEnabled)
-		state = instance.Snapshot()
+		state, err = applyToInstance(tx, &state, cmd, operationID, now)
 	}
 
 	if errors.Is(err, domain.ErrState) {
@@ -215,10 +214,12 @@ func execute(tx Tx, actor string, cmd Command, now time.Time) (Result, error) {
 		return result, nil
 	}
 
-	op := operation(cmd.Action, actor, operationID, &state, now)
-	err = tx.Accept(&Receipt{Request: cmd, Operation: op}, keys)
+	var result Result
 
-	return Result{Instance: state, Operation: op}, err
+	result.Operation = operation(cmd.Action, actor, operationID, &state, now)
+	err = tx.Accept(&Receipt{Request: cmd, Operation: result.Operation}, keys)
+
+	return result, err
 }
 
 func createVM(
@@ -283,7 +284,7 @@ func createVM(
 	state.HostID, state.IPAddress = reservation.HostID, reservation.IPAddress
 
 	users := scope.Members
-	if scope.Borrower.Kind == "user" {
+	if scope.Borrower.Kind == identity.BorrowerKindUser {
 		users = []string{scope.Borrower.ID}
 	}
 
@@ -336,13 +337,14 @@ func operation(
 	return lending.OperationView{
 		ID:          id,
 		Kind:        action,
-		TargetType:  "instance",
+		TargetType:  operationTargetInstance,
 		TargetID:    state.ID,
 		Borrower:    lending.BorrowerData{ID: state.BorrowerID, Kind: state.BorrowerKind},
 		LendingID:   state.LendingID,
 		RequestedBy: actor,
 		Status:      "pending",
 		Steps:       steps,
+		Failure:     nil,
 		CreatedAt:   now,
 		UpdatedAt:   now,
 	}
@@ -385,6 +387,6 @@ func replayReceipt(
 }
 
 func (lease *Lease) available(originalID string, now time.Time) bool {
-	return lease.Status == "active" && now.Before(lease.ExpiresAt) &&
+	return lending.IsActiveStatus(lease.Status) && now.Before(lease.ExpiresAt) &&
 		(originalID == "" || originalID == lease.ID)
 }
