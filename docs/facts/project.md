@@ -29,3 +29,7 @@ SSH 認証鍵は原則 Ed25519。初期に受け付ける形式は OpenSSH の `
 ## F-14
 
 料金案内のユーモア要素は「利用料金：メンバーに昼飯1回おごり」
+
+## VM の一覧・詳細と接続案内
+
+PR #55 の API 契約では、VM の一覧・詳細は `lifecycle`、`desiredState`、`observedState` を別々に返す。接続に必要な情報が準備済みで VM のホスト鍵が未受信の場合、接続案内は `host_key_unknown` と fingerprint の `null` を返す。未受信時の接続可否と鍵の再送方法は [#32](https://github.com/Pepper-Steak/PeppeSteak/issues/32) で管理する。
