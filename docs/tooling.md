@@ -39,6 +39,11 @@ dependency-cruiser の SWC parser で解析し、TypeScript 7 の compiler API �
 - Go だけなら `make -C backend check`。
 - E2E は `check` に含まれない。実行は `pnpm run test:e2e`（[E2E](../e2e/README.md)）。
 
+## Git のフック
+
+main はマージではなく rebase で取り込む。GitHub の Update branch では「Update with rebase」を選ぶ。
+`pnpm install` の `prepare` が `core.hooksPath` を `.githooks` にし、main を取り込むマージコミットを拒否する。`.git/hooks` は使われなくなる。
+
 ## Claude Code の GitHub Actions
 
 Claude GitHub App（`claude[bot]`）として動く。細かい挙動は各 workflow のコメントに書く。
