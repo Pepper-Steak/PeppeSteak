@@ -112,11 +112,17 @@ func (i *Instance) Apply(action, operationID string, lookup bool) error {
 	return nil
 }
 
-// DeleteAfterInterruptedCreation replaces the active creation after the service has verified it stopped.
-func (i *Instance) DeleteAfterInterruptedCreation(creationID, deletionID string) error {
+// DeleteAfterInterruptedCreation replaces an active creation that failed or is waiting for input.
+func (i *Instance) DeleteAfterInterruptedCreation(
+	creationID, creationStatus, deletionID string,
+) error {
 	state := &i.state
 	if state.Lifecycle != LifecycleCreating || creationID == "" ||
 		state.ActiveOperationID != creationID || deletionID == "" || creationID == deletionID {
+		return ErrState
+	}
+
+	if creationStatus != "failed" && creationStatus != "waiting_for_input" {
 		return ErrState
 	}
 

@@ -33,16 +33,16 @@ func applyToInstance(
 	}
 
 	if !found || creation.Kind != Create || creation.TargetType != operationTargetInstance ||
-		creation.TargetID != state.ID || (creation.Status != "failed" && creation.Status != "waiting_for_input") {
+		creation.TargetID != state.ID {
 		return *state, domain.ErrState
 	}
 
-	err = instance.DeleteAfterInterruptedCreation(state.ActiveOperationID, id)
+	err = instance.DeleteAfterInterruptedCreation(creation.ID, creation.Status, id)
 	if err != nil {
 		return *state, err
 	}
 
-	err = tx.CancelCreation(state.ActiveOperationID, now)
+	err = tx.CancelCreation(creation.ID, now)
 
 	return instance.Snapshot(), err
 }

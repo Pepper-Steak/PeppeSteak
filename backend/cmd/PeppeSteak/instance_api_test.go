@@ -360,11 +360,23 @@ func testDeleteAfterCreation(t *testing.T, status string) {
 	}
 
 	if status == "pending" || status == "running" {
-		expectVMStatus(t, deleteVM(), 409)
+		location := first.Header().Get("Location")
+		before := api.call(t, "alice", http.MethodGet, location, "", "")
+		expectVMStatus(t, before, http.StatusOK)
 
-		if api.store.data.vm != instance ||
-			api.store.data.operations[creation.ID].Status != status {
-			t.Fatal("deletion changed an ongoing creation")
+		reservationCount, remaining := api.store.data.count, api.store.data.lease.Free
+		rejected := deleteVM()
+		requireProblem(t, response{
+			status: rejected.Code, header: rejected.Header(), body: rejected.Body.Bytes(),
+		}, http.StatusConflict, "instance.state_conflict")
+
+		after := api.call(t, "alice", http.MethodGet, location, "", "")
+		expectVMStatus(t, after, http.StatusOK)
+
+		if api.store.data.vm != instance || before.Body.String() != after.Body.String() ||
+			api.store.data.count != reservationCount || api.store.data.lease.Free != remaining ||
+			len(api.store.data.operations) != 1 || len(api.store.data.receipts) != 1 {
+			t.Fatal("rejected deletion changed the VM, operation, reservation, or receipt")
 		}
 
 		return
