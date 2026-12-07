@@ -13,6 +13,8 @@ import (
 	"entgo.io/ent/dialect/sql"
 	"entgo.io/ent/dialect/sql/sqlgraph"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/identity/ent/auditrecord"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/identity/ent/externalidentity"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/identity/ent/invitation"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/identity/ent/sshkey"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/identity/ent/user"
 )
@@ -75,9 +77,11 @@ var (
 func checkColumn(t, c string) error {
 	initCheck.Do(func() {
 		columnCheck = sql.NewColumnCheck(map[string]func(string) bool{
-			auditrecord.Table: auditrecord.ValidColumn,
-			sshkey.Table:      sshkey.ValidColumn,
-			user.Table:        user.ValidColumn,
+			auditrecord.Table:      auditrecord.ValidColumn,
+			externalidentity.Table: externalidentity.ValidColumn,
+			invitation.Table:       invitation.ValidColumn,
+			sshkey.Table:           sshkey.ValidColumn,
+			user.Table:             user.ValidColumn,
 		})
 	})
 	return columnCheck(t, c)

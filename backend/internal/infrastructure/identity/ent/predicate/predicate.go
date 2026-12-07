@@ -9,6 +9,12 @@ import (
 // AuditRecord is the predicate function for auditrecord builders.
 type AuditRecord func(*sql.Selector)
 
+// ExternalIdentity is the predicate function for externalidentity builders.
+type ExternalIdentity func(*sql.Selector)
+
+// Invitation is the predicate function for invitation builders.
+type Invitation func(*sql.Selector)
+
 // SSHKey is the predicate function for sshkey builders.
 type SSHKey func(*sql.Selector)
 
