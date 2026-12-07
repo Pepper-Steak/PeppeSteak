@@ -82,11 +82,11 @@ func FromKind(kind apperror.Kind) Result {
 	case apperror.KindUnauthenticated, apperror.KindForbidden:
 		return Denied()
 	case apperror.KindUnavailable:
-		return Result{name: nameError}
-	default:
-		// 未知の Kind も想定外の失敗として扱う。
 		return Error()
 	}
+
+	// 未知の Kind も想定外の失敗として扱う。
+	return Error()
 }
 
 // FromError は err から result を決める。nil は成功、*apperror.Error は Kind、
