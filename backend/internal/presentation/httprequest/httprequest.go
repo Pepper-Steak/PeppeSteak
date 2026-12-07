@@ -103,6 +103,8 @@ func LogAccess(logger *slog.Logger) func(http.Handler) http.Handler {
 }
 
 // ResultFromStatus は HTTP status から result を決める。
+// Kind から決める outcome.FromKind と、httpapi の statusByKind を介した結果が一致することを、
+// httpapi のテストで確かめる。
 func ResultFromStatus(status int) outcome.Result {
 	switch {
 	case status < http.StatusBadRequest:
