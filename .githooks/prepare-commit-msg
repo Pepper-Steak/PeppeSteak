@@ -9,7 +9,9 @@ merge_head_file=$(git rev-parse --git-path MERGE_HEAD)
 for main_ref in refs/heads/main refs/remotes/origin/main; do
 	git rev-parse --verify --quiet "$main_ref" >/dev/null || continue
 	while read -r merge_head; do
-		if git merge-base --is-ancestor "$merge_head" "$main_ref"; then
+		# main の first-parent の履歴にあるかで判定する。プルリクで main に入ったブランチの先端は
+		# 2つ目の親になりこの履歴に載らないため、main 以外のブランチのマージは止めない。
+		if git rev-list --first-parent "$main_ref" | grep -qx "$merge_head"; then
 			cat >&2 <<'MESSAGE'
 main はマージではなく rebase で取り込む。
   git merge --abort

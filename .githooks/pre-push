@@ -11,7 +11,8 @@ while read -r _local_ref local_sha _remote_ref _remote_sha; do
 	for merge in $(git rev-list --merges "$main_ref..$local_sha"); do
 		# 1つ目の親は取り込んだ側のブランチなので除く。
 		for parent in $(git log -1 --format=%P "$merge" | cut -d ' ' -f 2-); do
-			if git merge-base --is-ancestor "$parent" "$main_ref"; then
+			# prepare-commit-msg と同じく、main の first-parent の履歴にあるかで判定する。
+			if git rev-list --first-parent "$main_ref" | grep -qx "$parent"; then
 				cat >&2 <<'MESSAGE'
 main をマージで取り込んだコミットがあるため push しない。rebase で取り込み直す。
   git fetch origin
