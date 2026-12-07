@@ -112,6 +112,39 @@ func (h *Handler) AdminCreateLending(
 	return openapi.AdminCreateLending201JSONResponse(toLending(&view)), nil
 }
 
+// AdminUpdateLending は期限・上限を変更した貸出を 200 で返す。
+func (h *Handler) AdminUpdateLending(
+	ctx context.Context,
+	request openapi.AdminUpdateLendingRequestObject,
+) (openapi.AdminUpdateLendingResponseObject, error) {
+	caller, err := h.caller(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	if request.Body == nil {
+		return nil, apperror.Invalid("body", "request.body_required", "request body is required")
+	}
+
+	command := app.UpdateCommand{ExpiresAt: request.Body.ExpiresAt, Limits: nil}
+	if limits := request.Body.Limits; limits != nil {
+		command.Limits = &app.ResourcesData{
+			CPUCores:        limits.CpuCores,
+			MemoryMiB:       limits.MemoryMiB,
+			StorageGiB:      limits.StorageGiB,
+			InstanceCount:   limits.InstanceCount,
+			PublicNameCount: limits.PublicNameCount,
+		}
+	}
+
+	view, err := h.service.Update(ctx, caller, request.LendingId, command)
+	if err != nil {
+		return nil, err
+	}
+
+	return openapi.AdminUpdateLending200JSONResponse(toLending(&view)), nil
+}
+
 // AdminPauseLending は一時停止の受付と Location を 202 で返す。
 func (h *Handler) AdminPauseLending(
 	ctx context.Context,

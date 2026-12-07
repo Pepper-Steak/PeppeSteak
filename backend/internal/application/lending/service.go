@@ -10,7 +10,10 @@ import (
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/lending"
 )
 
-const maxSaveAttempts = 3
+const (
+	maxSaveAttempts   = 3
+	auditReasonNormal = "normal"
+)
 
 // Service は要求ごとの認可とトランザクションを管理する。
 type Service struct {

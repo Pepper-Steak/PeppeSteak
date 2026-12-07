@@ -49,7 +49,7 @@ func (s *Service) Create(
 		Action: "lending.create",
 		Target: result.ID,
 		Result: outcome.Success(),
-		Reason: "normal",
+		Reason: auditReasonNormal,
 	})
 
 	return result, nil

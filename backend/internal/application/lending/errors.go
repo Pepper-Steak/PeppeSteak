@@ -50,6 +50,24 @@ func toError(err error) error {
 			"lending.invalid_transition",
 			"operation is not allowed in this state",
 		)
+	case errors.Is(err, domain.ErrNotModifiable):
+		return apperror.New(
+			apperror.KindConflict,
+			"lending.not_modifiable",
+			"lending is terminating or terminated",
+		)
+	case errors.Is(err, domain.ErrExpiryNotFuture):
+		return apperror.Invalid(
+			"expiresAt",
+			"lending.expires_at_not_future",
+			"expiry must be in the future",
+		)
+	case errors.Is(err, domain.ErrLimitsBelowUsage):
+		return apperror.New(
+			apperror.KindConflict,
+			"lending.limits_below_usage",
+			"limits are below the current usage",
+		)
 	case errors.Is(err, domain.ErrQuotaExceeded):
 		return apperror.New(
 			apperror.KindConflict,
