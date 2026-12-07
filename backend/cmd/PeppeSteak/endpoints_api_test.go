@@ -217,3 +217,31 @@ func TestEndpointAccess(t *testing.T) {
 		requireProblem(t, res, http.StatusNotFound, "endpoint.not_found")
 	}
 }
+
+func TestEndpointHiddenWhenUserIDMatchesOrganizationID(t *testing.T) {
+	t.Parallel()
+
+	const alice = "alice"
+
+	now := time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)
+	fixture := &endpointFixture{
+		publicNamesFixture: &publicNamesFixture{},
+		endpoints:          make(map[domain.EndpointID]app.OwnedEndpoint),
+	}
+	state := domain.EndpointSnapshot{
+		ID: "organization-service", PublicName: "shared", InstanceID: "vm-alice", Port: 443,
+		DNS: domain.Ready, Route: domain.Ready, TLS: domain.Ready, ObservedAt: now,
+	}
+	fixture.add(t, &state, identity.BorrowerReference{OrganizationID: alice})
+
+	// The caller can act as the individual alice and has no organization membership.
+	borrower, err := fixture.ActingBorrower(t.Context(), alice, alice, now)
+	if err != nil || borrower != (identity.BorrowerReference{UserID: alice}) {
+		t.Fatalf("expected the personal borrower reference, got %+v: %v", borrower, err)
+	}
+
+	queries := app.NewQueries(nil, fixture, fixture, func() time.Time { return now })
+	api := newPublicationClient(t, fixture, queries)
+	res := api.as(alice, http.MethodGet, "/endpoints/"+string(state.ID), nil)
+	requireProblem(t, res, http.StatusNotFound, "endpoint.not_found")
+}
