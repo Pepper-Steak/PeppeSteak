@@ -7,6 +7,9 @@ packages:
 
 sharedWorkspaceLockfile: true
 
+# node_modules が最新だと install が省かれ、Git のフックを設定するルートの prepare も動かないため、省かない。
+optimisticRepeatInstall: false
+
 # 環境変数を使う scripts を Windows / POSIX で同じ構文で実行する。
 shellEmulator: true
 

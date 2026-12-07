@@ -1,0 +1,23 @@
+#!/bin/sh
+# main をマージで取り込まず、rebase で取り込ませる。
+# マージで動くフックのうち、MERGE_HEAD が書かれた後に動き、競合を直した後の git commit でも --no-verify でも動くのはこれだけ。
+set -eu
+
+merge_head_file=$(git rev-parse --git-path MERGE_HEAD)
+[ -f "$merge_head_file" ] || exit 0
+
+for main_ref in refs/heads/main refs/remotes/origin/main; do
+	git rev-parse --verify --quiet "$main_ref" >/dev/null || continue
+	while read -r merge_head; do
+		if git merge-base --is-ancestor "$merge_head" "$main_ref"; then
+			cat >&2 <<'MESSAGE'
+main はマージではなく rebase で取り込む。
+  git merge --abort
+  git fetch origin
+  git rebase origin/main
+push 済みのブランチは git push --force-with-lease で送り直す。
+MESSAGE
+			exit 1
+		fi
+	done <"$merge_head_file"
+done
