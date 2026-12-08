@@ -1,5 +1,6 @@
 import { createBrowserRouter, type DataRouter, type RouteObject } from "react-router";
 import type { ConsoleRole } from "../../application/identity/session.ts";
+import { IntroductionContainer } from "../identity/introduction/IntroductionContainer.tsx";
 import { SshKeysContainer } from "../identity/sshKeys/SshKeysContainer.tsx";
 import { ConsoleEntryContainer } from "./ConsoleEntryContainer.tsx";
 import { ConsoleErrorContainer } from "./ConsoleErrorContainer.tsx";
@@ -7,6 +8,7 @@ import { ConsoleLayoutContainer } from "./ConsoleLayoutContainer.tsx";
 import { ConsolePageContainer } from "./ConsolePageContainer.tsx";
 import { BorrowerHomeContainer, LenderHomeContainer } from "./consoleHomes.tsx";
 import { menuPages, roleHome } from "./consoleMenu.ts";
+import { BorrowerGuideContainer, LenderGuideContainer } from "./guideContainers.tsx";
 import { RouteErrorContainer } from "./RouteErrorContainer.tsx";
 
 const trailingSlash = /\/$/u;
@@ -16,9 +18,17 @@ const homeElements: Readonly<Record<ConsoleRole, RouteObject["element"]>> = {
   owner: <LenderHomeContainer />,
 };
 
+const guideElements: Readonly<Record<ConsoleRole, RouteObject["element"]>> = {
+  borrower: <BorrowerGuideContainer />,
+  owner: <LenderGuideContainer />,
+};
+
 const pageElement = (role: ConsoleRole, path: string, label: string): RouteObject["element"] => {
   if (role === "borrower" && path === "keys") {
     return <SshKeysContainer />;
+  }
+  if (path === "guide") {
+    return guideElements[role];
   }
   return <ConsolePageContainer title={label} />;
 };
@@ -46,6 +56,7 @@ const roleRoute = (role: ConsoleRole): RouteObject => {
 
 const productRoutes = (): RouteObject[] => [
   { element: <ConsoleEntryContainer />, index: true },
+  { element: <IntroductionContainer />, path: "intro" },
   { element: <ConsoleEntryContainer login={true} />, path: "login" },
   { element: <ConsoleErrorContainer />, path: "error" },
   roleRoute("borrower"),
