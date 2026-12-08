@@ -1,6 +1,7 @@
 import { createPrepareInstanceStart } from "../application/compute/instancePower.ts";
 import { createSessionUseCases } from "../application/identity/session.ts";
 import { createSshKeyUseCases } from "../application/identity/sshKeys.ts";
+import { createOperationHistory } from "../application/operation/history.ts";
 import {
   createOperationPoller,
   type PollingClock,
@@ -20,6 +21,7 @@ import {
   generateIdempotencyKey,
 } from "../infrastructure/operation/browserOperationPorts.ts";
 import { createGetOperation } from "../infrastructure/operation/operationApi.ts";
+import { createOperationHistoryApi } from "../infrastructure/operation/operationHistoryApi.ts";
 import type { ApiUseCases } from "../presentation/app/apiUseCasesContext.ts";
 
 export const createApiUseCases = (
@@ -30,6 +32,10 @@ export const createApiUseCases = (
   return {
     consoleReads: createConsoleReads(api),
     loginReturn: browserLoginReturn,
+    operationHistory: createOperationHistory(
+      createOperationHistoryApi(api),
+      generateIdempotencyKey,
+    ),
     ownerPreference: browserOwnerPreference,
     pollOperation: createOperationPoller(createGetOperation(api), clock),
     prepareInstanceStart: createPrepareInstanceStart(
