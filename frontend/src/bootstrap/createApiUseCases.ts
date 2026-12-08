@@ -1,6 +1,7 @@
 import { createPrepareInstanceStart } from "../application/compute/instancePower.ts";
 import { createSessionUseCases } from "../application/identity/session.ts";
 import { createSshKeyUseCases } from "../application/identity/sshKeys.ts";
+import { createLendingEndUseCases } from "../application/lending/lendingEnd.ts";
 import {
   createOperationPoller,
   type PollingClock,
@@ -15,6 +16,7 @@ import { createSessionApi } from "../infrastructure/identity/sessionApi.ts";
 import { createSshKeyApi } from "../infrastructure/identity/sshKeyApi.ts";
 import { browserSshKeyFileReader } from "../infrastructure/identity/sshKeyFileReader.ts";
 import { createConsoleReads } from "../infrastructure/lending/consoleReadsApi.ts";
+import { createLendingEndApi } from "../infrastructure/lending/lendingEndApi.ts";
 import {
   browserPollingClock,
   generateIdempotencyKey,
@@ -29,6 +31,7 @@ export const createApiUseCases = (
   const api = createApiClient(origin);
   return {
     consoleReads: createConsoleReads(api),
+    lendingEnd: createLendingEndUseCases(createLendingEndApi(api), generateIdempotencyKey),
     loginReturn: browserLoginReturn,
     ownerPreference: browserOwnerPreference,
     pollOperation: createOperationPoller(createGetOperation(api), clock),

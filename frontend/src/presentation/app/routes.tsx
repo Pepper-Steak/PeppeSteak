@@ -1,6 +1,7 @@
 import { createBrowserRouter, type DataRouter, type RouteObject } from "react-router";
 import type { ConsoleRole } from "../../application/identity/session.ts";
 import { SshKeysContainer } from "../identity/sshKeys/SshKeysContainer.tsx";
+import { LendingEndContainer } from "../lending/lendingEnd/LendingEndContainer.tsx";
 import { ConsoleEntryContainer } from "./ConsoleEntryContainer.tsx";
 import { ConsoleErrorContainer } from "./ConsoleErrorContainer.tsx";
 import { ConsoleLayoutContainer } from "./ConsoleLayoutContainer.tsx";
@@ -30,6 +31,7 @@ const roleRoute = (role: ConsoleRole): RouteObject => {
   }));
   if (role === "owner") {
     pages.push({ element: <ConsolePageContainer title="要対応" />, path: "actions" });
+    pages.push({ element: <LendingEndContainer />, path: "borrowers/:lendingId/end" });
   }
   return {
     children: [

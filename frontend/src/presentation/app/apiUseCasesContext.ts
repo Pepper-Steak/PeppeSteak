@@ -6,11 +6,13 @@ import type {
 } from "../../application/identity/session.ts";
 import type { SshKeyFileReaderPort, SshKeyPort } from "../../application/identity/sshKeys.ts";
 import type { ConsoleReads } from "../../application/lending/consoleReads.ts";
+import type { LendingEndUseCases } from "../../application/lending/lendingEnd.ts";
 import type { SubmitOperation } from "../../application/operation/operation.ts";
 import type { PollOperation } from "../../application/operation/pollOperation.ts";
 
 export interface ApiUseCases {
   readonly consoleReads: ConsoleReads;
+  readonly lendingEnd: LendingEndUseCases;
   readonly loginReturn: LoginReturn;
   readonly ownerPreference: OwnerPreference;
   readonly session: SessionApi;
