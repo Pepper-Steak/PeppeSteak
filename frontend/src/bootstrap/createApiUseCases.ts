@@ -15,6 +15,7 @@ import { createSessionApi } from "../infrastructure/identity/sessionApi.ts";
 import { createSshKeyApi } from "../infrastructure/identity/sshKeyApi.ts";
 import { browserSshKeyFileReader } from "../infrastructure/identity/sshKeyFileReader.ts";
 import { createConsoleReads } from "../infrastructure/lending/consoleReadsApi.ts";
+import { createLenderOverview } from "../infrastructure/lending/lenderOverviewApi.ts";
 import {
   browserPollingClock,
   generateIdempotencyKey,
@@ -29,6 +30,7 @@ export const createApiUseCases = (
   const api = createApiClient(origin);
   return {
     consoleReads: createConsoleReads(api),
+    lenderOverview: createLenderOverview(api),
     loginReturn: browserLoginReturn,
     ownerPreference: browserOwnerPreference,
     pollOperation: createOperationPoller(createGetOperation(api), clock),

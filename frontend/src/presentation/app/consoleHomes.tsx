@@ -4,7 +4,6 @@ import type { BorrowerOwner } from "../../application/identity/ownerSelection.ts
 import type { ConsoleLendingStatus } from "../../application/lending/consoleReads.ts";
 import { unwrapApiResult } from "../api/apiErrors.ts";
 import { ownerQueryKey } from "../query/queryKeys.ts";
-import { ButtonLink } from "../ui/Button/Button.tsx";
 import { Card, Section } from "../ui/Card/Card.tsx";
 import { Notice } from "../ui/Notice/Notice.tsx";
 import { Text } from "../ui/Text/Text.tsx";
@@ -49,8 +48,6 @@ const BorrowerLending = ({ owner }: { readonly owner: BorrowerOwner }): ReactEle
   );
 };
 
-const lenderActionsLabel = "要対応を見る";
-
 export const BorrowerHomeContainer = (): ReactElement => {
   const { owner, ownerLabel } = useConsoleScope();
   let body = <Notice title="表示できる持ち主がいません" tone="note" />;
@@ -63,13 +60,3 @@ export const BorrowerHomeContainer = (): ReactElement => {
     </ConsolePagePresentational>
   );
 };
-
-export const LenderHomeContainer = (): ReactElement => (
-  <ConsolePagePresentational title="貸し手のホーム">
-    <Section title="要対応">
-      <Card>
-        <ButtonLink to="/lender/actions">{lenderActionsLabel}</ButtonLink>
-      </Card>
-    </Section>
-  </ConsolePagePresentational>
-);
