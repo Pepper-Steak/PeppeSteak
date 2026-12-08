@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/identity/ent/auditrecord"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/identity/ent/externalidentity"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/identity/ent/invitation"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/identity/ent/schema"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/identity/ent/sshkey"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/identity/ent/user"
@@ -53,6 +55,46 @@ func init() {
 	auditrecordDescReason := auditrecordFields[8].Descriptor()
 	// auditrecord.ReasonValidator is a validator for the "reason" field. It is called by the builders before save.
 	auditrecord.ReasonValidator = auditrecordDescReason.Validators[0].(func(string) error)
+	externalidentityFields := schema.ExternalIdentity{}.Fields()
+	_ = externalidentityFields
+	// externalidentityDescUserID is the schema descriptor for user_id field.
+	externalidentityDescUserID := externalidentityFields[1].Descriptor()
+	// externalidentity.UserIDValidator is a validator for the "user_id" field. It is called by the builders before save.
+	externalidentity.UserIDValidator = externalidentityDescUserID.Validators[0].(func(string) error)
+	// externalidentityDescIssuer is the schema descriptor for issuer field.
+	externalidentityDescIssuer := externalidentityFields[2].Descriptor()
+	// externalidentity.IssuerValidator is a validator for the "issuer" field. It is called by the builders before save.
+	externalidentity.IssuerValidator = externalidentityDescIssuer.Validators[0].(func(string) error)
+	// externalidentityDescSubject is the schema descriptor for subject field.
+	externalidentityDescSubject := externalidentityFields[3].Descriptor()
+	// externalidentity.SubjectValidator is a validator for the "subject" field. It is called by the builders before save.
+	externalidentity.SubjectValidator = externalidentityDescSubject.Validators[0].(func(string) error)
+	// externalidentityDescID is the schema descriptor for id field.
+	externalidentityDescID := externalidentityFields[0].Descriptor()
+	// externalidentity.IDValidator is a validator for the "id" field. It is called by the builders before save.
+	externalidentity.IDValidator = externalidentityDescID.Validators[0].(func(string) error)
+	invitationFields := schema.Invitation{}.Fields()
+	_ = invitationFields
+	// invitationDescUserID is the schema descriptor for user_id field.
+	invitationDescUserID := invitationFields[1].Descriptor()
+	// invitation.UserIDValidator is a validator for the "user_id" field. It is called by the builders before save.
+	invitation.UserIDValidator = invitationDescUserID.Validators[0].(func(string) error)
+	// invitationDescOrganizationID is the schema descriptor for organization_id field.
+	invitationDescOrganizationID := invitationFields[2].Descriptor()
+	// invitation.DefaultOrganizationID holds the default value on creation for the organization_id field.
+	invitation.DefaultOrganizationID = invitationDescOrganizationID.Default.(string)
+	// invitationDescDigest is the schema descriptor for digest field.
+	invitationDescDigest := invitationFields[3].Descriptor()
+	// invitation.DigestValidator is a validator for the "digest" field. It is called by the builders before save.
+	invitation.DigestValidator = invitationDescDigest.Validators[0].(func(string) error)
+	// invitationDescConsumed is the schema descriptor for consumed field.
+	invitationDescConsumed := invitationFields[5].Descriptor()
+	// invitation.DefaultConsumed holds the default value on creation for the consumed field.
+	invitation.DefaultConsumed = invitationDescConsumed.Default.(bool)
+	// invitationDescID is the schema descriptor for id field.
+	invitationDescID := invitationFields[0].Descriptor()
+	// invitation.IDValidator is a validator for the "id" field. It is called by the builders before save.
+	invitation.IDValidator = invitationDescID.Validators[0].(func(string) error)
 	sshkeyFields := schema.SSHKey{}.Fields()
 	_ = sshkeyFields
 	// sshkeyDescUserID is the schema descriptor for user_id field.

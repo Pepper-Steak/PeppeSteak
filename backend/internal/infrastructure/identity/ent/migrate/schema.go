@@ -28,6 +28,68 @@ var (
 		Columns:    IdentityAuditRecordsColumns,
 		PrimaryKey: []*schema.Column{IdentityAuditRecordsColumns[0]},
 	}
+	// IdentityExternalIdentitiesColumns holds the columns for the "identity_external_identities" table.
+	IdentityExternalIdentitiesColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeString},
+		{Name: "issuer", Type: field.TypeString},
+		{Name: "subject", Type: field.TypeString},
+		{Name: "display_name", Type: field.TypeString},
+		{Name: "linked_at", Type: field.TypeTime},
+		{Name: "user_id", Type: field.TypeString},
+	}
+	// IdentityExternalIdentitiesTable holds the schema information for the "identity_external_identities" table.
+	IdentityExternalIdentitiesTable = &schema.Table{
+		Name:       "identity_external_identities",
+		Columns:    IdentityExternalIdentitiesColumns,
+		PrimaryKey: []*schema.Column{IdentityExternalIdentitiesColumns[0]},
+		ForeignKeys: []*schema.ForeignKey{
+			{
+				Symbol:     "identity_external_identities_identity_users_external_identities",
+				Columns:    []*schema.Column{IdentityExternalIdentitiesColumns[5]},
+				RefColumns: []*schema.Column{IdentityUsersColumns[0]},
+				OnDelete:   schema.NoAction,
+			},
+		},
+		Indexes: []*schema.Index{
+			{
+				Name:    "externalidentity_issuer_subject",
+				Unique:  true,
+				Columns: []*schema.Column{IdentityExternalIdentitiesColumns[1], IdentityExternalIdentitiesColumns[2]},
+			},
+			{
+				Name:    "externalidentity_user_id",
+				Unique:  false,
+				Columns: []*schema.Column{IdentityExternalIdentitiesColumns[5]},
+			},
+		},
+	}
+	// IdentityInvitationsColumns holds the columns for the "identity_invitations" table.
+	IdentityInvitationsColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeString},
+		{Name: "user_id", Type: field.TypeString},
+		{Name: "organization_id", Type: field.TypeString, Default: ""},
+		{Name: "digest", Type: field.TypeString},
+		{Name: "expires_at", Type: field.TypeTime},
+		{Name: "consumed", Type: field.TypeBool, Default: false},
+	}
+	// IdentityInvitationsTable holds the schema information for the "identity_invitations" table.
+	IdentityInvitationsTable = &schema.Table{
+		Name:       "identity_invitations",
+		Columns:    IdentityInvitationsColumns,
+		PrimaryKey: []*schema.Column{IdentityInvitationsColumns[0]},
+		Indexes: []*schema.Index{
+			{
+				Name:    "invitation_digest",
+				Unique:  true,
+				Columns: []*schema.Column{IdentityInvitationsColumns[3]},
+			},
+			{
+				Name:    "invitation_user_id",
+				Unique:  false,
+				Columns: []*schema.Column{IdentityInvitationsColumns[1]},
+			},
+		},
+	}
 	// IdentitySSHKeysColumns holds the columns for the "identity_ssh_keys" table.
 	IdentitySSHKeysColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeString},
@@ -80,6 +142,8 @@ var (
 	// Tables holds all the tables in the schema.
 	Tables = []*schema.Table{
 		IdentityAuditRecordsTable,
+		IdentityExternalIdentitiesTable,
+		IdentityInvitationsTable,
 		IdentitySSHKeysTable,
 		IdentityUsersTable,
 	}
@@ -88,6 +152,13 @@ var (
 func init() {
 	IdentityAuditRecordsTable.Annotation = &entsql.Annotation{
 		Table: "identity_audit_records",
+	}
+	IdentityExternalIdentitiesTable.ForeignKeys[0].RefTable = IdentityUsersTable
+	IdentityExternalIdentitiesTable.Annotation = &entsql.Annotation{
+		Table: "identity_external_identities",
+	}
+	IdentityInvitationsTable.Annotation = &entsql.Annotation{
+		Table: "identity_invitations",
 	}
 	IdentitySSHKeysTable.ForeignKeys[0].RefTable = IdentityUsersTable
 	IdentitySSHKeysTable.Annotation = &entsql.Annotation{

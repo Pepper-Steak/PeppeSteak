@@ -31,7 +31,10 @@ func (User) Fields() []ent.Field {
 
 // Edges は同じ User 集約に属する公開鍵の所有関係を定義する。
 func (User) Edges() []ent.Edge {
-	return []ent.Edge{edge.To("ssh_keys", SSHKey.Type)}
+	return []ent.Edge{
+		edge.To("ssh_keys", SSHKey.Type),
+		edge.To("external_identities", ExternalIdentity.Type),
+	}
 }
 
 // Annotations は User テーブルの注釈を定義する。
