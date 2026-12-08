@@ -11,6 +11,7 @@ import (
 
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/outcome"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/openapi"
 )
 
@@ -26,6 +27,23 @@ var statusByKind = map[apperror.Kind]int{ //nolint:gochecknoglobals // read-only
 	apperror.KindConflict:        http.StatusConflict,
 	apperror.KindUnavailable:     http.StatusNotImplemented,
 	apperror.KindGone:            http.StatusGone,
+}
+
+// resultFromStatus は HTTP status から result を決める。
+// Kind から決める outcome.FromKind と、statusByKind を介した結果が一致することをテストで確かめる。
+func resultFromStatus(status int) outcome.Result {
+	switch {
+	case status < http.StatusBadRequest:
+		return outcome.Success()
+	case status == http.StatusUnauthorized, status == http.StatusForbidden:
+		return outcome.Denied()
+	case status < http.StatusInternalServerError:
+		// 401・403 以外の 4xx
+		return outcome.Rejected()
+	default:
+		// 5xx 以上
+		return outcome.Error()
+	}
 }
 
 // writeProblem writes an RFC 9457 response. Frontend code switches on Code, not on the text.
@@ -68,7 +86,7 @@ func handleResponseError(logger *slog.Logger) func(http.ResponseWriter, *http.Re
 				r,
 				http.StatusNotImplemented,
 				"api.not_implemented",
-				resultError,
+				outcome.Error(),
 				err,
 			)
 			writeProblem(
@@ -89,12 +107,7 @@ func handleResponseError(logger *slog.Logger) func(http.ResponseWriter, *http.Re
 				status = http.StatusInternalServerError
 			}
 
-			result := resultRejected
-			if status >= http.StatusInternalServerError {
-				result = resultError
-			}
-
-			logHTTPError(logger, r, status, appErr.Code, result, err)
+			logHTTPError(logger, r, status, appErr.Code, resultFromStatus(status), err)
 
 			var fieldErrors []openapi.FieldError
 
@@ -110,7 +123,7 @@ func handleResponseError(logger *slog.Logger) func(http.ResponseWriter, *http.Re
 			return
 		}
 
-		logHTTPError(logger, r, http.StatusInternalServerError, "internal", resultError, err)
+		logHTTPError(logger, r, http.StatusInternalServerError, "internal", outcome.Error(), err)
 		writeProblem(w, logger, http.StatusInternalServerError, "internal", "internal error", nil)
 	}
 }
@@ -118,7 +131,7 @@ func handleResponseError(logger *slog.Logger) func(http.ResponseWriter, *http.Re
 // handleRequestError answers requests the generated code could not decode: bad JSON, bad parameters.
 func handleRequestError(logger *slog.Logger) func(http.ResponseWriter, *http.Request, error) {
 	return func(w http.ResponseWriter, r *http.Request, err error) {
-		logHTTPError(logger, r, http.StatusBadRequest, "request.malformed", resultRejected, err)
+		logHTTPError(logger, r, http.StatusBadRequest, "request.malformed", outcome.Rejected(), err)
 		writeProblem(
 			w,
 			logger,
@@ -134,7 +147,8 @@ func logHTTPError(
 	logger *slog.Logger,
 	r *http.Request,
 	status int,
-	code, result string,
+	code string,
+	result outcome.Result,
 	err error,
 ) {
 	principal, _ := identity.PrincipalFromContext(r.Context())
@@ -144,7 +158,7 @@ func logHTTPError(
 		slog.String("user_id", principal.UserID),
 		slog.String("source_ip", sourceIPFromContext(r.Context())),
 		slog.Int("status", status),
-		slog.String("result", result),
+		result.Attr(),
 		slog.String("error_code", code),
 	}
 	if status >= http.StatusInternalServerError && err != nil {
@@ -163,13 +177,13 @@ func logHTTPError(
 		)
 	}
 
-	if status >= http.StatusInternalServerError {
-		logger.LogAttrs(r.Context(), slog.LevelError, "http request failed", attributes...)
-
-		return
+	// Level で分ける。== outcome.Error() ではゼロ値（error として扱う）を取りこぼす。
+	message := "http request rejected"
+	if result.Level() == slog.LevelError {
+		message = "http request failed"
 	}
 
-	logger.LogAttrs(r.Context(), slog.LevelWarn, "http request rejected", attributes...)
+	logger.LogAttrs(r.Context(), result.Level(), message, attributes...)
 }
 
 // errorDetails describes an internal error for the log without exposing it to the client.

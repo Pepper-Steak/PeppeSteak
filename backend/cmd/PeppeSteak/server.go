@@ -9,6 +9,7 @@ import (
 	"time"
 
 	appidentity "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/outcome"
 )
 
 const (
@@ -41,13 +42,13 @@ func serve(
 		serveErr <- server.Serve(listener)
 	}()
 
-	recordLifecycleAudit(ctx, auditLogger, logger, "application.started", "success", "")
+	recordLifecycleAudit(ctx, auditLogger, logger, "application.started", outcome.Success(), "")
 	logger.Info(
 		"application started",
 		slog.String("request_id", ""),
 		slog.String("user_id", ""),
 		slog.String("source_ip", ""),
-		slog.String("result", "success"),
+		outcome.Success().Attr(),
 		slog.String("addr", cfg.listen),
 		slog.Bool("devAuth", cfg.devAuth),
 	)
@@ -59,7 +60,7 @@ func serve(
 			auditLogger,
 			logger,
 			"application.stopped",
-			"error",
+			outcome.Error(),
 			"serve.failed",
 		)
 
@@ -87,20 +88,27 @@ func shutdown(
 			auditLogger,
 			logger,
 			"application.stopped",
-			"error",
+			outcome.Error(),
 			"shutdown.failed",
 		)
 
 		return fmt.Errorf("shutdown: %w", err)
 	}
 
-	recordLifecycleAudit(shutdownCtx, auditLogger, logger, "application.stopped", "success", "")
+	recordLifecycleAudit(
+		shutdownCtx,
+		auditLogger,
+		logger,
+		"application.stopped",
+		outcome.Success(),
+		"",
+	)
 	logger.Info(
 		"application stopped",
 		slog.String("request_id", ""),
 		slog.String("user_id", ""),
 		slog.String("source_ip", ""),
-		slog.String("result", "success"),
+		outcome.Success().Attr(),
 	)
 
 	return nil

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/outcome"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/identity"
 )
 
@@ -83,7 +84,7 @@ func (s *Service) RegisterSSHKey(
 	RecordRequestDecision(ctx, s.audit, s.clock, caller, AuditDecision{
 		Action: "ssh_key.register",
 		Target: "ssh_key/" + publicKey.Fingerprint(),
-		Result: AuditResultSuccess,
+		Result: outcome.Success(),
 		Reason: "",
 	})
 
@@ -111,7 +112,7 @@ func (s *Service) DeleteSSHKey(ctx context.Context, caller Principal, keyID stri
 		RecordRequestDecision(ctx, s.audit, s.clock, caller, AuditDecision{
 			Action: "ssh_key.delete",
 			Target: "ssh_key/" + removedKey.PublicKey().Fingerprint(),
-			Result: AuditResultSuccess,
+			Result: outcome.Success(),
 			Reason: "",
 		})
 
@@ -125,7 +126,7 @@ func (s *Service) DeleteSSHKey(ctx context.Context, caller Principal, keyID stri
 	RecordRequestDecision(ctx, s.audit, s.clock, caller, AuditDecision{
 		Action: "ssh_key.delete",
 		Target: "ssh_key_id/" + keyID,
-		Result: "denied",
+		Result: outcome.Rejected(),
 		Reason: "ssh_key.not_found",
 	})
 

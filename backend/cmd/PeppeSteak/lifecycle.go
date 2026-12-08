@@ -9,6 +9,7 @@ import (
 	"time"
 
 	appidentity "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/outcome"
 )
 
 // recordLifecycleAudit writes a system-initiated start or stop event to the audit log.
@@ -16,7 +17,9 @@ func recordLifecycleAudit(
 	ctx context.Context,
 	auditLogger appidentity.AuditLogger,
 	logger *slog.Logger,
-	action, result, reason string,
+	action string,
+	result outcome.Result,
+	reason string,
 ) {
 	if reason == "" {
 		reason = "normal"

@@ -25,7 +25,7 @@ func withRouteProblemErrors(next http.Handler, logger *slog.Logger) http.Handler
 			detail = "the method is not allowed for this endpoint"
 		}
 
-		logHTTPError(logger, r, response.status, code, resultRejected, nil)
+		logHTTPError(logger, r, response.status, code, resultFromStatus(response.status), nil)
 		writeProblem(w, logger, response.status, code, detail, nil)
 	})
 }

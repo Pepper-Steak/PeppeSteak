@@ -28,7 +28,7 @@ func (r *AuditRecorder) Record(ctx context.Context, event *appidentity.AuditEven
 		SetMethod(event.Method).
 		SetAction(event.Action).
 		SetTarget(event.Target).
-		SetResult(event.Result).
+		SetResult(event.Result.String()).
 		SetReason(event.Reason).
 		Save(ctx)
 	if err != nil {

@@ -14,6 +14,7 @@ import (
 
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/outcome"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/openapi"
 )
 
@@ -446,7 +447,7 @@ func TestHandlerAuditsCSRFRefusalAndIgnoresAuditFailure(t *testing.T) {
 	}
 
 	event := recorder.events[0]
-	if event.Action != "csrf.denied" || event.Result != "denied" ||
+	if event.Action != "csrf.denied" || event.Result != outcome.Denied() ||
 		event.Reason != "csrf.origin_mismatch" {
 		t.Fatalf("audit event = %+v", event)
 	}
@@ -493,6 +494,19 @@ func TestHandlerLogsInvalidSessionWithoutAuditingOrRecordingCookie(t *testing.T)
 
 	if !strings.Contains(output.String(), "auth.invalid_session") {
 		t.Fatalf("application log lacks invalid-session reason: %s", output.String())
+	}
+
+	for line := range strings.SplitSeq(strings.TrimSpace(output.String()), "\n") {
+		var record map[string]any
+
+		err := json.Unmarshal([]byte(line), &record)
+		if err != nil {
+			t.Fatalf("invalid JSON log %q: %v", line, err)
+		}
+
+		if record["result"] != "denied" || record["level"] != "WARN" {
+			t.Fatalf("log line = %v, want result denied at WARN", record)
+		}
 	}
 
 	if strings.Contains(output.String(), "secret-session-validator") ||
@@ -544,7 +558,7 @@ func TestHandlerLogsRequestAndErrorWithCorrelationFields(t *testing.T) {
 
 		if record["request_id"] != response.Header().Get(requestIDHeader) ||
 			record["user_id"] != "user-1" || record["source_ip"] != "192.0.2.1" ||
-			record["result"] != "error" {
+			record["result"] != "error" || record["level"] != "ERROR" {
 			t.Fatalf("request correlation fields missing: %+v", record)
 		}
 	}

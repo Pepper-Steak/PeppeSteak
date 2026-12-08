@@ -17,6 +17,7 @@ import (
 	"os/signal"
 	"syscall"
 
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/outcome"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/database"
 )
 
@@ -35,7 +36,7 @@ func main() {
 			slog.String("request_id", ""),
 			slog.String("user_id", ""),
 			slog.String("source_ip", ""),
-			slog.String("result", "error"),
+			outcome.Error().Attr(),
 			slog.Any("error", err),
 		)
 		os.Exit(1)

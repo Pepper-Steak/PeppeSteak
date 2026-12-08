@@ -208,6 +208,9 @@ linters:
     staticcheck:
       checks:
         - all
+    sloglint:
+      forbidden-keys:
+        - result
     testifylint:
       enable-all: true
     spancheck:

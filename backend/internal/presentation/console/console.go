@@ -13,6 +13,8 @@ import (
 	"net/http"
 	"path"
 	"strings"
+
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/outcome"
 )
 
 // webFiles holds the Vite build output (web/dist). The .gitkeep file keeps the pattern valid
@@ -263,7 +265,7 @@ func (h handler) fail(w http.ResponseWriter, r *http.Request, name string, err e
 		slog.String("source_ip", ""),
 		slog.String("method", r.Method),
 		slog.String("path", r.URL.Path),
-		slog.String("result", "error"),
+		outcome.Error().Attr(),
 		slog.String("file", name),
 		slog.Any("error", err),
 	)

@@ -2,17 +2,26 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
+	"log/slog"
 	"runtime/debug"
 	"testing"
 	"time"
+
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/outcome"
 )
 
 func TestLoggerWritesJSONWithUTCVersionAndPart(t *testing.T) {
 	t.Parallel()
 
 	var output bytes.Buffer
-	newLogger(&output).Info("application started", "result", "success")
+	newLogger(&output).LogAttrs(
+		context.Background(),
+		slog.LevelInfo,
+		"application started",
+		outcome.Success().Attr(),
+	)
 
 	var record map[string]any
 
