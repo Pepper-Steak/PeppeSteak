@@ -519,6 +519,8 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
   /borrowers/{borrowerId}/operations:
     parameters:
       - $ref: "#/components/parameters/BorrowerId"
