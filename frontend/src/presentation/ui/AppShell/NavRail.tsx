@@ -5,7 +5,7 @@ import { Icon } from "../Icon/Icon.tsx";
 import "../base/base.css";
 import "./AppShell.css";
 
-const minimumOwners = 2;
+import { canSwitchOwner } from "./ownerSwitch.ts";
 
 /** 数字だけでは何の件数か分からないので、読み上げには「要対応 2 件」のように言葉を添える。 */
 const Count = ({ count }: { readonly count: NavCount }): ReactElement => (
@@ -21,7 +21,7 @@ const OwnerSwitcher = ({
   readonly owner: NavOwnerSwitch | undefined;
 }): ReactElement | undefined => {
   const id = useId();
-  if (owner === undefined || owner.options.length < minimumOwners) {
+  if (owner === undefined || !canSwitchOwner(owner.options.length)) {
     return undefined;
   }
   const handleChange = (event: ChangeEvent<HTMLSelectElement>): void =>
