@@ -1,5 +1,7 @@
 import { createPrepareInstanceStart } from "../application/compute/instancePower.ts";
 import { createComputeUseCases } from "../application/compute/instances.ts";
+import { createLenderOrganizationUseCases } from "../application/identity/lenderOrganizations.ts";
+import { createOrganizationUseCases } from "../application/identity/organizations.ts";
 import { createSessionUseCases } from "../application/identity/session.ts";
 import { createSshKeyUseCases } from "../application/identity/sshKeys.ts";
 import { createOperationReads } from "../application/operation/operationReads.ts";
@@ -16,10 +18,16 @@ import {
   browserLoginReturn,
   browserOwnerPreference,
 } from "../infrastructure/identity/consolePreferences.ts";
+import {
+  createLenderOrganizationApi,
+  createOrganizationApi,
+} from "../infrastructure/identity/organizationApi.ts";
+import { browserOrganizationDraftStore } from "../infrastructure/identity/organizationDraftStorage.ts";
 import { createSessionApi } from "../infrastructure/identity/sessionApi.ts";
 import { createSshKeyApi } from "../infrastructure/identity/sshKeyApi.ts";
 import { browserSshKeyFileReader } from "../infrastructure/identity/sshKeyFileReader.ts";
 import { createConsoleReads } from "../infrastructure/lending/consoleReadsApi.ts";
+import { createLendingAdminApi } from "../infrastructure/lending/lendingAdminApi.ts";
 import {
   browserPollingClock,
   generateIdempotencyKey,
@@ -35,11 +43,19 @@ export const createApiUseCases = (
 ): ApiUseCases => {
   const api = createApiClient(origin);
   const generateKey = generateIdempotencyKey;
+  const lendingAdmin = createLendingAdminApi(api);
   return {
     clipboard: browserCopyText,
     compute: createComputeUseCases(createInstancesApi(api), generateKey),
     consoleReads: createConsoleReads(api),
+    lenderOrganizations: createLenderOrganizationUseCases(
+      createLenderOrganizationApi(api),
+      lendingAdmin,
+    ),
+    lendingAdmin,
     loginReturn: browserLoginReturn,
+    organizationDraft: browserOrganizationDraftStore,
+    organizations: createOrganizationUseCases(createOrganizationApi(api)),
     ownerPreference: browserOwnerPreference,
     pollOperation: createOperationPoller(createGetOperation(api), clock),
     operations: createOperationReads(createOperationReadsApi(api), generateKey),

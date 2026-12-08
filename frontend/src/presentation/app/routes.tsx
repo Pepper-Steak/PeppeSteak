@@ -3,6 +3,8 @@ import type { ConsoleRole } from "../../application/identity/session.ts";
 import { InstanceCreateContainer } from "../compute/create/InstanceCreateContainer.tsx";
 import { InstanceDetailContainer } from "../compute/detail/InstanceDetailContainer.tsx";
 import { InstanceListContainer } from "../compute/instances/InstanceListContainer.tsx";
+import { LenderOrganizationsContainer } from "../identity/lenderOrganizations/LenderOrganizationsContainer.tsx";
+import { OrganizationContainer } from "../identity/organizations/OrganizationContainer.tsx";
 import { SshKeysContainer } from "../identity/sshKeys/SshKeysContainer.tsx";
 import { BorrowerHomeContainer } from "../lending/home/BorrowerHomeContainer.tsx";
 import { OperationListContainer } from "../lending/operations/OperationListContainer.tsx";
@@ -22,6 +24,11 @@ const homeElements: Readonly<Record<ConsoleRole, RouteObject["element"]>> = {
   owner: <LenderHomeContainer />,
 };
 
+const organizationPages: Readonly<Record<ConsoleRole, RouteObject["element"]>> = {
+  borrower: <OrganizationContainer />,
+  owner: <LenderOrganizationsContainer />,
+};
+
 const pageElement = (role: ConsoleRole, path: string, label: string): RouteObject["element"] => {
   if (role === "borrower" && path === "keys") {
     return <SshKeysContainer />;
@@ -31,6 +38,9 @@ const pageElement = (role: ConsoleRole, path: string, label: string): RouteObjec
   }
   if (role === "borrower" && path === "operations") {
     return <OperationListContainer />;
+  }
+  if (path === "organizations") {
+    return organizationPages[role];
   }
   return <ConsolePageContainer title={label} />;
 };
