@@ -75,14 +75,14 @@ describe("持ち主と API の対象", () => {
     const server = listenOwners(ids);
     try {
       const { queryClient } = renderConsole("/console/borrower");
-      await screen.findByText("貸出中");
+      await screen.findByText("状態: 貸出中");
       fireEvent.change(screen.getByRole("combobox"), { target: { value: ownerKey(organization) } });
-      expect(await screen.findByText("一時停止中")).toBeDefined();
+      expect(await screen.findByText("状態: 一時停止中")).toBeDefined();
       expect({
         forOrganization: queryClient.getQueryData(
-          ownerQueryKey("lending", organization, "current"),
+          ownerQueryKey("lending", organization, "home"),
         ),
-        forPersonal: queryClient.getQueryData(ownerQueryKey("lending", personal, "current")),
+        forPersonal: queryClient.getQueryData<{ readonly status: string }>(ownerQueryKey("lending", personal, "home"))?.status,
         requested: ids,
       }).toStrictEqual({
         forOrganization: "paused",
@@ -100,7 +100,7 @@ describe("持ち主と API の対象", () => {
     const server = listenOwners(ids);
     try {
       renderConsole("/console/borrower");
-      expect(await screen.findByText("一時停止中")).toBeDefined();
+      expect(await screen.findByText("状態: 一時停止中")).toBeDefined();
       expect(ids).toStrictEqual([organization.id]);
       expect(screen.getByText("持ち主: Lab（組織）")).toBeDefined();
     } finally {
