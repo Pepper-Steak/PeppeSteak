@@ -30,14 +30,40 @@ describe("作成可否", () => {
     ).toBe("max-reached");
   });
 
-  it("選んだサイズのCPU・メモリ・容量が残り上限を超えたとき作成できない", () => {
+  it.each([
+    { resource: "CPU", size: { cpuCores: 7, memoryMiB: 2048, storageGiB: 20 } },
+    { resource: "メモリ", size: { cpuCores: 2, memoryMiB: 12_289, storageGiB: 20 } },
+    { resource: "ストレージ", size: { cpuCores: 2, memoryMiB: 2048, storageGiB: 161 } },
+  ])("$resourceの空き上限を超えると作成できない", ({ size: selectedSize }) => {
     expect(
       instanceCreationBlockReason({
         limits,
-        size: { cpuCores: 7, memoryMiB: 2048, storageGiB: 20 },
+        size: selectedSize,
         status: "active",
         usage,
       }),
     ).toBe("no-capacity");
+  });
+
+  it("空き上限とちょうど同じサイズなら作成できる", () => {
+    expect(
+      instanceCreationBlockReason({
+        limits,
+        size: { cpuCores: 6, memoryMiB: 12_288, storageGiB: 160 },
+        status: "active",
+        usage,
+      }),
+    ).toBeUndefined();
+  });
+
+  it("サイズが未選択なら no-size を返す", () => {
+    expect(
+      instanceCreationBlockReason({
+        limits,
+        size: undefined,
+        status: "active",
+        usage,
+      }),
+    ).toBe("no-size");
   });
 });

@@ -65,6 +65,7 @@ interface RunOperationOptions {
   readonly navigate: NavigateFunction;
   readonly onFinished: (result: PollingResult) => void;
   readonly onRejected: () => void;
+  readonly onDeleteFailed: () => void;
   readonly onStarted?: (() => Promise<void>) | undefined;
 }
 
@@ -169,12 +170,7 @@ const pauseInstanceRefresh = async (
     return;
   }
   dependencies.onDeleteStarted();
-  try {
-    await dependencies.client.cancelQueries({ exact: true, queryKey: dependencies.instanceKey });
-  } catch (error) {
-    dependencies.onDeleteFailed();
-    throw error;
-  }
+  await dependencies.client.cancelQueries({ exact: true, queryKey: dependencies.instanceKey });
 };
 
 const executeOperation = async (options: RunOperationOptions): Promise<void> => {
@@ -182,6 +178,8 @@ const executeOperation = async (options: RunOperationOptions): Promise<void> => 
   const result = await submitAndPoll(options);
   if (result.kind === "finished") {
     options.onFinished(result);
+  } else {
+    options.onDeleteFailed();
   }
   await handlePollingResult({ ...options, result });
 };
@@ -195,6 +193,7 @@ const runOperation = async (options: RunOperationOptions): Promise<void> => {
   try {
     await executeOperation(options);
   } catch (error) {
+    options.onDeleteFailed();
     options.setActionError(errorMessage(error, "操作を受け付けられませんでした。"));
   } finally {
     options.setBusy(false);
@@ -238,9 +237,6 @@ const createRunOperation =
     };
     const onRejected = (): void => {
       clearCachedCommand(kind, dependencies.state);
-      if (kind === "delete") {
-        dependencies.onDeleteFailed();
-      }
     };
     return runOperation({
       affectedKeys: keys,
@@ -250,6 +246,11 @@ const createRunOperation =
       navigate: dependencies.navigate,
       onFinished,
       onRejected,
+      onDeleteFailed: (): void => {
+        if (kind === "delete") {
+          dependencies.onDeleteFailed();
+        }
+      },
       onStarted: async (): Promise<void> => pauseInstanceRefresh(dependencies, kind),
       poll: dependencies.poll,
       setActionError: dependencies.state.setActionError,

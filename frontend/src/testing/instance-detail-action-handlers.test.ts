@@ -117,6 +117,35 @@ describe("削除中の詳細画面", () => {
 
     expect(scenario.state.get().deleting).toBe(false);
   });
+
+  it.each([
+    {
+      label: "進捗を取得できない場合",
+      result: { error: { kind: "network" }, kind: "unavailable", operation: runningOperation },
+    },
+    { label: "タイムアウトした場合", result: { kind: "timedOut", operation: runningOperation } },
+    { label: "中止された場合", result: { kind: "aborted", operation: runningOperation } },
+  ] as const)("削除が$labelもVMの読み込みを再開する", async ({ result }) => {
+    const scenario = createActionScenario(makePoller([result]));
+
+    await scenario.handlers.onConfirmDelete();
+
+    expect(scenario.state.get().deleting).toBe(false);
+  });
+
+  it("削除の送信が503で失敗した場合もVMの読み込みを再開する", async () => {
+    const unavailable: ApiResult<Operation> = {
+      code: "server.unavailable",
+      errors: [],
+      kind: "problem",
+      status: 503,
+    };
+    const scenario = createActionScenario(makePoller([]), [], [unavailable]);
+
+    await scenario.handlers.onConfirmDelete();
+
+    expect(scenario.state.get().deleting).toBe(false);
+  });
 });
 
 describe("二度押しの防止", () => {
