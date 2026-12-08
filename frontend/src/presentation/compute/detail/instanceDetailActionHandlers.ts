@@ -246,7 +246,7 @@ const createRunOperation =
       navigate: dependencies.navigate,
       onFinished,
       onRejected,
-      onDeleteFailed: kind === "delete" ? dependencies.onDeleteFailed : () => undefined,
+      onDeleteFailed: dependencies.onDeleteFailed,
       onStarted: async (): Promise<void> => pauseInstanceRefresh(dependencies, kind),
       poll: dependencies.poll,
       setActionError: dependencies.state.setActionError,
