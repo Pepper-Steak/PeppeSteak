@@ -46,4 +46,3 @@ it.describe("管理画面の枠", () => {
     await expect(page.getByRole("heading", { name: "このページは見られません" })).toBeVisible();
   });
 });
-

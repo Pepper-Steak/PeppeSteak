@@ -133,4 +133,3 @@ describe("二度押しの防止", () => {
     expect(hasSingleRequest(scenario, false)).toBe(true);
   });
 });
-

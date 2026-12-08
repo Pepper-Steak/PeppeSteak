@@ -236,4 +236,3 @@ export const apiErrorScreens: readonly { readonly name: string; readonly element
       name: "操作履歴",
     },
   ];
-

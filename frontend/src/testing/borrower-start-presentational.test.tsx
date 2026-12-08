@@ -24,4 +24,3 @@ describe("はじめにの進行中の手順", () => {
     expect(primaryLink.getAttribute("data-variant")).toBe("primary");
   });
 });
-
