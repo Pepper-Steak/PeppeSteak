@@ -149,6 +149,26 @@ describe("組織の画面（貸し手）の承認", () => {
 
     expect(screen.getByText("ml-lab は承認しましたが、貸出を付けられませんでした")).toBeDefined();
   });
+
+  it("承認済みの組織に貸出を付けた結果を承認と区別する", () => {
+    render(
+      <LenderOrganizationsPresentational
+        {...props({ outcome: { kind: "lendingAttached", name: "robo-club" } })}
+      />,
+    );
+
+    expect(screen.getByText("robo-club に貸出を付けました")).toBeDefined();
+  });
+
+  it("github の Org 連携への切り替えを組織の作成と区別する", () => {
+    render(
+      <LenderOrganizationsPresentational
+        {...props({ outcome: { kind: "converted", name: "robo-club" } })}
+      />,
+    );
+
+    expect(screen.getByText("robo-club を GitHub の Org 連携に切り替えました")).toBeDefined();
+  });
 });
 
 describe("組織の画面（貸し手）の GitHub の Org 連携", () => {

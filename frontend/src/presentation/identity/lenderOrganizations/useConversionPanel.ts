@@ -48,7 +48,7 @@ const toPanel = (input: PanelInput): Omit<ConversionPanel, "onSelect"> => {
   const selectedOrgId = input.chosen || (choices[0]?.githubOrg.id ?? "");
   const onConfirm = (): void => {
     const onSuccess = (): void => {
-      notify({ kind: "created", name: organization.name });
+      notify({ kind: "converted", name: organization.name });
       close();
     };
     convert.mutate({ githubOrgId: selectedOrgId, organizationId: organization.id }, { onSuccess });

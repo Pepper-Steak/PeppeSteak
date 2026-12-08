@@ -101,9 +101,16 @@ const approval = (
   workspaceMembersCanCreateOrganizations: google.canCreate,
 });
 
-const outcomeNotice = (outcome: ApprovalOutcome, name: string): OutcomeNotice => {
+const outcomeNotice = (
+  outcome: ApprovalOutcome,
+  name: string,
+  action: "approve" | "lend",
+): OutcomeNotice => {
   if (outcome.kind === "lendingFailed") {
     return { kind: "lendingFailed", message: apiFailureMessage(outcome.failure), name };
+  }
+  if (action === "lend") {
+    return { kind: "lendingAttached", name };
   }
   return { kind: "lent", name };
 };

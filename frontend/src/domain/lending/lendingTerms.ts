@@ -30,6 +30,11 @@ type CountField = Exclude<LendingTermsField, "expiresOn">;
 const mibPerGib = 1024;
 const integerPattern = /^\d+$/u;
 const datePattern = /^\d{4}-\d{2}-\d{2}$/u;
+const japanUtcOffsetHours = 9;
+const minutesPerHour = 60;
+const millisecondsPerMinute = 60_000;
+const japanOffsetMilliseconds: number =
+  japanUtcOffsetHours * minutesPerHour * millisecondsPerMinute;
 
 const countFields: readonly CountField[] = [
   "cpuCores",
@@ -66,6 +71,9 @@ const endOfDayInJapan = (date: string): string | undefined => {
   }
   const end = new Date(`${date}T23:59:59+09:00`);
   if (Number.isNaN(end.getTime())) {
+    return undefined;
+  }
+  if (new Date(end.getTime() + japanOffsetMilliseconds).toISOString().slice(0, 10) !== date) {
     return undefined;
   }
   return end.toISOString();

@@ -42,4 +42,11 @@ describe("貸出の上限と期限", () => {
       valid: false,
     });
   });
+
+  it.each(["2027-02-30", "2027-04-31"])("存在しない日付 %s を見つける", (expiresOn) => {
+    expect(toLendingTerms({ ...input, expiresOn }, now)).toStrictEqual({
+      errors: { expiresOn: "invalid" },
+      valid: false,
+    });
+  });
 });

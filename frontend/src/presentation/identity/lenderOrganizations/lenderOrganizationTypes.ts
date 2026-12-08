@@ -93,9 +93,11 @@ type LenderPanel = TermsPanel | ConversionPanel | { readonly kind: "none" };
 type OutcomeNotice =
   | { readonly kind: "none" }
   | { readonly kind: "lent"; readonly name: string }
+  | { readonly kind: "lendingAttached"; readonly name: string }
   | { readonly kind: "rejected"; readonly name: string }
   | { readonly kind: "lendingFailed"; readonly name: string; readonly message: string }
-  | { readonly kind: "created"; readonly name: string };
+  | { readonly kind: "created"; readonly name: string }
+  | { readonly kind: "converted"; readonly name: string };
 
 interface InstallationsState {
   readonly list: ListState<GitHubInstallation>;

@@ -145,7 +145,7 @@ const submitHandler = (context: PanelContext): (() => void) => {
   const { selection, mutations, update, notify, close } = context;
   const finish = (outcome: ApprovalOutcome): void => {
     if (outcome.kind !== "approvalFailed") {
-      notify(outcomeNotice(outcome, selection.organization.name));
+      notify(outcomeNotice(outcome, selection.organization.name, selection.kind));
       close();
     }
   };

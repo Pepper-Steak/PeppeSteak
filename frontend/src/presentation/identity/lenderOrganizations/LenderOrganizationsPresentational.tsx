@@ -41,11 +41,17 @@ const Outcome = ({ outcome }: { readonly outcome: OutcomeNotice }): ReactElement
   switch (outcome.kind) {
     case "lent":
       return <Notice title={`${outcome.name} を承認し、貸出を付けました`} tone="success" />;
+    case "lendingAttached":
+      return <Notice title={`${outcome.name} に貸出を付けました`} tone="success" />;
     case "rejected":
       return <Notice title={`${outcome.name} の申請を却下しました`} tone="success" />;
     case "created":
       return (
         <Notice title={`${outcome.name} を作りました。続けて貸出を付けてください`} tone="success" />
+      );
+    case "converted":
+      return (
+        <Notice title={`${outcome.name} を GitHub の Org 連携に切り替えました`} tone="success" />
       );
     case "lendingFailed":
       return (
