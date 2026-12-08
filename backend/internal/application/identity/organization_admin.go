@@ -391,7 +391,7 @@ func checkWorkspaceDomain(
 
 	for index := range organizations {
 		organization := &organizations[index]
-		if organization.ID() != self &&
+		if organization.ID() != self && organization.Approved() &&
 			organization.GoogleAccounts().WorkspaceDomain() == google.WorkspaceDomain() {
 			return apperror.New(
 				apperror.KindConflict,

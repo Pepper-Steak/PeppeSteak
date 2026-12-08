@@ -22,6 +22,8 @@ const (
 var (
 	ErrOrganizationNotFound        = errors.New("identity: organization not found")
 	ErrInvalidOrganization         = errors.New("identity: invalid organization")
+	ErrInvalidOrganizationName     = errors.New("identity: invalid organization name")
+	ErrInvalidOrganizationPurpose  = errors.New("identity: invalid organization purpose")
 	ErrInvalidGoogleAccounts       = errors.New("identity: invalid google account policy")
 	ErrInvalidGitHubOrg            = errors.New("identity: invalid github org")
 	ErrOrganizationAlreadyApproved = errors.New("identity: organization already approved")

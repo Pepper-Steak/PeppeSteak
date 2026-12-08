@@ -14,6 +14,8 @@ type organizationProblem struct {
 	field  string
 }
 
+const organizationInvalidCode = "organization.invalid"
+
 // organizationProblems は組織のドメインエラーと API の code の対応（api/openapi.yaml）。
 //
 //nolint:gochecknoglobals // read-only lookup table
@@ -25,7 +27,14 @@ var organizationProblems = []organizationProblem{
 		"organization_member.not_found",
 		"",
 	},
-	{domain.ErrInvalidOrganization, apperror.KindInvalid, "organization.invalid", "name"},
+	{domain.ErrInvalidOrganization, apperror.KindInvalid, organizationInvalidCode, ""},
+	{domain.ErrInvalidOrganizationName, apperror.KindInvalid, organizationInvalidCode, "name"},
+	{
+		domain.ErrInvalidOrganizationPurpose,
+		apperror.KindInvalid,
+		organizationInvalidCode,
+		"purpose",
+	},
 	{
 		domain.ErrInvalidGoogleAccounts,
 		apperror.KindInvalid,

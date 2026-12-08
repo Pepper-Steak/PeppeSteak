@@ -87,10 +87,16 @@ func ApplyOrganization(
 	applicant UserID,
 	now time.Time,
 ) (Organization, error) {
-	if id == "" || applicant == "" || now.IsZero() || google.mode == "" ||
-		!validOrganizationText(name, maxOrganizationNameRunes) ||
-		!validOrganizationText(purpose, maxOrganizationPurposeRunes) {
+	if id == "" || applicant == "" || now.IsZero() || google.mode == "" {
 		return Organization{}, ErrInvalidOrganization
+	}
+
+	if !validOrganizationText(name, maxOrganizationNameRunes) {
+		return Organization{}, ErrInvalidOrganizationName
+	}
+
+	if !validOrganizationText(purpose, maxOrganizationPurposeRunes) {
+		return Organization{}, ErrInvalidOrganizationPurpose
 	}
 
 	return Organization{
@@ -306,6 +312,10 @@ func (o *Organization) UpdateSettings(google *GoogleAccounts, workspaceCanCreate
 			return ErrInvalidGoogleAccounts
 		}
 
+		if o.googleAccounts != *google {
+			o.removeWorkspaceMemberships()
+		}
+
 		o.googleAccounts = *google
 	}
 
@@ -508,6 +518,27 @@ func (o *Organization) ConvertToGitHub(org GitHubOrg) error {
 	o.members = members
 
 	return nil
+}
+
+// removeWorkspaceMemberships は Workspace の扱いを変えたときに、古い設定で得た所属を失効させる。
+func (o *Organization) removeWorkspaceMemberships() {
+	remainingMembers := make([]OrganizationMember, 0, len(o.members))
+	for index := range o.members {
+		member := o.members[index]
+
+		memberships := slices.DeleteFunc(member.Memberships(), func(value Membership) bool {
+			return value.route == MembershipRouteWorkspaceDomain
+		})
+		if len(memberships) > 0 {
+			remainingMembers = append(remainingMembers, OrganizationMember{
+				userID:      member.userID,
+				admin:       member.admin,
+				memberships: memberships,
+			})
+		}
+	}
+
+	o.members = remainingMembers
 }
 
 func (o *Organization) memberIndex(userID UserID) int {

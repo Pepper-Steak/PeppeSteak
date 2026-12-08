@@ -111,14 +111,15 @@ func TestApplyOrganizationValidation(t *testing.T) {
 	for _, test := range []struct {
 		name, orgName, purpose string
 		applicant              domain.UserID
+		want                   error
 	}{
-		{"empty name", "", "research", "alice"},
-		{"blank name", "  ", "research", "alice"},
-		{"long name", strings.Repeat("a", 65), "research", "alice"},
-		{"control in name", "La\x00b", "research", "alice"},
-		{"empty purpose", "Lab", "", "alice"},
-		{"long purpose", "Lab", strings.Repeat("a", 501), "alice"},
-		{"no applicant", "Lab", "research", ""},
+		{"empty name", "", "research", "alice", domain.ErrInvalidOrganizationName},
+		{"blank name", "  ", "research", "alice", domain.ErrInvalidOrganizationName},
+		{"long name", strings.Repeat("a", 65), "research", "alice", domain.ErrInvalidOrganizationName},
+		{"control in name", "La\x00b", "research", "alice", domain.ErrInvalidOrganizationName},
+		{"empty purpose", "Lab", "", "alice", domain.ErrInvalidOrganizationPurpose},
+		{"long purpose", "Lab", strings.Repeat("a", 501), "alice", domain.ErrInvalidOrganizationPurpose},
+		{"no applicant", "Lab", "research", "", domain.ErrInvalidOrganization},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
@@ -131,7 +132,7 @@ func TestApplyOrganizationValidation(t *testing.T) {
 				test.applicant,
 				orgNow(),
 			)
-			if !errors.Is(err, domain.ErrInvalidOrganization) {
+			if !errors.Is(err, test.want) {
 				t.Fatalf("err = %v", err)
 			}
 		})
@@ -147,6 +148,51 @@ func TestApplyOrganizationValidation(t *testing.T) {
 	)
 	if err != nil {
 		t.Fatalf("newline in purpose: %v", err)
+	}
+}
+
+func TestWorkspaceMembershipEndsWhenPolicyChanges(t *testing.T) {
+	t.Parallel()
+
+	workspace, err := domain.NewGoogleAccounts(domain.GoogleAccountsWorkspace, "example.ac.jp")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	base := appliedOrganization(t)
+
+	err = base.Approve(workspace, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	org := domain.RestoreOrganization(&domain.OrganizationSnapshot{
+		ID: base.ID(), Kind: base.Kind(), Name: base.Name(), Purpose: base.Purpose(),
+		Status: base.Status(), ApplicantID: base.ApplicantID(), GoogleAccounts: workspace,
+		Members: []domain.OrganizationMember{
+			domain.RestoreOrganizationMember("alice", true, []domain.Membership{
+				domain.RestoreMembership(domain.MembershipRouteInvitation, time.Time{}),
+			}),
+			domain.RestoreOrganizationMember("bob", false, []domain.Membership{
+				domain.RestoreMembership(domain.MembershipRouteWorkspaceDomain, orgNow()),
+			}),
+		},
+		CreatedAt: base.CreatedAt(), Version: base.Version(),
+	})
+
+	invitedOnly := invitedOnly(t)
+
+	err = org.UpdateSettings(&invitedOnly, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if org.IsActiveMember("bob", orgNow()) {
+		t.Fatal("workspace-only membership remained active after policy change")
+	}
+
+	if !org.IsActiveMember("alice", orgNow()) {
+		t.Fatal("invitation membership was removed with the workspace route")
 	}
 }
 

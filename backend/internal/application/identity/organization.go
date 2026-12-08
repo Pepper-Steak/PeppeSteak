@@ -460,11 +460,14 @@ func (s *ManagementService) githubMemberUser(
 	}
 
 	name := account.Name
-	if name == "" {
+	userID := domain.UserID(s.secrets.NewID())
+
+	user, err = domain.NewUser(userID, name, domain.RoleBorrower)
+	if errors.Is(err, domain.ErrInvalidUser) {
 		name = account.Login
+		user, err = domain.NewUser(userID, name, domain.RoleBorrower)
 	}
 
-	user, err = domain.NewUser(domain.UserID(s.secrets.NewID()), name, domain.RoleBorrower)
 	if err != nil {
 		return domain.User{}, err
 	}

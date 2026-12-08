@@ -269,6 +269,19 @@ func TestOrganizationRequestValidation(t *testing.T) {
 		"organization.invalid_google_accounts",
 	)
 
+	invalidPurpose := api.request(api.alice, http.MethodPost, "/organizations",
+		`{"name":"Lab","purpose":"   ","googleAccounts":{"mode":"invited_only"}}`)
+
+	problem := requireProblem(
+		t,
+		invalidPurpose,
+		http.StatusUnprocessableEntity,
+		"organization.invalid",
+	)
+	if len(problem.Errors) != 1 || problem.Errors[0].Field != "purpose" {
+		t.Fatalf("invalid purpose fields = %+v", problem.Errors)
+	}
+
 	organization := api.apply(t)
 
 	borrowerList := api.request(api.alice, http.MethodGet, "/admin/organizations", "")
@@ -290,5 +303,93 @@ func TestOrganizationRequestValidation(t *testing.T) {
 	unauthenticated := api.client.raw(http.MethodGet, "/api/v1/organizations", nil, nil)
 	if unauthenticated.status != http.StatusUnauthorized {
 		t.Fatalf("unauthenticated = %d", unauthenticated.status)
+	}
+}
+
+func TestOrganizationAuthorizationFailures(t *testing.T) {
+	t.Parallel()
+
+	api := newOrganizationAPI(t)
+	pending := api.apply(t)
+	path := "/organizations/" + pending.Id
+
+	unapprovedInvitation := api.request(
+		api.alice,
+		http.MethodPost,
+		path+"/invitations",
+		`{"displayName":"Carol"}`,
+	)
+	requireProblem(t, unapprovedInvitation, http.StatusConflict, "organization.not_approved")
+	api.approve(t, pending.Id)
+
+	_, err := api.client.db.ExecContext(
+		t.Context(),
+		`INSERT INTO identity_organization_memberships
+		(id, organization_id, user_id, route, admin, verified_at, position)
+		VALUES (?, ?, ?, ?, ?, NULL, ?)`,
+		"test-bob-membership", pending.Id, "dev-bob", "invitation", false, 1,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = api.client.db.ExecContext(
+		t.Context(),
+		`INSERT INTO identity_users (id, display_name, role, version) VALUES (?, ?, ?, ?)`,
+		"dev-charlie", "Charlie", "borrower", 1,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	charlie := api.client.login("dev-charlie")
+
+	for _, test := range []struct {
+		name, session, method, path, body string
+		status                            int
+		code                              string
+	}{
+		{
+			name: "non-admin invitation", session: api.bob, method: http.MethodPost,
+			path: path + "/invitations", body: `{"displayName":"Dave"}`,
+			status: http.StatusForbidden, code: "organization.admin_required",
+		},
+		{
+			name: "non-admin promotion", session: api.bob, method: http.MethodPatch,
+			path: path + "/members/dev-bob", body: `{"organizationAdmin":true}`,
+			status: http.StatusForbidden, code: "organization.admin_required",
+		},
+		{
+			name: "non-admin GitHub lookup", session: api.bob, method: http.MethodGet,
+			path: path + "/github-users/octocat", status: http.StatusForbidden,
+			code: "organization.admin_required",
+		},
+		{
+			name: "outsider invitation", session: charlie, method: http.MethodPost,
+			path: path + "/invitations", body: `{"displayName":"Dave"}`,
+			status: http.StatusNotFound, code: "organization.not_found",
+		},
+		{
+			name: "outsider member update", session: charlie, method: http.MethodPatch,
+			path: path + "/members/dev-alice", body: `{"organizationAdmin":true}`,
+			status: http.StatusNotFound, code: "organization.not_found",
+		},
+		{
+			name: "outsider member removal", session: charlie, method: http.MethodDelete,
+			path: path + "/members/dev-alice", status: http.StatusNotFound,
+			code: "organization.not_found",
+		},
+		{
+			name: "outsider member list", session: charlie, method: http.MethodGet,
+			path: path + "/members", status: http.StatusNotFound,
+			code: "organization.not_found",
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			result := api.request(test.session, test.method, test.path, test.body)
+			requireProblem(t, result, test.status, test.code)
+		})
 	}
 }

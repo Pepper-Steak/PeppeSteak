@@ -3,6 +3,7 @@ package identity_test
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -153,6 +154,34 @@ func TestAddGitHubAccountMember(t *testing.T) {
 		t.Fatalf("member = %+v", member)
 	}
 
+	fixture.github.accounts["long-name"] = app.GitHubAccount{
+		ID: "long-name", Login: "short-login", Name: strings.Repeat("x", 70),
+	}
+
+	longNameMember, err := fixture.service.AddOrganizationMember(
+		ctx,
+		fixture.alice,
+		fixture.orgID,
+		"long-name",
+	)
+	if err != nil || longNameMember.DisplayName != "short-login" {
+		t.Fatalf("long GitHub name fallback = %+v, %v", longNameMember, err)
+	}
+
+	fixture.github.accounts["blank-name"] = app.GitHubAccount{
+		ID: "blank-name", Login: "blank-login", Name: "  ",
+	}
+
+	blankNameMember, err := fixture.service.AddOrganizationMember(
+		ctx,
+		fixture.alice,
+		fixture.orgID,
+		"blank-name",
+	)
+	if err != nil || blankNameMember.DisplayName != "blank-login" {
+		t.Fatalf("blank GitHub name fallback = %+v, %v", blankNameMember, err)
+	}
+
 	user, err := fixture.store.FindUserByExternalIdentity(ctx, app.GitHubIssuer, "583231")
 	if err != nil || string(user.ID()) != member.UserID {
 		t.Fatalf("external identity not linked: %v", err)
@@ -300,6 +329,30 @@ func TestWorkspaceDomainIsUnique(t *testing.T) {
 		false,
 	)
 	requireCode(t, err, "organization.workspace_domain_already_linked")
+}
+
+func TestPendingWorkspaceDomainDoesNotReserveDomain(t *testing.T) {
+	t.Parallel()
+
+	fixture := newOrganizationFixture(t)
+	workspace := app.GoogleAccountsInput{Mode: "workspace", Domain: "example.ac.jp"}
+
+	_, err := fixture.service.ApplyOrganization(
+		t.Context(),
+		fixture.bob,
+		app.ApplyOrganizationInput{
+			Name: "Club", Purpose: "club", GoogleAccounts: workspace,
+		},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = fixture.service.AdminUpdateOrganization(t.Context(), fixture.owner, fixture.orgID,
+		app.UpdateOrganizationInput{GoogleAccounts: &workspace})
+	if err != nil {
+		t.Fatalf("pending application reserved the domain: %v", err)
+	}
 }
 
 func TestGitHubNotConnected(t *testing.T) {
