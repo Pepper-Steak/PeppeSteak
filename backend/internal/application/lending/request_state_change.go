@@ -25,13 +25,9 @@ func (s *Service) RequestStateChange(
 	err := s.transact(ctx, caller, "owner", func(tx Transaction) error {
 		created = false
 
-		keyLength := utf8.RuneCountInString(idempotencyKey)
-		if keyLength < minIdempotencyKeyLength || keyLength > maxIdempotencyKeyLength {
-			return apperror.Invalid(
-				"Idempotency-Key",
-				"request.invalid_idempotency_key",
-				"key must be 8 to 128 characters",
-			)
+		err := ValidateIdempotencyKey(idempotencyKey)
+		if err != nil {
+			return err
 		}
 
 		receipt, found, err := tx.FindReceipt(ctx, caller.UserID, idempotencyKey)
@@ -64,6 +60,20 @@ func (s *Service) RequestStateChange(
 	}
 
 	return result, nil
+}
+
+// ValidateIdempotencyKey checks the common key contract for asynchronous requests.
+func ValidateIdempotencyKey(key string) error {
+	length := utf8.RuneCountInString(key)
+	if length < minIdempotencyKeyLength || length > maxIdempotencyKeyLength {
+		return apperror.Invalid(
+			"Idempotency-Key",
+			"request.invalid_idempotency_key",
+			"key must be 8 to 128 characters",
+		)
+	}
+
+	return nil
 }
 
 // replayAcceptedOperation は同じキーの再送に、受付時の Operation を返す。別の依頼に使われたキーは拒否する。

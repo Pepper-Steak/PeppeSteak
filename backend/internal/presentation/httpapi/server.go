@@ -16,12 +16,13 @@ import (
 type Server struct {
 	openapi.Unimplemented
 
-	instances   computehandler.Handler
-	identity    *identityhandler.Handler
-	lending     *lendinghandler.Handler
-	compute     *computehandler.CatalogHandler
-	vmQueries   computehandler.QueryHandler
-	publication *publicationhandler.Handler
+	instances     computehandler.Handler
+	identity      *identityhandler.Handler
+	lending       *lendinghandler.Handler
+	compute       *computehandler.CatalogHandler
+	vmQueries     computehandler.QueryHandler
+	publication   *publicationhandler.Handler
+	registrations *publicationhandler.RegistrationHandler
 }
 
 // NewServer collects the context handlers.
@@ -39,6 +40,7 @@ func NewServer(
 		instances:     instances,
 		vmQueries:     computehandler.QueryHandler{},
 		publication:   nil,
+		registrations: nil,
 	}
 }
 
@@ -105,9 +107,18 @@ func (s Server) WithVMQueries(handler computehandler.QueryHandler) Server {
 	return s
 }
 
-// WithPublication connects the publication handler at startup.
+// WithPublication connects the publication query handler at startup.
 func (s Server) WithPublication(handler *publicationhandler.Handler) Server {
 	s.publication = handler
+
+	return s
+}
+
+// WithPublicationRegistrations connects the Web publication acceptance API.
+func (s Server) WithPublicationRegistrations(
+	handler *publicationhandler.RegistrationHandler,
+) Server {
+	s.registrations = handler
 
 	return s
 }
@@ -158,6 +169,22 @@ func (s Server) GetEndpoint(
 	request openapi.GetEndpointRequestObject,
 ) (openapi.GetEndpointResponseObject, error) {
 	return s.publication.GetEndpoint(ctx, request)
+}
+
+// CreateEndpoint forwards a Web publication request to the publication handler.
+func (s Server) CreateEndpoint(
+	ctx context.Context,
+	request openapi.CreateEndpointRequestObject,
+) (openapi.CreateEndpointResponseObject, error) {
+	return s.registrations.CreateEndpoint(ctx, request)
+}
+
+// DeleteEndpoint forwards a Web publication removal request to the publication handler.
+func (s Server) DeleteEndpoint(
+	ctx context.Context,
+	request openapi.DeleteEndpointRequestObject,
+) (openapi.DeleteEndpointResponseObject, error) {
+	return s.registrations.DeleteEndpoint(ctx, request)
 }
 
 // GetBorrowerLending forwards to the lending handler.
@@ -224,7 +251,7 @@ func (s Server) AdminTerminateLending(
 	return s.lending.AdminTerminateLending(ctx, request)
 }
 
-// GetOperation resolves VM and lending operations at their shared polling URL.
+// GetOperation resolves VM, publication and lending operations at their shared polling URL.
 func (s Server) GetOperation(
 	ctx context.Context,
 	request openapi.GetOperationRequestObject,
@@ -236,6 +263,19 @@ func (s Server) GetOperation(
 
 	if found {
 		return openapi.GetOperation200JSONResponse(lendinghandler.OperationDTO(&view)), nil
+	}
+
+	publication, found, err := s.registrations.FindOperation(ctx, request.OperationId)
+	if err != nil {
+		return nil, err
+	}
+
+	if found {
+		return openapi.GetOperation200JSONResponse(publication), nil
+	}
+
+	if s.lending == nil {
+		return s.Unimplemented.GetOperation(ctx, request)
 	}
 
 	return s.lending.GetOperation(ctx, request)

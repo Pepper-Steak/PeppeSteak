@@ -1,0 +1,115 @@
+package publication_test
+
+import (
+	"errors"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/publication"
+)
+
+func TestRegistrationLabelValidation(t *testing.T) {
+	t.Parallel()
+
+	for _, label := range []string{"", "-demo", "demo-", "Demo", "xn--demo", "demo.site", strings.Repeat("a", 64)} {
+		_, err := publication.NewPublicName(label, nil)
+		if !errors.Is(err, publication.ErrInvalidPublicName) {
+			t.Errorf("label %q: got %v, want ErrInvalidPublicName", label, err)
+		}
+	}
+}
+
+func TestRegistrationNameClaim(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, time.December, 8, 0, 0, 0, 0, time.UTC)
+	full := &publication.NameQuota{Limit: 1, Used: 1}
+	space := &publication.NameQuota{Limit: 2, Used: 1}
+
+	for _, testCase := range []struct {
+		name, lendingID string
+		status          publication.PublicNameStatus
+		coolingUntil    time.Time
+		quota           *publication.NameQuota
+		reserve         bool
+		want            error
+	}{
+		{name: "unclaimed", quota: space, reserve: true},
+		{name: "held by this lending at its limit", status: publication.Held, lendingID: "mine", quota: full},
+		{
+			name: "held by another", status: publication.Held, lendingID: "other",
+			quota: space, want: publication.ErrPublicNameOccupied,
+		},
+		{
+			name: "already in use", status: publication.InUse, lendingID: "mine",
+			quota: space, want: publication.ErrPublicNameOccupied,
+		},
+		{
+			name: "still cooling", status: publication.Cooling, lendingID: "other",
+			coolingUntil: now.Add(time.Second), quota: space, want: publication.ErrPublicNameOccupied,
+		},
+		{
+			name: "cooling finished", status: publication.Cooling, lendingID: "other",
+			coolingUntil: now, quota: space, reserve: true,
+		},
+		{
+			name: "unknown cooling end", status: publication.Cooling, lendingID: "other",
+			quota: space, want: publication.ErrPublicNameOccupied,
+		},
+		{name: "held names fill the quota", quota: full, want: publication.ErrNameQuotaExceeded},
+		{name: "zero limit", quota: &publication.NameQuota{}, want: publication.ErrNameQuotaExceeded},
+		{name: "unknown quota", want: publication.ErrNameQuotaUnknown},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			claim := publication.NameClaim{
+				LendingID:    testCase.lendingID,
+				CoolingUntil: testCase.coolingUntil,
+			}
+			if testCase.status != "" {
+				name, err := publication.RestorePublicName("demo", testCase.status)
+				if err != nil {
+					t.Fatal(err)
+				}
+
+				claim.Name = name
+			}
+
+			reserve, err := claim.CheckRegistration("mine", testCase.quota, now)
+			if !errors.Is(err, testCase.want) || reserve != testCase.reserve {
+				t.Fatalf(
+					"reserve = %t, error = %v; want %t, %v",
+					reserve,
+					err,
+					testCase.reserve,
+					testCase.want,
+				)
+			}
+		})
+	}
+}
+
+func TestNewEndpointStartsUnobserved(t *testing.T) {
+	t.Parallel()
+
+	name, err := publication.NewPublicName("demo", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	target := publication.EndpointTarget{InstanceID: "vm", Port: 65535}
+
+	endpoint, err := publication.NewEndpoint("endpoint", name, target, "operation")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	state := endpoint.Snapshot()
+	if state.DNS != publication.Pending || state.Route != publication.Pending ||
+		state.TLS != publication.Pending || !state.ObservedAt.IsZero() ||
+		state.ActiveOperationID != "operation" {
+		t.Fatalf("unexpected initial state: %+v", state)
+	}
+}

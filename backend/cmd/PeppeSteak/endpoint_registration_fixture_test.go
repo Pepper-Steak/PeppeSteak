@@ -1,0 +1,307 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"maps"
+	"net/http"
+	"net/http/httptest"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/lending"
+	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/publication"
+	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/publication"
+	prescompute "github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/compute"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/httpapi"
+	pres "github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/publication"
+)
+
+type endpointRegistrationStore struct {
+	mu        sync.Mutex
+	data      endpointRegistrationTx
+	conflicts int
+}
+
+type endpointRegistrationTx struct {
+	lendings   map[identity.BorrowerReference]app.RegistrationLending
+	instances  map[string]app.RegistrationInstance
+	names      map[string]domain.NameClaim
+	receipts   map[[2]string]app.RegistrationReceipt
+	operations map[string]lending.OperationView
+	endpoints  map[domain.EndpointID]domain.Endpoint
+	sequence   int
+	failWrite  bool
+}
+
+var errPublicationWrite = errors.New("test publication write failed")
+
+func (s *endpointRegistrationStore) Transact(
+	_ context.Context,
+	apply func(app.RegistrationTx) error,
+) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	tx := s.data
+	tx.lendings = maps.Clone(tx.lendings)
+	tx.names = maps.Clone(tx.names)
+	tx.receipts = maps.Clone(tx.receipts)
+	tx.operations = maps.Clone(tx.operations)
+	tx.endpoints = maps.Clone(tx.endpoints)
+
+	err := apply(&tx)
+	if err != nil {
+		return err
+	}
+
+	if s.conflicts > 0 {
+		s.conflicts--
+
+		return app.ErrConcurrentUpdate
+	}
+
+	s.data = tx
+
+	return nil
+}
+
+func (tx *endpointRegistrationTx) Lending(
+	_ context.Context,
+	borrower identity.BorrowerReference,
+) (app.RegistrationLending, error) {
+	lease, found := tx.lendings[borrower]
+	if !found {
+		return lease, apperror.NotFound("lending.not_found")
+	}
+
+	return lease, nil
+}
+
+func (tx *endpointRegistrationTx) Instance(
+	_ context.Context,
+	id string,
+) (app.RegistrationInstance, error) {
+	instance, found := tx.instances[id]
+	if !found {
+		return instance, apperror.NotFound("instance.not_found")
+	}
+
+	return instance, nil
+}
+
+func (tx *endpointRegistrationTx) Name(_ context.Context, label string) (domain.NameClaim, error) {
+	return tx.names[label], nil
+}
+
+func (tx *endpointRegistrationTx) FindReceipt(
+	_ context.Context,
+	actor, key string,
+) (app.RegistrationReceipt, bool, error) {
+	receipt, found := tx.receipts[[2]string{actor, key}]
+
+	return receipt, found, nil
+}
+
+func (tx *endpointRegistrationTx) FindOperation(
+	_ context.Context,
+	id string,
+) (lending.OperationView, bool, error) {
+	operation, found := tx.operations[id]
+
+	return operation, found, nil
+}
+
+func (tx *endpointRegistrationTx) NewID(kind string) string {
+	tx.sequence++
+
+	return fmt.Sprintf("%s-%d", kind, tx.sequence)
+}
+
+func (tx *endpointRegistrationTx) Register(_ context.Context, acceptance *app.Registration) error {
+	operation := acceptance.Receipt.Operation
+	tx.names[acceptance.Name.Name()] = domain.NameClaim{
+		Name:      acceptance.Name,
+		LendingID: operation.LendingID,
+	}
+	tx.endpoints[acceptance.Endpoint.Snapshot().ID] = acceptance.Endpoint
+	tx.operations[operation.ID] = operation
+	tx.receipts[[2]string{operation.RequestedBy, acceptance.Key}] = acceptance.Receipt
+
+	if acceptance.ReserveQuota {
+		tx.reserveName(operation.LendingID)
+	}
+
+	if tx.failWrite {
+		return errPublicationWrite
+	}
+
+	return nil
+}
+
+func (tx *endpointRegistrationTx) reserveName(lendingID string) {
+	for borrower, lease := range tx.lendings {
+		if lease.ID != lendingID {
+			continue
+		}
+
+		quota := *lease.Quota
+		quota.Used++
+		lease.Quota = &quota
+		tx.lendings[borrower] = lease
+
+		return
+	}
+}
+
+type endpointRegistrationAccess struct {
+	memberUntil time.Time
+}
+
+func (a *endpointRegistrationAccess) ActingBorrower(
+	_ context.Context,
+	userID, borrowerID string,
+	now time.Time,
+) (identity.BorrowerReference, error) {
+	if userID == borrowerID {
+		return identity.BorrowerReference{UserID: userID}, nil
+	}
+
+	if userID == "alice" && borrowerID == "team" && now.Before(a.memberUntil) {
+		return identity.BorrowerReference{OrganizationID: borrowerID}, nil
+	}
+
+	return identity.BorrowerReference{}, apperror.NotFound("borrower.not_found")
+}
+
+func (*endpointRegistrationAccess) GetMe(
+	_ context.Context,
+	caller identity.Principal,
+) (identity.MeView, error) {
+	role := "borrower"
+	if caller.UserID == "owner" {
+		role = "owner"
+	}
+
+	return identity.MeView{Role: role}, nil
+}
+
+func (*endpointRegistrationAccess) Authenticate(
+	_ context.Context,
+	token string,
+) (identity.Principal, error) {
+	return identity.Principal{UserID: token, Role: "borrower"}, nil
+}
+
+type endpointRegistrationFixture struct {
+	api    *apiClient
+	store  *endpointRegistrationStore
+	access *endpointRegistrationAccess
+	now    time.Time
+}
+
+func newEndpointRegistrationFixture(t *testing.T) endpointRegistrationFixture {
+	t.Helper()
+
+	now := time.Date(2026, time.December, 8, 1, 0, 0, 0, time.UTC)
+	alice := identity.BorrowerReference{UserID: "alice"}
+	team := identity.BorrowerReference{OrganizationID: "team"}
+	store := &endpointRegistrationStore{data: endpointRegistrationTx{
+		lendings: map[identity.BorrowerReference]app.RegistrationLending{
+			alice: {
+				ID:        "alice-lease",
+				Borrower:  alice,
+				Status:    "active",
+				ExpiresAt: now.Add(time.Hour),
+				Quota:     &domain.NameQuota{Limit: 1},
+			},
+			team: {
+				ID:        "team-lease",
+				Borrower:  team,
+				Status:    "active",
+				ExpiresAt: now.Add(time.Hour),
+				Quota:     &domain.NameQuota{Limit: 1},
+			},
+		},
+		instances: map[string]app.RegistrationInstance{
+			"alice-vm": {Borrower: alice, LendingID: "alice-lease"},
+			"team-vm":  {Borrower: team, LendingID: "team-lease"},
+			"old-vm":   {Borrower: alice, LendingID: "old-lease"},
+			"bob-vm": {
+				Borrower:  identity.BorrowerReference{UserID: "bob"},
+				LendingID: "alice-lease",
+			},
+		},
+		names:      make(map[string]domain.NameClaim),
+		receipts:   make(map[[2]string]app.RegistrationReceipt),
+		operations: make(map[string]lending.OperationView),
+		endpoints:  make(map[domain.EndpointID]domain.Endpoint),
+	}}
+	access := &endpointRegistrationAccess{memberUntil: now.Add(time.Hour)}
+	service := app.NewRegistrations(
+		store,
+		access,
+		func() time.Time { return now },
+		[]string{"custom"},
+	)
+	server := httpapi.NewServer(nil, nil, nil, prescompute.Handler{}).
+		WithPublicationRegistrations(pres.NewRegistrationHandler(service))
+	listener := httptest.NewServer(httpapi.NewHandler(httpapi.Config{
+		Server:        server,
+		Authenticator: access,
+		AllowedOrigin: testOrigin,
+		Logger:        slog.New(slog.DiscardHandler),
+	}))
+	t.Cleanup(listener.Close)
+
+	return endpointRegistrationFixture{
+		api:    &apiClient{t: t, server: listener},
+		store:  store,
+		access: access,
+		now:    now,
+	}
+}
+
+func (f *endpointRegistrationFixture) post(actor, borrower, key, body string) response {
+	headers := map[string]string{
+		"Origin":          testOrigin,
+		"Sec-Fetch-Site":  "same-origin",
+		"Content-Type":    "application/json",
+		"Idempotency-Key": key,
+	}
+	if actor != "" {
+		headers["Cookie"] = httpapi.SessionCookieName + "=" + actor
+	}
+
+	return f.api.raw(
+		http.MethodPost,
+		"/api/v1/borrowers/"+borrower+"/endpoints",
+		[]byte(body),
+		headers,
+	)
+}
+
+func (f *endpointRegistrationFixture) claim(
+	t *testing.T,
+	label, lendingID string,
+	status domain.PublicNameStatus,
+	coolingUntil time.Time,
+) {
+	t.Helper()
+
+	name, err := domain.RestorePublicName(label, status)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	f.store.data.names[label] = domain.NameClaim{
+		Name:         name,
+		LendingID:    lendingID,
+		CoolingUntil: coolingUntil,
+	}
+}
