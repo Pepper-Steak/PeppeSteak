@@ -668,6 +668,11 @@
       "reference": "2026-12-07-delete-interrupted-instance",
       "path": "docs/adr/2026-12-07-delete-interrupted-instance.md",
       "legacyId": null
+    },
+    {
+      "reference": "2026-12-08-delete-interrupted-first-boot",
+      "path": "docs/adr/2026-12-08-delete-interrupted-first-boot.md",
+      "legacyId": null
     }
   ],
   "legacyQuestionIssues": [

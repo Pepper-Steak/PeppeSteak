@@ -20,7 +20,8 @@ func applyToInstance(
 	now time.Time,
 ) (domain.Snapshot, error) {
 	instance := domain.Restore(state)
-	if cmd.Action != Delete || state.Lifecycle != domain.LifecycleCreating ||
+	if cmd.Action != Delete || (state.Lifecycle != domain.LifecycleCreating &&
+		state.Lifecycle != domain.LifecycleAwaitingFirstBoot) ||
 		state.ActiveOperationID == "" {
 		err := instance.Apply(cmd.Action, id, cmd.LookupEnabled)
 

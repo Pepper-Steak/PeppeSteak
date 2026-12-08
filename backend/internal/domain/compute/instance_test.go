@@ -96,6 +96,10 @@ func TestDeleteAfterInterruptedCreation(t *testing.T) {
 	}{
 		{"failed", compute.LifecycleCreating, "create-op", "failed", "delete-op", nil},
 		{"waiting for input", compute.LifecycleCreating, "create-op", "waiting_for_input", "delete-op", nil},
+		{"first boot failed", compute.LifecycleAwaitingFirstBoot, "create-op", "failed", "delete-op", nil},
+		{"first boot waiting", compute.LifecycleAwaitingFirstBoot, "create-op", "waiting_for_input", "delete-op", nil},
+		{"first boot pending", compute.LifecycleAwaitingFirstBoot, "create-op", "pending", "delete-op", compute.ErrState},
+		{"first boot running", compute.LifecycleAwaitingFirstBoot, "create-op", "running", "delete-op", compute.ErrState},
 		{"pending", compute.LifecycleCreating, "create-op", "pending", "delete-op", compute.ErrState},
 		{"running", compute.LifecycleCreating, "create-op", "running", "delete-op", compute.ErrState},
 		{"succeeded", compute.LifecycleCreating, "create-op", "succeeded", "delete-op", compute.ErrState},

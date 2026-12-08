@@ -322,15 +322,17 @@ func TestDeleteRejectedForUnavailableLending(t *testing.T) {
 func TestDeleteAfterInterruptedCreation(t *testing.T) {
 	t.Parallel()
 
-	for _, status := range []string{"failed", "waiting_for_input", "pending", "running"} {
-		t.Run(status, func(t *testing.T) {
-			t.Parallel()
-			testDeleteAfterCreation(t, status)
-		})
+	for _, lifecycle := range []string{domain.LifecycleCreating, domain.LifecycleAwaitingFirstBoot} {
+		for _, status := range []string{"failed", "waiting_for_input", "pending", "running"} {
+			t.Run(lifecycle+"/"+status, func(t *testing.T) {
+				t.Parallel()
+				testDeleteAfterCreation(t, lifecycle, status)
+			})
+		}
 	}
 }
 
-func testDeleteAfterCreation(t *testing.T, status string) {
+func testDeleteAfterCreation(t *testing.T, lifecycle, status string) {
 	t.Helper()
 
 	api := newVMAPI()
@@ -340,13 +342,19 @@ func testDeleteAfterCreation(t *testing.T, status string) {
 	first := create()
 	expectVMStatus(t, first, 202)
 
+	api.store.data.vm.Lifecycle = lifecycle
 	instance := api.store.data.vm
 	creation := api.store.data.operations[instance.ActiveOperationID]
 	creation.Status = status
+
 	creation.Failure = &lending.OperationFailureView{
 		Step: "configure_cloud_init",
 		Code: "instance.test_failure",
 	}
+	if lifecycle == domain.LifecycleAwaitingFirstBoot {
+		creation.Failure.Step = "await_host_key"
+	}
+
 	api.store.data.operations[creation.ID] = creation
 	deleteVM := func() *httptest.ResponseRecorder {
 		return api.call(

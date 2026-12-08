@@ -40,7 +40,7 @@ Frontend と Backend の契約。対象は管理 UI から使う API だけで�
 ## VM の削除受付
 
 - 借り手による新規の削除依頼には有効な貸出が必要。期限到来後の終了処理は Worker が担い、終了した貸出に残る VM は貸し手用 API の対象となる。
-- 作成が中断した VM の扱いは [削除受付の ADR](../adr/2026-12-07-delete-interrupted-instance.md) に従う。
+- 作成が中断した VM の扱いは [削除受付の ADR](../adr/2026-12-08-delete-interrupted-first-boot.md) に従う。
 - 削除受付は 202 と `Location` を返し、VM を `deleting` にする。[Issue #29](https://github.com/Pepper-Steak/PeppeSteak/issues/29) の決定と Worker への接続が済むまで、削除 Operation は `pending`、`steps: []` のまま進まない。受付時に容量や IP の予約は解放しない。
 
 ## SSH 公開鍵

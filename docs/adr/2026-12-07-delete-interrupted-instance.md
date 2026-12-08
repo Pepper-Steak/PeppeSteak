@@ -1,8 +1,10 @@
 ---
-status: adopted
+status: superseded
 ---
 
 # 作成が中断した VM の削除受付
+
+この決定は [初回起動待ちを含む削除受付](2026-12-08-delete-interrupted-first-boot.md) に置き換えられた。
 
 ## 背景
 

@@ -113,8 +113,12 @@ func (i *Instance) DeleteAfterInterruptedCreation(
 	creationID, creationStatus, deletionID string,
 ) error {
 	state := &i.state
-	if state.Lifecycle != LifecycleCreating || creationID == "" ||
-		state.ActiveOperationID != creationID || deletionID == "" || creationID == deletionID {
+	if state.Lifecycle != LifecycleCreating && state.Lifecycle != LifecycleAwaitingFirstBoot {
+		return ErrState
+	}
+
+	if creationID == "" || state.ActiveOperationID != creationID || deletionID == "" ||
+		creationID == deletionID {
 		return ErrState
 	}
 
