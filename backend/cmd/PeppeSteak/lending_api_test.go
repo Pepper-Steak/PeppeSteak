@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
@@ -688,6 +689,69 @@ func TestLendingAPIUpdate(t *testing.T) {
 
 	after := api.request(api.owner, http.MethodPatch, path, `{"expiresAt":"`+extended+`"}`, "")
 	requireProblem(t, after, http.StatusConflict, "lending.not_modifiable")
+}
+
+func TestLendingAPIUpdateValidation(t *testing.T) {
+	t.Parallel()
+
+	api := newLendingAPI(t)
+	loan := api.create(t, lendingBody)
+	path := "/admin/lendings/" + loan.Id
+	otherLimits := `{"cpuCores":4,"memoryMiB":4096,"storageGiB":40,"instanceCount":3,"publicNameCount":2}`
+
+	for _, test := range []struct {
+		name string
+		body string
+	}{
+		{
+			name: "limits without publicNameCount",
+			body: `{"limits":{"cpuCores":4,"memoryMiB":4096,"storageGiB":40,"instanceCount":3}}`,
+		},
+		{
+			name: "limits with null publicNameCount",
+			body: `{"limits":{"cpuCores":4,"memoryMiB":4096,"storageGiB":40,` +
+				`"instanceCount":3,"publicNameCount":null}}`,
+		},
+		{
+			name: "null limits with expiry",
+			body: `{"expiresAt":"2031-02-03T04:05:06Z","limits":null}`,
+		},
+		{
+			name: "null expiry with limits",
+			body: `{"expiresAt":null,"limits":` + otherLimits + `}`,
+		},
+		{name: "null expiry", body: `{"expiresAt":null}`},
+	} {
+		res := api.request(api.owner, http.MethodPatch, path, test.body, "")
+		requireProblem(t, res, http.StatusUnprocessableEntity, "request.required_field")
+	}
+
+	got := api.request(api.owner, http.MethodGet, path, "", "")
+
+	var fetched openapi.Lending
+
+	got.json(t, &fetched)
+
+	if got.status != http.StatusOK || !fetched.ExpiresAt.Equal(loan.ExpiresAt) ||
+		fetched.Limits != loan.Limits {
+		t.Fatalf("invalid update changed lending = %d %s", got.status, got.body)
+	}
+
+	for _, publicNames := range []int{2, 0} {
+		body := fmt.Sprintf(
+			`{"limits":{"cpuCores":2,"memoryMiB":2048,"storageGiB":20,"instanceCount":2,"publicNameCount":%d}}`,
+			publicNames,
+		)
+		res := api.request(api.owner, http.MethodPatch, path, body, "")
+
+		var updated openapi.Lending
+
+		res.json(t, &updated)
+
+		if res.status != http.StatusOK || updated.Limits.PublicNameCount != publicNames {
+			t.Fatalf("publicNameCount %d = %d %s", publicNames, res.status, res.body)
+		}
+	}
 }
 
 func TestLendingAPIUpdateUsesSQLiteAdapters(t *testing.T) {
