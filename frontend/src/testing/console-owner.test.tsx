@@ -79,9 +79,9 @@ describe("持ち主と API の対象", () => {
       fireEvent.change(screen.getByRole("combobox"), { target: { value: ownerKey(organization) } });
       expect(await screen.findByText("状態: 一時停止中")).toBeDefined();
       expect({
-        forOrganization: queryClient.getQueryData(
+        forOrganization: queryClient.getQueryData<{ readonly status: string }>(
           ownerQueryKey("lending", organization, "home"),
-        ),
+        )?.status,
         forPersonal: queryClient.getQueryData<{ readonly status: string }>(ownerQueryKey("lending", personal, "home"))?.status,
         requested: ids,
       }).toStrictEqual({
