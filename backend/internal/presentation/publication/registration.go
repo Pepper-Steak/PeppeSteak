@@ -52,6 +52,25 @@ func (h *RegistrationHandler) CreateEndpoint(
 	}, nil
 }
 
+// DeleteEndpoint returns the accepted removal operation and its polling location.
+func (h *RegistrationHandler) DeleteEndpoint(
+	ctx context.Context,
+	request openapi.DeleteEndpointRequestObject,
+) (openapi.DeleteEndpointResponseObject, error) {
+	if h == nil || h.registrations == nil {
+		return nil, openapi.ErrNotImplemented
+	}
+
+	view, err := h.registrations.Delete(ctx, request.Params.IdempotencyKey, request.EndpointId)
+	if err != nil {
+		return nil, err
+	}
+
+	return openapi.DeleteEndpoint202JSONResponse{
+		AcceptedJSONResponse: lending.AcceptedOperation(&view),
+	}, nil
+}
+
 // FindOperation returns the public operation view, or found=false outside publication.
 func (h *RegistrationHandler) FindOperation(
 	ctx context.Context,

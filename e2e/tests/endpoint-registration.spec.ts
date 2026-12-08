@@ -35,3 +35,23 @@ it.describe("web publication registration", () => {
     expect(await own.json()).toMatchObject({ code: "api.not_implemented" });
   });
 });
+
+it.describe("web publication removal", () => {
+  it("requires authentication and reports missing storage", async ({ request }, testInfo) => {
+    const origin = originOf(testInfo.project.use.baseURL);
+    const endpoint = "/api/v1/endpoints/sample-endpoint";
+    const key = { "Idempotency-Key": "e2e-removal" };
+    const denied = await request.delete(endpoint, {
+      headers: { ...key, origin, "sec-fetch-site": "same-origin" },
+    });
+    expect(denied.status()).toBe(status.unauthorized);
+    expect(await denied.json()).toMatchObject({ code: "auth.unauthenticated" });
+
+    const session = await login(request, "dev-alice", origin);
+    const response = await request.delete(endpoint, {
+      headers: { ...sameOriginHeaders(session, origin), ...key },
+    });
+    expect(response.status()).toBe(status.notImplemented);
+    expect(await response.json()).toMatchObject({ code: "api.not_implemented" });
+  });
+});

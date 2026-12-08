@@ -34,7 +34,7 @@ type endpointRegistrationTx struct {
 	names      map[string]domain.NameClaim
 	receipts   map[[2]string]app.RegistrationReceipt
 	operations map[string]lending.OperationView
-	endpoints  map[domain.EndpointID]domain.Endpoint
+	endpoints  map[domain.EndpointID]app.RemovalEndpoint
 	sequence   int
 	failWrite  bool
 }
@@ -60,7 +60,7 @@ func (s *endpointRegistrationStore) Transact(
 		return err
 	}
 
-	if s.conflicts > 0 {
+	if s.conflicts > 0 && len(tx.operations) > len(s.data.operations) {
 		s.conflicts--
 
 		return app.ErrConcurrentUpdate
@@ -81,6 +81,31 @@ func (tx *endpointRegistrationTx) Lending(
 	}
 
 	return lease, nil
+}
+
+func (tx *endpointRegistrationTx) LendingByID(
+	_ context.Context,
+	id string,
+) (app.RegistrationLending, error) {
+	for _, lease := range tx.lendings {
+		if lease.ID == id {
+			return lease, nil
+		}
+	}
+
+	return app.RegistrationLending{}, apperror.NotFound("lending.not_found")
+}
+
+func (tx *endpointRegistrationTx) Endpoint(
+	_ context.Context,
+	id domain.EndpointID,
+) (app.RemovalEndpoint, error) {
+	record, found := tx.endpoints[id]
+	if !found {
+		return record, apperror.NotFound("endpoint.not_found")
+	}
+
+	return record, nil
 }
 
 func (tx *endpointRegistrationTx) Instance(
@@ -129,13 +154,37 @@ func (tx *endpointRegistrationTx) Register(_ context.Context, acceptance *app.Re
 		Name:      acceptance.Name,
 		LendingID: operation.LendingID,
 	}
-	tx.endpoints[acceptance.Endpoint.Snapshot().ID] = acceptance.Endpoint
+	endpoint := acceptance.Endpoint.Snapshot()
+	tx.endpoints[endpoint.ID] = app.RemovalEndpoint{
+		Endpoint:  acceptance.Endpoint,
+		Borrower:  tx.instances[endpoint.InstanceID].Borrower,
+		LendingID: operation.LendingID,
+	}
 	tx.operations[operation.ID] = operation
 	tx.receipts[[2]string{operation.RequestedBy, acceptance.Key}] = acceptance.Receipt
 
 	if acceptance.ReserveQuota {
 		tx.reserveName(operation.LendingID)
 	}
+
+	if tx.failWrite {
+		return errPublicationWrite
+	}
+
+	return nil
+}
+
+func (tx *endpointRegistrationTx) ScheduleRemoval(
+	_ context.Context,
+	acceptance *app.EndpointRemoval,
+) error {
+	id := acceptance.Endpoint.Snapshot().ID
+	record := tx.endpoints[id]
+	record.Endpoint = acceptance.Endpoint
+	tx.endpoints[id] = record
+	operation := acceptance.Receipt.Operation
+	tx.operations[operation.ID] = operation
+	tx.receipts[[2]string{operation.RequestedBy, acceptance.Key}] = acceptance.Receipt
 
 	if tx.failWrite {
 		return errPublicationWrite
@@ -240,7 +289,7 @@ func newEndpointRegistrationFixture(t *testing.T) endpointRegistrationFixture {
 		names:      make(map[string]domain.NameClaim),
 		receipts:   make(map[[2]string]app.RegistrationReceipt),
 		operations: make(map[string]lending.OperationView),
-		endpoints:  make(map[domain.EndpointID]domain.Endpoint),
+		endpoints:  make(map[domain.EndpointID]app.RemovalEndpoint),
 	}}
 	access := &endpointRegistrationAccess{memberUntil: now.Add(time.Hour)}
 	service := app.NewRegistrations(

@@ -108,7 +108,7 @@ func checkPublicationReservation(
 	t.Helper()
 
 	saved := fixture.store.data
-	endpoint := saved.endpoints[domain.EndpointID(endpointID)]
+	endpoint := saved.endpoints[domain.EndpointID(endpointID)].Endpoint
 	state := endpoint.Snapshot()
 	lease := saved.lendings[identity.BorrowerReference{UserID: "alice"}]
 
