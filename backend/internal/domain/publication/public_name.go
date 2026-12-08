@@ -48,7 +48,7 @@ func (name PublicName) ListedForBorrower() bool {
 
 // CheckRemoval verifies that the name is still in use for the endpoint's lending.
 func (claim *NameClaim) CheckRemoval(lendingID string) error {
-	if lendingID == "" || claim.LendingID != lendingID || claim.Name.status != InUse {
+	if lendingID == "" || claim.lendingID != lendingID || claim.name.status != InUse {
 		return ErrPublicNameOccupied
 	}
 
@@ -62,19 +62,19 @@ func (claim *NameClaim) HoldAfterRemoval(lendingID string) error {
 		return err
 	}
 
-	claim.Name.status = Held
+	claim.name.status = Held
 
 	return nil
 }
 
 // StartCooling keeps the claim after lending ends. An unknown deadline keeps it unavailable.
 func (claim *NameClaim) StartCooling(lendingID string, until time.Time) error {
-	if lendingID == "" || claim.LendingID != lendingID || !claim.Name.ListedForBorrower() {
+	if lendingID == "" || claim.lendingID != lendingID || !claim.name.ListedForBorrower() {
 		return ErrPublicNameOccupied
 	}
 
-	claim.Name.status = Cooling
-	claim.CoolingUntil = until
+	claim.name.status = Cooling
+	claim.coolingUntil = until
 
 	return nil
 }

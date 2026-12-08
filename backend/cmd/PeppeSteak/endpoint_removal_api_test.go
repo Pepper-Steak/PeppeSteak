@@ -122,7 +122,7 @@ func TestPublicationRemovalAcceptance(t *testing.T) {
 	observation.ActiveOperationID = operation.Id
 
 	claim := fixture.store.data.names[observation.PublicName]
-	if record.Endpoint.Snapshot() != observation || claim.Name.Status() != domain.InUse ||
+	if record.Endpoint.Snapshot() != observation || claim.PublicName().Status() != domain.InUse ||
 		fixture.store.data.lendings[alice].Quota.Used != 2 ||
 		fixture.store.data.instances[observation.InstanceID] != instance ||
 		fixture.store.data.endpoints[otherID] != otherEndpoint {

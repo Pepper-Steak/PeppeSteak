@@ -11,6 +11,7 @@ import (
 var (
 	ErrReservedPublicName = errors.New("publication: reserved public name")
 	ErrPublicNameOccupied = errors.New("publication: public name is unavailable")
+	ErrInvalidNameClaim   = errors.New("publication: invalid public name claim")
 	ErrNameQuotaExceeded  = errors.New("publication: public name quota exceeded")
 	ErrNameQuotaUnknown   = errors.New("publication: public name quota is unavailable")
 	ErrInvalidInstance    = errors.New("publication: missing instance ID")
@@ -29,10 +30,37 @@ func NewPublicName(label string, reserved []string) (PublicName, error) {
 
 // NameClaim describes the saved state of a name. The zero value represents an unclaimed label.
 type NameClaim struct {
-	Name         PublicName
-	LendingID    string
-	CoolingUntil time.Time
+	name         PublicName
+	lendingID    string
+	coolingUntil time.Time
 }
+
+// RestoreNameClaim reconstructs a saved claim. A zero cooling deadline leaves a cooling name unavailable.
+func RestoreNameClaim(
+	name PublicName,
+	lendingID string,
+	coolingUntil time.Time,
+) (NameClaim, error) {
+	status := name.Status()
+	if lendingID == "" || (!name.ListedForBorrower() && status != Cooling) {
+		return NameClaim{}, ErrInvalidNameClaim
+	}
+
+	if status != Cooling && !coolingUntil.IsZero() {
+		return NameClaim{}, ErrInvalidNameClaim
+	}
+
+	return NameClaim{name: name, lendingID: lendingID, coolingUntil: coolingUntil}, nil
+}
+
+// PublicName returns the stored name and status by value.
+func (claim *NameClaim) PublicName() PublicName { return claim.name }
+
+// LendingID returns the lending that holds the claim.
+func (claim *NameClaim) LendingID() string { return claim.lendingID }
+
+// CoolingUntil returns the cooling deadline, or zero if no deadline is known.
+func (claim *NameClaim) CoolingUntil() time.Time { return claim.coolingUntil }
 
 // NameQuota counts all in-use and held names, including registrations awaiting a Worker.
 type NameQuota struct {
@@ -48,17 +76,17 @@ func (claim *NameClaim) CheckRegistration(
 ) (bool, error) {
 	reserve := true
 
-	switch status := claim.Name.Status(); status {
+	switch status := claim.name.Status(); status {
 	case InUse:
 		return false, ErrPublicNameOccupied
 	case Held:
-		if claim.LendingID != lendingID {
+		if claim.lendingID != lendingID {
 			return false, ErrPublicNameOccupied
 		}
 
 		reserve = false
 	case Cooling:
-		if claim.CoolingUntil.IsZero() || now.Before(claim.CoolingUntil) {
+		if claim.coolingUntil.IsZero() || now.Before(claim.coolingUntil) {
 			return false, ErrPublicNameOccupied
 		}
 	default:

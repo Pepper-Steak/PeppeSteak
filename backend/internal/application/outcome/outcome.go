@@ -81,7 +81,7 @@ func FromKind(kind apperror.Kind) Result {
 		return Rejected()
 	case apperror.KindUnauthenticated, apperror.KindForbidden:
 		return Denied()
-	case apperror.KindUnavailable:
+	case apperror.KindUnavailable, apperror.KindServiceUnavailable:
 		return Error()
 	}
 

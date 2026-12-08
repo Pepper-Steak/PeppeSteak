@@ -59,17 +59,23 @@ func TestRemovedNameStaysHeldUntilLendingEnds(t *testing.T) {
 	}
 
 	now := time.Unix(1, 0)
-	claim := publication.NameClaim{Name: name, LendingID: "original"}
+
+	claim, err := publication.RestoreNameClaim(name, "original", time.Time{})
+	if err != nil {
+		t.Fatal(err)
+	}
+
 	quota := &publication.NameQuota{Limit: 1, Used: 1}
 
 	err = claim.HoldAfterRemoval("other")
 	if !errors.Is(err, publication.ErrPublicNameOccupied) ||
-		claim.Name.Status() != publication.InUse {
+		claim.PublicName().Status() != publication.InUse {
 		t.Fatalf("another lending changed the claim: %+v, %v", claim, err)
 	}
 
 	err = claim.HoldAfterRemoval("original")
-	if err != nil || claim.Name.Status() != publication.Held || claim.LendingID != "original" {
+	if err != nil || claim.PublicName().Status() != publication.Held ||
+		claim.LendingID() != "original" {
 		t.Fatalf("expected the original claim to remain held: %+v, %v", claim, err)
 	}
 
@@ -81,13 +87,14 @@ func TestRemovedNameStaysHeldUntilLendingEnds(t *testing.T) {
 	until := now.Add(time.Hour)
 
 	err = claim.StartCooling("original", until)
-	if err != nil || claim.Name.Status() != publication.Cooling || claim.CoolingUntil != until {
+	if err != nil || claim.PublicName().Status() != publication.Cooling ||
+		!claim.CoolingUntil().Equal(until) {
 		t.Fatalf("expected a cooling claim: %+v, %v", claim, err)
 	}
 
 	err = claim.HoldAfterRemoval("original")
 	if !errors.Is(err, publication.ErrPublicNameOccupied) ||
-		claim.Name.Status() != publication.Cooling {
+		claim.PublicName().Status() != publication.Cooling {
 		t.Fatalf("late completion changed the cooling claim: %+v, %v", claim, err)
 	}
 

@@ -150,10 +150,13 @@ func (tx *endpointRegistrationTx) NewID(kind string) string {
 
 func (tx *endpointRegistrationTx) Register(_ context.Context, acceptance *app.Registration) error {
 	operation := acceptance.Receipt.Operation
-	tx.names[acceptance.Name.Name()] = domain.NameClaim{
-		Name:      acceptance.Name,
-		LendingID: operation.LendingID,
+
+	claim, err := domain.RestoreNameClaim(acceptance.Name, operation.LendingID, time.Time{})
+	if err != nil {
+		return err
 	}
+
+	tx.names[acceptance.Name.Name()] = claim
 	endpoint := acceptance.Endpoint.Snapshot()
 	tx.endpoints[endpoint.ID] = app.RemovalEndpoint{
 		Endpoint:  acceptance.Endpoint,
@@ -348,9 +351,10 @@ func (f *endpointRegistrationFixture) claim(
 		t.Fatal(err)
 	}
 
-	f.store.data.names[label] = domain.NameClaim{
-		Name:         name,
-		LendingID:    lendingID,
-		CoolingUntil: coolingUntil,
+	claim, err := domain.RestoreNameClaim(name, lendingID, coolingUntil)
+	if err != nil {
+		t.Fatal(err)
 	}
+
+	f.store.data.names[label] = claim
 }

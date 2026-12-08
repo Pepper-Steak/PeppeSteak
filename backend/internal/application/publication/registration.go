@@ -213,7 +213,11 @@ func registrationError(err error) error {
 	case errors.Is(err, domain.ErrNameQuotaExceeded):
 		return conflict("lending.quota_exceeded", "usage exceeds the public name quota")
 	case errors.Is(err, domain.ErrNameQuotaUnknown):
-		return unavailable("publication.quota_unavailable", "public name quota is unavailable")
+		return apperror.New(
+			apperror.KindServiceUnavailable,
+			"publication.quota_unavailable",
+			"public name quota is unavailable",
+		)
 	default:
 		return err
 	}

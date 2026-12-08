@@ -112,11 +112,12 @@ func checkPublicationReservation(
 	state := endpoint.Snapshot()
 	lease := saved.lendings[identity.BorrowerReference{UserID: "alice"}]
 
+	claim := saved.names["demo"]
 	if len(saved.operations) != 1 || len(saved.receipts) != 1 || len(saved.endpoints) != 1 ||
 		len(
 			saved.names,
-		) != 1 || lease.Quota.Used != 1 || saved.names["demo"].Name.Status() != domain.InUse ||
-		saved.names["demo"].LendingID != lease.ID || state.ActiveOperationID == "" ||
+		) != 1 || lease.Quota.Used != 1 || claim.PublicName().Status() != domain.InUse ||
+		claim.LendingID() != lease.ID || state.ActiveOperationID == "" ||
 		state.DNS != domain.Pending || state.Route != domain.Pending || state.TLS != domain.Pending ||
 		!state.ObservedAt.IsZero() {
 		t.Fatalf(
@@ -246,8 +247,9 @@ func TestPublicationRegistrationHeldName(t *testing.T) {
 	)
 	assertPublicationAcceptance(t, res, lease.ID, "user", "alice")
 
+	claim := fixture.store.data.names["kept"]
 	if fixture.store.data.lendings[alice].Quota.Used != 1 ||
-		fixture.store.data.names["kept"].Name.Status() != domain.InUse {
+		claim.PublicName().Status() != domain.InUse {
 		t.Fatal("reusing a held name must change its state without reserving another slot")
 	}
 }
@@ -280,12 +282,6 @@ func TestPublicationRegistrationNameAndQuotaConflicts(t *testing.T) {
 
 			f.claim(t, "demo", "other", domain.Cooling, time.Time{})
 		}, 409},
-		{"unknown quota", "publication.quota_unavailable", func(_ *testing.T, f *endpointRegistrationFixture) {
-			alice := identity.BorrowerReference{UserID: "alice"}
-			lease := f.store.data.lendings[alice]
-			lease.Quota = nil
-			f.store.data.lendings[alice] = lease
-		}, 501},
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
@@ -296,6 +292,30 @@ func TestPublicationRegistrationNameAndQuotaConflicts(t *testing.T) {
 			requireProblem(t, res, testCase.status, testCase.code)
 		})
 	}
+}
+
+func TestPublicationRegistrationWithQuotaUnavailable(t *testing.T) {
+	t.Parallel()
+
+	fixture := newEndpointRegistrationFixture(t)
+	alice := identity.BorrowerReference{UserID: "alice"}
+	lease := fixture.store.data.lendings[alice]
+	withoutQuota := lease
+	withoutQuota.Quota = nil
+	fixture.store.data.lendings[alice] = withoutQuota
+
+	res := fixture.post("alice", "alice", "endpoint-key", endpointRequest)
+	requireProblem(t, res, http.StatusServiceUnavailable, "publication.quota_unavailable")
+
+	saved := &fixture.store.data
+	if len(saved.names)+len(saved.endpoints)+len(saved.operations)+len(saved.receipts) != 0 {
+		t.Fatal("registration with unavailable quota changed storage")
+	}
+
+	fixture.store.data.lendings[alice] = lease
+
+	res = fixture.post("alice", "alice", "endpoint-key", endpointRequest)
+	assertPublicationAcceptance(t, res, lease.ID, "user", "alice")
 }
 
 func TestPublicationRegistrationConcurrentAndRollback(t *testing.T) {

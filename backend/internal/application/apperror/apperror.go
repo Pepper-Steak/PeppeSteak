@@ -23,6 +23,8 @@ const (
 	KindUnavailable
 	// KindGone indicates an expired or consumed invitation (HTTP 410).
 	KindGone
+	// KindServiceUnavailable は処理に必要な設定や依存先が利用できないことを示す（HTTP 503）。
+	KindServiceUnavailable
 )
 
 // Error はクライアントが対処できるエラーを表す。Code は安定した識別子として Frontend に返す。

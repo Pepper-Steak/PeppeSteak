@@ -64,17 +64,22 @@ func TestRegistrationNameClaim(t *testing.T) {
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
-			claim := publication.NameClaim{
-				LendingID:    testCase.lendingID,
-				CoolingUntil: testCase.coolingUntil,
-			}
+			var claim publication.NameClaim
+
 			if testCase.status != "" {
 				name, err := publication.RestorePublicName("demo", testCase.status)
 				if err != nil {
 					t.Fatal(err)
 				}
 
-				claim.Name = name
+				claim, err = publication.RestoreNameClaim(
+					name,
+					testCase.lendingID,
+					testCase.coolingUntil,
+				)
+				if err != nil {
+					t.Fatal(err)
+				}
 			}
 
 			reserve, err := claim.CheckRegistration("mine", testCase.quota, now)
@@ -88,6 +93,34 @@ func TestRegistrationNameClaim(t *testing.T) {
 				)
 			}
 		})
+	}
+}
+
+func TestRestoreNameClaimRejectsInvalidRecords(t *testing.T) {
+	t.Parallel()
+
+	name, err := publication.RestorePublicName("demo", publication.Held)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, testCase := range []struct {
+		name         publication.PublicName
+		lendingID    string
+		coolingUntil time.Time
+	}{
+		{lendingID: "original"},
+		{name: name},
+		{name: name, lendingID: "original", coolingUntil: time.Unix(1, 0)},
+	} {
+		_, err := publication.RestoreNameClaim(
+			testCase.name,
+			testCase.lendingID,
+			testCase.coolingUntil,
+		)
+		if !errors.Is(err, publication.ErrInvalidNameClaim) {
+			t.Errorf("restore %+v: got %v, want ErrInvalidNameClaim", testCase, err)
+		}
 	}
 }
 
