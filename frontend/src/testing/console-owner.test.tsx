@@ -10,15 +10,15 @@ import { ownerQueryKey } from "../presentation/query/queryKeys.ts";
 import { listenConsole, mockMe, mockSshKeys, organization, personal } from "./consoleFixtures.ts";
 import { mockApiJson, mockApiOrigin } from "./mockApi.ts";
 import { renderConsole } from "./renderApiContainer.tsx";
+
 type ConsoleQueryClient = ReturnType<typeof renderConsole>["queryClient"];
 
 const cachedLendingStatus = (
   queryClient: ConsoleQueryClient,
   borrower: typeof personal | typeof organization,
 ): string | undefined =>
-  queryClient.getQueryData<{ readonly status: string }>(
-    ownerQueryKey("lending", borrower, "home"),
-  )?.status;
+  queryClient.getQueryData<{ readonly status: string }>(ownerQueryKey("lending", borrower, "home"))
+    ?.status;
 
 const limits = {
   cpuCores: 2,
