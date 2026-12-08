@@ -1,5 +1,6 @@
 // biome-ignore-all lint/security/noSecrets: 合成の応答と日本語のテスト名を使う。
 import { fireEvent, screen } from "@testing-library/react";
+type ConsoleQueryClient = ReturnType<typeof renderConsole>["queryClient"];
 import { HttpResponse, http } from "msw/http";
 import { describe, expect, it } from "vitest";
 import { ownerKey, selectOwner } from "../application/identity/ownerSelection.ts";
@@ -10,6 +11,14 @@ import { ownerQueryKey } from "../presentation/query/queryKeys.ts";
 import { listenConsole, mockMe, mockSshKeys, organization, personal } from "./consoleFixtures.ts";
 import { mockApiJson, mockApiOrigin } from "./mockApi.ts";
 import { renderConsole } from "./renderApiContainer.tsx";
+
+const cachedLendingStatus = (
+  queryClient: ConsoleQueryClient,
+  borrower: typeof personal | typeof organization,
+): string | undefined =>
+  queryClient.getQueryData<{ readonly status: string }>(
+    ownerQueryKey("lending", borrower, "home"),
+  )?.status;
 
 const limits = {
   cpuCores: 2,
@@ -79,10 +88,8 @@ describe("持ち主と API の対象", () => {
       fireEvent.change(screen.getByRole("combobox"), { target: { value: ownerKey(organization) } });
       expect(await screen.findByText("状態: 一時停止中")).toBeDefined();
       expect({
-        forOrganization: queryClient.getQueryData<{ readonly status: string }>(
-          ownerQueryKey("lending", organization, "home"),
-        )?.status,
-        forPersonal: queryClient.getQueryData<{ readonly status: string }>(ownerQueryKey("lending", personal, "home"))?.status,
+        forOrganization: cachedLendingStatus(queryClient, organization),
+        forPersonal: cachedLendingStatus(queryClient, personal),
         requested: ids,
       }).toStrictEqual({
         forOrganization: "paused",
