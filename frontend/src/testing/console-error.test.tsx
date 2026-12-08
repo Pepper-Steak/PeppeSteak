@@ -60,12 +60,18 @@ describe("未ログインの入口", () => {
     try {
       renderConsole();
       expect(await screen.findByRole("heading", { name: loginHeading })).toBeDefined();
+      expect(screen.getByText("PeppeSteak を利用するにはログインしてください。")).toBeDefined();
       expect(screen.queryByRole("button", { name: "ログインし直す" })).toBeNull();
     } finally {
       server.close();
     }
   });
 });
+
+const showExpiredLogin = async (): Promise<HTMLElement> => {
+  fireEvent.click(await screen.findByRole("button", { name: "ログインし直す" }));
+  return screen.findByText("ログインが切れました。ログインすると、開いていた画面に戻ります。");
+};
 
 describe("ログイン後の復帰", () => {
   it("同じタブで元の画面へ戻る", async () => {
@@ -81,7 +87,7 @@ describe("ログイン後の復帰", () => {
     );
     try {
       const first = renderConsole(`/console${returnTo}`);
-      fireEvent.click(await screen.findByRole("button", { name: "ログインし直す" }));
+      expect(await showExpiredLogin()).toBeDefined();
       first.unmount();
       server.use(mockMe(), mockSshKeys());
       renderConsole();
