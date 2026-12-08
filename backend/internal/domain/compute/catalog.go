@@ -1,4 +1,4 @@
-// Package compute models VM templates, fixed VM sizes, and connection states.
+// Package compute models VM templates, sizes, lifecycles, power and connection states.
 package compute
 
 import (

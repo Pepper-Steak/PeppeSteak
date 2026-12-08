@@ -7,6 +7,9 @@ import (
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/lending"
 )
 
+// IsActiveStatus reports whether a lending status from an application read model is active.
+func IsActiveStatus(status string) bool { return status == domain.Active.String() }
+
 // ResourcesData は貸出の入力と出力で使う資源量。
 type ResourcesData struct {
 	CPUCores        int

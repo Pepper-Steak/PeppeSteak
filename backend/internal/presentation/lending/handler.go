@@ -3,7 +3,6 @@ package lending
 
 import (
 	"context"
-	"net/url"
 
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
@@ -167,7 +166,7 @@ func (h *Handler) GetOperation(
 		return nil, err
 	}
 
-	return openapi.GetOperation200JSONResponse(toOperation(&view)), nil
+	return openapi.GetOperation200JSONResponse(OperationDTO(&view)), nil
 }
 
 func (h *Handler) caller(ctx context.Context) (identity.Principal, error) {
@@ -176,7 +175,7 @@ func (h *Handler) caller(ctx context.Context) (identity.Principal, error) {
 		return identity.Principal{}, err
 	}
 
-	if h.service == nil {
+	if h == nil || h.service == nil {
 		return identity.Principal{}, openapi.ErrNotImplemented
 	}
 
@@ -198,10 +197,5 @@ func (h *Handler) change(
 		return openapi.AcceptedJSONResponse{}, err
 	}
 
-	location := "/api/v1/operations/" + url.PathEscape(view.ID)
-
-	return openapi.AcceptedJSONResponse{
-		Headers: openapi.AcceptedResponseHeaders{Location: &location},
-		Body:    toOperation(&view),
-	}, nil
+	return AcceptedOperation(&view), nil
 }

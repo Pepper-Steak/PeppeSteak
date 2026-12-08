@@ -42,6 +42,7 @@
 | F-35 | Route 53 | 権威サーバ（`ns-879.awsdns-45.net`）への問い合わせで確認: 既存 DDNS が更新するゾーン頂点の A の TTL は 300 | [開く](facts/dns/route53.md#f-35) |
 | F-36 | 提供ホスト | 貸し手の回答: 提供ホスト3台（9020・3070・8100）のディスクはすべて SSD。9020 の容量は未確認 | [開く](facts/hosts/provided-hosts.md#f-36) |
 | VM の一覧・詳細と接続案内 | プロジェクト | PR #55 の API 契約では、VM の一覧・詳細は `lifecycle`、`desiredState`、`observedState` を別々に返す。接続に必要な情報が準備済みで VM のホスト鍵が未受信の場合… | [開く](facts/project.md) |
+| VM の変更 API の受付 | プロジェクト | PR #55 の契約では、作成・起動・停止・削除は Operation を返し、鍵の照会設定の変更だけが同期で VM を返す。作成時の SSH 公開鍵は借り手から決まり、依頼者が選択する項目はない。削除後の公開サービス… | [開く](facts/project.md) |
 | 認証・利用者管理のユースケース | 認証・利用者管理 API | 2026-11-26、ログアウト、招待受諾、利用者一覧、個人の利用者登録と招待発行、既存利用者への招待発行、外部 ID 解除の Domain・Application・Presentation を実装した。貸し手専用 A… | [開く](facts/identity-api.md) |
 
 ## 決定
@@ -137,6 +138,8 @@
 | 2026-11-20-operation-contract | - Operation の状態は `pending`・`running`・`succeeded`・`failed`・`waiting_for_input`・`canceled` の6つとする。`failed` は再試行… | [ADR](adr/2026-11-20-operation-contract.md) |
 | 2026-11-20-organization-api | - 招待制の組織の申請は、`pending` の組織を作る操作（`POST /organizations`）とする。取り下げと却下は、その組織を消す。 | [ADR](adr/2026-11-20-organization-api.md) |
 | 2026-11-24-frontend-container-presentational | `presentation/<コンテキスト>/` の画面は、コンテナ・プレゼンテーションパターンで2つに分ける。 | [ADR](adr/2026-11-24-frontend-container-presentational.md) |
+| 2026-12-07-delete-interrupted-instance | - 有効な貸出の VM で、作成 Operation が `failed` または `waiting_for_input` の場合、削除を受け付ける。`pending`・`running` の作成と競合する場合は 40… | [ADR](adr/2026-12-07-delete-interrupted-instance.md) |
+| 2026-12-08-delete-interrupted-first-boot | - 有効な貸出の VM が `creating` または `awaiting_first_boot` で、作成 Operation が `failed` または `waiting_for_input` の場合、削除を受… | [ADR](adr/2026-12-08-delete-interrupted-first-boot.md) |
 
 ## 未決事項
 

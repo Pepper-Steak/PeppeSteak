@@ -105,6 +105,8 @@ func newHandlerWithLending(
 			preslending.NewHandler(lendings),
 			// #10 connects the #51 registry; #22 supplies approved fixed size definitions.
 			prescompute.NewHandler(appcompute.NewCatalog(nil, nil)),
+			// Issue #10 supplies the transactional VM store.
+			prescompute.Handler{Service: appcompute.NewService(nil, time.Now)},
 		).WithVMQueries(vmQueries),
 		Authenticator:  sessions,
 		AuditLogger:    auditLogger,

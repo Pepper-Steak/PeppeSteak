@@ -15,9 +15,10 @@ import (
 type Server struct {
 	openapi.Unimplemented
 
+	instances computehandler.Handler
 	identity  *identityhandler.Handler
 	lending   *lendinghandler.Handler
-	compute   *computehandler.Handler
+	compute   *computehandler.CatalogHandler
 	vmQueries computehandler.QueryHandler
 }
 
@@ -25,13 +26,15 @@ type Server struct {
 func NewServer(
 	identity *identityhandler.Handler,
 	lending *lendinghandler.Handler,
-	compute *computehandler.Handler,
+	compute *computehandler.CatalogHandler,
+	instances computehandler.Handler,
 ) Server {
 	return Server{
 		Unimplemented: openapi.Unimplemented{},
 		identity:      identity,
 		lending:       lending,
 		compute:       compute,
+		instances:     instances,
 		vmQueries:     computehandler.QueryHandler{},
 	}
 }
@@ -50,6 +53,46 @@ func (s Server) ListSizes(
 	request openapi.ListSizesRequestObject,
 ) (openapi.ListSizesResponseObject, error) {
 	return s.compute.ListSizes(ctx, request)
+}
+
+// CreateInstance routes the VM request to the compute context.
+func (s Server) CreateInstance(
+	ctx context.Context,
+	r openapi.CreateInstanceRequestObject,
+) (openapi.CreateInstanceResponseObject, error) {
+	return s.instances.CreateInstance(ctx, r)
+}
+
+// StartInstance routes the VM request to the compute context.
+func (s Server) StartInstance(
+	ctx context.Context,
+	r openapi.StartInstanceRequestObject,
+) (openapi.StartInstanceResponseObject, error) {
+	return s.instances.StartInstance(ctx, r)
+}
+
+// StopInstance routes the VM request to the compute context.
+func (s Server) StopInstance(
+	ctx context.Context,
+	r openapi.StopInstanceRequestObject,
+) (openapi.StopInstanceResponseObject, error) {
+	return s.instances.StopInstance(ctx, r)
+}
+
+// DeleteInstance routes the VM request to the compute context.
+func (s Server) DeleteInstance(
+	ctx context.Context,
+	r openapi.DeleteInstanceRequestObject,
+) (openapi.DeleteInstanceResponseObject, error) {
+	return s.instances.DeleteInstance(ctx, r)
+}
+
+// UpdateInstance routes the VM request to the compute context.
+func (s Server) UpdateInstance(
+	ctx context.Context,
+	r openapi.UpdateInstanceRequestObject,
+) (openapi.UpdateInstanceResponseObject, error) {
+	return s.instances.UpdateInstance(ctx, r)
 }
 
 // WithVMQueries connects the read-only VM endpoints.
@@ -139,11 +182,20 @@ func (s Server) AdminTerminateLending(
 	return s.lending.AdminTerminateLending(ctx, request)
 }
 
-// GetOperation forwards to the lending handler for persisted lending operations.
+// GetOperation resolves VM and lending operations at their shared polling URL.
 func (s Server) GetOperation(
 	ctx context.Context,
 	request openapi.GetOperationRequestObject,
 ) (openapi.GetOperationResponseObject, error) {
+	view, found, err := s.instances.Service.FindOperation(ctx, request.OperationId)
+	if err != nil {
+		return nil, err
+	}
+
+	if found {
+		return openapi.GetOperation200JSONResponse(lendinghandler.OperationDTO(&view)), nil
+	}
+
 	return s.lending.GetOperation(ctx, request)
 }
 

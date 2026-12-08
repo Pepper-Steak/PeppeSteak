@@ -206,6 +206,12 @@
       "legacyId": null
     },
     {
+      "heading": "VM の変更 API の受付",
+      "subject": "プロジェクト",
+      "path": "docs/facts/project.md",
+      "legacyId": null
+    },
+    {
       "heading": "認証・利用者管理のユースケース",
       "subject": "認証・利用者管理 API",
       "path": "docs/facts/identity-api.md",
@@ -656,6 +662,16 @@
     {
       "reference": "2026-11-24-frontend-container-presentational",
       "path": "docs/adr/2026-11-24-frontend-container-presentational.md",
+      "legacyId": null
+    },
+    {
+      "reference": "2026-12-07-delete-interrupted-instance",
+      "path": "docs/adr/2026-12-07-delete-interrupted-instance.md",
+      "legacyId": null
+    },
+    {
+      "reference": "2026-12-08-delete-interrupted-first-boot",
+      "path": "docs/adr/2026-12-08-delete-interrupted-first-boot.md",
       "legacyId": null
     }
   ],

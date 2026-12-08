@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"strings"
 	"unicode/utf8"
 
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
@@ -43,6 +44,19 @@ func validateRequestJSON(r *http.Request, contents []byte) error {
 		return validateAcceptInvitationFields(contents)
 	}
 
+	borrowerPath, underBorrowers := strings.CutPrefix(r.URL.Path, "/api/v1/borrowers/")
+	if r.Method == http.MethodPost && underBorrowers {
+		_, resource, _ := strings.Cut(borrowerPath, "/")
+		if resource == "instances" {
+			return validateCreateInstanceFields(contents)
+		}
+	}
+
+	id, instancePath := strings.CutPrefix(r.URL.Path, "/api/v1/instances/")
+	if r.Method == http.MethodPatch && instancePath && id != "" && !strings.Contains(id, "/") {
+		return requireObjectFields(contents, "", []string{"keyLookupEnabled"})
+	}
+
 	return nil
 }
 
@@ -72,6 +86,22 @@ func validateAcceptInvitationFields(contents []byte) error {
 			"invitation.invalid_token",
 			"token must be at least 32 characters",
 		)
+	}
+
+	return nil
+}
+
+// An omitted lookup setting defaults to true. JSON null is not a boolean.
+func validateCreateInstanceFields(contents []byte) error {
+	var fields map[string]json.RawMessage
+
+	err := json.Unmarshal(contents, &fields)
+	if err != nil {
+		return fmt.Errorf("decode instance fields: %w", err)
+	}
+
+	if _, present := fields["keyLookupEnabled"]; present {
+		return requireFields(fields, "", []string{"keyLookupEnabled"})
 	}
 
 	return nil

@@ -12,6 +12,7 @@ import (
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity/identitytest"
+	prescompute "github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/compute"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/httpapi"
 	presentation "github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/identity"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/openapi"
@@ -56,6 +57,7 @@ func managementHTTP() (http.Handler, *identitytest.Store) {
 				presentation.NewHandlerWithManagement(nil, service),
 				nil,
 				nil,
+				prescompute.Handler{},
 			),
 			Authenticator:  managementAuth{store: store},
 			AuditLogger:    nil,
