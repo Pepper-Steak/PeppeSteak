@@ -140,7 +140,7 @@ describe("削除中の詳細画面", () => {
       kind: "problem",
       status: 503,
     };
-    const scenario = createActionScenario(makePoller([]), [], [unavailable]);
+    const scenario = createActionScenario(makePoller([]), [unavailable]);
 
     await scenario.handlers.onConfirmDelete();
 

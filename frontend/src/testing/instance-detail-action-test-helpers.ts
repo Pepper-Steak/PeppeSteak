@@ -193,13 +193,12 @@ const sizeFixture: InstanceSize = {
 
 const createPort = (
   sentKeys: string[],
-  stopResponses: ApiResult<Operation>[] = [],
-  deleteResponses: ApiResult<Operation>[] = [],
+  operationResponses: ApiResult<Operation>[] = [],
 ): ComputePort => ({
   createInstance: (): Promise<ApiResult<Operation>> =>
     Promise.resolve(successResult(runningOperation)),
   deleteInstance: (): Promise<ApiResult<Operation>> =>
-    Promise.resolve(deleteResponses.shift() ?? successResult(runningOperation)),
+    Promise.resolve(operationResponses.shift() ?? successResult(runningOperation)),
   getConnection: (): Promise<ApiResult<InstanceConnection>> =>
     Promise.resolve(successResult(connectionFixture)),
   getInstance: (): Promise<ApiResult<ComputeInstance>> =>
@@ -216,7 +215,7 @@ const createPort = (
   },
   stopInstance: (_instanceId: string, key: string): Promise<ApiResult<Operation>> => {
     sentKeys.push(key);
-    return Promise.resolve(stopResponses.shift() ?? successResult(runningOperation));
+    return Promise.resolve(operationResponses.shift() ?? successResult(runningOperation));
   },
   updateKeyLookup: (): Promise<ApiResult<ComputeInstance>> =>
     Promise.resolve(successResult(instanceFixture)),
@@ -251,12 +250,11 @@ interface ActionScenario {
 
 const createActionScenario = (
   poll: PollingRun,
-  stopResponses: ApiResult<Operation>[] = [],
-  deleteResponses: ApiResult<Operation>[] = [],
+  operationResponses: ApiResult<Operation>[] = [],
 ): ActionScenario => {
   let nextKey = 0;
   const sentKeys: string[] = [];
-  const compute = createComputeUseCases(createPort(sentKeys, stopResponses, deleteResponses), (): string => {
+  const compute = createComputeUseCases(createPort(sentKeys, operationResponses), (): string => {
     nextKey += 1;
     return `request-${String(nextKey)}`;
   });
