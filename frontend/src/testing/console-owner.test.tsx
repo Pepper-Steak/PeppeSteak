@@ -1,6 +1,5 @@
 // biome-ignore-all lint/security/noSecrets: 合成の応答と日本語のテスト名を使う。
 import { fireEvent, screen } from "@testing-library/react";
-type ConsoleQueryClient = ReturnType<typeof renderConsole>["queryClient"];
 import { HttpResponse, http } from "msw/http";
 import { describe, expect, it } from "vitest";
 import { ownerKey, selectOwner } from "../application/identity/ownerSelection.ts";
@@ -11,6 +10,7 @@ import { ownerQueryKey } from "../presentation/query/queryKeys.ts";
 import { listenConsole, mockMe, mockSshKeys, organization, personal } from "./consoleFixtures.ts";
 import { mockApiJson, mockApiOrigin } from "./mockApi.ts";
 import { renderConsole } from "./renderApiContainer.tsx";
+type ConsoleQueryClient = ReturnType<typeof renderConsole>["queryClient"];
 
 const cachedLendingStatus = (
   queryClient: ConsoleQueryClient,
