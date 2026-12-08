@@ -60,22 +60,9 @@ func newHandlerWithLending(
 	lendings *applending.Service,
 	consoleFiles fs.FS,
 ) (http.Handler, *appidentity.AuditService, error) {
-	migrations, err := infraidentity.Migrations()
-	if err != nil {
-		return nil, nil, fmt.Errorf("load identity migrations: %w", err)
-	}
-
-	lendingMigrations, err := infralending.Migrations()
+	err := migrateDatabase(ctx, db)
 	if err != nil {
 		return nil, nil, err
-	}
-
-	err = database.MigrateAll(ctx, db,
-		database.Migration{Scope: infraidentity.MigrationScope, Files: migrations},
-		database.Migration{Scope: infralending.MigrationScope, Files: lendingMigrations},
-	)
-	if err != nil {
-		return nil, nil, fmt.Errorf("migrate identity and lending: %w", err)
 	}
 
 	client := infraidentity.NewClient(db)
@@ -138,6 +125,28 @@ func newHandlerWithLending(
 	}
 
 	return root, auditLogger, nil
+}
+
+func migrateDatabase(ctx context.Context, db *sql.DB) error {
+	migrations, err := infraidentity.Migrations()
+	if err != nil {
+		return fmt.Errorf("load identity migrations: %w", err)
+	}
+
+	lendingMigrations, err := infralending.Migrations()
+	if err != nil {
+		return err
+	}
+
+	err = database.MigrateAll(ctx, db,
+		database.Migration{Scope: infraidentity.MigrationScope, Files: migrations},
+		database.Migration{Scope: infralending.MigrationScope, Files: lendingMigrations},
+	)
+	if err != nil {
+		return fmt.Errorf("migrate identity and lending: %w", err)
+	}
+
+	return nil
 }
 
 // seedDevUsers creates fixed users for local development if they do not exist yet.
