@@ -9,10 +9,12 @@ import (
 
 // ManagementService implements user administration and invitation acceptance.
 type ManagementService struct {
-	store   ManagementStore
-	clock   Clock
-	secrets InvitationSecrets
-	audit   AuditLogger
+	store               ManagementStore
+	clock               Clock
+	secrets             InvitationSecrets
+	audit               AuditLogger
+	githubUsers         GitHubUsers
+	githubInstallations GitHubInstallations
 }
 
 // NewManagementService injects ports; no database or external SDK is required.
@@ -22,7 +24,14 @@ func NewManagementService(
 	secrets InvitationSecrets,
 	audit AuditLogger,
 ) *ManagementService {
-	return &ManagementService{store: store, clock: clock, secrets: secrets, audit: audit}
+	return &ManagementService{
+		store:               store,
+		clock:               clock,
+		secrets:             secrets,
+		audit:               audit,
+		githubUsers:         nil,
+		githubInstallations: nil,
+	}
 }
 
 // ListUsers requires the current stored owner role.

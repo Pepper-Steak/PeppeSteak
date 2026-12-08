@@ -109,7 +109,9 @@ func TestManagementHTTPAuthorization(t *testing.T) {
 
 	const token = "org-invitation-token-with-32-characters"
 
-	err := identitytest.SeedOrganizationInvitation(store, token, true, true, 1)
+	err := identitytest.SeedOrganizationInvitation(store, token, identitytest.OrganizationState{
+		Approved: true, InvitationBased: true, Administrators: 1,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -272,9 +274,11 @@ func TestOrganizationInvitationHTTP(t *testing.T) {
 			err := identitytest.SeedOrganizationInvitation(
 				store,
 				token,
-				test.approved,
-				test.based,
-				test.admins,
+				identitytest.OrganizationState{
+					Approved:        test.approved,
+					InvitationBased: test.based,
+					Administrators:  test.admins,
+				},
 			)
 			if err != nil {
 				t.Fatal(err)
@@ -290,7 +294,7 @@ func TestOrganizationInvitationHTTP(t *testing.T) {
 			)
 			managementStatus(t, response, test.status)
 
-			if store.Members[[2]string{"lab", "invited"}] != (test.status == 204) {
+			if store.IsMember("lab", "invited") != (test.status == 204) {
 				t.Fatal("membership does not match acceptance")
 			}
 

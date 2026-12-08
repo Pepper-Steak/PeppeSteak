@@ -345,8 +345,8 @@ func TestAuthentication(t *testing.T) {
 			t.Errorf("borrowers = %+v, want only %+v", profile.Borrowers, self)
 		}
 
-		// 組織は未実装なので、申請できる立場と組織の管理者は false を省略せずに返す。
-		for _, field := range []string{`"canCreateOrganization":false`, `"organizationAdmin":false`} {
+		// 組織の経路を持たない個人の借り手は組織を申請でき、false の項目も省略せずに返す。
+		for _, field := range []string{`"canCreateOrganization":true`, `"organizationAdmin":false`} {
 			if !strings.Contains(string(res.body), field) {
 				t.Errorf("body %s does not contain %s", res.body, field)
 			}

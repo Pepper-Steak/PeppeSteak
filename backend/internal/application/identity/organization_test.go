@@ -1,0 +1,321 @@
+package identity_test
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
+	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity/identitytest"
+	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/identity"
+)
+
+type fakeGitHub struct {
+	accounts      map[string]app.GitHubAccount
+	installations []app.GitHubOrgRef
+	calls         int
+}
+
+func (f *fakeGitHub) FindByLogin(_ context.Context, login string) (app.GitHubAccount, error) {
+	f.calls++
+
+	for _, account := range f.accounts {
+		if account.Login == login {
+			return account, nil
+		}
+	}
+
+	return app.GitHubAccount{}, app.ErrGitHubUserNotFound
+}
+
+func (f *fakeGitHub) FindByID(_ context.Context, id string) (app.GitHubAccount, error) {
+	f.calls++
+
+	account, ok := f.accounts[id]
+	if !ok {
+		return app.GitHubAccount{}, app.ErrGitHubUserNotFound
+	}
+
+	return account, nil
+}
+
+func (f *fakeGitHub) ListInstallations(context.Context) ([]app.GitHubOrgRef, error) {
+	f.calls++
+
+	return f.installations, nil
+}
+
+type organizationFixture struct {
+	service *app.ManagementService
+	store   *identitytest.Store
+	github  *fakeGitHub
+	owner   app.Principal
+	alice   app.Principal
+	bob     app.Principal
+	orgID   string
+}
+
+func newOrganizationFixture(t *testing.T) organizationFixture {
+	t.Helper()
+
+	store := identitytest.NewStore()
+	store.Users["alice"] = domain.RestoreUser("alice", "Alice", domain.RoleBorrower, nil, 1)
+	store.Users["bob"] = domain.RestoreUser("bob", "Bob", domain.RoleBorrower, nil, 1)
+
+	github := &fakeGitHub{
+		accounts: map[string]app.GitHubAccount{
+			"583231": {ID: "583231", Login: "octocat", Name: "", AvatarURL: "https://a/1"},
+		},
+		installations: []app.GitHubOrgRef{{ID: "42", Name: "pepper"}},
+		calls:         0,
+	}
+	deps := &identitytest.Dependencies{}
+	service := app.NewManagementService(store, deps, deps, nil).WithGitHub(github, github)
+
+	fixture := organizationFixture{
+		service: service,
+		store:   store,
+		github:  github,
+		owner:   app.Principal{UserID: "owner", Role: "owner"},
+		alice:   app.Principal{UserID: "alice", Role: "borrower"},
+		bob:     app.Principal{UserID: "bob", Role: "borrower"},
+		orgID:   "",
+	}
+
+	view, err := service.ApplyOrganization(t.Context(), fixture.alice, app.ApplyOrganizationInput{
+		Name:           "Lab",
+		Purpose:        "research",
+		GoogleAccounts: app.GoogleAccountsInput{Mode: "invited_only", Domain: ""},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	fixture.orgID = view.ID
+
+	_, err = service.AdminApproveOrganization(
+		t.Context(),
+		fixture.owner,
+		view.ID,
+		app.GoogleAccountsInput{Mode: "invited_only", Domain: ""},
+		false,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return fixture
+}
+
+func requireCode(t *testing.T, err error, code string) {
+	t.Helper()
+
+	problem, ok := apperror.As(err)
+	if !ok || problem.Code != code {
+		t.Fatalf("err = %v, want %s", err, code)
+	}
+}
+
+func TestAddGitHubAccountMember(t *testing.T) {
+	t.Parallel()
+
+	fixture := newOrganizationFixture(t)
+	ctx := t.Context()
+
+	_, err := fixture.service.LookupGitHubUser(ctx, fixture.bob, fixture.orgID, "octocat")
+	requireCode(t, err, "organization.not_found")
+
+	if fixture.github.calls != 0 {
+		t.Fatal("GitHub must not be read before authorization")
+	}
+
+	account, err := fixture.service.LookupGitHubUser(ctx, fixture.alice, fixture.orgID, "octocat")
+	if err != nil || account.ID != "583231" {
+		t.Fatalf("lookup = %+v %v", account, err)
+	}
+
+	_, err = fixture.service.LookupGitHubUser(ctx, fixture.alice, fixture.orgID, "missing")
+	requireCode(t, err, "github_user.not_found")
+
+	member, err := fixture.service.AddOrganizationMember(
+		ctx,
+		fixture.alice,
+		fixture.orgID,
+		"583231",
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if member.DisplayName != "octocat" || member.OrganizationAdmin || !member.Active {
+		t.Fatalf("member = %+v", member)
+	}
+
+	user, err := fixture.store.FindUserByExternalIdentity(ctx, app.GitHubIssuer, "583231")
+	if err != nil || string(user.ID()) != member.UserID {
+		t.Fatalf("external identity not linked: %v", err)
+	}
+
+	_, err = fixture.service.AddOrganizationMember(ctx, fixture.alice, fixture.orgID, "583231")
+	requireCode(t, err, "organization.member_exists")
+
+	// GitHub のアカウントで加えた人は招待の経路を持つので、組織の管理者に指名できる。
+	promoted, err := fixture.service.UpdateOrganizationMember(
+		ctx, fixture.alice, fixture.orgID, member.UserID,
+		app.UpdateOrganizationMemberInput{OrganizationAdmin: true},
+	)
+	if err != nil || !promoted.OrganizationAdmin {
+		t.Fatalf("promote = %+v %v", promoted, err)
+	}
+}
+
+func TestOrganizationMemberAuthorization(t *testing.T) {
+	t.Parallel()
+
+	fixture := newOrganizationFixture(t)
+	ctx := t.Context()
+
+	invitation, err := fixture.service.CreateOrganizationInvitation(
+		ctx, fixture.alice, fixture.orgID, "Carol",
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	carol := app.Principal{UserID: invitation.UserID, Role: "borrower"}
+
+	organization := fixture.store.Organizations[domain.OrganizationID(fixture.orgID)]
+
+	err = organization.AdmitInvitedMember(domain.UserID(carol.UserID))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	fixture.store.Organizations[organization.ID()] = organization
+
+	_, err = fixture.service.CreateOrganizationInvitation(ctx, carol, fixture.orgID, "Dave")
+	requireCode(t, err, "organization.admin_required")
+
+	err = fixture.service.RemoveOrganizationMember(ctx, carol, fixture.orgID, "alice")
+	requireCode(t, err, "organization.admin_required")
+
+	err = fixture.service.RemoveOrganizationMember(ctx, carol, fixture.orgID, carol.UserID)
+	if err != nil {
+		t.Fatalf("self leave: %v", err)
+	}
+
+	if fixture.store.IsMember(domain.OrganizationID(fixture.orgID), domain.UserID(carol.UserID)) {
+		t.Fatal("carol must have left")
+	}
+
+	_, err = fixture.service.ListOrganizationMembers(ctx, carol, fixture.orgID)
+	requireCode(t, err, "organization.not_found")
+}
+
+func TestGitHubOrganizationLifecycle(t *testing.T) {
+	t.Parallel()
+
+	fixture := newOrganizationFixture(t)
+	ctx := t.Context()
+
+	_, err := fixture.service.AdminCreateGitHubOrganization(ctx, fixture.alice, "42")
+	requireCode(t, err, "auth.owner_required")
+
+	_, err = fixture.service.AdminCreateGitHubOrganization(ctx, fixture.owner, "7")
+	requireCode(t, err, "github_org.not_installed")
+
+	preview, err := fixture.service.AdminPreviewGitHubConversion(ctx, fixture.owner, fixture.orgID)
+	if err != nil || preview.OrganizationAdmins != 1 || len(preview.RemovedMembers) != 0 {
+		t.Fatalf("preview = %+v %v", preview, err)
+	}
+
+	_, err = fixture.service.CreateOrganizationInvitation(ctx, fixture.alice, fixture.orgID, "Eve")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	converted, err := fixture.service.AdminConvertOrganizationToGitHub(
+		ctx, fixture.owner, fixture.orgID, "42",
+	)
+	if err != nil || converted.Kind != "github_org" || converted.GitHubOrgID != "42" {
+		t.Fatalf("convert = %+v %v", converted, err)
+	}
+
+	unused, err := fixture.store.CountUnusedInvitations(
+		ctx,
+		domain.OrganizationID(fixture.orgID),
+		time.Date(2026, 11, 26, 0, 0, 0, 0, time.UTC),
+	)
+	if err != nil || unused != 0 {
+		t.Fatalf("unused invitations = %d %v", unused, err)
+	}
+
+	_, err = fixture.service.AdminCreateGitHubOrganization(ctx, fixture.owner, "42")
+	requireCode(t, err, "organization.github_org_already_linked")
+
+	installations, err := fixture.service.AdminListGitHubInstallations(ctx, fixture.owner)
+	if err != nil || len(installations) != 1 || installations[0].OrganizationID != fixture.orgID {
+		t.Fatalf("installations = %+v %v", installations, err)
+	}
+
+	// 組織の管理者の役割はなくなり、招待で入った申請者は貸し手だけが外せる（D-80）。
+	err = fixture.service.RemoveOrganizationMember(ctx, fixture.alice, fixture.orgID, "alice")
+	requireCode(t, err, "auth.owner_required")
+
+	err = fixture.service.RemoveOrganizationMember(ctx, fixture.owner, fixture.orgID, "alice")
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestWorkspaceDomainIsUnique(t *testing.T) {
+	t.Parallel()
+
+	fixture := newOrganizationFixture(t)
+	ctx := t.Context()
+	workspace := app.GoogleAccountsInput{Mode: "workspace", Domain: "example.ac.jp"}
+
+	_, err := fixture.service.AdminUpdateOrganization(ctx, fixture.owner, fixture.orgID,
+		app.UpdateOrganizationInput{GoogleAccounts: &workspace, WorkspaceMembersCanCreate: nil})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	second, err := fixture.service.ApplyOrganization(ctx, fixture.bob, app.ApplyOrganizationInput{
+		Name:           "Club",
+		Purpose:        "club",
+		GoogleAccounts: workspace,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = fixture.service.AdminApproveOrganization(
+		ctx,
+		fixture.owner,
+		second.ID,
+		workspace,
+		false,
+	)
+	requireCode(t, err, "organization.workspace_domain_already_linked")
+}
+
+func TestGitHubNotConnected(t *testing.T) {
+	t.Parallel()
+
+	store := identitytest.NewStore()
+	deps := &identitytest.Dependencies{}
+	service := app.NewManagementService(store, deps, deps, nil)
+
+	_, err := service.AdminListGitHubInstallations(
+		t.Context(),
+		app.Principal{UserID: "owner", Role: "owner"},
+	)
+
+	problem, ok := apperror.As(err)
+	if !ok || problem.Kind != apperror.KindUnavailable || !errors.Is(err, problem) {
+		t.Fatalf("err = %v", err)
+	}
+}

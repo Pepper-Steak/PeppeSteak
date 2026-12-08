@@ -12,14 +12,20 @@ import (
 )
 
 // LendingAccess implements the identity contract exposed to lending.
-// Organization membership is not stored by the current identity infrastructure.
+// Users and organizations are reread on every call; no external IdP is contacted.
 type LendingAccess struct {
-	users domain.Repository
+	users         domain.Repository
+	organizations domain.OrganizationReader
+	clock         appidentity.Clock
 }
 
 // NewLendingAccess creates the identity adapter consumed by lending use cases.
-func NewLendingAccess(users domain.Repository) *LendingAccess {
-	return &LendingAccess{users: users}
+func NewLendingAccess(
+	users domain.Repository,
+	organizations domain.OrganizationReader,
+	clock appidentity.Clock,
+) *LendingAccess {
+	return &LendingAccess{users: users, organizations: organizations, clock: clock}
 }
 
 // GetMe returns the current persisted profile and does not trust the session role.
@@ -36,41 +42,86 @@ func (a *LendingAccess) GetMe(
 		return appidentity.MeView{}, fmt.Errorf("find lending caller: %w", err)
 	}
 
-	return appidentity.NewMeView(&user), nil
+	organizations, err := a.organizations.ListOrganizations(ctx)
+	if err != nil {
+		return appidentity.MeView{}, fmt.Errorf("list organizations: %w", err)
+	}
+
+	return appidentity.NewMeView(&user, organizations, a.clock.Now()), nil
 }
 
-// VerifyBorrower accepts a registered individual. Organization approval requires the
-// organization and membership infrastructure that is tracked separately in Issue #10.
+// VerifyBorrower accepts a registered individual or an approved organization (D-79).
 func (a *LendingAccess) VerifyBorrower(
 	ctx context.Context,
 	borrower appidentity.BorrowerReference,
 ) error {
-	if borrower.UserID == "" || borrower.OrganizationID != "" {
+	switch {
+	case borrower.UserID != "" && borrower.OrganizationID == "":
+		_, err := a.users.FindByID(ctx, domain.UserID(borrower.UserID))
+		if errors.Is(err, domain.ErrUserNotFound) {
+			return apperror.NotFound("borrower.not_found")
+		}
+
+		if err != nil {
+			return fmt.Errorf("find lending borrower: %w", err)
+		}
+
+		return nil
+	case borrower.UserID == "" && borrower.OrganizationID != "":
+		organization, err := a.findOrganization(ctx, borrower.OrganizationID)
+		if err != nil {
+			return err
+		}
+
+		if !organization.Approved() {
+			return apperror.NotFound("borrower.not_found")
+		}
+
+		return nil
+	default:
 		return apperror.NotFound("borrower.not_found")
 	}
-
-	_, err := a.users.FindByID(ctx, domain.UserID(borrower.UserID))
-	if errors.Is(err, domain.ErrUserNotFound) {
-		return apperror.NotFound("borrower.not_found")
-	}
-
-	if err != nil {
-		return fmt.Errorf("find lending borrower: %w", err)
-	}
-
-	return nil
 }
 
-// ActingBorrower accepts only the caller as an individual borrower until identity
-// membership storage is available.
-func (*LendingAccess) ActingBorrower(
-	_ context.Context,
+// ActingBorrower accepts the caller as an individual, or an approved organization in which
+// the caller's membership is active at now (D-78, D-80).
+func (a *LendingAccess) ActingBorrower(
+	ctx context.Context,
 	userID, borrowerID string,
-	_ time.Time,
+	now time.Time,
 ) (appidentity.BorrowerReference, error) {
-	if userID == "" || borrowerID != userID {
+	if userID == "" || borrowerID == "" {
 		return appidentity.BorrowerReference{}, apperror.NotFound("borrower.not_found")
 	}
 
-	return appidentity.BorrowerReference{UserID: userID, OrganizationID: ""}, nil
+	if borrowerID == userID {
+		return appidentity.BorrowerReference{UserID: userID, OrganizationID: ""}, nil
+	}
+
+	organization, err := a.findOrganization(ctx, borrowerID)
+	if err != nil {
+		return appidentity.BorrowerReference{}, err
+	}
+
+	if !organization.Approved() || !organization.IsActiveMember(domain.UserID(userID), now) {
+		return appidentity.BorrowerReference{}, apperror.NotFound("borrower.not_found")
+	}
+
+	return appidentity.BorrowerReference{UserID: "", OrganizationID: borrowerID}, nil
+}
+
+func (a *LendingAccess) findOrganization(
+	ctx context.Context,
+	id string,
+) (domain.Organization, error) {
+	organization, err := a.organizations.FindOrganization(ctx, domain.OrganizationID(id))
+	if errors.Is(err, domain.ErrOrganizationNotFound) {
+		return domain.Organization{}, apperror.NotFound("borrower.not_found")
+	}
+
+	if err != nil {
+		return domain.Organization{}, fmt.Errorf("find lending organization: %w", err)
+	}
+
+	return organization, nil
 }

@@ -13,3 +13,11 @@ type Repository interface {
 	// ErrFingerprintTaken を返す。
 	Save(ctx context.Context, user User) error
 }
+
+// OrganizationReader は組織を読む。所属の判定に使い、書き込みは管理のトランザクションで行う。
+type OrganizationReader interface {
+	// ListOrganizations はすべての組織を ID の順に返す。
+	ListOrganizations(ctx context.Context) ([]Organization, error)
+	// FindOrganization は組織がなければ ErrOrganizationNotFound を返す。
+	FindOrganization(ctx context.Context, id OrganizationID) (Organization, error)
+}

@@ -21,7 +21,6 @@ var (
 	ErrExternalIdentityConflict = errors.New("identity: external identity already linked")
 	ErrExternalIdentityNotFound = errors.New("identity: external identity not found")
 	ErrInvalidExternalIdentity  = errors.New("identity: invalid external identity")
-	ErrOrganizationUnavailable  = errors.New("identity: organization cannot accept invitations")
 )
 
 // Invitation fixes a recipient and optionally an organization; only the token hash is stored.
@@ -110,32 +109,4 @@ func (i Invitation) Consume(now time.Time) (Invitation, error) {
 	i.consumed = true
 
 	return i, nil
-}
-
-// OrganizationAdmission is the current organization's invitation policy, read within the acceptance transaction.
-type OrganizationAdmission struct {
-	approved        bool
-	invitationBased bool
-	administrators  int
-}
-
-// NewOrganizationAdmission captures the persisted organization policy without exposing mutable state.
-func NewOrganizationAdmission(
-	approved, invitationBased bool,
-	administrators int,
-) OrganizationAdmission {
-	return OrganizationAdmission{
-		approved:        approved,
-		invitationBased: invitationBased,
-		administrators:  administrators,
-	}
-}
-
-// CheckInvitation rejects unapproved organizations, GitHub-linked organizations and missing administrators.
-func (p OrganizationAdmission) CheckInvitation() error {
-	if !p.approved || !p.invitationBased || p.administrators <= 0 {
-		return ErrOrganizationUnavailable
-	}
-
-	return nil
 }

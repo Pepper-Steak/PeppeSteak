@@ -325,7 +325,9 @@ func TestOrganizationAcceptanceAtomicity(t *testing.T) {
 
 	store := identitytest.NewStore()
 
-	err := identitytest.SeedOrganizationInvitation(store, token, true, true, 1)
+	err := identitytest.SeedOrganizationInvitation(store, token, identitytest.OrganizationState{
+		Approved: true, InvitationBased: true, Administrators: 1,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -344,7 +346,7 @@ func TestOrganizationAcceptanceAtomicity(t *testing.T) {
 	store.Failure = errManagementCommit
 
 	err = service.AcceptInvitation(ctx, token)
-	if !errors.Is(err, errManagementCommit) || len(store.Members) != 0 ||
+	if !errors.Is(err, errManagementCommit) || store.IsMember("lab", "invited") ||
 		len(store.Users["invited"].ExternalIdentities()) != 0 ||
 		store.Invitations[deps.Digest(token)].Consumed() {
 		t.Fatal("partial organization acceptance persisted")
@@ -375,8 +377,13 @@ func TestOrganizationAcceptanceAtomicity(t *testing.T) {
 
 	group.Wait()
 
-	if successes.Load() != 1 || gone.Load() != 7 || !store.Members[[2]string{"lab", "invited"}] {
-		t.Fatalf("success=%d gone=%d members=%v", successes.Load(), gone.Load(), store.Members)
+	if successes.Load() != 1 || gone.Load() != 7 || !store.IsMember("lab", "invited") {
+		t.Fatalf(
+			"success=%d gone=%d member=%v",
+			successes.Load(),
+			gone.Load(),
+			store.IsMember("lab", "invited"),
+		)
 	}
 
 	link := store.Users["invited"].ExternalIdentities()[0]

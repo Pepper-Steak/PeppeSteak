@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"time"
 
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/identity"
@@ -18,7 +19,7 @@ import (
 )
 
 var errManagementUnavailable = errors.New(
-	"identity: organization and session storage is not connected",
+	"identity: session storage is not connected",
 )
 
 // ManagementStore persists identity changes in a single SQLite transaction.
@@ -238,19 +239,71 @@ func (m *managementTransaction) SaveInvitation(ctx context.Context, value domain
 	return nil
 }
 
-func (*managementTransaction) OrganizationAdmission(
-	context.Context,
-	domain.OrganizationID,
-) (domain.OrganizationAdmission, error) {
-	return domain.OrganizationAdmission{}, errManagementUnavailable
+func (m *managementTransaction) FindUserByExternalIdentity(
+	ctx context.Context,
+	issuer, subject string,
+) (domain.User, error) {
+	row, err := m.tx.ExternalIdentity.Query().
+		Where(externalidentity.IssuerEQ(issuer), externalidentity.SubjectEQ(subject)).
+		Only(ctx)
+	if ent.IsNotFound(err) {
+		return domain.User{}, domain.ErrUserNotFound
+	}
+
+	if err != nil {
+		return domain.User{}, fmt.Errorf("find external identity: %w", err)
+	}
+
+	return m.FindUser(ctx, domain.UserID(row.UserID))
 }
 
-func (*managementTransaction) AddInvitedMember(
-	context.Context,
-	domain.OrganizationID,
-	domain.UserID,
+func (m *managementTransaction) FindOrganization(
+	ctx context.Context,
+	id domain.OrganizationID,
+) (domain.Organization, error) {
+	return txTables(m.tx).find(ctx, id)
+}
+
+func (m *managementTransaction) ListOrganizations(
+	ctx context.Context,
+) ([]domain.Organization, error) {
+	return txTables(m.tx).list(ctx)
+}
+
+func (m *managementTransaction) AddOrganization(
+	ctx context.Context,
+	value *domain.Organization,
 ) error {
-	return errManagementUnavailable
+	return insertOrganization(ctx, m.tx, value)
+}
+
+func (m *managementTransaction) SaveOrganization(
+	ctx context.Context,
+	value *domain.Organization,
+) error {
+	return saveOrganization(ctx, m.tx, value)
+}
+
+func (m *managementTransaction) DeleteOrganization(
+	ctx context.Context,
+	id domain.OrganizationID,
+) error {
+	return deleteOrganization(ctx, m.tx, id)
+}
+
+func (m *managementTransaction) CountUnusedInvitations(
+	ctx context.Context,
+	id domain.OrganizationID,
+	now time.Time,
+) (int, error) {
+	return countUnusedInvitations(ctx, m.tx, id, now)
+}
+
+func (m *managementTransaction) DeleteUnusedInvitations(
+	ctx context.Context,
+	id domain.OrganizationID,
+) error {
+	return deleteUnusedInvitations(ctx, m.tx, id)
 }
 
 func (*managementTransaction) RevokeSession(context.Context, string) error {

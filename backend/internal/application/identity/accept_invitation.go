@@ -87,15 +87,15 @@ func joinInvitedOrganization(
 		return nil
 	}
 
-	policy, err := tx.OrganizationAdmission(ctx, invitation.OrganizationID())
+	organization, err := tx.FindOrganization(ctx, invitation.OrganizationID())
 	if err != nil {
 		return err
 	}
 
-	err = policy.CheckInvitation()
+	err = organization.AdmitInvitedMember(invitation.UserID())
 	if err != nil {
 		return err
 	}
 
-	return tx.AddInvitedMember(ctx, invitation.OrganizationID(), invitation.UserID())
+	return tx.SaveOrganization(ctx, &organization)
 }

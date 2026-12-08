@@ -90,6 +90,87 @@ var (
 			},
 		},
 	}
+	// IdentityOrganizationsColumns holds the columns for the "identity_organizations" table.
+	IdentityOrganizationsColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeString},
+		{Name: "kind", Type: field.TypeString},
+		{Name: "name", Type: field.TypeString},
+		{Name: "purpose", Type: field.TypeString, Default: ""},
+		{Name: "status", Type: field.TypeString},
+		{Name: "applicant_id", Type: field.TypeString, Default: ""},
+		{Name: "google_mode", Type: field.TypeString, Default: ""},
+		{Name: "google_domain", Type: field.TypeString, Default: ""},
+		{Name: "workspace_can_create", Type: field.TypeBool, Default: false},
+		{Name: "github_org_id", Type: field.TypeString, Default: ""},
+		{Name: "github_org_name", Type: field.TypeString, Default: ""},
+		{Name: "created_at", Type: field.TypeTime},
+		{Name: "version", Type: field.TypeInt, Default: 1},
+	}
+	// IdentityOrganizationsTable holds the schema information for the "identity_organizations" table.
+	IdentityOrganizationsTable = &schema.Table{
+		Name:       "identity_organizations",
+		Columns:    IdentityOrganizationsColumns,
+		PrimaryKey: []*schema.Column{IdentityOrganizationsColumns[0]},
+		Indexes: []*schema.Index{
+			{
+				Name:    "organization_applicant_id",
+				Unique:  false,
+				Columns: []*schema.Column{IdentityOrganizationsColumns[5]},
+			},
+			{
+				Name:    "organization_github_org_id",
+				Unique:  false,
+				Columns: []*schema.Column{IdentityOrganizationsColumns[9]},
+			},
+		},
+	}
+	// IdentityOrganizationExclusionsColumns holds the columns for the "identity_organization_exclusions" table.
+	IdentityOrganizationExclusionsColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeString},
+		{Name: "organization_id", Type: field.TypeString},
+		{Name: "user_id", Type: field.TypeString},
+	}
+	// IdentityOrganizationExclusionsTable holds the schema information for the "identity_organization_exclusions" table.
+	IdentityOrganizationExclusionsTable = &schema.Table{
+		Name:       "identity_organization_exclusions",
+		Columns:    IdentityOrganizationExclusionsColumns,
+		PrimaryKey: []*schema.Column{IdentityOrganizationExclusionsColumns[0]},
+		Indexes: []*schema.Index{
+			{
+				Name:    "organizationexclusion_organization_id_user_id",
+				Unique:  true,
+				Columns: []*schema.Column{IdentityOrganizationExclusionsColumns[1], IdentityOrganizationExclusionsColumns[2]},
+			},
+		},
+	}
+	// IdentityOrganizationMembershipsColumns holds the columns for the "identity_organization_memberships" table.
+	IdentityOrganizationMembershipsColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeString},
+		{Name: "organization_id", Type: field.TypeString},
+		{Name: "user_id", Type: field.TypeString},
+		{Name: "route", Type: field.TypeString},
+		{Name: "admin", Type: field.TypeBool, Default: false},
+		{Name: "verified_at", Type: field.TypeTime, Nullable: true},
+		{Name: "position", Type: field.TypeInt},
+	}
+	// IdentityOrganizationMembershipsTable holds the schema information for the "identity_organization_memberships" table.
+	IdentityOrganizationMembershipsTable = &schema.Table{
+		Name:       "identity_organization_memberships",
+		Columns:    IdentityOrganizationMembershipsColumns,
+		PrimaryKey: []*schema.Column{IdentityOrganizationMembershipsColumns[0]},
+		Indexes: []*schema.Index{
+			{
+				Name:    "organizationmembership_organization_id_user_id_route",
+				Unique:  true,
+				Columns: []*schema.Column{IdentityOrganizationMembershipsColumns[1], IdentityOrganizationMembershipsColumns[2], IdentityOrganizationMembershipsColumns[3]},
+			},
+			{
+				Name:    "organizationmembership_user_id",
+				Unique:  false,
+				Columns: []*schema.Column{IdentityOrganizationMembershipsColumns[2]},
+			},
+		},
+	}
 	// IdentitySSHKeysColumns holds the columns for the "identity_ssh_keys" table.
 	IdentitySSHKeysColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeString},
@@ -144,6 +225,9 @@ var (
 		IdentityAuditRecordsTable,
 		IdentityExternalIdentitiesTable,
 		IdentityInvitationsTable,
+		IdentityOrganizationsTable,
+		IdentityOrganizationExclusionsTable,
+		IdentityOrganizationMembershipsTable,
 		IdentitySSHKeysTable,
 		IdentityUsersTable,
 	}
@@ -159,6 +243,15 @@ func init() {
 	}
 	IdentityInvitationsTable.Annotation = &entsql.Annotation{
 		Table: "identity_invitations",
+	}
+	IdentityOrganizationsTable.Annotation = &entsql.Annotation{
+		Table: "identity_organizations",
+	}
+	IdentityOrganizationExclusionsTable.Annotation = &entsql.Annotation{
+		Table: "identity_organization_exclusions",
+	}
+	IdentityOrganizationMembershipsTable.Annotation = &entsql.Annotation{
+		Table: "identity_organization_memberships",
 	}
 	IdentitySSHKeysTable.ForeignKeys[0].RefTable = IdentityUsersTable
 	IdentitySSHKeysTable.Annotation = &entsql.Annotation{

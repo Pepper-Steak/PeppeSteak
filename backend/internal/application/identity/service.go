@@ -22,6 +22,8 @@ type Service struct {
 	clock  Clock
 	ids    IDGenerator
 	audit  AuditLogger
+	// organizations は GET /me の所属の判定に使う。nil なら組織を返さない。
+	organizations domain.OrganizationReader
 }
 
 // NewService はユースケースに必要な port を渡して Service を作る。
@@ -32,7 +34,14 @@ func NewService(
 	ids IDGenerator,
 	audit AuditLogger,
 ) *Service {
-	return &Service{users: users, parser: parser, clock: clock, ids: ids, audit: audit}
+	return &Service{
+		users:         users,
+		parser:        parser,
+		clock:         clock,
+		ids:           ids,
+		audit:         audit,
+		organizations: nil,
+	}
 }
 
 // SSHKeyView は Frontend に表示する登録済みの公開鍵を表す。
