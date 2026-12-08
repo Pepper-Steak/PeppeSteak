@@ -1,7 +1,7 @@
 import type { ReactElement } from "react";
 import { ApiReadFeedback } from "../../app/ApiReadFeedback.tsx";
 import { ConsolePagePresentational } from "../../app/ConsolePagePresentational.tsx";
-import { Button } from "../../ui/Button/Button.tsx";
+import { Button, ButtonLink } from "../../ui/Button/Button.tsx";
 import { Card, CardRow } from "../../ui/Card/Card.tsx";
 import { DateTime } from "../../ui/DateTime/DateTime.tsx";
 import { ListState } from "../../ui/ListState/ListState.tsx";
@@ -11,7 +11,13 @@ import { StatusPill } from "../../ui/StatusPill/StatusPill.tsx";
 import type { StepState } from "../../ui/Stepper/Stepper.tsx";
 import { Stepper } from "../../ui/Stepper/Stepper.tsx";
 import { Text } from "../../ui/Text/Text.tsx";
-import { operationStatusLabel, operationStatusTone, operationTitle } from "../operationLabels.ts";
+import {
+  operationStatusLabel,
+  operationStatusTone,
+  operationStepLabel,
+  operationTargetLabel,
+  operationTitle,
+} from "../operationLabels.ts";
 import type { CopyFeedback, OperationListItem } from "./operationListTypes.ts";
 
 const copy = {
@@ -42,8 +48,6 @@ interface RowProps {
   readonly onRetry: (operationId: string) => void;
   readonly onCopy: (operationId: string) => void;
 }
-
-const stepLabel = (name: string): string => name.replaceAll("_", " ");
 
 const stepState = (operation: OperationListItem, index: number): StepState => {
   const step = operation.steps[index];
@@ -76,7 +80,23 @@ const failureSummary = (operation: OperationListItem): string | undefined => {
   if (operation.failure === undefined) {
     return undefined;
   }
-  return `${stepLabel(operation.failure.step)} ${copy.failureSuffix}${operation.failure.code}`;
+  return `${operationStepLabel(operation.failure.step)} ${copy.failureSuffix}`;
+};
+
+const OperationTarget = ({
+  operation,
+}: {
+  readonly operation: OperationListItem;
+}): ReactElement => {
+  if (operation.target.type === "instance" && operation.kind !== "delete_instance") {
+    const detailUrl = `/borrower/vms/${encodeURIComponent(operation.target.id)}`;
+    return (
+      <ButtonLink to={detailUrl} variant="text">
+        {`VM（${operation.target.id}）`}
+      </ButtonLink>
+    );
+  }
+  return <Text>{`${operationTargetLabel(operation.target.type)}（${operation.target.id}）`}</Text>;
 };
 
 const OperationRetryButton = ({
@@ -111,7 +131,7 @@ const OperationStepList = ({
     <Stepper
       label={`${operationTitle(operation.kind)}の段階`}
       steps={operation.steps.map((step: OperationListItem["steps"][number], index: number) => ({
-        label: stepLabel(step.name),
+        label: operationStepLabel(step.name),
         state: stepState(operation, index),
       }))}
     />
@@ -205,7 +225,10 @@ const OperationRow = ({
         />
       </Row>
       <Text>{requestedByLabel(operation, viewerId)}</Text>
-      <Text>{`${copy.target} ${operation.target.type} ${operation.target.id}`}</Text>
+      <Text>
+        {`${copy.target} `}
+        <OperationTarget operation={operation} />
+      </Text>
       <OperationTime now={now} operation={operation} />
       <OperationRowNotices operation={operation} retryError={retryError} />
       <OperationRowActions

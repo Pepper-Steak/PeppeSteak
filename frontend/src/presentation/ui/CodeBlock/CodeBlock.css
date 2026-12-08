@@ -1,0 +1,14 @@
+@layer ui {
+  .ps-code-block {
+    max-inline-size: 100%;
+    overflow-x: auto;
+    margin: 0;
+    padding: var(--space-12);
+    border-radius: var(--radius-card);
+    background: var(--surface-page);
+    color: var(--ink);
+    font-family: var(--font-mono);
+    font-size: var(--font-size-code);
+    white-space: pre;
+  }
+}

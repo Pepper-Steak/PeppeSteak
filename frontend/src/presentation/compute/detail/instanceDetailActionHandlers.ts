@@ -7,6 +7,7 @@ import type { PollingResult } from "../../../application/operation/pollOperation
 import { isDefinitiveApiRejection, unwrapApiResult } from "../../api/apiErrors.ts";
 import { ownerQueryKey } from "../../query/queryKeys.ts";
 import type { useOperationPolling } from "../../query/useOperationPolling.ts";
+import { updateInstanceKeyLookup } from "./instanceDetailKeyLookup.ts";
 import type { ReadyInstanceDetailProps } from "./instanceDetailTypes.ts";
 
 const pollIntervalMs = 3000;
@@ -25,8 +26,10 @@ interface ActionState {
   readonly setActionError: SetActionError;
   readonly stopped: boolean;
   readonly setStopped: (stopped: boolean) => void;
-  readonly submissionCommands: ReadonlyMap<ActionKind, SubmitOperation>;
-  readonly setSubmissionCommands: (value: ReadonlyMap<ActionKind, SubmitOperation>) => void;
+  readonly submissionCommandsRef: { current: Map<ActionKind, SubmitOperation> };
+  readonly keyLookupBusy: boolean;
+  readonly canBeginKeyLookupUpdate: () => boolean;
+  readonly finishKeyLookupUpdate: () => void;
 }
 
 interface ActionDependencies {
@@ -37,6 +40,8 @@ interface ActionDependencies {
   readonly poll: ReturnType<typeof useOperationPolling>;
   readonly client: QueryClient;
   readonly navigate: NavigateFunction;
+  readonly onDeleteStarted: () => void;
+  readonly onDeleteFailed: () => void;
   readonly state: ActionState;
 }
 
@@ -58,8 +63,9 @@ interface RunOperationOptions {
   readonly poll: ReturnType<typeof useOperationPolling>;
   readonly affectedKeys: readonly QueryKey[];
   readonly navigate: NavigateFunction;
-  readonly onFinished: () => void;
+  readonly onFinished: (result: PollingResult) => void;
   readonly onRejected: () => void;
+  readonly onStarted?: (() => Promise<void>) | undefined;
 }
 
 type RunOperation = (createCommand: () => SubmitOperation, kind: ActionKind) => Promise<void>;
@@ -70,6 +76,7 @@ type InstanceDetailActions = Pick<
   | "confirmingDelete"
   | "actionError"
   | "stopped"
+  | "keyLookupBusy"
   | "onStart"
   | "onStop"
   | "onDelete"
@@ -79,12 +86,21 @@ type InstanceDetailActions = Pick<
   | "onUndoStop"
 >;
 
-const affectedQueryKeys = (owner: BorrowerOwner, instanceKey: QueryKey): readonly QueryKey[] => [
-  instanceKey,
-  ownerQueryKey("compute", owner, "instances"),
-  ownerQueryKey("lending", owner, "operations"),
-  ownerQueryKey("lending", owner, "home"),
-];
+const affectedQueryKeys = (
+  owner: BorrowerOwner,
+  instanceKey: QueryKey,
+  kind: ActionKind,
+): readonly QueryKey[] => {
+  const ownerKeys: readonly QueryKey[] = [
+    ownerQueryKey("compute", owner, "instances"),
+    ownerQueryKey("lending", owner, "operations"),
+    ownerQueryKey("lending", owner, "home"),
+  ];
+  if (kind === "delete") {
+    return ownerKeys;
+  }
+  return [instanceKey, ...ownerKeys];
+};
 
 const errorMessage = (error: unknown, fallback: string): string => {
   if (error instanceof Error) {
@@ -145,10 +161,27 @@ const submitAndPoll = async (options: RunOperationOptions): Promise<PollingResul
   );
 };
 
+const pauseInstanceRefresh = async (
+  dependencies: ActionDependencies,
+  kind: ActionKind,
+): Promise<void> => {
+  if (kind !== "delete") {
+    return;
+  }
+  dependencies.onDeleteStarted();
+  try {
+    await dependencies.client.cancelQueries({ exact: true, queryKey: dependencies.instanceKey });
+  } catch (error) {
+    dependencies.onDeleteFailed();
+    throw error;
+  }
+};
+
 const executeOperation = async (options: RunOperationOptions): Promise<void> => {
+  await options.onStarted?.();
   const result = await submitAndPoll(options);
   if (result.kind === "finished") {
-    options.onFinished();
+    options.onFinished(result);
   }
   await handlePollingResult({ ...options, result });
 };
@@ -173,37 +206,42 @@ const cachedCommand = (
   createCommand: () => SubmitOperation,
   state: ActionState,
 ): SubmitOperation => {
-  const existing = state.submissionCommands.get(kind);
+  const commands = state.submissionCommandsRef.current;
+  const existing = commands.get(kind);
   if (existing !== undefined) {
     return existing;
   }
   const command = createCommand();
-  const next = new Map(state.submissionCommands);
-  next.clear();
-  next.set(kind, command);
-  state.setSubmissionCommands(next);
+  commands.clear();
+  commands.set(kind, command);
   return command;
 };
 
 const clearCachedCommand = (kind: ActionKind, state: ActionState): void => {
-  const next = new Map(state.submissionCommands);
-  next.delete(kind);
-  state.setSubmissionCommands(next);
+  state.submissionCommandsRef.current.delete(kind);
 };
 
-const createRunOperation = (dependencies: ActionDependencies): RunOperation => {
-  let keys: readonly QueryKey[] = [dependencies.instanceKey];
-  if (dependencies.owner !== undefined) {
-    keys = affectedQueryKeys(dependencies.owner, dependencies.instanceKey);
-  }
-  return (createCommand: () => SubmitOperation, kind: ActionKind): Promise<void> => {
+const createRunOperation =
+  (dependencies: ActionDependencies): RunOperation =>
+  (createCommand: () => SubmitOperation, kind: ActionKind): Promise<void> => {
     if (dependencies.owner === undefined) {
       dependencies.state.setActionError("表示できる持ち主がありません。");
       return Promise.resolve();
     }
+    const keys = affectedQueryKeys(dependencies.owner, dependencies.instanceKey, kind);
     const command = cachedCommand(kind, createCommand, dependencies.state);
-    const onFinished = (): void => clearCachedCommand(kind, dependencies.state);
-    const onRejected = (): void => clearCachedCommand(kind, dependencies.state);
+    const onFinished = (result: PollingResult): void => {
+      clearCachedCommand(kind, dependencies.state);
+      if (kind === "delete" && result.operation.status !== "succeeded") {
+        dependencies.onDeleteFailed();
+      }
+    };
+    const onRejected = (): void => {
+      clearCachedCommand(kind, dependencies.state);
+      if (kind === "delete") {
+        dependencies.onDeleteFailed();
+      }
+    };
     return runOperation({
       affectedKeys: keys,
       busyRef: dependencies.state.busyRef,
@@ -212,13 +250,13 @@ const createRunOperation = (dependencies: ActionDependencies): RunOperation => {
       navigate: dependencies.navigate,
       onFinished,
       onRejected,
+      onStarted: async (): Promise<void> => pauseInstanceRefresh(dependencies, kind),
       poll: dependencies.poll,
       setActionError: dependencies.state.setActionError,
       setBusy: dependencies.state.setBusy,
       setStopped: dependencies.state.setStopped,
     });
   };
-};
 
 const createActionHandlers = (dependencies: ActionDependencies): InstanceDetailActions => {
   const run = createRunOperation(dependencies);
@@ -232,29 +270,27 @@ const createActionHandlers = (dependencies: ActionDependencies): InstanceDetailA
     run(() => dependencies.compute.deleteInstance(dependencies.instanceId), "delete");
   const cancelDelete = (): void => dependencies.state.setConfirmingDelete(false);
   const beginDelete = (): void => dependencies.state.setConfirmingDelete(true);
-  const toggleKeyLookup = async (isKeyLookupEnabled: boolean): Promise<void> => {
-    dependencies.state.setActionError(undefined);
-    try {
-      unwrapApiResult(
-        await dependencies.compute.updateKeyLookup(dependencies.instanceId, isKeyLookupEnabled),
-      );
-      await dependencies.client.invalidateQueries({ queryKey: dependencies.instanceKey });
-    } catch (error) {
-      dependencies.state.setActionError(
-        errorMessage(error, "鍵の照会設定を変更できませんでした。"),
-      );
-    }
-  };
   return {
     actionError: dependencies.state.actionError,
     busy: dependencies.state.busy,
     confirmingDelete: dependencies.state.confirmingDelete,
+    keyLookupBusy: dependencies.state.keyLookupBusy,
     onCancelDelete: cancelDelete,
     onConfirmDelete: remove,
     onDelete: beginDelete,
     onStart: start,
     onStop: stop,
-    onToggleKeyLookup: toggleKeyLookup,
+    onToggleKeyLookup: (isEnabled: boolean): Promise<void> =>
+      updateInstanceKeyLookup(
+        {
+          client: dependencies.client,
+          compute: dependencies.compute,
+          instanceId: dependencies.instanceId,
+          instanceKey: dependencies.instanceKey,
+          state: dependencies.state,
+        },
+        isEnabled,
+      ),
     onUndoStop: start,
     stopped: dependencies.state.stopped,
   };

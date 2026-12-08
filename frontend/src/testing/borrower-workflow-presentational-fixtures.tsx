@@ -116,6 +116,7 @@ export const detailProps = (
 ): ReadyInstanceDetailProps => ({
   actionError: undefined,
   busy: false,
+  keyLookupBusy: false,
   confirmingDelete: false,
   connection: detailConnection("ready"),
   connectionError: false,
@@ -140,6 +141,7 @@ export const detailProps = (
 export const createProps = (
   lending: ConsoleLending = activeLending,
 ): Extract<ComponentProps<typeof InstanceCreatePresentational>, { readonly state: "ready" }> => ({
+  availability: { allowed: true, issue: undefined },
   busy: false,
   copyFeedback: undefined,
   error: undefined,

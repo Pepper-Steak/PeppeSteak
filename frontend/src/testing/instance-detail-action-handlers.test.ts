@@ -2,16 +2,20 @@
 import { describe, expect, it } from "vitest";
 import type { ApiResult } from "../application/api/ApiResult.ts";
 import type { Operation } from "../application/operation/operation.ts";
+import type { PollingResult } from "../application/operation/pollOperation.ts";
 import {
   createActionScenario,
   createDeferredActionScenario,
   makePoller,
+  type PollingArguments,
+  type PollingRun,
   readyResult,
   runningOperation,
 } from "./instance-detail-action-test-helpers.ts";
 
 const conflictStatus = 409;
 const expectedRetryKeyCount = 3;
+const expectedAffectedQueryKeyCount = 3;
 
 const hasSingleRequest = (
   scenario: ReturnType<typeof createDeferredActionScenario>,
@@ -21,7 +25,7 @@ const hasSingleRequest = (
   scenario.sentKeys.length === 1 &&
   scenario.sentKeys[0] === "request-1";
 
-describe("操作の冪等性", () => {
+describe("冪等キーを再利用する条件", () => {
   it("4xx を受け取った後は新しいキーで再送する", async () => {
     const conflict: ApiResult<Operation> = {
       code: "request.concurrent_update",
@@ -59,6 +63,59 @@ describe("操作の冪等性", () => {
 
     expect(scenario.sentKeys).toStrictEqual(["request-1", "request-1", "request-2", "request-3"]);
     expect(scenario.nextKey()).toBe(expectedRetryKeyCount);
+  });
+});
+
+describe("別の操作後の冪等キー", () => {
+  it("別の操作を完了した後に古い冪等キーを復活させない", async () => {
+    const scenario = createActionScenario(
+      makePoller([
+        { error: { kind: "network" }, kind: "unavailable", operation: runningOperation },
+        readyResult(),
+        readyResult(),
+      ]),
+    );
+
+    await scenario.handlers.onStop();
+    await scenario.handlers.onStart();
+    await scenario.handlers.onStop();
+
+    expect(scenario.sentKeys).toStrictEqual(["request-1", "request-2", "request-3"]);
+    expect(scenario.nextKey()).toBe(expectedRetryKeyCount);
+  });
+});
+
+describe("削除中の詳細画面", () => {
+  it("削除完了後に存在しないVMの詳細を再取得しない", async () => {
+    let affectedKeys: PollingArguments[2] = [];
+    const poll: PollingRun = (
+      _operation: PollingArguments[0],
+      _options: PollingArguments[1],
+      keys: PollingArguments[2],
+    ): Promise<PollingResult> => {
+      affectedKeys = keys;
+      return Promise.resolve(readyResult());
+    };
+    const scenario = createActionScenario(poll);
+
+    await scenario.handlers.onConfirmDelete();
+
+    expect(affectedKeys).toHaveLength(expectedAffectedQueryKeyCount);
+    expect(scenario.state.get().deleting).toBe(true);
+    expect(
+      affectedKeys.some(
+        (key) => JSON.stringify(key) === JSON.stringify(["compute", "instances", "alice", "vm-1"]),
+      ),
+    ).toBe(false);
+  });
+
+  it("削除操作が失敗したらVMの読み込みを再開する", async () => {
+    const failedOperation: Operation = { ...runningOperation, status: "failed" };
+    const scenario = createActionScenario(makePoller([readyResult(failedOperation)]));
+
+    await scenario.handlers.onConfirmDelete();
+
+    expect(scenario.state.get().deleting).toBe(false);
   });
 });
 

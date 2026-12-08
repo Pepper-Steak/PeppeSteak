@@ -39,6 +39,17 @@ interface ErrorProps extends CommonProps {
 interface ReadyProps extends CommonProps {
   readonly state: "ready";
   readonly lending: InstanceCreateLending;
+  readonly availability: {
+    readonly allowed: boolean;
+    readonly issue:
+      | "no-lending"
+      | "no-size"
+      | "paused"
+      | "ended"
+      | "max-reached"
+      | "no-capacity"
+      | undefined;
+  };
   readonly templates: readonly InstanceTemplateOption[];
   readonly sizes: readonly InstanceSizeOption[];
   readonly name: string;

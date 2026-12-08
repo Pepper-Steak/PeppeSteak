@@ -33,6 +33,36 @@ const operationStatusTones: ReadonlyMap<
   ["waiting_for_input", "warn"],
 ]);
 
+const operationStepLabels: ReadonlyMap<string, string> = new Map([
+  ["allow_bastion", "踏み台を許可"],
+  ["allow_port", "ポートを許可"],
+  ["apply_route", "経路を設定"],
+  ["await_certificate", "証明書を確認"],
+  ["await_host_key", "VM の鍵を確認"],
+  ["block_bastion", "踏み台を停止"],
+  ["clone_template", "テンプレートを複製"],
+  ["configure_cloud_init", "初期設定を構成"],
+  ["configure_firewall", "ファイアウォールを設定"],
+  ["create_dns_record", "DNS レコードを作成"],
+  ["delete_dns_record", "DNS レコードを削除"],
+  ["delete_dns_records", "DNS レコードを削除"],
+  ["power_off", "VM を停止"],
+  ["power_off_instances", "VM を停止"],
+  ["power_on", "VM を起動"],
+  ["remove_route", "経路を解除"],
+  ["remove_routes", "経路を解除"],
+  ["restore_power", "電源を元に戻す"],
+  ["restore_routes", "経路を元に戻す"],
+  ["revoke_port", "ポートを閉じる"],
+  ["start_cooldown", "冷却期間を開始"],
+]);
+
+const operationTargetLabels: ReadonlyMap<string, string> = new Map([
+  ["endpoint", "Web 公開"],
+  ["instance", "VM"],
+  ["lending", "貸出"],
+]);
+
 export const operationTitle = (kind: Operation["kind"]): string => {
   const title = operationTitles.get(kind);
   if (title === undefined) {
@@ -58,3 +88,9 @@ export const operationStatusTone = (
   }
   return tone;
 };
+
+export const operationStepLabel = (name: string): string =>
+  operationStepLabels.get(name) ?? name.replaceAll("_", " ");
+
+export const operationTargetLabel = (type: string): string =>
+  operationTargetLabels.get(type) ?? "対象";

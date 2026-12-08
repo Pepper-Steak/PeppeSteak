@@ -14,4 +14,14 @@ describe("オン・オフの切り替え", () => {
     await userEvent.click(control);
     expect(onChange).toHaveBeenCalledWith(true);
   });
+
+  it("保存中は操作できない", async () => {
+    const onChange = vi.fn();
+    render(<Switch checked={false} disabled={true} label="鍵の照会" onChange={onChange} />);
+    const control = screen.getByRole("switch", { name: labelPattern });
+
+    expect(control.getAttribute("aria-disabled")).toBe("true");
+    await userEvent.click(control);
+    expect(onChange).not.toHaveBeenCalled();
+  });
 });

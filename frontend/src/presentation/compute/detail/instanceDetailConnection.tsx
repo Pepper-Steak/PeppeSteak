@@ -1,10 +1,9 @@
 import type { ReactElement } from "react";
-import type {
-  InstanceConnection,
-  InstanceEndpoint,
-} from "../../../application/compute/instances.ts";
+import type { InstanceConnection } from "../../../application/compute/instances.ts";
+import type { PublicationEndpoint } from "../../../application/publication/endpoints.ts";
 import { Button, ButtonLink } from "../../ui/Button/Button.tsx";
 import { Card, CardRow, Section } from "../../ui/Card/Card.tsx";
+import { CodeBlock } from "../../ui/CodeBlock/CodeBlock.tsx";
 import { Notice } from "../../ui/Notice/Notice.tsx";
 import { Row, Stack } from "../../ui/Stack/Stack.tsx";
 import { StatusPill } from "../../ui/StatusPill/StatusPill.tsx";
@@ -50,7 +49,7 @@ const ReadyConnection = ({
       <Text>{`VM の fingerprint: ${fingerprint(connection.instanceHostKeyFingerprint)}`}</Text>
       <Section title="SSH 設定例">
         <Card>
-          <Text variant="code">{config}</Text>
+          <CodeBlock value={config} />
         </Card>
       </Section>
     </Stack>
@@ -98,14 +97,19 @@ const ConnectionSection = (props: ReadyInstanceDetailProps): ReactElement => (
 
 const KeyLookupSection = ({
   instance,
+  keyLookupBusy,
   onToggleKeyLookup,
-}: Pick<ReadyInstanceDetailProps, "instance" | "onToggleKeyLookup">): ReactElement => (
+}: Pick<
+  ReadyInstanceDetailProps,
+  "instance" | "keyLookupBusy" | "onToggleKeyLookup"
+>): ReactElement => (
   <Section title="接続の鍵">
     <Card>
       <Stack>
         <Text>{copy.keyLookupHelp}</Text>
         <Switch
           checked={instance.keyLookupEnabled}
+          disabled={keyLookupBusy}
           label={copy.keyLookup}
           onChange={onToggleKeyLookup}
         />
@@ -116,7 +120,7 @@ const KeyLookupSection = ({
 
 type EndpointStatus = "available" | "failed" | "pending";
 
-const endpointStatus = (endpoint: InstanceEndpoint): EndpointStatus => {
+const endpointStatus = (endpoint: PublicationEndpoint): EndpointStatus => {
   if (endpoint.dns === "ready" && endpoint.route === "ready" && endpoint.tls === "ready") {
     return "available";
   }
@@ -146,7 +150,7 @@ const endpointTone = (status: EndpointStatus): "ok" | "error" | "running" => {
   return "running";
 };
 
-const EndpointRow = ({ endpoint }: { readonly endpoint: InstanceEndpoint }): ReactElement => {
+const EndpointRow = ({ endpoint }: { readonly endpoint: PublicationEndpoint }): ReactElement => {
   const status = endpointStatus(endpoint);
   return (
     <CardRow>
@@ -172,7 +176,7 @@ const EndpointSection = ({
   } else {
     content = (
       <Card variant="list">
-        {endpoints.map((endpoint: InstanceEndpoint) => (
+        {endpoints.map((endpoint: PublicationEndpoint) => (
           <EndpointRow endpoint={endpoint} key={endpoint.id} />
         ))}
       </Card>

@@ -1,10 +1,10 @@
 import type {
   ComputeInstance,
   InstanceConnection,
-  InstanceEndpoint,
 } from "../../../application/compute/instances.ts";
 import type { BorrowerOwner } from "../../../application/identity/ownerSelection.ts";
 import type { Lending } from "../../../application/lending/consoleReads.ts";
+import type { PublicationEndpoint } from "../../../application/publication/endpoints.ts";
 
 export const isInstanceForOwner = (
   instance: Pick<ComputeInstance, "borrowerId">,
@@ -18,10 +18,11 @@ export interface ReadyInstanceDetailProps {
   readonly lending: Lending;
   readonly connection: InstanceConnection | undefined;
   readonly connectionError: boolean;
-  readonly endpoints: readonly InstanceEndpoint[];
+  readonly endpoints: readonly PublicationEndpoint[];
   readonly now: Date;
   readonly actionError: string | undefined;
   readonly busy: boolean;
+  readonly keyLookupBusy: boolean;
   readonly confirmingDelete: boolean;
   readonly stopped: boolean;
   readonly onRetryConnection: () => void;

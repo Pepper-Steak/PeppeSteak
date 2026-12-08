@@ -7,7 +7,6 @@ import {
   type ComputeUseCases,
   createComputeUseCases,
   type InstanceConnection,
-  type InstanceEndpoint,
   type InstanceSize,
   type InstanceTemplate,
 } from "../application/compute/instances.ts";
@@ -46,65 +45,91 @@ const successResult = <Data>(data: Data): ApiResult<Data> => ({ data, kind: "suc
 
 interface MutableState {
   readonly action: ActionState;
-  readonly get: () => {
-    readonly busy: boolean;
-    readonly stopped: boolean;
-    readonly error: string | undefined;
-  };
+  readonly setDeleting: (deleting: boolean) => void;
+  readonly get: () => MutableStateSnapshot;
+}
+
+interface MutableStateSnapshot {
+  readonly busy: boolean;
+  readonly deleting: boolean;
+  readonly stopped: boolean;
+  readonly error: string | undefined;
+}
+
+interface MutableValues {
+  busy: boolean;
+  confirmingDelete: boolean;
+  actionError: string | undefined;
+  stopped: boolean;
+  keyLookupBusy: boolean;
+  deleting: boolean;
 }
 
 const mutableState = (): MutableState => {
-  let isBusy = false;
-  let isConfirmingDelete = false;
-  let actionError: string | undefined;
-  let hasStopped = false;
-  let submissionCommands: ReadonlyMap<ActionKind, SubmitOperation> = new Map();
+  const values: MutableValues = {
+    actionError: undefined,
+    busy: false,
+    confirmingDelete: false,
+    deleting: false,
+    keyLookupBusy: false,
+    stopped: false,
+  };
   const busyRef = { current: false };
+  const submissionCommandsRef = { current: new Map<ActionKind, SubmitOperation>() };
   const action: ActionState = {
     get actionError(): string | undefined {
-      return actionError;
+      return values.actionError;
     },
     get busy(): boolean {
-      return isBusy;
+      return values.busy;
     },
     busyRef,
     get confirmingDelete(): boolean {
-      return isConfirmingDelete;
+      return values.confirmingDelete;
     },
     get stopped(): boolean {
-      return hasStopped;
+      return values.stopped;
     },
-    setActionError: (message: string | undefined): void => {
-      actionError = message;
+    get keyLookupBusy(): boolean {
+      return values.keyLookupBusy;
+    },
+    canBeginKeyLookupUpdate: (): boolean => {
+      if (values.keyLookupBusy) {
+        return false;
+      }
+      values.keyLookupBusy = true;
+      return true;
+    },
+    finishKeyLookupUpdate: (): void => {
+      values.keyLookupBusy = false;
+    },
+    setActionError: (errorMessage: string | undefined): void => {
+      values.actionError = errorMessage;
     },
     setBusy: (isBusyValue: boolean): void => {
-      isBusy = isBusyValue;
+      values.busy = isBusyValue;
       busyRef.current = isBusyValue;
     },
     setConfirmingDelete: (isConfirmingDeleteValue: boolean): void => {
-      isConfirmingDelete = isConfirmingDeleteValue;
+      values.confirmingDelete = isConfirmingDeleteValue;
     },
     setStopped: (didStop: boolean): void => {
-      hasStopped = didStop;
+      values.stopped = didStop;
     },
-    get submissionCommands(): ReadonlyMap<ActionKind, SubmitOperation> {
-      return submissionCommands;
-    },
-    setSubmissionCommands: (value: ReadonlyMap<ActionKind, SubmitOperation>): void => {
-      submissionCommands = value;
-    },
+    submissionCommandsRef,
   };
+  const getState = (): MutableStateSnapshot => ({
+    busy: values.busy,
+    deleting: values.deleting,
+    error: values.actionError,
+    stopped: values.stopped,
+  });
   return {
     action,
-    get: (): {
-      readonly busy: boolean;
-      readonly stopped: boolean;
-      readonly error: string | undefined;
-    } => ({
-      busy: isBusy,
-      error: actionError,
-      stopped: hasStopped,
-    }),
+    get: getState,
+    setDeleting: (isDeleting: boolean): void => {
+      values.deleting = isDeleting;
+    },
   };
 };
 
@@ -114,7 +139,7 @@ type PollingArguments = Parameters<PollingRun>;
 const createHandlers = (
   compute: ComputeUseCases,
   poll: PollingRun,
-  state: ActionState,
+  state: MutableState,
 ): ReturnType<typeof createActionHandlers> => {
   const navigate: NavigateFunction = (): void => undefined;
   return createActionHandlers({
@@ -123,9 +148,11 @@ const createHandlers = (
     instanceId: "vm-1",
     instanceKey: ["compute", "instances", owner.id, "vm-1"] satisfies QueryKey,
     navigate,
+    onDeleteFailed: (): void => state.setDeleting(false),
+    onDeleteStarted: (): void => state.setDeleting(true),
     owner,
     poll,
-    state,
+    state: state.action,
   });
 };
 
@@ -176,8 +203,6 @@ const createPort = (
     Promise.resolve(successResult(connectionFixture)),
   getInstance: (): Promise<ApiResult<ComputeInstance>> =>
     Promise.resolve(successResult(instanceFixture)),
-  listEndpoints: (): Promise<ApiResult<readonly InstanceEndpoint[]>> =>
-    Promise.resolve(successResult([])),
   listInstances: (): Promise<ApiResult<readonly ComputeInstance[]>> =>
     Promise.resolve(successResult([])),
   listSizes: (): Promise<ApiResult<readonly InstanceSize[]>> =>
@@ -234,7 +259,7 @@ const createActionScenario = (
     return `request-${String(nextKey)}`;
   });
   const state = mutableState();
-  const handlers = createHandlers(compute, poll, state.action);
+  const handlers = createHandlers(compute, poll, state);
   return { handlers, nextKey: () => nextKey, sentKeys, state };
 };
 
@@ -258,7 +283,7 @@ const createDeferredActionScenario = (): DeferredActionScenario => {
   };
 };
 
-export type { ActionScenario, PollingRun };
+export type { ActionScenario, PollingArguments, PollingRun };
 export {
   createActionScenario,
   createDeferredActionScenario,

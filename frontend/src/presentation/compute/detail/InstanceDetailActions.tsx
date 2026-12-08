@@ -194,7 +194,11 @@ export const InstanceDetailActions = (props: ReadyInstanceDetailProps): ReactEle
     <ActionFeedback {...props} />
     <InstanceState instance={props.instance} now={props.now} />
     <ConnectionSection {...props} />
-    <KeyLookupSection instance={props.instance} onToggleKeyLookup={props.onToggleKeyLookup} />
+    <KeyLookupSection
+      instance={props.instance}
+      keyLookupBusy={props.keyLookupBusy}
+      onToggleKeyLookup={props.onToggleKeyLookup}
+    />
     <EndpointSection endpoints={props.endpoints} />
     <Section title={copy.title}>
       <Card>

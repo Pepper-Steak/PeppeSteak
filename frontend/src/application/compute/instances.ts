@@ -33,17 +33,6 @@ export interface InstanceConnection {
   readonly status: "preparing" | "ready" | "host_key_unknown";
 }
 
-export interface InstanceEndpoint {
-  readonly id: string;
-  readonly publicName: string;
-  readonly instanceId: string;
-  readonly port: number;
-  readonly dns: "pending" | "ready" | "failed";
-  readonly route: "pending" | "ready" | "failed";
-  readonly tls: "pending" | "ready" | "failed";
-  readonly activeOperationId: string | undefined;
-}
-
 export interface CreateInstanceInput {
   readonly name: string;
   readonly templateId: string;
@@ -57,7 +46,6 @@ export interface ComputePort {
   readonly listInstances: (borrowerId: string) => Promise<ApiResult<readonly ComputeInstance[]>>;
   readonly getInstance: (instanceId: string) => Promise<ApiResult<ComputeInstance>>;
   readonly getConnection: (instanceId: string) => Promise<ApiResult<InstanceConnection>>;
-  readonly listEndpoints: (borrowerId: string) => Promise<ApiResult<readonly InstanceEndpoint[]>>;
   readonly createInstance: (
     borrowerId: string,
     input: CreateInstanceInput,
@@ -93,7 +81,6 @@ export const createComputeUseCases = (
     prepareOperationSubmission(generateKey, (key) => port.deleteInstance(instanceId, key)),
   getConnection: port.getConnection,
   getInstance: port.getInstance,
-  listEndpoints: port.listEndpoints,
   listInstances: port.listInstances,
   listSizes: port.listSizes,
   listTemplates: port.listTemplates,

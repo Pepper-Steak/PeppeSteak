@@ -3,13 +3,16 @@ import type {
   ComputeInstance,
   ComputeUseCases,
   InstanceConnection,
-  InstanceEndpoint,
 } from "../../../application/compute/instances.ts";
 import {
   type BorrowerOwner,
   requireOwnerId,
 } from "../../../application/identity/ownerSelection.ts";
 import type { ConsoleReads, Lending } from "../../../application/lending/consoleReads.ts";
+import type {
+  PublicationEndpoint,
+  PublicationUseCases,
+} from "../../../application/publication/endpoints.ts";
 import { unwrapApiResult } from "../../api/apiErrors.ts";
 import { useApiUseCases } from "../../app/apiUseCasesContext.ts";
 import { itemQueryKey, ownerQueryKey } from "../../query/queryKeys.ts";
@@ -28,9 +31,18 @@ interface QuerySnapshot<Data> {
 interface InstanceDetailReads {
   readonly instance: UseQueryResult<ComputeInstance, Error>;
   readonly connection: UseQueryResult<InstanceConnection, Error>;
-  readonly endpoints: UseQueryResult<readonly InstanceEndpoint[], Error>;
+  readonly endpoints: UseQueryResult<readonly PublicationEndpoint[], Error>;
   readonly lending: UseQueryResult<Lending, Error>;
   readonly instanceKey: QueryKey;
+}
+
+interface InstanceDetailQueryDependencies {
+  readonly owner: BorrowerOwner | undefined;
+  readonly instanceId: string;
+  readonly isDeleting: boolean;
+  readonly compute: ComputeUseCases;
+  readonly publication: PublicationUseCases;
+  readonly getLending: ConsoleReads["getLending"];
 }
 
 const instanceKey = (owner: BorrowerOwner | undefined, instanceId: string): QueryKey => {
@@ -71,11 +83,11 @@ const refreshConnection = ({ state }: QuerySnapshot<InstanceConnection>): Refres
 const endpointsRefreshFor =
   (
     instanceId: string,
-  ): ((snapshot: QuerySnapshot<readonly InstanceEndpoint[]>) => RefreshSchedule) =>
-  ({ state }: QuerySnapshot<readonly InstanceEndpoint[]>): RefreshSchedule => {
+  ): ((snapshot: QuerySnapshot<readonly PublicationEndpoint[]>) => RefreshSchedule) =>
+  ({ state }: QuerySnapshot<readonly PublicationEndpoint[]>): RefreshSchedule => {
     const hasActiveEndpointOperation =
       state.data?.some(
-        (endpoint: InstanceEndpoint) =>
+        (endpoint: PublicationEndpoint) =>
           endpoint.instanceId === instanceId && endpoint.activeOperationId !== undefined,
       ) === true;
     if (hasActiveEndpointOperation) {
@@ -91,15 +103,17 @@ const connectionKey = (owner: BorrowerOwner | undefined, instanceId: string): Qu
   return itemQueryKey("compute", owner, "connection", instanceId);
 };
 
-const useInstanceDetailQueries = (
-  owner: BorrowerOwner | undefined,
-  instanceId: string,
-  compute: ComputeUseCases,
-  getLending: ConsoleReads["getLending"],
-): InstanceDetailReads => {
+const useInstanceDetailQueries = ({
+  owner,
+  instanceId,
+  isDeleting,
+  compute,
+  publication,
+  getLending,
+}: InstanceDetailQueryDependencies): InstanceDetailReads => {
   const key = instanceKey(owner, instanceId);
   const instance = useQuery<ComputeInstance>({
-    enabled: owner !== undefined && instanceId.length > 0,
+    enabled: owner !== undefined && instanceId.length > 0 && !isDeleting,
     queryFn: async (): Promise<ComputeInstance> =>
       unwrapApiResult(await compute.getInstance(instanceId)),
     queryKey: key,
@@ -112,10 +126,10 @@ const useInstanceDetailQueries = (
     queryKey: connectionKey(owner, instanceId),
     refetchInterval: refreshConnection,
   });
-  const endpoints = useQuery<readonly InstanceEndpoint[]>({
+  const endpoints = useQuery<readonly PublicationEndpoint[]>({
     enabled: owner !== undefined,
-    queryFn: async (): Promise<readonly InstanceEndpoint[]> =>
-      unwrapApiResult(await compute.listEndpoints(requireOwnerId(owner))),
+    queryFn: async (): Promise<readonly PublicationEndpoint[]> =>
+      unwrapApiResult(await publication.listEndpoints(requireOwnerId(owner))),
     queryKey: endpointsKey(owner),
     refetchInterval: endpointsRefreshFor(instanceId),
   });
@@ -130,9 +144,17 @@ const useInstanceDetailQueries = (
 const useInstanceDetailReads = (
   owner: BorrowerOwner | undefined,
   instanceId: string,
+  isDeleting: boolean,
 ): InstanceDetailReads => {
-  const { compute, consoleReads } = useApiUseCases();
-  return useInstanceDetailQueries(owner, instanceId, compute, consoleReads.getLending);
+  const { compute, consoleReads, publication } = useApiUseCases();
+  return useInstanceDetailQueries({
+    compute,
+    getLending: consoleReads.getLending,
+    instanceId,
+    isDeleting,
+    owner,
+    publication,
+  });
 };
 
 export type { InstanceDetailReads };

@@ -16,7 +16,33 @@ interface UseDetailActionsOptions {
   readonly owner: BorrowerOwner | undefined;
   readonly instanceId: string;
   readonly instanceKey: QueryKey;
+  readonly onDeleteStarted: () => void;
+  readonly onDeleteFailed: () => void;
 }
+
+interface KeyLookupBusyState {
+  readonly keyLookupBusy: boolean;
+  readonly canBeginKeyLookupUpdate: () => boolean;
+  readonly finishKeyLookupUpdate: () => void;
+}
+
+const useKeyLookupBusy = (): KeyLookupBusyState => {
+  const [keyLookupBusy, setKeyLookupBusy] = useState<boolean>(false);
+  const isBusyRef = useRef<boolean>(false);
+  const canBeginKeyLookupUpdate = (): boolean => {
+    if (isBusyRef.current) {
+      return false;
+    }
+    isBusyRef.current = true;
+    setKeyLookupBusy(true);
+    return true;
+  };
+  const finishKeyLookupUpdate = (): void => {
+    isBusyRef.current = false;
+    setKeyLookupBusy(false);
+  };
+  return { canBeginKeyLookupUpdate, finishKeyLookupUpdate, keyLookupBusy };
+};
 
 const useActionState = (): ActionState => {
   const [busy, setIsBusy] = useState<boolean>(false);
@@ -28,9 +54,8 @@ const useActionState = (): ActionState => {
   const [confirmingDelete, setConfirmingDelete] = useState<boolean>(false);
   const [actionError, setActionError] = useState<string | undefined>(undefined);
   const [stopped, setStopped] = useState<boolean>(false);
-  const [submissionCommands, setSubmissionCommands] = useState<
-    ReadonlyMap<ActionKind, SubmitOperation>
-  >(new Map());
+  const submissionCommandsRef = useRef<Map<ActionKind, SubmitOperation>>(new Map());
+  const keyLookupBusy = useKeyLookupBusy();
   return {
     actionError,
     busy,
@@ -39,9 +64,9 @@ const useActionState = (): ActionState => {
     setActionError,
     setBusy,
     setConfirmingDelete,
+    ...keyLookupBusy,
     setStopped,
-    setSubmissionCommands,
-    submissionCommands,
+    submissionCommandsRef,
     stopped,
   };
 };

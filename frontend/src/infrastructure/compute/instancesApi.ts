@@ -3,7 +3,6 @@ import type {
   ComputePort,
   CreateInstanceInput,
   InstanceConnection,
-  InstanceEndpoint,
   InstanceSize,
   InstanceTemplate,
 } from "../../application/compute/instances.ts";
@@ -14,7 +13,6 @@ import type { components } from "../api/schema.gen.ts";
 import { toOperation } from "../operation/operationApi.ts";
 
 type WireInstance = components["schemas"]["Instance"];
-type WireEndpoint = components["schemas"]["Endpoint"];
 type WireConnection = components["schemas"]["Connection"];
 
 const toInstance = (wire: WireInstance): ComputeInstance => ({
@@ -57,8 +55,6 @@ const createInstancesApi = (client: ApiClient): ComputePort => ({
     getConnection(client, instanceId),
   getInstance: (instanceId: string): ReturnType<ComputePort["getInstance"]> =>
     getInstance(client, instanceId),
-  listEndpoints: (borrowerId: string): ReturnType<ComputePort["listEndpoints"]> =>
-    listEndpoints(client, borrowerId),
   listInstances: (borrowerId: string): ReturnType<ComputePort["listInstances"]> =>
     listInstances(client, borrowerId),
   listSizes: (): ReturnType<ComputePort["listSizes"]> => listSizes(client),
@@ -118,24 +114,6 @@ const getInstance = (client: ApiClient, instanceId: string): Promise<ApiResult<C
   sendApiRequest(
     () => client.request("get", "/instances/{instanceId}", { params: { path: { instanceId } } }),
     toInstance,
-  );
-
-const listEndpoints = (
-  client: ApiClient,
-  borrowerId: string,
-): Promise<ApiResult<readonly InstanceEndpoint[]>> =>
-  sendApiRequest(
-    () =>
-      client.request("get", "/borrowers/{borrowerId}/endpoints", {
-        params: { path: { borrowerId } },
-      }),
-    ({ items }) =>
-      items.map(
-        (item: WireEndpoint): InstanceEndpoint => ({
-          ...item,
-          activeOperationId: item.activeOperationId ?? undefined,
-        }),
-      ),
   );
 
 const listInstances = (

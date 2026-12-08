@@ -1,8 +1,9 @@
-import type { ReactElement } from "react";
+import { type ReactElement, useState } from "react";
 import { Navigate, useParams } from "react-router";
-import type { ComputeInstance, InstanceEndpoint } from "../../../application/compute/instances.ts";
+import type { ComputeInstance } from "../../../application/compute/instances.ts";
 import type { BorrowerOwner } from "../../../application/identity/ownerSelection.ts";
 import type { Lending } from "../../../application/lending/consoleReads.ts";
+import type { PublicationEndpoint } from "../../../application/publication/endpoints.ts";
 import { useConsoleScope } from "../../app/consoleScope.ts";
 import { useNow } from "../../ui/DateTime/useNow.ts";
 import { InstanceDetailPresentational } from "./InstanceDetailPresentational.tsx";
@@ -15,7 +16,7 @@ import { type InstanceDetailReads, useInstanceDetailReads } from "./useInstanceD
 interface DetailData {
   readonly instance: ComputeInstance;
   readonly lending: Lending;
-  readonly endpoints: readonly InstanceEndpoint[];
+  readonly endpoints: readonly PublicationEndpoint[];
 }
 
 interface RenderDetailOptions {
@@ -79,7 +80,7 @@ const detailState = ({
     return { ownerLabel, state: "loading" };
   }
   const relatedEndpoints = data.endpoints.filter(
-    (endpoint: InstanceEndpoint) => endpoint.instanceId === instanceId,
+    (endpoint: PublicationEndpoint) => endpoint.instanceId === instanceId,
   );
   return {
     ...actions,
@@ -102,8 +103,15 @@ const detailState = ({
 export const InstanceDetailContainer = (): ReactElement => {
   const { instanceId = "" } = useParams();
   const { owner, ownerLabel } = useConsoleScope();
-  const reads = useInstanceDetailReads(owner, instanceId);
-  const actions = useInstanceDetailActions({ instanceId, instanceKey: reads.instanceKey, owner });
+  const [isDeleting, setIsDeleting] = useState(false);
+  const reads = useInstanceDetailReads(owner, instanceId, isDeleting);
+  const actions = useInstanceDetailActions({
+    instanceId,
+    instanceKey: reads.instanceKey,
+    onDeleteFailed: (): void => setIsDeleting(false),
+    onDeleteStarted: (): void => setIsDeleting(true),
+    owner,
+  });
   const now = useNow();
   const state = detailState({ actions, instanceId, now, owner, ownerLabel, reads });
   if (

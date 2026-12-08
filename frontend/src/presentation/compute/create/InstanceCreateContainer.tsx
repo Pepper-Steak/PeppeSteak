@@ -6,6 +6,7 @@ import {
   requireOwnerId,
 } from "../../../application/identity/ownerSelection.ts";
 import type { Lending } from "../../../application/lending/consoleReads.ts";
+import { instanceCreationAvailability } from "../../../application/lending/instanceCreation.ts";
 import { unwrapApiResult } from "../../api/apiErrors.ts";
 import { useApiUseCases } from "../../app/apiUseCasesContext.ts";
 import { useConsoleScope } from "../../app/consoleScope.ts";
@@ -107,6 +108,10 @@ const renderCreatePage = (
   return (
     <InstanceCreatePresentational
       {...form}
+      availability={instanceCreationAvailability(
+        data.lending,
+        data.sizes.find((size: InstanceSize) => size.id === form.sizeId),
+      )}
       lending={data.lending}
       ownerLabel={ownerLabel}
       sizes={data.sizes}

@@ -90,23 +90,40 @@ const Steps = (props: ReadyProps): ReactElement => {
   );
 };
 
-const StepLinks = (): ReactElement => (
+const stepLinkVariant = (isCurrent: boolean): "primary" | "secondary" => {
+  if (isCurrent) {
+    return "primary";
+  }
+  return "secondary";
+};
+
+const StepLinks = (props: ReadyProps): ReactElement => (
   <>
     <Section title={copy.step1}>
       <Card>
-        <ButtonLink to="/borrower/keys" variant="primary">
+        <ButtonLink to="/borrower/keys" variant={stepLinkVariant(!props.hasKeys)}>
           {copy.keysLink}
         </ButtonLink>
       </Card>
     </Section>
     <Section title={copy.step2}>
       <Card>
-        <ButtonLink to="/borrower/vms/create">{copy.vmLink}</ButtonLink>
+        <ButtonLink
+          to="/borrower/vms/create"
+          variant={stepLinkVariant(props.hasKeys && !props.hasInstance)}
+        >
+          {copy.vmLink}
+        </ButtonLink>
       </Card>
     </Section>
     <Section title={copy.step3}>
       <Card>
-        <ButtonLink to="/borrower/publications">{copy.openWeb}</ButtonLink>
+        <ButtonLink
+          to="/borrower/publications"
+          variant={stepLinkVariant(props.hasKeys && props.hasInstance)}
+        >
+          {copy.openWeb}
+        </ButtonLink>
       </Card>
     </Section>
   </>
@@ -116,7 +133,7 @@ const ReadyBody = (props: ReadyProps): ReactElement => (
   <Stack gap="large">
     {invitationNotice(props.from)}
     <Steps {...props} />
-    <StepLinks />
+    <StepLinks {...props} />
   </Stack>
 );
 

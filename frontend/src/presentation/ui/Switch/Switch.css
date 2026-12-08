@@ -41,6 +41,11 @@
     inset-inline-start: calc(var(--switch-width) - var(--switch-thumb) - var(--switch-inset));
   }
 
+  .ps-switch[aria-disabled="true"] {
+    cursor: not-allowed;
+    color: var(--ink-muted);
+  }
+
   .ps-switch__state {
     color: var(--ink-muted);
     font-size: var(--font-size-small);

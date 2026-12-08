@@ -39,41 +39,21 @@ const copy = {
 type Props = InstanceCreateProps;
 type ReadyProps = InstanceCreateReadyProps;
 
-const hasResourcesRemaining = (
-  lending: InstanceCreateLending,
-  size: InstanceSizeOption,
-): boolean => {
-  if (lending.kind === "none") {
-    return false;
-  }
-  return (
-    size.cpuCores <= lending.limits.cpuCores - lending.usage.cpuCores &&
-    size.memoryMiB <= lending.limits.memoryMiB - lending.usage.memoryMiB &&
-    size.storageGiB <= lending.limits.storageGiB - lending.usage.storageGiB
-  );
-};
-
-const canCreate = (lending: InstanceCreateLending, size: InstanceSizeOption): boolean =>
-  lending.kind === "present" &&
-  lending.status === "active" &&
-  lending.usage.instanceCount < lending.limits.instanceCount &&
-  hasResourcesRemaining(lending, size);
-
 const LendingRestriction = ({
-  lending,
+  issue,
 }: {
-  readonly lending: InstanceCreateLending;
+  readonly issue: ReadyProps["availability"]["issue"];
 }): ReactElement | undefined => {
-  if (lending.kind === "none") {
+  if (issue === "no-lending") {
     return <Notice title={copy.noLending} tone="warn" />;
   }
-  if (lending.status === "paused") {
+  if (issue === "paused") {
     return <Notice title={copy.paused} tone="warn" />;
   }
-  if (lending.status === "terminating" || lending.status === "terminated") {
+  if (issue === "ended") {
     return <Notice title={copy.ended} tone="warn" />;
   }
-  if (lending.usage.instanceCount >= lending.limits.instanceCount) {
+  if (issue === "max-reached") {
     return <Notice title={copy.maxReached} tone="warn" />;
   }
   return undefined;
@@ -163,11 +143,8 @@ const ReadError = ({
 }): ReactElement => <ApiReadFeedback errors={errors} onRetry={onRetry} title={message} />;
 
 const CreateForm = (props: ReadyProps): ReactElement => {
-  const selectedSize = props.sizes.find((item) => item.id === props.sizeId);
-  const sizeFits = selectedSize !== undefined && hasResourcesRemaining(props.lending, selectedSize);
-  const canCreateWithSize = selectedSize !== undefined && canCreate(props.lending, selectedSize);
   const isCreateDisabled =
-    !canCreateWithSize ||
+    !props.availability.allowed ||
     props.name.trim().length === 0 ||
     props.templates.length === 0 ||
     props.sizes.length === 0;
@@ -185,7 +162,7 @@ const CreateForm = (props: ReadyProps): ReactElement => {
   );
   return (
     <Stack gap="large">
-      <LendingRestriction lending={props.lending} />
+      <LendingRestriction issue={props.availability.issue} />
       <CreateError
         copyFeedback={props.copyFeedback}
         message={props.error}
@@ -223,7 +200,7 @@ const CreateForm = (props: ReadyProps): ReactElement => {
                 value={props.sizeId}
               />
             </Field>
-            {!sizeFits && selectedSize !== undefined && props.lending.kind === "present" && (
+            {props.availability.issue === "no-capacity" && (
               <Notice title={copy.noCapacity} tone="warn" />
             )}
             <Button
