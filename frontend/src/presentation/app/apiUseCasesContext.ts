@@ -1,4 +1,5 @@
 import { createContext, useContext } from "react";
+import type { HostAdmin } from "../../application/compute/hostAdmin.ts";
 import type {
   LoginReturn,
   OwnerPreference,
@@ -10,6 +11,7 @@ import type { SubmitOperation } from "../../application/operation/operation.ts";
 import type { PollOperation } from "../../application/operation/pollOperation.ts";
 
 export interface ApiUseCases {
+  readonly hostAdmin: HostAdmin;
   readonly consoleReads: ConsoleReads;
   readonly loginReturn: LoginReturn;
   readonly ownerPreference: OwnerPreference;

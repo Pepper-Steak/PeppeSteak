@@ -6,6 +6,7 @@ import {
   type PollingClock,
 } from "../application/operation/pollOperation.ts";
 import { createApiClient } from "../infrastructure/api/client.ts";
+import { createHostAdmin } from "../infrastructure/compute/hostAdminApi.ts";
 import { createInstancePowerApi } from "../infrastructure/compute/instancePowerApi.ts";
 import {
   browserLoginReturn,
@@ -28,6 +29,7 @@ export const createApiUseCases = (
 ): ApiUseCases => {
   const api = createApiClient(origin);
   return {
+    hostAdmin: createHostAdmin(api),
     consoleReads: createConsoleReads(api),
     loginReturn: browserLoginReturn,
     ownerPreference: browserOwnerPreference,
