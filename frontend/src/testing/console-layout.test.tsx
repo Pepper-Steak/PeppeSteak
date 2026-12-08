@@ -13,6 +13,7 @@ import {
 import { mockApiJson, mockApiOrigin } from "./mockApi.ts";
 import { renderConsole } from "./renderApiContainer.tsx";
 
+const vmListHeading = /^VM の一覧$/u;
 const noContent = 204;
 const unauthorizedStatus = 401;
 
@@ -26,7 +27,7 @@ describe("管理画面の役割別メニュー", () => {
       expect(screen.getByText("持ち主: 個人（Alice）")).toBeDefined();
       expect(screen.queryByRole("combobox")).toBeNull();
       fireEvent.click(screen.getByRole("link", { name: "VM" }));
-      expect(await screen.findByRole("heading", { name: "VM" })).toBeDefined();
+      expect(await screen.findByRole("heading", { name: vmListHeading })).toBeDefined();
     } finally {
       server.close();
     }
@@ -93,3 +94,4 @@ describe("ログアウト", () => {
     }
   });
 });
+

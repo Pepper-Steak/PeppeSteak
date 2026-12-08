@@ -32,7 +32,7 @@ it.describe("管理画面の枠", () => {
     await restoreExpiredSession(page, testInfo);
     await expect(page.getByText("持ち主: 個人（dev-alice）")).toBeVisible();
     await page.getByRole("link", { name: "VM" }).click();
-    await expect(page.getByRole("heading", { exact: true, name: "VM" })).toBeVisible();
+    await expect(page.getByRole("heading", { exact: true, name: "VM の一覧" })).toBeVisible();
   });
 
   it("貸し手を専用ホームへ送り、別の役割の画面を保護する", async ({ page }, testInfo) => {
@@ -46,3 +46,4 @@ it.describe("管理画面の枠", () => {
     await expect(page.getByRole("heading", { name: "このページは見られません" })).toBeVisible();
   });
 });
+

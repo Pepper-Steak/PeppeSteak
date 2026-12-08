@@ -264,21 +264,28 @@ const createActionScenario = (
 };
 
 interface DeferredActionScenario extends ActionScenario {
+  readonly pollStarted: Promise<void>;
   readonly releasePoll: (result: PollingResult) => void;
 }
-
 const createDeferredActionScenario = (): DeferredActionScenario => {
   let releasePoll: (result: PollingResult) => void = () => undefined;
+  let signalPollStarted: () => void = () => undefined;
+  const pollStarted = new Promise<void>((resolve) => {
+    signalPollStarted = resolve;
+  });
   const poll: PollingRun = (
     _operation: PollingArguments[0],
     _options: PollingArguments[1],
     _affectedKeys: PollingArguments[2],
-  ): Promise<PollingResult> =>
-    new Promise<PollingResult>((resolve) => {
+  ): Promise<PollingResult> => {
+    signalPollStarted();
+    return new Promise<PollingResult>((resolve) => {
       releasePoll = resolve;
     });
+  };
   return {
     ...createActionScenario(poll),
+    pollStarted,
     releasePoll: (result: PollingResult): void => releasePoll(result),
   };
 };
@@ -291,3 +298,4 @@ export {
   readyResult,
   runningOperation,
 };
+

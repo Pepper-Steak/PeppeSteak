@@ -1,7 +1,8 @@
 // biome-ignore-all lint/security/noSecrets: 合成データと日本語のテスト名を使う。
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { BorrowerStartPresentational } from "../presentation/lending/start/BorrowerStartPresentational.tsx";
+import { renderScreen } from "./borrower-workflow-presentational-fixtures.tsx";
 
 describe("はじめにの進行中の手順", () => {
   it.each([
@@ -9,7 +10,7 @@ describe("はじめにの進行中の手順", () => {
     { hasKeys: true, hasInstance: false, current: "VM を作成" },
     { hasKeys: true, hasInstance: true, current: "Web で公開" },
   ])("$current を主な操作として示す", ({ hasKeys, hasInstance, current }) => {
-    render(
+    renderScreen(
       <BorrowerStartPresentational
         from="login"
         hasInstance={hasInstance}
@@ -23,3 +24,4 @@ describe("はじめにの進行中の手順", () => {
     expect(primaryLink.getAttribute("data-variant")).toBe("primary");
   });
 });
+

@@ -4,6 +4,7 @@ import type { ComponentProps, ReactElement } from "react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import type { InstanceConnection } from "../application/compute/instances.ts";
 import type { ConsoleLending } from "../application/lending/consoleReads.ts";
+import { instanceCreationAvailability } from "../application/lending/instanceCreation.ts";
 import type { Operation } from "../application/operation/operation.ts";
 import type { ComputeInstance } from "../domain/compute/instance.ts";
 import { ApiQueryError } from "../presentation/api/apiErrors.ts";
@@ -141,7 +142,7 @@ export const detailProps = (
 export const createProps = (
   lending: ConsoleLending = activeLending,
 ): Extract<ComponentProps<typeof InstanceCreatePresentational>, { readonly state: "ready" }> => ({
-  availability: { allowed: true, issue: undefined },
+  availability: instanceCreationAvailability(lending, size),
   busy: false,
   copyFeedback: undefined,
   error: undefined,
@@ -235,3 +236,4 @@ export const apiErrorScreens: readonly { readonly name: string; readonly element
       name: "操作履歴",
     },
   ];
+

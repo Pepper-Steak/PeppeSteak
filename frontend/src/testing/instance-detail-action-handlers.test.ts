@@ -125,7 +125,7 @@ describe("二度押しの防止", () => {
 
     const first = scenario.handlers.onStop();
     const second = scenario.handlers.onStop();
-    await Promise.resolve();
+    await scenario.pollStarted;
     expect(scenario.nextKey()).toBe(1);
     expect(hasSingleRequest(scenario, true)).toBe(true);
     scenario.releasePoll(readyResult());
@@ -133,3 +133,4 @@ describe("二度押しの防止", () => {
     expect(hasSingleRequest(scenario, false)).toBe(true);
   });
 });
+
