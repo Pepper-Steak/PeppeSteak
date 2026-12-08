@@ -104,7 +104,12 @@ const expectBorrowerIsolation = async (
   );
 };
 
-const runLendingFlow = async (client: APIRequestContext, origin: string): Promise<unknown> => {
+interface Flow {
+  sessions: Sessions;
+  lending: unknown;
+}
+
+const runLendingFlow = async (client: APIRequestContext, origin: string): Promise<Flow> => {
   const sessions: Sessions = {
     owner: sameOriginHeaders(await login(client, "dev-owner", origin), origin),
     alice: sameOriginHeaders(await login(client, "dev-alice", origin), origin),
@@ -115,14 +120,13 @@ const runLendingFlow = async (client: APIRequestContext, origin: string): Promis
   const lending = await lend(client, sessions);
   await expectBorrowerIsolation(client, sessions, lending);
 
-  return lending;
+  return { sessions, lending };
 };
 
 // 3 日。作成時の期限（1 日後）より後になる。
 const extensionInMilliseconds: number = 259_200_000;
 
 interface Extension {
-  id: string;
   expiresAt: string;
   updated: APIResponse;
   seen: APIResponse;
@@ -153,46 +157,52 @@ const expiryOf = (value: unknown): number => {
   throw new Error("response has no expiresAt");
 };
 
-const extendExpiry = async (client: APIRequestContext, origin: string): Promise<Extension> => {
-  const owner = sameOriginHeaders(await login(client, "dev-owner", origin), origin);
-  const alice = sameOriginHeaders(await login(client, "dev-alice", origin), origin);
-  const current = await lendingOf(client, alice, "dev-alice");
-  const id = idOf(await current.json());
+const extendExpiry = async (
+  client: APIRequestContext,
+  sessions: Sessions,
+  id: string,
+): Promise<Extension> => {
   const expiresAt = new Date(Date.now() + extensionInMilliseconds).toISOString();
 
   const updated = await client.patch(`/api/v1/admin/lendings/${id}`, {
-    headers: owner,
+    headers: sessions.owner,
     data: { expiresAt },
   });
-  const seen = await lendingOf(client, alice, "dev-alice");
+  const seen = await lendingOf(client, sessions.alice, "dev-alice");
 
-  return { id, expiresAt, updated, seen };
+  return { expiresAt, updated, seen };
+};
+
+const expectExtension = async (
+  client: APIRequestContext,
+  sessions: Sessions,
+  lending: unknown,
+): Promise<void> => {
+  const id = idOf(lending);
+  const { expiresAt, updated, seen } = await extendExpiry(client, sessions, id);
+
+  expect(updated.status()).toBe(status.ok);
+  const updatedBody: unknown = await updated.json();
+  expect(updatedBody).toMatchObject({ id, status: "active", limits });
+  expect(expiryOf(updatedBody)).toBe(Date.parse(expiresAt));
+  expect(seen.status()).toBe(status.ok);
+  const seenBody: unknown = await seen.json();
+  expect(seenBody).toMatchObject({ id });
+  expect(expiryOf(seenBody)).toBe(Date.parse(expiresAt));
 };
 
 it.describe("公開 API の貸出", () => {
-  // 後のテストは、先のテストが作った dev-alice の貸出を使う。
-  it.describe.configure({ mode: "serial" });
-
   // biome-ignore lint/security/noSecrets: the test title is Japanese prose, not a credential.
-  it("借り手は自分が操作できる借り手の貸出だけを見られる", async ({ request }, testInfo) => {
+  it("貸し手が作った貸出を借り手だけが見られ、延ばした期限も見える", async ({
+    request,
+  }, testInfo) => {
     const origin = originOf(testInfo.project.use.baseURL);
-    expect(await runLendingFlow(request, origin)).toMatchObject({
-      borrower: { kind: "user", id: "dev-alice" },
-    });
-  });
 
-  // biome-ignore lint/security/noSecrets: the test title is Japanese prose, not a credential.
-  it("貸し手が期限を延ばすと借り手に新しい期限が見える", async ({ request }, testInfo) => {
-    const origin = originOf(testInfo.project.use.baseURL);
-    const { id, expiresAt, updated, seen } = await extendExpiry(request, origin);
+    // 貸出を作り、借り手だけが見られることを確かめる。
+    const { sessions, lending } = await runLendingFlow(request, origin);
+    expect(lending).toMatchObject({ borrower: { kind: "user", id: "dev-alice" } });
 
-    expect(updated.status()).toBe(status.ok);
-    const updatedBody: unknown = await updated.json();
-    expect(updatedBody).toMatchObject({ id, status: "active", limits });
-    expect(expiryOf(updatedBody)).toBe(Date.parse(expiresAt));
-    expect(seen.status()).toBe(status.ok);
-    const seenBody: unknown = await seen.json();
-    expect(seenBody).toMatchObject({ id });
-    expect(expiryOf(seenBody)).toBe(Date.parse(expiresAt));
+    // 同じ貸出の期限を貸し手が延ばし、借り手に新しい期限が見えることを確かめる。
+    await expectExtension(request, sessions, lending);
   });
 });
