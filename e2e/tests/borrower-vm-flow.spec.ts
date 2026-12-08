@@ -195,7 +195,7 @@ const routeBorrowerApi =
 const createVmFromList = async (page: Page): Promise<void> => {
   await page.goto("/console/borrower/vms");
   await expect(page.getByRole("heading", { level: 1, name: "VM（仮想マシン）" })).toBeVisible();
-  await page.getByRole("link", { name: "VM を作成" }).click();
+  await page.getByRole("link", { name: "VM を作成" }).first().click();
   await page.getByRole("textbox", { name: "VM の名前" }).fill("demo-vm");
   await page.getByRole("button", { name: "VM を作成" }).click();
 };
