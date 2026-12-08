@@ -17,6 +17,7 @@ import (
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/identity"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/database"
 	infraidentity "github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/identity"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/identity/ent"
 	infralending "github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/lending"
 	prescompute "github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/compute"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/console"
@@ -110,7 +111,10 @@ func newHandlerWithLending(
 	root := http.NewServeMux()
 	root.Handle("/api/v1/", httpapi.NewHandler(httpapi.Config{
 		Server: httpapi.NewServer(
-			presidentity.NewHandler(identityService),
+			presidentity.NewHandlerWithUserManagement(
+				identityService,
+				newManagementService(client, auditLogger),
+			),
 			preslending.NewHandler(lendings),
 			// #10 connects the #51 registry; #22 supplies approved fixed size definitions.
 			prescompute.NewHandler(appcompute.NewCatalog(nil, nil)),
@@ -197,4 +201,16 @@ func requireDirectLoopback(next http.Handler) http.Handler {
 
 		next.ServeHTTP(w, r)
 	})
+}
+
+func newManagementService(
+	client *ent.Client,
+	audit *appidentity.AuditService,
+) *appidentity.ManagementService {
+	return appidentity.NewManagementService(
+		infraidentity.NewManagementStore(client),
+		infraidentity.SystemClock{},
+		infraidentity.InvitationSecrets{},
+		audit,
+	)
 }

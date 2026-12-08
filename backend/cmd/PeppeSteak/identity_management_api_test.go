@@ -1,0 +1,126 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"testing"
+
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/openapi"
+)
+
+func TestIdentityManagementUsesDatabase(t *testing.T) {
+	t.Parallel()
+	client := newAPIClient(t)
+	owner := client.login("dev-owner")
+	borrower := client.login("dev-alice")
+	headers := map[string]string{
+		"Cookie":         "__Host-session=" + owner,
+		"Origin":         testOrigin,
+		"Sec-Fetch-Site": "same-origin",
+		"Content-Type":   "application/json",
+	}
+
+	created := client.raw(
+		http.MethodPost,
+		"/api/v1/admin/users",
+		[]byte(`{"displayName":"Alice Example"}`),
+		headers,
+	)
+	if created.status != http.StatusCreated {
+		t.Fatalf("create = %d %s", created.status, created.body)
+	}
+
+	var body openapi.UserInvitation
+
+	err := json.Unmarshal(created.body, &body)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if body.User.Id == "" || len(body.Invitation.Token) < 32 {
+		t.Fatalf("invalid response %s", created.body)
+	}
+
+	var digest string
+
+	err = client.db.QueryRowContext(
+		context.Background(),
+		"SELECT digest FROM identity_invitations WHERE user_id = ?",
+		body.User.Id,
+	).
+		Scan(&digest)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if digest == body.Invitation.Token || digest == "" {
+		t.Fatal("invitation token was not hashed")
+	}
+
+	headers["Cookie"] = "__Host-session=" + borrower
+
+	denied := client.raw(http.MethodGet, "/api/v1/admin/users", nil, headers)
+	if denied.status != http.StatusForbidden {
+		t.Fatalf("borrower list = %d %s", denied.status, denied.body)
+	}
+}
+
+func TestUnconnectedIdentitySessionOperations(t *testing.T) {
+	t.Parallel()
+
+	client := newAPIClient(t)
+	owner := client.login("dev-owner")
+
+	_, err := client.db.ExecContext(
+		context.Background(),
+		`INSERT INTO identity_external_identities
+		(id, issuer, subject, display_name, linked_at, user_id) VALUES (?, ?, ?, ?, ?, ?)`,
+		"link", "issuer", "subject", "Alice", "2026-01-01T00:00:00Z", "dev-alice",
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	headers := map[string]string{
+		"Cookie":         "__Host-session=" + owner,
+		"Origin":         testOrigin,
+		"Sec-Fetch-Site": "same-origin",
+		"Content-Type":   "application/json",
+	}
+
+	tests := []struct {
+		name, method, path, body string
+	}{
+		{"unlink", http.MethodDelete, "/api/v1/admin/users/dev-alice/external-identities/link", ""},
+		{
+			"accept",
+			http.MethodPost,
+			"/api/v1/invitations/accept",
+			`{"token":"abcdefghijklmnopqrstuvwxyz0123456789"}`,
+		},
+		{"logout", http.MethodPost, "/api/v1/auth/logout", ""},
+	}
+
+	for _, tt := range tests {
+		res := client.raw(tt.method, tt.path, []byte(tt.body), headers)
+		if res.status != http.StatusNotImplemented {
+			t.Errorf("%s: status = %d, body = %s", tt.name, res.status, res.body)
+
+			continue
+		}
+
+		requireProblem(t, res, http.StatusNotImplemented, "identity.not_connected")
+	}
+
+	var count int
+
+	err = client.db.QueryRowContext(
+		context.Background(),
+		"SELECT COUNT(*) FROM identity_external_identities WHERE id = ?",
+		"link",
+	).Scan(&count)
+	if err != nil || count != 1 {
+		t.Fatalf("external identity count = %d, error = %v", count, err)
+	}
+}

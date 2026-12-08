@@ -12,7 +12,15 @@ import (
 
 // NewHandlerWithManagement connects the optional management ports at the composition root.
 func NewHandlerWithManagement(service *app.Service, management *app.ManagementService) *Handler {
-	return &Handler{service: service, management: management}
+	return &Handler{service: service, management: management, sessionManagement: true}
+}
+
+// NewHandlerWithUserManagement connects user administration without session operations.
+func NewHandlerWithUserManagement(
+	service *app.Service,
+	management *app.ManagementService,
+) *Handler {
+	return &Handler{service: service, management: management, sessionManagement: false}
 }
 
 // AdminListUsers converts the HTTP contract to its application use case.
@@ -93,6 +101,11 @@ func (h *Handler) AdminUnlinkExternalIdentity(
 		return nil, err
 	}
 
+	err = h.requireSessionManagement()
+	if err != nil {
+		return nil, err
+	}
+
 	err = h.management.UnlinkExternalIdentity(
 		ctx,
 		caller,
@@ -111,7 +124,7 @@ func (h *Handler) AcceptInvitation(
 	ctx context.Context,
 	request openapi.AcceptInvitationRequestObject,
 ) (openapi.AcceptInvitationResponseObject, error) {
-	err := h.requireManagement()
+	err := h.requireSessionManagement()
 	if err != nil {
 		return nil, err
 	}
@@ -133,7 +146,7 @@ func (h *Handler) Logout(
 	ctx context.Context,
 	_ openapi.LogoutRequestObject,
 ) (openapi.LogoutResponseObject, error) {
-	err := h.requireManagement()
+	err := h.requireSessionManagement()
 	if err != nil {
 		return nil, err
 	}
@@ -165,6 +178,18 @@ func (h *Handler) requireManagement() error {
 	}
 
 	return nil
+}
+
+func (h *Handler) requireSessionManagement() error {
+	if h.sessionManagement {
+		return h.requireManagement()
+	}
+
+	return apperror.New(
+		apperror.KindUnavailable,
+		"identity.not_connected",
+		"identity session management ports are not connected",
+	)
 }
 
 func toUser(view app.UserView) openapi.User {

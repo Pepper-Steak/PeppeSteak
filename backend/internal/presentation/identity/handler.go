@@ -12,13 +12,14 @@ import (
 
 // Handler serves the identity operations of the OpenAPI contract.
 type Handler struct {
-	service    *appidentity.Service
-	management *appidentity.ManagementService
+	service           *appidentity.Service
+	management        *appidentity.ManagementService
+	sessionManagement bool
 }
 
 // NewHandler creates the handler.
 func NewHandler(service *appidentity.Service) *Handler {
-	return &Handler{service: service, management: nil}
+	return &Handler{service: service, management: nil, sessionManagement: false}
 }
 
 // GetMe returns the logged-in user.
