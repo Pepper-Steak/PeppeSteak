@@ -8,7 +8,7 @@ const lenderContact = "貸し手に相談";
 const organizationAdminContact = "組織の管理者に相談";
 const ownerSwitch = "「持ち主」を切り替える";
 
-// ButtonLink が Router の中で描く必要があるため、プレゼンテーショナル部品を Router で包むだけにする。
+// ButtonLink は Router の中でしか描けないため、プレゼンテーショナル部品を Router で包むだけにする。
 const renderInRouter = (view: ReactElement): void => {
   render(<RouterProvider router={createMemoryRouter([{ element: view, path: "/" }])} />);
 };

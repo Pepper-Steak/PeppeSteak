@@ -59,7 +59,7 @@ const backLink = (props: ErrorPagePresentationalProps): BackLink => {
  */
 export type ErrorPageForbiddenContact = "lender" | "orgAdmin" | "none";
 
-/** 404 の戻り先の画面。ボタンには行き先の画面名を書く（ui-guidelines.md）。 */
+/** 404 の戻り先の画面。戻る文字リンクには行き先の画面名を書く（ui-guidelines.md）。 */
 export type ErrorPageBackTarget = keyof typeof text.back;
 
 /**
