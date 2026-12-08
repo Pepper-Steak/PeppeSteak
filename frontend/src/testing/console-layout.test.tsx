@@ -13,7 +13,7 @@ import {
 import { mockApiJson, mockApiOrigin } from "./mockApi.ts";
 import { renderConsole } from "./renderApiContainer.tsx";
 
-const vmListHeading = "VM（仮想マシン）";
+const vmListHeading = /^VM\s*（仮想マシン）$/u;
 const noContent = 204;
 const unauthorizedStatus = 401;
 const personalLending = {
