@@ -95,6 +95,46 @@ const readList = async (client: ApiClient): Promise<ApiResult<readonly BorrowerL
   };
 };
 
+const configuredSizes = async (client: ApiClient): Promise<ReadonlyMap<string, number>> => {
+  const result = await sendApiRequest(
+    () => client.request("get", "/catalog/sizes"),
+    ({ items }) => new Map(items.map(({ id, storageGiB }) => [id, storageGiB])),
+  );
+  if (result.kind === "success") {
+    return result.data;
+  }
+  return new Map<string, number>();
+};
+
+const readInstances = async (
+  client: ApiClient,
+  lendingId: string,
+): Promise<ApiResult<readonly BorrowerInstance[]>> => {
+  const result = await sendApiRequest(
+    () =>
+      client.request("get", "/admin/lendings/{lendingId}/instances", {
+        params: { path: { lendingId } },
+      }),
+    ({ items }) => items,
+  );
+  if (result.kind !== "success") {
+    return result;
+  }
+  if (result.data.length === 0) {
+    return { data: [], kind: "success" };
+  }
+  const sizes = await configuredSizes(client);
+  return {
+    data: result.data.map(({ id, name, observedState, sizeId }) => ({
+      configuredDiskGiB: sizes.get(sizeId),
+      id,
+      name,
+      power: observedState,
+    })),
+    kind: "success",
+  };
+};
+
 const createLenderBorrowersApi = (client: ApiClient): LenderBorrowersPort => ({
   act: (action: LendingAction, key: string): Promise<ApiResult<Operation>> =>
     sendAction(client, action, key),
@@ -105,14 +145,7 @@ const createLenderBorrowersApi = (client: ApiClient): LenderBorrowersPort => ({
       toLending,
     ),
   instances: (lendingId: string): Promise<ApiResult<readonly BorrowerInstance[]>> =>
-    sendApiRequest(
-      () =>
-        client.request("get", "/admin/lendings/{lendingId}/instances", {
-          params: { path: { lendingId } },
-        }),
-      ({ items }) =>
-        items.map(({ id, name, observedState }) => ({ id, name, power: observedState })),
-    ),
+    readInstances(client, lendingId),
   list: (): Promise<ApiResult<readonly BorrowerLending[]>> => readList(client),
 });
 

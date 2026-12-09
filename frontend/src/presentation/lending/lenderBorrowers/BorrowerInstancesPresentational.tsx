@@ -2,6 +2,7 @@ import type { ReactElement } from "react";
 import { Button } from "../../ui/Button/Button.tsx";
 import { Card, CardRow, Section } from "../../ui/Card/Card.tsx";
 import { Row } from "../../ui/Stack/Stack.tsx";
+import { StatusPill } from "../../ui/StatusPill/StatusPill.tsx";
 import { Text } from "../../ui/Text/Text.tsx";
 import type { InstancesProps } from "./borrowersProps.ts";
 
@@ -22,7 +23,8 @@ const BorrowerInstancesPresentational = ({
           return (
             <CardRow key={row.id}>
               <Row align="between">
-                <Text>{`${row.name}（${row.power}）`}</Text>
+                <Text>{row.name}</Text>
+                <StatusPill label={row.power.label} tone={row.power.tone} />
                 {row.canDelete === true && (
                   <Button disabled={busy} onClick={remove} variant="danger-text">
                     {`${row.name} のディスクを削除`}

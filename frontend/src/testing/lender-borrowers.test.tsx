@@ -56,6 +56,11 @@ const handlers = (lending: components["schemas"]["Lending"]): readonly HttpHandl
     },
   }),
   mockApiJson("get", "/admin/organizations", ok, { body: { items: [] } }),
+  mockApiJson("get", "/catalog/sizes", ok, {
+    body: {
+      items: [{ id: vm.sizeId, name: "Test size", cpuCores: 2, memoryMiB: 1024, storageGiB: 32 }],
+    },
+  }),
 ];
 const complete: components["schemas"]["Operation"] = { ...pendingOperation, status: "succeeded" };
 
@@ -83,8 +88,16 @@ describe("借り手一覧の操作", () => {
 });
 
 const openDiskConfirmation = async (): Promise<void> => {
+  renderConsole(path);
   fireEvent.click(await screen.findByRole("button", { name: settings }));
   fireEvent.click(await screen.findByRole("button", { name: "example-vm のディスクを削除" }));
+};
+
+const assertDiskCopy = (): void => {
+  screen.getByText("残るもの");
+  screen.getByText(
+    "ディスク 32 GiB（VM example-vm のデータ、構成サイズ）。このデータは元に戻せません。",
+  );
 };
 
 describe("終了済み貸出の残ディスク", () => {
@@ -98,11 +111,11 @@ describe("終了済み貸出の残ディスク", () => {
       }),
     );
     try {
-      renderConsole(path);
       await openDiskConfirmation();
+      assertDiskCopy();
       expect(sent).not.toHaveBeenCalled();
       fireEvent.click(screen.getByRole("button", { name: "ディスクを削除" }));
-      expect(await screen.findByText("操作が完了しました。")).toBeDefined();
+      await screen.findByText("操作が完了しました。");
       expect(sent).toHaveBeenCalledTimes(1);
     } finally {
       server.close();

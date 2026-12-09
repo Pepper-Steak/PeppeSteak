@@ -1,9 +1,17 @@
+import type { StatusPillProps } from "../../ui/StatusPill/StatusPill.tsx";
+
+type Resource = "cpu" | "memory" | "disk" | "vms" | "names";
+interface Usage {
+  readonly used: number;
+  readonly limit: number;
+}
+
 interface Row {
   readonly id: string;
   readonly name: string;
-  readonly status: string;
-  readonly deadline: string;
-  readonly usage: string;
+  readonly status: StatusPillProps;
+  readonly deadline: Date;
+  readonly usage: Readonly<Record<Resource, Usage>>;
 }
 type List =
   | { readonly kind: "loading" | "empty" }
@@ -15,11 +23,12 @@ type List =
     };
 interface BorrowerListProps {
   readonly list: List;
+  readonly now: Date;
 }
 interface InstanceRow {
   readonly id: string;
   readonly name: string;
-  readonly power: string;
+  readonly power: StatusPillProps;
   readonly canDelete: boolean;
 }
 interface InstancesProps {
@@ -28,4 +37,4 @@ interface InstancesProps {
   readonly onDelete: (id: string) => void;
 }
 
-export type { BorrowerListProps, InstancesProps, List, Row };
+export type { BorrowerListProps, InstancesProps, List, Resource, Row };

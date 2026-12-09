@@ -1,32 +1,45 @@
 import type {
+  BorrowerInstance,
   BorrowerLending,
   LendingStatus,
 } from "../../../application/lending/lenderBorrowers.ts";
+import type { StatusPillProps } from "../../ui/StatusPill/StatusPill.tsx";
 import type { Row } from "./borrowersProps.ts";
 
-const statuses: Record<LendingStatus, string> = {
-  active: "利用中",
-  paused: "一時停止中",
-  terminated: "終了済み",
-  terminating: "終了処理中",
+const mibPerGib = 1024;
+const statuses: Readonly<Record<LendingStatus, StatusPillProps>> = {
+  active: { label: "利用中", tone: "ok" },
+  paused: { label: "一時停止中", tone: "warn" },
+  terminated: { label: "終了済み", tone: "off" },
+  terminating: { label: "終了処理中", tone: "running" },
+};
+const powerStatus: Readonly<Record<BorrowerInstance["power"], StatusPillProps>> = {
+  running: { label: "稼働中", tone: "ok" },
+  stopped: { label: "停止中", tone: "off" },
+  unknown: { label: "不明", tone: "warn" },
 };
 const titleFor = (lending: BorrowerLending): string => {
   if (lending.name !== undefined && lending.name.trim().length > 0) {
     return lending.name;
   }
-  let kind = "個人";
-  if (lending.borrowerKind === "organization") {
-    kind = "組織";
-  }
-  return `${kind} ${lending.borrowerId}`;
+  return "名前を取得できませんでした";
 };
 
-const asRow = (lending: BorrowerLending): Row => ({
-  deadline: lending.expiresAt,
-  id: lending.id,
-  name: titleFor(lending),
-  status: statuses[lending.status],
-  usage: `VM ${lending.usage.instanceCount}/${lending.limits.instanceCount} 台 / CPU ${lending.usage.cpuCores}/${lending.limits.cpuCores} / メモリ ${lending.usage.memoryMiB}/${lending.limits.memoryMiB} MiB / ディスク ${lending.usage.storageGiB}/${lending.limits.storageGiB} GiB / 公開名 ${lending.usage.publicNameCount}/${lending.limits.publicNameCount}`,
-});
+const asRow = (lending: BorrowerLending): Row => {
+  const { expiresAt, id, limits, status, usage } = lending;
+  return {
+    deadline: new Date(expiresAt),
+    id,
+    name: titleFor(lending),
+    status: statuses[status],
+    usage: {
+      cpu: { limit: limits.cpuCores, used: usage.cpuCores },
+      disk: { limit: limits.storageGiB, used: usage.storageGiB },
+      memory: { limit: limits.memoryMiB / mibPerGib, used: usage.memoryMiB / mibPerGib },
+      names: { limit: limits.publicNameCount, used: usage.publicNameCount },
+      vms: { limit: limits.instanceCount, used: usage.instanceCount },
+    },
+  };
+};
 
-export { asRow, titleFor };
+export { asRow, powerStatus, titleFor };

@@ -27,6 +27,7 @@ interface BorrowerLending {
 interface BorrowerInstance {
   readonly id: string;
   readonly name: string;
+  readonly configuredDiskGiB: number | undefined;
   readonly power: "running" | "stopped" | "unknown";
 }
 type LendingAction =

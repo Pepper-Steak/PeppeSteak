@@ -13,12 +13,21 @@ import { Notice } from "../../ui/Notice/Notice.tsx";
 import { Row, Stack } from "../../ui/Stack/Stack.tsx";
 import { BorrowerInstancesPresentational } from "./BorrowerInstancesPresentational.tsx";
 import { detailKey, instancesKey } from "./borrowersKeys.ts";
+import { powerStatus } from "./borrowersProjection.ts";
 import { useBorrowerActions } from "./useBorrowerActions.ts";
 
 const pauseText = "貸出を一時停止";
 const resumeText = "貸出を再開";
 const retryText = "同じ依頼を再送";
 const checkText = "進み具合を確認";
+
+const diskDeletion = ({ name, configuredDiskGiB }: BorrowerInstance): string => {
+  const consequence = "このデータは元に戻せません。";
+  if (configuredDiskGiB === undefined) {
+    return `${name} のディスクデータ（容量不明）。${consequence}`;
+  }
+  return `ディスク ${configuredDiskGiB} GiB（VM ${name} のデータ、構成サイズ）。${consequence}`;
+};
 
 interface ControlsProps {
   readonly lending: BorrowerLending;
@@ -42,7 +51,7 @@ const BorrowerControls = ({ lending, instances }: ControlsProps): ReactElement =
     canDelete: lending.status === "terminated",
     id,
     name,
-    power,
+    power: powerStatus[power],
   }));
   return (
     <Stack>
@@ -73,7 +82,14 @@ const BorrowerControls = ({ lending, instances }: ControlsProps): ReactElement =
       {selected !== undefined && lending.status === "terminated" && (
         <ConfirmPanel
           confirmLabel="ディスクを削除"
-          facts={[{ detail: selected.name, lost: true, term: "消えるディスクの VM" }]}
+          facts={[
+            {
+              detail: diskDeletion(selected),
+              lost: true,
+              term: "消えるもの",
+            },
+            { detail: "借り手の登録・処理履歴", term: "残るもの" },
+          ]}
           onCancel={cancelDelete}
           onConfirm={startDelete}
           title="ディスクを削除しますか？"

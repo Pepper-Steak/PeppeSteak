@@ -6,6 +6,7 @@ import { apiErrorRoute } from "../../api/apiErrorRoute.ts";
 import { ApiQueryError, unwrapApiResult } from "../../api/apiErrors.ts";
 import { useApiUseCases } from "../../app/apiUseCasesContext.ts";
 import { ConsolePagePresentational } from "../../app/ConsolePagePresentational.tsx";
+import { useNow } from "../../ui/DateTime/useNow.ts";
 import { BorrowerDetailsContainer } from "./BorrowerDetailsContainer.tsx";
 import { listKey } from "./borrowersKeys.ts";
 import { asRow } from "./borrowersProjection.ts";
@@ -30,6 +31,7 @@ const asList = (
 
 const LenderBorrowersContainer = (): ReactElement => {
   const { lenderBorrowers } = useApiUseCases();
+  const now = useNow();
   const [opened, setOpened] = useState<string>();
   const query = useQuery({
     queryFn: async () => unwrapApiResult(await lenderBorrowers.list()),
@@ -43,7 +45,7 @@ const LenderBorrowersContainer = (): ReactElement => {
   }
   return (
     <ConsolePagePresentational title="借り手">
-      <LenderBorrowersPresentational list={asList(query, setOpened)} />
+      <LenderBorrowersPresentational list={asList(query, setOpened)} now={now} />
       {opened !== undefined && <BorrowerDetailsContainer id={opened} key={opened} />}
     </ConsolePagePresentational>
   );
