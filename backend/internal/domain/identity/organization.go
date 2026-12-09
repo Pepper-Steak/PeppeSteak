@@ -194,7 +194,7 @@ func (o *Organization) ApplicantID() UserID { return o.applicantID }
 // GoogleAccounts は Google のアカウントの扱いを返す。
 func (o *Organization) GoogleAccounts() GoogleAccounts { return o.googleAccounts }
 
-// WorkspaceMembersCanCreate は「Workspace 全体」から入った人が組織を作れるかを返す。
+// WorkspaceMembersCanCreate は Workspace の経路で入った人が組織を作れるかを返す。
 func (o *Organization) WorkspaceMembersCanCreate() bool { return o.workspaceCanCreate }
 
 // GitHubOrg は連携した Org を返す。

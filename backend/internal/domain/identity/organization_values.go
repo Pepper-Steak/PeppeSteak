@@ -12,9 +12,9 @@ const (
 	maxOrganizationNameRunes    = 64
 	maxOrganizationPurposeRunes = 500
 	maxWorkspaceDomainBytes     = 253
-	// githubOrgMembershipLifetime は同期で確かめた GitHub の Org の所属が有効な間（D-80）。
+	// githubOrgMembershipLifetime は同期で確かめた GitHub の Org の所属が有効な期間（D-80）。
 	githubOrgMembershipLifetime = 24 * time.Hour
-	// workspaceMembershipLifetime は最後のログインから Workspace の所属が有効な間（D-78）。
+	// workspaceMembershipLifetime は最後のログインから Workspace の所属が有効な期間（D-78）。
 	workspaceMembershipLifetime = 7 * 24 * time.Hour
 )
 

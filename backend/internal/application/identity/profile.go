@@ -18,7 +18,7 @@ type BorrowerView struct {
 }
 
 // MeView は Frontend に表示するログイン中の利用者を表す。
-// Borrowers は本人を先頭に、所属が有効な承認済みの組織を続ける。
+// Borrowers は本人を先頭に、所属が有効な承認済みの組織をその後に並べる。
 type MeView struct {
 	ID          string
 	DisplayName string

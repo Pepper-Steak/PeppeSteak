@@ -346,7 +346,7 @@ func (s *ManagementService) LookupGitHubUser(
 	return account, nil
 }
 
-// authorizeOrganization は外部の読み取りの前に権限だけを確かめる。拒否したときだけ監査に残す。
+// authorizeOrganization は外部の読み取りの前に権限だけを確かめる。失敗したときだけ監査に残す。
 func (s *ManagementService) authorizeOrganization(
 	ctx context.Context,
 	caller Principal,

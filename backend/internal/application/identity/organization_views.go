@@ -26,7 +26,7 @@ type UpdateOrganizationInput struct {
 	WorkspaceMembersCanCreate *bool
 }
 
-// OrganizationView は組織の公開してよい内容。招待制だけの項目は GitHub の Org 連携の組織では空になる。
+// OrganizationView は組織のうち公開してよい内容。招待制だけの項目は GitHub の Org 連携の組織では空になる。
 type OrganizationView struct {
 	ID                        string
 	Kind                      string
