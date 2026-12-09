@@ -472,21 +472,9 @@ func (s *ManagementService) AddOrganizationMember(
 				return findErr
 			}
 
-			findErr = tx.SaveOrganization(ctx, &organization)
-			if findErr != nil {
-				return findErr
-			}
+			view, findErr = saveOrganizationMemberView(ctx, tx, &organization, &user, now)
 
-			member, _ := organization.Member(user.ID())
-
-			eligibleAdmin, findErr := memberAdminEligible(ctx, tx, &user, member, now)
-			if findErr != nil {
-				return findErr
-			}
-
-			view = memberView(&user, member, now, eligibleAdmin)
-
-			return nil
+			return findErr
 		})
 
 	return view, err
@@ -675,6 +663,26 @@ func organizationView(organization *domain.Organization, now time.Time) Organiza
 		MemberCount:               organization.ActiveMemberCount(now),
 		CreatedAt:                 organization.CreatedAt(),
 	}
+}
+
+// saveOrganizationMemberView reads eligibility after saving the new membership in the same transaction.
+func saveOrganizationMemberView(
+	ctx context.Context, tx ManagementTransaction, organization *domain.Organization,
+	user *domain.User, now time.Time,
+) (OrganizationMemberView, error) {
+	err := tx.SaveOrganization(ctx, organization)
+	if err != nil {
+		return OrganizationMemberView{}, err
+	}
+
+	member, _ := organization.Member(user.ID())
+
+	eligible, err := memberAdminEligible(ctx, tx, user, member, now)
+	if err != nil {
+		return OrganizationMemberView{}, err
+	}
+
+	return memberView(user, member, now, eligible), nil
 }
 
 func memberViews(
