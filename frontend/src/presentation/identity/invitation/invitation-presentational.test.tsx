@@ -39,6 +39,9 @@ describe("招待の表示", () => {
       </MemoryRouter>,
     );
     expect(screen.getByText("この招待リンクはすでに使われています。")).toBeDefined();
+    expect(
+      screen.getByText("すでに受け入れている場合は、ログイン画面から入れます。"),
+    ).toBeDefined();
     expect(screen.getByRole("link", { name: "ログインへ" }).getAttribute("href")).toBe("/login");
   });
 });

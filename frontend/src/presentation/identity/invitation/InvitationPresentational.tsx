@@ -18,6 +18,7 @@ type InvitationProps =
   | { readonly state: "used"; readonly loginTo: string };
 
 const oneUse = "招待リンクは一度だけ使えます。発行から72時間で失効します。";
+const usedNextStep = "すでに受け入れている場合は、ログイン画面から入れます。";
 const login = "ログインへ";
 const google = "Google でログイン";
 const github = "GitHub でログイン";
@@ -39,7 +40,9 @@ const InvitationBody = (props: InvitationProps): ReactElement => {
     case "used":
       return (
         <Stack>
-          <Notice title="この招待リンクはすでに使われています。" tone="note" />
+          <Notice title="この招待リンクはすでに使われています。" tone="note">
+            {usedNextStep}
+          </Notice>
           <ButtonLink to={props.loginTo}>{login}</ButtonLink>
         </Stack>
       );
