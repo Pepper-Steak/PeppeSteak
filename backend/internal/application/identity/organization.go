@@ -107,7 +107,16 @@ func managedOrganization(
 		return domain.Organization{}, err
 	}
 
-	if !actor.lender && !organization.IsAdmin(actor.user.ID(), now) {
+	if actor.lender {
+		return organization, nil
+	}
+
+	eligible, err := canCreateOrganization(ctx, tx, &actor.user, now)
+	if err != nil {
+		return domain.Organization{}, err
+	}
+
+	if !eligible || !organization.HasActiveAdminRole(actor.user.ID(), now) {
 		return domain.Organization{}, apperror.New(
 			apperror.KindForbidden,
 			"organization.admin_required",
@@ -158,7 +167,7 @@ func (s *ManagementService) ApplyOrganization(
 				return err
 			}
 
-			organizations, err := tx.ListOrganizations(ctx)
+			organizations, err := tx.ListOrganizationsForUser(ctx, actor.user.ID())
 			if err != nil {
 				return err
 			}
@@ -280,7 +289,12 @@ func (s *ManagementService) CreateOrganizationInvitation(
 				return err
 			}
 
-			err = organization.CheckInvitationIssuance(now)
+			eligible, err := eligibleOrganizationAdmins(ctx, tx, &organization, now)
+			if err != nil {
+				return err
+			}
+
+			err = organization.CheckInvitationIssuance(now, eligible)
 			if err != nil {
 				return err
 			}
@@ -405,7 +419,12 @@ func (s *ManagementService) AddOrganizationMember(
 				return err
 			}
 
-			return organization.CheckInvitationIssuance(now)
+			eligible, err := eligibleOrganizationAdmins(ctx, tx, &organization, now)
+			if err != nil {
+				return err
+			}
+
+			return organization.CheckInvitationIssuance(now, eligible)
 		})
 	if err != nil {
 		return OrganizationMemberView{}, err
@@ -434,7 +453,12 @@ func (s *ManagementService) AddOrganizationMember(
 				return findErr
 			}
 
-			findErr = organization.AddGitHubAccount(user.ID(), now)
+			eligible, findErr := eligibleOrganizationAdmins(ctx, tx, &organization, now)
+			if findErr != nil {
+				return findErr
+			}
+
+			findErr = organization.AddGitHubAccount(user.ID(), now, eligible)
 			if findErr != nil {
 				return findErr
 			}
@@ -553,7 +577,12 @@ func (s *ManagementService) RemoveOrganizationMember(
 				return err
 			}
 
-			err = organization.RemoveMember(domain.UserID(userID), actor.lender, now)
+			eligible, err := eligibleOrganizationAdmins(ctx, tx, &organization, now)
+			if err != nil {
+				return err
+			}
+
+			err = organization.RemoveMember(domain.UserID(userID), actor.lender, now, eligible)
 			if err != nil {
 				return err
 			}
@@ -571,10 +600,15 @@ func changeAdmin(
 	now time.Time,
 ) error {
 	if !input.OrganizationAdmin {
-		return organization.DismissAdmin(target.ID(), now)
+		eligible, err := eligibleOrganizationAdmins(ctx, tx, organization, now)
+		if err != nil {
+			return err
+		}
+
+		return organization.DismissAdmin(target.ID(), now, eligible)
 	}
 
-	organizations, err := tx.ListOrganizations(ctx)
+	organizations, err := tx.ListOrganizationsForUser(ctx, target.ID())
 	if err != nil {
 		return err
 	}

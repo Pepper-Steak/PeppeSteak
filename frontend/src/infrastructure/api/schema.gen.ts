@@ -927,6 +927,7 @@ export interface paths {
          * 招待制の組織を GitHub の Org 連携の組織に変える（貸し手のみ）
          * @description 招待で入っていた人は残り、貸し手だけが外せるようになる。逆向きには変えられない（D-80）。
          *     承認前の組織と、既に GitHub の Org 連携の組織は 409。
+         *     プレビューから影響範囲が変わった場合は 409 `organization.conversion_preview_changed`。
          */
         post: operations["adminConvertOrganizationToGitHub"];
         delete?: never;
@@ -1332,7 +1333,15 @@ export interface components {
         GitHubInstallationList: {
             items: components["schemas"]["GitHubInstallation"][];
         };
+        ConvertGitHubOrganizationRequest: {
+            /** @description 連携する GitHub の Org の数値の ID。 */
+            githubOrgId: string;
+            /** @description 切り替えのプレビューが返した確認値。 */
+            confirmation: string;
+        };
         GitHubConversionPreview: {
+            /** @description 確認した影響範囲を切り替えの確定時に照合する値。 */
+            confirmation: string;
             /** @description Workspace のドメインの経路だけで入っていて、変更で外れる人。 */
             removedMembers: components["schemas"]["OrganizationMember"][];
             /** @description 役割がなくなる組織の管理者の人数。 */
@@ -3243,7 +3252,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["CreateGitHubOrganizationRequest"];
+                "application/json": components["schemas"]["ConvertGitHubOrganizationRequest"];
             };
         };
         responses: {

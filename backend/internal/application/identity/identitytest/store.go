@@ -176,6 +176,19 @@ func (s *Store) ListOrganizations(context.Context) ([]domain.Organization, error
 	return organizations, nil
 }
 
+// ListOrganizationsForUser returns the organizations containing the user.
+func (s *Store) ListOrganizationsForUser(
+	ctx context.Context, id domain.UserID,
+) ([]domain.Organization, error) {
+	organizations, err := s.ListOrganizations(ctx)
+
+	return slices.DeleteFunc(organizations, func(organization domain.Organization) bool {
+		_, ok := organization.Member(id)
+
+		return !ok
+	}), err
+}
+
 // AddOrganization checks uniqueness.
 func (s *Store) AddOrganization(_ context.Context, organization *domain.Organization) error {
 	if _, ok := s.Organizations[organization.ID()]; ok {
@@ -208,22 +221,24 @@ func (s *Store) DeleteOrganization(ctx context.Context, id domain.OrganizationID
 	return s.DeleteUnusedInvitations(ctx, id)
 }
 
-// CountUnusedInvitations counts open organization invitations.
-func (s *Store) CountUnusedInvitations(
+// UnusedInvitationIDs lists IDs of open organization invitations.
+func (s *Store) UnusedInvitationIDs(
 	_ context.Context,
 	id domain.OrganizationID,
 	now time.Time,
-) (int, error) {
-	count := 0
+) ([]string, error) {
+	ids := make([]string, 0)
 
 	for _, invitation := range s.Invitations {
 		if invitation.OrganizationID() == id && !invitation.Consumed() &&
 			now.Before(invitation.ExpiresAt()) {
-			count++
+			ids = append(ids, string(invitation.ID()))
 		}
 	}
 
-	return count, nil
+	slices.Sort(ids)
+
+	return ids, nil
 }
 
 // DeleteUnusedInvitations drops unconsumed organization invitations.
@@ -319,7 +334,8 @@ type OrganizationState struct {
 func SeedOrganizationInvitation(store *Store, token string, state OrganizationState) error {
 	deps := &Dependencies{Counter: atomic.Int64{}}
 	store.Users["invited"] = domain.RestoreUser("invited", "Invited", domain.RoleBorrower, nil, 1)
-	store.Users["founder"] = domain.RestoreUser("founder", "Founder", domain.RoleBorrower, nil, 1)
+	store.Users["founder"] = domain.RestoreUser("founder", "Founder", domain.RoleBorrower, nil, 1).
+		WithPersonalInvitation()
 
 	status, kind := domain.OrganizationStatusPending, domain.OrganizationKindInvitation
 	if state.Approved {

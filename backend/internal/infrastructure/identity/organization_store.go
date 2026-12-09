@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"time"
 
+	"entgo.io/ent/dialect/sql"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/identity"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/identity/ent"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/identity/ent/invitation"
@@ -97,6 +98,12 @@ func (t organizationTables) restore(
 		excluded = append(excluded, domain.UserID(exclusion.UserID))
 	}
 
+	return restoreOrganization(row, membershipRows, excluded), nil
+}
+
+func restoreOrganization(
+	row *ent.Organization, membershipRows []*ent.OrganizationMembership, excluded []domain.UserID,
+) domain.Organization {
 	return domain.RestoreOrganization(&domain.OrganizationSnapshot{
 		ID:          domain.OrganizationID(row.ID),
 		Kind:        domain.OrganizationKind(row.Kind),
@@ -114,7 +121,7 @@ func (t organizationTables) restore(
 		Excluded:           excluded,
 		CreatedAt:          row.CreatedAt,
 		Version:            row.Version,
-	}), nil
+	})
 }
 
 func restoreMembers(rows []*ent.OrganizationMembership) []domain.OrganizationMember {
@@ -298,24 +305,24 @@ func deleteOrganization(ctx context.Context, tx *ent.Tx, id domain.OrganizationI
 	return nil
 }
 
-func countUnusedInvitations(
+func unusedInvitationIDs(
 	ctx context.Context,
 	tx *ent.Tx,
 	id domain.OrganizationID,
 	now time.Time,
-) (int, error) {
-	count, err := tx.Invitation.Query().
+) ([]string, error) {
+	ids, err := tx.Invitation.Query().
 		Where(
 			invitation.OrganizationIDEQ(string(id)),
 			invitation.ConsumedEQ(false),
 			invitation.ExpiresAtGT(now),
 		).
-		Count(ctx)
+		Order(ent.Asc(invitation.FieldID)).IDs(ctx)
 	if err != nil {
-		return 0, fmt.Errorf("count invitations: %w", err)
+		return nil, fmt.Errorf("list unused invitations: %w", err)
 	}
 
-	return count, nil
+	return ids, nil
 }
 
 func deleteUnusedInvitations(ctx context.Context, tx *ent.Tx, id domain.OrganizationID) error {
@@ -329,9 +336,63 @@ func deleteUnusedInvitations(ctx context.Context, tx *ent.Tx, id domain.Organiza
 	return nil
 }
 
-// ListOrganizations は所属の判定のために、すべての組織を読む（domain.OrganizationReader）。
-func (r *Repository) ListOrganizations(ctx context.Context) ([]domain.Organization, error) {
-	return clientTables(r.client).list(ctx)
+// listForUser は対象の利用者の所属と組織を、それぞれ一括で読む。
+func (t organizationTables) listForUser(
+	ctx context.Context, id domain.UserID,
+) ([]domain.Organization, error) {
+	memberships, err := t.memberships.Query().
+		Where(organizationmembership.UserIDEQ(string(id))).
+		Order(ent.Asc(organizationmembership.FieldPosition)).All(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("list user memberships: %w", err)
+	}
+
+	if len(memberships) == 0 {
+		return nil, nil
+	}
+
+	byOrg := make(map[string][]*ent.OrganizationMembership)
+
+	for _, membership := range memberships {
+		key := membership.OrganizationID
+		byOrg[key] = append(byOrg[key], membership)
+	}
+
+	rows, err := t.organizations.Query().
+		Where(func(query *sql.Selector) {
+			table := sql.Table(organizationmembership.Table)
+			userOrganizations := sql.Select(table.C(organizationmembership.FieldOrganizationID)).
+				From(table).Where(sql.EQ(table.C(organizationmembership.FieldUserID), string(id)))
+			query.Where(sql.In(query.C(organization.FieldID), userOrganizations))
+		}).
+		Order(ent.Asc(organization.FieldID)).All(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("list user organizations: %w", err)
+	}
+
+	result := make([]domain.Organization, 0, len(rows))
+	for _, row := range rows {
+		result = append(result, restoreOrganization(row, byOrg[row.ID], nil))
+	}
+
+	return result, nil
+}
+
+// ListOrganizationsForUser は利用者本人の所属判定に必要な部分だけを読み取る。
+func (r *Repository) ListOrganizationsForUser(
+	ctx context.Context, id domain.UserID,
+) ([]domain.Organization, error) {
+	var organizations []domain.Organization
+
+	err := r.inTx(ctx, func(tx *ent.Tx) error {
+		var err error
+
+		organizations, err = txTables(tx).listForUser(ctx, id)
+
+		return err
+	})
+
+	return organizations, err
 }
 
 // FindOrganization は組織を読む（domain.OrganizationReader）。

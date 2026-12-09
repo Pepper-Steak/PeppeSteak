@@ -33,6 +33,20 @@ func (_c *UserCreate) SetRole(v string) *UserCreate {
 	return _c
 }
 
+// SetPersonalInvite sets the "personal_invite" field.
+func (_c *UserCreate) SetPersonalInvite(v bool) *UserCreate {
+	_c.mutation.SetPersonalInvite(v)
+	return _c
+}
+
+// SetNillablePersonalInvite sets the "personal_invite" field if the given value is not nil.
+func (_c *UserCreate) SetNillablePersonalInvite(v *bool) *UserCreate {
+	if v != nil {
+		_c.SetPersonalInvite(*v)
+	}
+	return _c
+}
+
 // SetVersion sets the "version" field.
 func (_c *UserCreate) SetVersion(v int) *UserCreate {
 	_c.mutation.SetVersion(v)
@@ -118,6 +132,10 @@ func (_c *UserCreate) ExecX(ctx context.Context) {
 
 // defaults sets the default values of the builder before save.
 func (_c *UserCreate) defaults() {
+	if _, ok := _c.mutation.PersonalInvite(); !ok {
+		v := user.DefaultPersonalInvite
+		_c.mutation.SetPersonalInvite(v)
+	}
 	if _, ok := _c.mutation.Version(); !ok {
 		v := user.DefaultVersion
 		_c.mutation.SetVersion(v)
@@ -141,6 +159,9 @@ func (_c *UserCreate) check() error {
 		if err := user.RoleValidator(v); err != nil {
 			return &ValidationError{Name: "role", err: fmt.Errorf(`ent: validator failed for field "User.role": %w`, err)}
 		}
+	}
+	if _, ok := _c.mutation.PersonalInvite(); !ok {
+		return &ValidationError{Name: "personal_invite", err: errors.New(`ent: missing required field "User.personal_invite"`)}
 	}
 	if _, ok := _c.mutation.Version(); !ok {
 		return &ValidationError{Name: "version", err: errors.New(`ent: missing required field "User.version"`)}
@@ -192,6 +213,10 @@ func (_c *UserCreate) createSpec() (*User, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.Role(); ok {
 		_spec.SetField(user.FieldRole, field.TypeString, value)
 		_node.Role = value
+	}
+	if value, ok := _c.mutation.PersonalInvite(); ok {
+		_spec.SetField(user.FieldPersonalInvite, field.TypeBool, value)
+		_node.PersonalInvite = value
 	}
 	if value, ok := _c.mutation.Version(); ok {
 		_spec.SetField(user.FieldVersion, field.TypeInt, value)

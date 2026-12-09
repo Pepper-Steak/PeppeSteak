@@ -1376,12 +1376,13 @@ paths:
       description: |
         招待で入っていた人は残り、貸し手だけが外せるようになる。逆向きには変えられない（D-80）。
         承認前の組織と、既に GitHub の Org 連携の組織は 409。
+        プレビューから影響範囲が変わった場合は 409 `organization.conversion_preview_changed`。
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/CreateGitHubOrganizationRequest"
+              $ref: "#/components/schemas/ConvertGitHubOrganizationRequest"
       responses:
         default:
           $ref: "#/components/responses/DefaultProblem"
@@ -2186,10 +2187,24 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/GitHubInstallation"
+    ConvertGitHubOrganizationRequest:
+      type: object
+      required: [githubOrgId, confirmation]
+      properties:
+        githubOrgId:
+          type: string
+          description: 連携する GitHub の Org の数値の ID。
+        confirmation:
+          type: string
+          minLength: 1
+          description: 切り替えのプレビューが返した確認値。
     GitHubConversionPreview:
       type: object
-      required: [removedMembers, organizationAdminCount, unusedInvitationCount]
+      required: [removedMembers, organizationAdminCount, unusedInvitationCount, confirmation]
       properties:
+        confirmation:
+          type: string
+          description: 確認した影響範囲を切り替えの確定時に照合する値。
         removedMembers:
           type: array
           description: Workspace のドメインの経路だけで入っていて、変更で外れる人。

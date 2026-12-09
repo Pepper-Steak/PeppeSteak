@@ -103,14 +103,19 @@ func (m *managementTransaction) FindUser(
 		return domain.User{}, err
 	}
 
-	return domain.RestoreUserWithIdentities(
+	account := domain.RestoreUserWithIdentities(
 		id,
 		row.DisplayName,
 		domain.Role(row.Role),
 		keys,
 		links,
 		row.Version,
-	), nil
+	)
+	if row.PersonalInvite {
+		account = account.WithPersonalInvitation()
+	}
+
+	return account, nil
 }
 
 func (m *managementTransaction) ListUsers(ctx context.Context) ([]domain.User, error) {
@@ -137,6 +142,7 @@ func (m *managementTransaction) AddUser(ctx context.Context, account domain.User
 		SetID(string(account.ID())).
 		SetDisplayName(account.DisplayName()).
 		SetRole(string(account.Role())).
+		SetPersonalInvite(account.PersonallyInvited()).
 		SetVersion(account.Version()).
 		Save(ctx)
 	if ent.IsConstraintError(err) {
@@ -270,6 +276,12 @@ func (m *managementTransaction) ListOrganizations(
 	return txTables(m.tx).list(ctx)
 }
 
+func (m *managementTransaction) ListOrganizationsForUser(
+	ctx context.Context, id domain.UserID,
+) ([]domain.Organization, error) {
+	return txTables(m.tx).listForUser(ctx, id)
+}
+
 func (m *managementTransaction) AddOrganization(
 	ctx context.Context,
 	value *domain.Organization,
@@ -291,12 +303,12 @@ func (m *managementTransaction) DeleteOrganization(
 	return deleteOrganization(ctx, m.tx, id)
 }
 
-func (m *managementTransaction) CountUnusedInvitations(
+func (m *managementTransaction) UnusedInvitationIDs(
 	ctx context.Context,
 	id domain.OrganizationID,
 	now time.Time,
-) (int, error) {
-	return countUnusedInvitations(ctx, m.tx, id, now)
+) ([]string, error) {
+	return unusedInvitationIDs(ctx, m.tx, id, now)
 }
 
 func (m *managementTransaction) DeleteUnusedInvitations(

@@ -166,7 +166,8 @@ func TestSecurityHeaders(t *testing.T) {
 
 		csp := res.header.Get("Content-Security-Policy")
 		if !strings.Contains(csp, "default-src 'self'") ||
-			!strings.Contains(csp, "frame-ancestors 'none'") {
+			!strings.Contains(csp, "frame-ancestors 'none'") ||
+			!strings.Contains(csp, "img-src 'self' data: https://avatars.githubusercontent.com;") {
 			t.Errorf("%s Content-Security-Policy = %q", target, csp)
 		}
 	}

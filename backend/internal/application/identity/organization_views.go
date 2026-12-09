@@ -74,6 +74,7 @@ type GitHubInstallationView struct {
 
 // GitHubConversionView は GitHub の Org 連携に変えたときに失われるもの。
 type GitHubConversionView struct {
+	Confirmation          string
 	RemovedMembers        []OrganizationMemberView
 	OrganizationAdmins    int
 	UnusedInvitationCount int

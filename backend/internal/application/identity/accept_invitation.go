@@ -96,7 +96,12 @@ func joinInvitedOrganization(
 		return err
 	}
 
-	err = organization.AdmitInvitedMember(invitation.UserID(), now)
+	eligible, err := eligibleOrganizationAdmins(ctx, tx, &organization, now)
+	if err != nil {
+		return err
+	}
+
+	err = organization.AdmitInvitedMember(invitation.UserID(), now, eligible)
 	if err != nil {
 		return err
 	}

@@ -212,6 +212,7 @@ var (
 		{Name: "id", Type: field.TypeString},
 		{Name: "display_name", Type: field.TypeString},
 		{Name: "role", Type: field.TypeString},
+		{Name: "personal_invite", Type: field.TypeBool, Default: false},
 		{Name: "version", Type: field.TypeInt, Default: 1},
 	}
 	// IdentityUsersTable holds the schema information for the "identity_users" table.

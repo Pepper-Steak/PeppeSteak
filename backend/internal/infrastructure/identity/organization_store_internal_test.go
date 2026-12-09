@@ -81,7 +81,11 @@ func TestOrganizationRoundTrip(t *testing.T) {
 			return findErr
 		}
 
-		findErr = stored.AdmitInvitedMember("bob", time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC))
+		findErr = stored.AdmitInvitedMember(
+			"bob",
+			time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC),
+			domain.EligibleOrganizationAdmins{"alice": true, "bob": true},
+		)
 		if findErr != nil {
 			return findErr
 		}
@@ -98,7 +102,7 @@ func TestOrganizationRoundTrip(t *testing.T) {
 	}
 
 	if !loaded.Approved() || loaded.Version() != 2 || loaded.ActiveMemberCount(now) != 2 ||
-		!loaded.IsAdmin("alice", now) || loaded.IsAdmin("bob", now) ||
+		!loaded.HasActiveAdminRole("alice", now) || loaded.HasActiveAdminRole("bob", now) ||
 		loaded.GoogleAccounts().WorkspaceDomain() != "example.ac.jp" ||
 		!loaded.WorkspaceMembersCanCreate() || !loaded.CreatedAt().Equal(now) {
 		t.Fatalf("loaded = %+v", loaded)
@@ -155,14 +159,14 @@ func TestOrganizationInvitationCleanup(t *testing.T) {
 	}
 
 	err = store.Transact(ctx, func(tx app.ManagementTransaction) error {
-		count, countErr := tx.CountUnusedInvitations(ctx, "org_lab", now)
-		if countErr != nil || count != 1 {
-			t.Errorf("count = %d %v", count, countErr)
+		count, countErr := tx.UnusedInvitationIDs(ctx, "org_lab", now)
+		if countErr != nil || len(count) != 1 {
+			t.Errorf("count = %v %v", count, countErr)
 		}
 
-		expired, countErr := tx.CountUnusedInvitations(ctx, "org_lab", now.Add(73*time.Hour))
-		if countErr != nil || expired != 0 {
-			t.Errorf("expired count = %d %v", expired, countErr)
+		expired, countErr := tx.UnusedInvitationIDs(ctx, "org_lab", now.Add(73*time.Hour))
+		if countErr != nil || len(expired) != 0 {
+			t.Errorf("expired count = %v %v", expired, countErr)
 		}
 
 		return tx.DeleteUnusedInvitations(ctx, "org_lab")

@@ -16,6 +16,8 @@ const (
 	FieldDisplayName = "display_name"
 	// FieldRole holds the string denoting the role field in the database.
 	FieldRole = "role"
+	// FieldPersonalInvite holds the string denoting the personal_invite field in the database.
+	FieldPersonalInvite = "personal_invite"
 	// FieldVersion holds the string denoting the version field in the database.
 	FieldVersion = "version"
 	// EdgeSSHKeys holds the string denoting the ssh_keys edge name in mutations.
@@ -45,6 +47,7 @@ var Columns = []string{
 	FieldID,
 	FieldDisplayName,
 	FieldRole,
+	FieldPersonalInvite,
 	FieldVersion,
 }
 
@@ -63,6 +66,8 @@ var (
 	DisplayNameValidator func(string) error
 	// RoleValidator is a validator for the "role" field. It is called by the builders before save.
 	RoleValidator func(string) error
+	// DefaultPersonalInvite holds the default value on creation for the "personal_invite" field.
+	DefaultPersonalInvite bool
 	// DefaultVersion holds the default value on creation for the "version" field.
 	DefaultVersion int
 	// IDValidator is a validator for the "id" field. It is called by the builders before save.
@@ -85,6 +90,11 @@ func ByDisplayName(opts ...sql.OrderTermOption) OrderOption {
 // ByRole orders the results by the role field.
 func ByRole(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldRole, opts...).ToFunc()
+}
+
+// ByPersonalInvite orders the results by the personal_invite field.
+func ByPersonalInvite(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldPersonalInvite, opts...).ToFunc()
 }
 
 // ByVersion orders the results by the version field.

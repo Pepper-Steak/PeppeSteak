@@ -220,8 +220,12 @@ func init() {
 	userDescRole := userFields[2].Descriptor()
 	// user.RoleValidator is a validator for the "role" field. It is called by the builders before save.
 	user.RoleValidator = userDescRole.Validators[0].(func(string) error)
+	// userDescPersonalInvite is the schema descriptor for personal_invite field.
+	userDescPersonalInvite := userFields[3].Descriptor()
+	// user.DefaultPersonalInvite holds the default value on creation for the personal_invite field.
+	user.DefaultPersonalInvite = userDescPersonalInvite.Default.(bool)
 	// userDescVersion is the schema descriptor for version field.
-	userDescVersion := userFields[3].Descriptor()
+	userDescVersion := userFields[4].Descriptor()
 	// user.DefaultVersion holds the default value on creation for the version field.
 	user.DefaultVersion = userDescVersion.Default.(int)
 	// userDescID is the schema descriptor for id field.

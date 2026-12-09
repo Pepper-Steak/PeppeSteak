@@ -41,17 +41,18 @@ type OrganizationTransaction interface {
 	// FindOrganization returns domain.ErrOrganizationNotFound when the organization does not exist.
 	FindOrganization(ctx context.Context, id domain.OrganizationID) (domain.Organization, error)
 	ListOrganizations(ctx context.Context) ([]domain.Organization, error)
+	ListOrganizationsForUser(ctx context.Context, id domain.UserID) ([]domain.Organization, error)
 	AddOrganization(ctx context.Context, organization *domain.Organization) error
 	// SaveOrganization replaces members, routes and exclusions when the stored version matches.
 	SaveOrganization(ctx context.Context, organization *domain.Organization) error
 	// DeleteOrganization removes a rejected or withdrawn application and its pending invitations.
 	DeleteOrganization(ctx context.Context, id domain.OrganizationID) error
-	// CountUnusedInvitations counts unconsumed, unexpired organization invitations at now.
-	CountUnusedInvitations(
+	// UnusedInvitationIDs lists IDs of unconsumed, unexpired organization invitations at now.
+	UnusedInvitationIDs(
 		ctx context.Context,
 		id domain.OrganizationID,
 		now time.Time,
-	) (int, error)
+	) ([]string, error)
 	// DeleteUnusedInvitations invalidates every unconsumed organization invitation (D-80).
 	DeleteUnusedInvitations(ctx context.Context, id domain.OrganizationID) error
 }

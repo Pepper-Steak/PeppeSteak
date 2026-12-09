@@ -62,8 +62,10 @@ func newOrganizationFixture(t *testing.T) organizationFixture {
 	t.Helper()
 
 	store := identitytest.NewStore()
-	store.Users["alice"] = domain.RestoreUser("alice", "Alice", domain.RoleBorrower, nil, 1)
-	store.Users["bob"] = domain.RestoreUser("bob", "Bob", domain.RoleBorrower, nil, 1)
+	store.Users["alice"] = domain.RestoreUser("alice", "Alice", domain.RoleBorrower, nil, 1).
+		WithPersonalInvitation()
+	store.Users["bob"] = domain.RestoreUser("bob", "Bob", domain.RoleBorrower, nil, 1).
+		WithPersonalInvitation()
 
 	github := &fakeGitHub{
 		accounts: map[string]app.GitHubAccount{
@@ -220,6 +222,7 @@ func TestOrganizationMemberAuthorization(t *testing.T) {
 	err = organization.AdmitInvitedMember(
 		domain.UserID(carol.UserID),
 		time.Date(2026, 11, 26, 0, 0, 0, 0, time.UTC),
+		domain.EligibleOrganizationAdmins{"alice": true},
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -268,20 +271,30 @@ func TestGitHubOrganizationLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	_, err = fixture.service.AdminConvertOrganizationToGitHub(
+		ctx, fixture.owner, fixture.orgID, "42", preview.Confirmation,
+	)
+	requireCode(t, err, "organization.conversion_preview_changed")
+
+	preview, err = fixture.service.AdminPreviewGitHubConversion(ctx, fixture.owner, fixture.orgID)
+	if err != nil || preview.UnusedInvitationCount != 1 {
+		t.Fatalf("updated preview = %+v %v", preview, err)
+	}
+
 	converted, err := fixture.service.AdminConvertOrganizationToGitHub(
-		ctx, fixture.owner, fixture.orgID, "42",
+		ctx, fixture.owner, fixture.orgID, "42", preview.Confirmation,
 	)
 	if err != nil || converted.Kind != "github_org" || converted.GitHubOrgID != "42" {
 		t.Fatalf("convert = %+v %v", converted, err)
 	}
 
-	unused, err := fixture.store.CountUnusedInvitations(
+	unused, err := fixture.store.UnusedInvitationIDs(
 		ctx,
 		domain.OrganizationID(fixture.orgID),
 		time.Date(2026, 11, 26, 0, 0, 0, 0, time.UTC),
 	)
-	if err != nil || unused != 0 {
-		t.Fatalf("unused invitations = %d %v", unused, err)
+	if err != nil || len(unused) != 0 {
+		t.Fatalf("unused invitations = %v %v", unused, err)
 	}
 
 	_, err = fixture.service.AdminCreateGitHubOrganization(ctx, fixture.owner, "42")
@@ -374,4 +387,91 @@ func TestGitHubNotConnected(t *testing.T) {
 	if !ok || problem.Kind != apperror.KindUnavailable || !errors.Is(err, problem) {
 		t.Fatalf("err = %v", err)
 	}
+}
+
+func workspaceMemberFixture(t *testing.T) organizationFixture {
+	t.Helper()
+
+	fixture := newOrganizationFixture(t)
+	organization := fixture.store.Organizations[domain.OrganizationID(fixture.orgID)]
+
+	fixture.store.Users["bob"] = domain.RestoreUser("bob", "Bob", domain.RoleBorrower, nil, 1)
+	fixture.store.Organizations[organization.ID()] = domain.RestoreOrganization(
+		&domain.OrganizationSnapshot{
+			ID:          organization.ID(),
+			Kind:        organization.Kind(),
+			Name:        organization.Name(),
+			Purpose:     organization.Purpose(),
+			Status:      organization.Status(),
+			ApplicantID: organization.ApplicantID(),
+			GoogleAccounts: domain.RestoreGoogleAccounts(
+				domain.GoogleAccountsWorkspace,
+				"example.jp",
+			),
+			WorkspaceCanCreate: true,
+			Members: append(
+				organization.Members(),
+				domain.RestoreOrganizationMember("bob", true, []domain.Membership{
+					domain.RestoreMembership(
+						domain.MembershipRouteWorkspaceDomain,
+						organization.CreatedAt(),
+					),
+				}),
+			),
+			CreatedAt: organization.CreatedAt(),
+			Version:   organization.Version(),
+		},
+	)
+
+	return fixture
+}
+
+func TestWorkspaceAdminLosesAuthorityWhenCreationIsDisabled(t *testing.T) {
+	t.Parallel()
+
+	fixture := workspaceMemberFixture(t)
+	ctx := t.Context()
+
+	_, err := fixture.service.CreateOrganizationInvitation(ctx, fixture.bob, fixture.orgID, "Carol")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	allow := false
+
+	_, err = fixture.service.AdminUpdateOrganization(ctx, fixture.owner, fixture.orgID,
+		app.UpdateOrganizationInput{WorkspaceMembersCanCreate: &allow})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = fixture.service.CreateOrganizationInvitation(ctx, fixture.bob, fixture.orgID, "Carol")
+	requireCode(t, err, "organization.admin_required")
+
+	_, err = fixture.service.UpdateOrganizationMember(ctx, fixture.owner, fixture.orgID, "alice",
+		app.UpdateOrganizationMemberInput{OrganizationAdmin: false})
+	requireCode(t, err, "organization.last_admin")
+
+	_, err = fixture.service.ListOrganizationMembers(ctx, fixture.bob, fixture.orgID)
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestWorkspaceRemovalDoesNotGrantOrganizationCreation(t *testing.T) {
+	t.Parallel()
+
+	fixture := workspaceMemberFixture(t)
+	ctx := t.Context()
+
+	err := fixture.service.RemoveOrganizationMember(ctx, fixture.alice, fixture.orgID, "bob")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = fixture.service.ApplyOrganization(ctx, fixture.bob, app.ApplyOrganizationInput{
+		Name: "Another lab", Purpose: "Research",
+		GoogleAccounts: app.GoogleAccountsInput{Mode: "invited_only", Domain: ""},
+	})
+	requireCode(t, err, "organization.creation_not_allowed")
 }

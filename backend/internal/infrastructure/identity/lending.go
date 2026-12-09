@@ -42,7 +42,7 @@ func (a *LendingAccess) GetMe(
 		return appidentity.MeView{}, fmt.Errorf("find lending caller: %w", err)
 	}
 
-	organizations, err := a.organizations.ListOrganizations(ctx)
+	organizations, err := a.organizations.ListOrganizationsForUser(ctx, user.ID())
 	if err != nil {
 		return appidentity.MeView{}, fmt.Errorf("list organizations: %w", err)
 	}

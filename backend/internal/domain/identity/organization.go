@@ -229,8 +229,9 @@ func (o *Organization) IsActiveMember(userID UserID, now time.Time) bool {
 	return ok && member.Active(now)
 }
 
-// IsAdmin は所属が有効な組織の管理者かを返す。
-func (o *Organization) IsAdmin(userID UserID, now time.Time) bool {
+// HasActiveAdminRole は保存された管理者の役割と有効な所属を持つかを返す。
+// 操作を許可するには現在の作成資格も必要となる。
+func (o *Organization) HasActiveAdminRole(userID UserID, now time.Time) bool {
 	member, ok := o.Member(userID)
 
 	return ok && member.admin && member.Active(now)
@@ -262,12 +263,15 @@ func (o *Organization) AdminCount() int {
 	return count
 }
 
-// ActiveAdminCount は now の時点で所属が有効な組織の管理者の人数を返す。
-func (o *Organization) ActiveAdminCount(now time.Time) int {
+// EligibleOrganizationAdmins は application が現在の立場から確認した作成資格を表す。
+type EligibleOrganizationAdmins map[UserID]bool
+
+// ActiveAdminCount は有効な所属と作成資格を持つ管理者の人数を返す。
+func (o *Organization) ActiveAdminCount(now time.Time, eligible EligibleOrganizationAdmins) int {
 	count := 0
 
 	for _, member := range o.members {
-		if member.admin && member.Active(now) {
+		if member.admin && member.Active(now) && eligible[member.userID] {
 			count++
 		}
 	}
@@ -341,13 +345,16 @@ func (o *Organization) UpdateSettings(google *GoogleAccounts, workspaceCanCreate
 
 // CheckInvitationIssuance は招待リンクの発行と GitHub のアカウントの追加ができるかを確かめる。
 // 承認の前と組織の管理者がいない組織は招待を止める（D-79、D-82）。
-func (o *Organization) CheckInvitationIssuance(now time.Time) error {
+func (o *Organization) CheckInvitationIssuance(
+	now time.Time,
+	eligible EligibleOrganizationAdmins,
+) error {
 	switch {
 	case o.kind != OrganizationKindInvitation:
 		return ErrInvitationNotSupported
 	case !o.Approved():
 		return ErrOrganizationNotApproved
-	case o.ActiveAdminCount(now) == 0:
+	case o.ActiveAdminCount(now, eligible) == 0:
 		return ErrOrganizationAdminMissing
 	default:
 		return nil
@@ -355,8 +362,12 @@ func (o *Organization) CheckInvitationIssuance(now time.Time) error {
 }
 
 // AdmitInvitedMember は招待の経路で加える。既に招待の経路があれば何もしない。除外は解く。
-func (o *Organization) AdmitInvitedMember(userID UserID, now time.Time) error {
-	err := o.CheckInvitationIssuance(now)
+func (o *Organization) AdmitInvitedMember(
+	userID UserID,
+	now time.Time,
+	eligible EligibleOrganizationAdmins,
+) error {
+	err := o.CheckInvitationIssuance(now, eligible)
 	if err != nil {
 		return err
 	}
@@ -367,8 +378,12 @@ func (o *Organization) AdmitInvitedMember(userID UserID, now time.Time) error {
 }
 
 // AddGitHubAccount は確かめた GitHub のアカウントの利用者を招待の経路で加える（D-58）。
-func (o *Organization) AddGitHubAccount(userID UserID, now time.Time) error {
-	err := o.CheckInvitationIssuance(now)
+func (o *Organization) AddGitHubAccount(
+	userID UserID,
+	now time.Time,
+	eligible EligibleOrganizationAdmins,
+) error {
+	err := o.CheckInvitationIssuance(now, eligible)
 	if err != nil {
 		return err
 	}
@@ -414,7 +429,11 @@ func (o *Organization) AppointAdmin(
 }
 
 // DismissAdmin は組織の管理者を解除する。最後の組織の管理者は解除できない（D-82）。
-func (o *Organization) DismissAdmin(userID UserID, now time.Time) error {
+func (o *Organization) DismissAdmin(
+	userID UserID,
+	now time.Time,
+	eligible EligibleOrganizationAdmins,
+) error {
 	index, err := o.adminTarget(userID)
 	if err != nil {
 		return err
@@ -424,7 +443,7 @@ func (o *Organization) DismissAdmin(userID UserID, now time.Time) error {
 		return nil
 	}
 
-	if o.members[index].Active(now) && o.ActiveAdminCount(now) == 1 {
+	if eligible[userID] && o.members[index].Active(now) && o.ActiveAdminCount(now, eligible) == 1 {
 		return ErrLastOrganizationAdmin
 	}
 
@@ -436,7 +455,12 @@ func (o *Organization) DismissAdmin(userID UserID, now time.Time) error {
 
 // RemoveMember は招待と Workspace の経路の所属を外す。Workspace の経路で入った人は除外する（D-78）。
 // GitHub の Org の経路は GitHub の側で外す。byLender は貸し手による操作か（D-80）。
-func (o *Organization) RemoveMember(userID UserID, byLender bool, now time.Time) error {
+func (o *Organization) RemoveMember(
+	userID UserID,
+	byLender bool,
+	now time.Time,
+	eligible EligibleOrganizationAdmins,
+) error {
 	index := o.memberIndex(userID)
 	if index < 0 {
 		return ErrOrganizationMemberNotFound
@@ -449,7 +473,7 @@ func (o *Organization) RemoveMember(userID UserID, byLender bool, now time.Time)
 	switch {
 	case !removable:
 		return ErrMemberManagedByGitHub
-	case member.admin && member.Active(now) && o.ActiveAdminCount(now) == 1:
+	case member.admin && eligible[userID] && member.Active(now) && o.ActiveAdminCount(now, eligible) == 1:
 		return ErrLastOrganizationAdmin
 	case o.kind == OrganizationKindGitHubOrg && !byLender:
 		return ErrMemberRemovalRequiresLender
@@ -539,6 +563,8 @@ func (o *Organization) ConvertToGitHub(org GitHubOrg) error {
 
 // invalidateWorkspaceMemberships は設定変更で所属を失効させ、経路の記録は作成資格判定のために残す。
 func (o *Organization) invalidateWorkspaceMemberships() {
+	o.members = slices.Clone(o.members)
+
 	for index := range o.members {
 		member := &o.members[index]
 
@@ -609,37 +635,42 @@ func (o *Organization) adminTarget(userID UserID) (int, error) {
 }
 
 // CanCreateOrganization は利用者が招待制の組織を作れる立場かを、その時点の所属から判断する（D-79）。
-// 組織の経路を持たない借り手は招待（D-58）で登録された人なので作れる。招待の経路があれば作れる。
+// 個人招待の記録または組織への有効な招待があれば作れる。
 // GitHub の Org の経路だけの人は作れず、Workspace の経路は組織の設定による（D-78）。
 func CanCreateOrganization(user *User, organizations []Organization, now time.Time) bool {
 	if user.Role() != RoleBorrower {
 		return false
 	}
 
-	memberOfAny := false
+	if user.PersonallyInvited() {
+		return true
+	}
 
 	for index := range organizations {
-		organization := &organizations[index]
-
-		member, ok := organization.Member(user.ID())
-		if !ok {
-			continue
-		}
-
-		for _, membership := range member.memberships {
-			memberOfAny = true
-
-			if !membership.Active(now) {
-				continue
-			}
-
-			if membership.route == MembershipRouteInvitation ||
-				membership.route == MembershipRouteWorkspaceDomain &&
-					organization.workspaceCanCreate {
-				return true
-			}
+		if organizations[index].permitsOrganizationCreation(user.ID(), now) {
+			return true
 		}
 	}
 
-	return !memberOfAny
+	return false
+}
+
+func (o *Organization) permitsOrganizationCreation(userID UserID, now time.Time) bool {
+	member, ok := o.Member(userID)
+	if !ok {
+		return false
+	}
+
+	for _, membership := range member.memberships {
+		if !membership.Active(now) {
+			continue
+		}
+
+		if membership.route == MembershipRouteInvitation && o.ApplicantID() != userID ||
+			membership.route == MembershipRouteWorkspaceDomain && o.workspaceCanCreate {
+			return true
+		}
+	}
+
+	return false
 }

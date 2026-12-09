@@ -84,6 +84,8 @@ func (s *ManagementService) CreateUser(
 				return err
 			}
 
+			user = user.WithPersonalInvitation()
+
 			err = tx.AddUser(ctx, user)
 			if err != nil {
 				return err

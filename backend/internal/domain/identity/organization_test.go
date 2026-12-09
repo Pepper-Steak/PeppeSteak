@@ -224,11 +224,14 @@ func TestApplyMakesApplicantFirstAdmin(t *testing.T) {
 		t.Fatalf("state = %s %s", org.Status(), org.Kind())
 	}
 
-	if !org.IsAdmin("alice", orgNow()) || org.ActiveMemberCount(orgNow()) != 1 {
+	if !org.HasActiveAdminRole("alice", orgNow()) || org.ActiveMemberCount(orgNow()) != 1 {
 		t.Fatal("applicant must be the first administrator")
 	}
 
-	err := org.CheckInvitationIssuance(orgNow())
+	err := org.CheckInvitationIssuance(
+		orgNow(),
+		domain.EligibleOrganizationAdmins{"alice": true, "bob": true},
+	)
 	if !errors.Is(err, domain.ErrOrganizationNotApproved) {
 		t.Fatalf("pending invitation: %v", err)
 	}
@@ -277,27 +280,43 @@ func TestInvitationMembers(t *testing.T) {
 
 	org := approvedOrganization(t)
 
-	err := org.AdmitInvitedMember("bob", orgNow())
+	err := org.AdmitInvitedMember(
+		"bob",
+		orgNow(),
+		domain.EligibleOrganizationAdmins{"alice": true, "bob": true},
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	err = org.AdmitInvitedMember("bob", orgNow())
+	err = org.AdmitInvitedMember(
+		"bob",
+		orgNow(),
+		domain.EligibleOrganizationAdmins{"alice": true, "bob": true},
+	)
 	if err != nil {
 		t.Fatalf("idempotent admission: %v", err)
 	}
 
-	err = org.AddGitHubAccount("bob", orgNow())
+	err = org.AddGitHubAccount(
+		"bob",
+		orgNow(),
+		domain.EligibleOrganizationAdmins{"alice": true, "bob": true},
+	)
 	if !errors.Is(err, domain.ErrOrganizationMemberExists) {
 		t.Fatalf("duplicate: %v", err)
 	}
 
-	err = org.AddGitHubAccount("carol", orgNow())
+	err = org.AddGitHubAccount(
+		"carol",
+		orgNow(),
+		domain.EligibleOrganizationAdmins{"alice": true, "bob": true},
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	if org.ActiveMemberCount(orgNow()) != 3 || org.IsAdmin("bob", orgNow()) {
+	if org.ActiveMemberCount(orgNow()) != 3 || org.HasActiveAdminRole("bob", orgNow()) {
 		t.Fatalf("members = %d", org.ActiveMemberCount(orgNow()))
 	}
 }
@@ -307,7 +326,11 @@ func TestAppointAndDismissAdmin(t *testing.T) {
 
 	org := approvedOrganization(t)
 
-	err := org.AdmitInvitedMember("bob", orgNow())
+	err := org.AdmitInvitedMember(
+		"bob",
+		orgNow(),
+		domain.EligibleOrganizationAdmins{"alice": true, "bob": true},
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -329,7 +352,11 @@ func TestAppointAndDismissAdmin(t *testing.T) {
 
 	organizations := []domain.Organization{org}
 
-	err = org.DismissAdmin("alice", orgNow())
+	err = org.DismissAdmin(
+		"alice",
+		orgNow(),
+		domain.EligibleOrganizationAdmins{"alice": true, "bob": true},
+	)
 	if !errors.Is(err, domain.ErrLastOrganizationAdmin) {
 		t.Fatalf("last admin: %v", err)
 	}
@@ -349,12 +376,17 @@ func TestAppointAndDismissAdmin(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	err = org.DismissAdmin("alice", orgNow())
+	err = org.DismissAdmin(
+		"alice",
+		orgNow(),
+		domain.EligibleOrganizationAdmins{"alice": true, "bob": true},
+	)
 	if err != nil {
 		t.Fatalf("dismiss with another admin: %v", err)
 	}
 
-	if org.IsAdmin("alice", orgNow()) || !org.IsAdmin("bob", orgNow()) || org.AdminCount() != 1 {
+	if org.HasActiveAdminRole("alice", orgNow()) || !org.HasActiveAdminRole("bob", orgNow()) ||
+		org.AdminCount() != 1 {
 		t.Fatal("admin flags not updated")
 	}
 }
@@ -382,13 +414,17 @@ func TestExpiredWorkspaceAdminDoesNotCountAsActiveAdmin(t *testing.T) {
 		Version:   1,
 	})
 
-	if org.ActiveAdminCount(orgNow()) != 1 {
+	if org.ActiveAdminCount(
+		orgNow(),
+		domain.EligibleOrganizationAdmins{"alice": true, "bob": true},
+	) != 1 {
 		t.Fatal("expired workspace administrator counted as active")
 	}
 
 	err := org.DismissAdmin(
 		"alice",
 		orgNow(),
+		domain.EligibleOrganizationAdmins{"alice": true, "bob": true},
 	)
 	if !errors.Is(err, domain.ErrLastOrganizationAdmin) {
 		t.Fatalf("dismiss active last administrator: %v", err)
@@ -398,6 +434,7 @@ func TestExpiredWorkspaceAdminDoesNotCountAsActiveAdmin(t *testing.T) {
 		"alice",
 		false,
 		orgNow(),
+		domain.EligibleOrganizationAdmins{"alice": true, "bob": true},
 	)
 	if !errors.Is(err, domain.ErrLastOrganizationAdmin) {
 		t.Fatalf("remove active last administrator: %v", err)
@@ -426,6 +463,7 @@ func TestOrganizationWithoutAnActiveAdminCannotAcceptInvitations(t *testing.T) {
 
 	err := org.CheckInvitationIssuance(
 		orgNow(),
+		domain.EligibleOrganizationAdmins{"alice": true, "bob": true},
 	)
 	if !errors.Is(err, domain.ErrOrganizationAdminMissing) {
 		t.Fatalf("invitation issuance without an active admin: %v", err)
@@ -457,7 +495,11 @@ func TestCannotAppointAnInactiveMemberAsAdministrator(t *testing.T) {
 
 	other := approvedOrganization(t)
 
-	err := other.AdmitInvitedMember("bob", orgNow())
+	err := other.AdmitInvitedMember(
+		"bob",
+		orgNow(),
+		domain.EligibleOrganizationAdmins{"alice": true, "bob": true},
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -478,17 +520,31 @@ func TestRemoveMember(t *testing.T) {
 
 	org := approvedOrganization(t)
 
-	err := org.AdmitInvitedMember("bob", orgNow())
+	err := org.AdmitInvitedMember(
+		"bob",
+		orgNow(),
+		domain.EligibleOrganizationAdmins{"alice": true, "bob": true},
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	err = org.RemoveMember("alice", false, orgNow())
+	err = org.RemoveMember(
+		"alice",
+		false,
+		orgNow(),
+		domain.EligibleOrganizationAdmins{"alice": true, "bob": true},
+	)
 	if !errors.Is(err, domain.ErrLastOrganizationAdmin) {
 		t.Fatalf("last admin: %v", err)
 	}
 
-	err = org.RemoveMember("bob", false, orgNow())
+	err = org.RemoveMember(
+		"bob",
+		false,
+		orgNow(),
+		domain.EligibleOrganizationAdmins{"alice": true, "bob": true},
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -497,7 +553,12 @@ func TestRemoveMember(t *testing.T) {
 		t.Fatal("bob must be removed")
 	}
 
-	err = org.RemoveMember("bob", false, orgNow())
+	err = org.RemoveMember(
+		"bob",
+		false,
+		orgNow(),
+		domain.EligibleOrganizationAdmins{"alice": true, "bob": true},
+	)
 	if !errors.Is(err, domain.ErrOrganizationMemberNotFound) {
 		t.Fatalf("removed twice: %v", err)
 	}
@@ -530,7 +591,12 @@ func TestWorkspaceMemberRemovalExcludes(t *testing.T) {
 		Version:   1,
 	})
 
-	err := org.RemoveMember("dave", false, orgNow())
+	err := org.RemoveMember(
+		"dave",
+		false,
+		orgNow(),
+		domain.EligibleOrganizationAdmins{"alice": true, "bob": true},
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -539,7 +605,11 @@ func TestWorkspaceMemberRemovalExcludes(t *testing.T) {
 		t.Fatalf("excluded = %v", excluded)
 	}
 
-	err = org.AdmitInvitedMember("dave", orgNow())
+	err = org.AdmitInvitedMember(
+		"dave",
+		orgNow(),
+		domain.EligibleOrganizationAdmins{"alice": true, "bob": true},
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -576,17 +646,32 @@ func TestGitHubOrganizationRules(t *testing.T) {
 
 	org := githubOrganization(t)
 
-	err := org.RemoveMember("gh-only", true, orgNow())
+	err := org.RemoveMember(
+		"gh-only",
+		true,
+		orgNow(),
+		domain.EligibleOrganizationAdmins{"alice": true, "bob": true},
+	)
 	if !errors.Is(err, domain.ErrMemberManagedByGitHub) {
 		t.Fatalf("github member: %v", err)
 	}
 
-	err = org.RemoveMember("invited", false, orgNow())
+	err = org.RemoveMember(
+		"invited",
+		false,
+		orgNow(),
+		domain.EligibleOrganizationAdmins{"alice": true, "bob": true},
+	)
 	if !errors.Is(err, domain.ErrMemberRemovalRequiresLender) {
 		t.Fatalf("non-lender: %v", err)
 	}
 
-	err = org.RemoveMember("invited", true, orgNow())
+	err = org.RemoveMember(
+		"invited",
+		true,
+		orgNow(),
+		domain.EligibleOrganizationAdmins{"alice": true, "bob": true},
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -601,7 +686,11 @@ func TestGitHubOrganizationRules(t *testing.T) {
 		t.Fatalf("admin: %v", err)
 	}
 
-	err = org.AdmitInvitedMember("x", orgNow())
+	err = org.AdmitInvitedMember(
+		"x",
+		orgNow(),
+		domain.EligibleOrganizationAdmins{"alice": true, "bob": true},
+	)
 	if !errors.Is(err, domain.ErrInvitationNotSupported) {
 		t.Fatalf("invite: %v", err)
 	}
@@ -715,6 +804,8 @@ func TestCanCreateOrganization(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	personallyInvited := borrower.WithPersonalInvitation()
+
 	owner, err := domain.NewUser("owner", "Owner", domain.RoleOwner)
 	if err != nil {
 		t.Fatal(err)
@@ -738,7 +829,11 @@ func TestCanCreateOrganization(t *testing.T) {
 
 	invited := approvedOrganization(t)
 
-	err = invited.AdmitInvitedMember("bob", orgNow())
+	err = invited.AdmitInvitedMember(
+		"bob",
+		orgNow(),
+		domain.EligibleOrganizationAdmins{"alice": true, "bob": true},
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -749,7 +844,8 @@ func TestCanCreateOrganization(t *testing.T) {
 		orgs []domain.Organization
 		want bool
 	}{
-		{"personal borrower", &borrower, nil, true},
+		{"personal borrower", &personallyInvited, nil, true},
+		{"no invitation or current membership", &borrower, nil, false},
 		{"owner", &owner, nil, false},
 		{"invitation member", &borrower, []domain.Organization{invited}, true},
 		{"github only", &borrower, []domain.Organization{githubOrganizationWith(t, "bob")}, false},

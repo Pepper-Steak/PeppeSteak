@@ -2,7 +2,11 @@ package identity
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"slices"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
@@ -46,7 +50,7 @@ func (s *ManagementService) AdminApproveOrganization(
 	workspaceCanCreate bool,
 ) (OrganizationView, error) {
 	return s.updateOrganizationAsLender(ctx, caller, "organization.approve", id,
-		func(tx ManagementTransaction, organization *domain.Organization) error {
+		func(tx ManagementTransaction, organization *domain.Organization, _ time.Time) error {
 			accounts, err := googleAccounts(google)
 			if err != nil {
 				return err
@@ -69,7 +73,7 @@ func (s *ManagementService) AdminUpdateOrganization(
 	input UpdateOrganizationInput,
 ) (OrganizationView, error) {
 	return s.updateOrganizationAsLender(ctx, caller, "organization.update", id,
-		func(tx ManagementTransaction, organization *domain.Organization) error {
+		func(tx ManagementTransaction, organization *domain.Organization, _ time.Time) error {
 			var accounts *domain.GoogleAccounts
 
 			if input.GoogleAccounts != nil {
@@ -232,24 +236,39 @@ func (s *ManagementService) AdminPreviewGitHubConversion(
 				return err
 			}
 
-			unused, err := tx.CountUnusedInvitations(ctx, organization.ID(), now)
+			unused, err := tx.UnusedInvitationIDs(ctx, organization.ID(), now)
+			if err != nil {
+				return err
+			}
+
 			view = GitHubConversionView{
 				RemovedMembers:        removed,
 				OrganizationAdmins:    preview.AdminCount,
-				UnusedInvitationCount: unused,
+				UnusedInvitationCount: len(unused),
+				Confirmation:          conversionConfirmation(&organization, unused),
 			}
 
-			return err
+			return nil
 		})
 
 	return view, err
+}
+
+// conversionConfirmation binds the confirmation to a stored organization and its live invitations.
+func conversionConfirmation(organization *domain.Organization, unused []string) string {
+	fields := append(
+		[]string{string(organization.ID()), strconv.Itoa(organization.Version())},
+		unused...)
+	digest := sha256.Sum256([]byte(strings.Join(fields, "\x00")))
+
+	return hex.EncodeToString(digest[:])
 }
 
 // AdminConvertOrganizationToGitHub は招待制の組織を GitHub の Org 連携の組織に変える（D-80）。
 func (s *ManagementService) AdminConvertOrganizationToGitHub(
 	ctx context.Context,
 	caller Principal,
-	id, githubOrgID string,
+	id, githubOrgID, confirmation string,
 ) (OrganizationView, error) {
 	const action = "organization.github.convert"
 
@@ -259,10 +278,23 @@ func (s *ManagementService) AdminConvertOrganizationToGitHub(
 	}
 
 	return s.updateOrganizationAsLender(ctx, caller, action, id,
-		func(tx ManagementTransaction, organization *domain.Organization) error {
+		func(tx ManagementTransaction, organization *domain.Organization, now time.Time) error {
 			err := checkGitHubOrgUnlinked(ctx, tx, organization.ID(), org.ID())
 			if err != nil {
 				return err
+			}
+
+			unused, err := tx.UnusedInvitationIDs(ctx, organization.ID(), now)
+			if err != nil {
+				return err
+			}
+
+			if conversionConfirmation(organization, unused) != confirmation {
+				return apperror.New(
+					apperror.KindConflict,
+					"organization.conversion_preview_changed",
+					"organization changed since the conversion preview",
+				)
 			}
 
 			err = organization.ConvertToGitHub(org)
@@ -278,7 +310,7 @@ func (s *ManagementService) updateOrganizationAsLender(
 	ctx context.Context,
 	caller Principal,
 	action, id string,
-	change func(tx ManagementTransaction, organization *domain.Organization) error,
+	change func(tx ManagementTransaction, organization *domain.Organization, now time.Time) error,
 ) (OrganizationView, error) {
 	var view OrganizationView
 
@@ -294,7 +326,7 @@ func (s *ManagementService) updateOrganizationAsLender(
 				return err
 			}
 
-			err = change(tx, &organization)
+			err = change(tx, &organization, now)
 			if err != nil {
 				return err
 			}

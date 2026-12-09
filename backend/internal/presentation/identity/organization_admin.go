@@ -170,6 +170,7 @@ func (h *Handler) AdminPreviewGitHubConversion(
 	}
 
 	return openapi.AdminPreviewGitHubConversion200JSONResponse{
+		Confirmation:           view.Confirmation,
 		RemovedMembers:         toMembers(view.RemovedMembers),
 		OrganizationAdminCount: view.OrganizationAdmins,
 		UnusedInvitationCount:  view.UnusedInvitationCount,
@@ -195,6 +196,7 @@ func (h *Handler) AdminConvertOrganizationToGitHub(
 		caller,
 		request.OrganizationId,
 		request.Body.GithubOrgId,
+		request.Body.Confirmation,
 	)
 	if err != nil {
 		return nil, err

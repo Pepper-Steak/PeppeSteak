@@ -31,6 +31,7 @@ type MeView struct {
 // NewMeView は保存済みの利用者と組織から、now の時点の MeView を作る。
 // 承認の前の組織は資源を使えないので、借り手に含めない（D-79）。
 func NewMeView(user *domain.User, organizations []domain.Organization, now time.Time) MeView {
+	canCreate := domain.CanCreateOrganization(user, organizations, now)
 	borrowers := []BorrowerView{{
 		Kind:              BorrowerKindUser,
 		ID:                string(user.ID()),
@@ -48,7 +49,7 @@ func NewMeView(user *domain.User, organizations []domain.Organization, now time.
 			Kind:              BorrowerKindOrganization,
 			ID:                string(organization.ID()),
 			DisplayName:       organization.Name(),
-			OrganizationAdmin: organization.IsAdmin(user.ID(), now),
+			OrganizationAdmin: canCreate && organization.HasActiveAdminRole(user.ID(), now),
 		})
 	}
 
@@ -56,7 +57,7 @@ func NewMeView(user *domain.User, organizations []domain.Organization, now time.
 		ID:                    string(user.ID()),
 		DisplayName:           user.DisplayName(),
 		Role:                  string(user.Role()),
-		CanCreateOrganization: domain.CanCreateOrganization(user, organizations, now),
+		CanCreateOrganization: canCreate,
 		Borrowers:             borrowers,
 	}
 }
@@ -78,7 +79,7 @@ func (s *Service) GetMe(ctx context.Context, caller Principal) (MeView, error) {
 	var organizations []domain.Organization
 
 	if s.organizations != nil {
-		organizations, err = s.organizations.ListOrganizations(ctx)
+		organizations, err = s.organizations.ListOrganizationsForUser(ctx, user.ID())
 		if err != nil {
 			return MeView{}, err
 		}

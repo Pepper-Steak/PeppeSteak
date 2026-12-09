@@ -24,6 +24,7 @@ func (User) Fields() []ent.Field {
 		field.String("id").Immutable().NotEmpty(),
 		field.String("display_name").NotEmpty(),
 		field.String("role").NotEmpty(),
+		field.Bool("personal_invite").Default(false).Immutable(),
 		// version は楽観ロック用。Save が WHERE 句で比較する。
 		field.Int("version").Default(1),
 	}

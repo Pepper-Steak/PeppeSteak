@@ -73,6 +73,11 @@ func Role(v string) predicate.User {
 	return predicate.User(sql.FieldEQ(FieldRole, v))
 }
 
+// PersonalInvite applies equality check predicate on the "personal_invite" field. It's identical to PersonalInviteEQ.
+func PersonalInvite(v bool) predicate.User {
+	return predicate.User(sql.FieldEQ(FieldPersonalInvite, v))
+}
+
 // Version applies equality check predicate on the "version" field. It's identical to VersionEQ.
 func Version(v int) predicate.User {
 	return predicate.User(sql.FieldEQ(FieldVersion, v))
@@ -206,6 +211,16 @@ func RoleEqualFold(v string) predicate.User {
 // RoleContainsFold applies the ContainsFold predicate on the "role" field.
 func RoleContainsFold(v string) predicate.User {
 	return predicate.User(sql.FieldContainsFold(FieldRole, v))
+}
+
+// PersonalInviteEQ applies the EQ predicate on the "personal_invite" field.
+func PersonalInviteEQ(v bool) predicate.User {
+	return predicate.User(sql.FieldEQ(FieldPersonalInvite, v))
+}
+
+// PersonalInviteNEQ applies the NEQ predicate on the "personal_invite" field.
+func PersonalInviteNEQ(v bool) predicate.User {
+	return predicate.User(sql.FieldNEQ(FieldPersonalInvite, v))
 }
 
 // VersionEQ applies the EQ predicate on the "version" field.
