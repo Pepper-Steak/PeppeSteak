@@ -35,7 +35,9 @@ type ApplicationErrors = Partial<Record<ApplicationField, ApplicationProblem>>;
 
 const organizationNameMaxLength = 64;
 const organizationPurposeMaxLength = 500;
-const domainPattern = /^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/u;
+const maxWorkspaceDomainLength = 253;
+const domainPattern =
+  /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/u;
 
 const hasRoute = (member: MemberRoutes, route: MembershipRoute): boolean =>
   member.memberships.some((membership) => membership.route === route);
@@ -87,7 +89,7 @@ const domainProblem = (
   if (domain === "") {
     return "required";
   }
-  if (!domainPattern.test(domain)) {
+  if (domain.length > maxWorkspaceDomainLength || !domainPattern.test(domain)) {
     return "invalidDomain";
   }
   return undefined;

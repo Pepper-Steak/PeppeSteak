@@ -9,6 +9,7 @@ import {
 
 const nameLimit = 64;
 const purposeLimit = 500;
+const workspaceLabelLimit = 63;
 const draft = { domain: "", googleMode: "invited_only", name: "ml-lab", purpose: "研究" } as const;
 
 describe("組織の申請の入力", () => {
@@ -30,6 +31,22 @@ describe("組織の申請の入力", () => {
     ).toStrictEqual({
       domain: "invalidDomain",
     });
+  });
+
+  it("ワークスペースのドメインラベルの形式と長さを確かめる", () => {
+    const tooLongDomain = ["a", "b", "c", "d"]
+      .map((label) => label.repeat(workspaceLabelLimit))
+      .join(".");
+    for (const domain of [
+      "-lab.example.jp",
+      "lab-.example.jp",
+      `${"a".repeat(workspaceLabelLimit + 1)}.jp`,
+      tooLongDomain,
+    ]) {
+      expect(validateApplication({ ...draft, domain, googleMode: "workspace" })).toStrictEqual({
+        domain: "invalidDomain",
+      });
+    }
   });
 
   it("名前の長さは文字の数で数える", () => {

@@ -167,6 +167,11 @@ describe("組織の画面のコンテナ（組織の管理者）", () => {
       await screen.findByRole("table", { name: "メンバー" });
       expect(await screen.findByText("Bob")).toBeDefined();
       await expect.poll(() => patched).toStrictEqual([{ organizationAdmin: true }]);
+      await expect
+        .poll(() =>
+          within(table).getByRole("button", { name: "管理者に指名" }).getAttribute("aria-busy"),
+        )
+        .toBe("false");
     });
   });
 });

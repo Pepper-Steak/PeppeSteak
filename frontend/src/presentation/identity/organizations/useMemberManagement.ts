@@ -5,6 +5,13 @@ import { useRemoveMember, useSetAdmin } from "./useOrganizationQueries.ts";
 const firstError = (...errors: readonly (Error | null)[]): string | undefined =>
   errors.find((error) => error !== null)?.message;
 
+const pendingUserId = (isPending: boolean, userId: string | undefined): string | undefined => {
+  if (isPending) {
+    return userId;
+  }
+  return undefined;
+};
+
 /** 組織の管理者の指名・解除と、メンバーを外す確認。組織の管理者と貸し手が使う。 */
 const useMemberManagement = (organizationId: string): MemberManagement => {
   const setAdmin = useSetAdmin(organizationId);
@@ -26,7 +33,11 @@ const useMemberManagement = (organizationId: string): MemberManagement => {
   };
   const onCancelRemove = (): void => setConfirming(undefined);
   return {
-    actions: { busyUserId: setAdmin.variables?.userId, onRemove, onToggleAdmin },
+    actions: {
+      busyUserId: pendingUserId(setAdmin.isPending, setAdmin.variables?.userId),
+      onRemove,
+      onToggleAdmin,
+    },
     confirming,
     error: firstError(setAdmin.error, remove.error),
     onCancelRemove,

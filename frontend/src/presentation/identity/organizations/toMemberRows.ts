@@ -21,6 +21,9 @@ const adminAction = (member: OrganizationMember, context: MemberRowContext): Adm
   if (member.organizationAdmin) {
     return "dismiss";
   }
+  if (!member.active) {
+    return "none";
+  }
   return "appoint";
 };
 
