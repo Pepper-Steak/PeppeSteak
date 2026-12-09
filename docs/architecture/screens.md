@@ -202,7 +202,7 @@ flowchart LR
 
 - 目的: 全体が正常かと、要対応の上位を示し、各画面へ案内する。操作は並べない。
 - 状態: 要対応の件数と、重要な順の上位 3 件。借り手の期限、提供ホストの容量。
-- API: `adminListActionRequired`、`adminListLendings`、`adminListComputeHosts`。
+- API: `adminListActionRequired`、`adminListLendings`、`adminListComputeHosts`、借り手の表示名取得に `adminListUsers` と `adminListOrganizations`。
 
 ### 要対応
 

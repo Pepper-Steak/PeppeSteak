@@ -1,5 +1,7 @@
 // biome-ignore-all lint/security/noSecrets: 日本語の画面表示とモックデータを検証する。
+
 import { screen, within } from "@testing-library/react";
+import type { HttpHandler } from "msw/http";
 import { describe, expect, it } from "vitest";
 import type { components } from "../infrastructure/api/schema.gen.ts";
 import { listenConsole, mockMe, ok } from "./consoleFixtures.ts";
@@ -47,25 +49,77 @@ const usage: components["schemas"]["ResourceUsage"] = {
   publicNameCount: 0,
 };
 
+const sharedBorrowerId = "same-id-for-two-kinds";
+const mockLenderDeadlines = (): HttpHandler =>
+  mockApiJson("get", "/admin/lendings", ok, {
+    body: {
+      items: [
+        {
+          borrower: { id: sharedBorrowerId, kind: "user" },
+          expiresAt: detectedAt,
+          id: "user-loan",
+          limits: quota,
+          status: "active",
+          usage,
+        },
+        {
+          borrower: { id: sharedBorrowerId, kind: "organization" },
+          expiresAt: detectedAt,
+          id: "organization-loan",
+          limits: quota,
+          status: "active",
+          usage,
+        },
+        {
+          borrower: { id: "unknown-user", kind: "user" },
+          expiresAt: detectedAt,
+          id: "unknown-user-loan",
+          limits: quota,
+          status: "active",
+          usage,
+        },
+      ],
+    },
+  });
+
+const mockLenderUsers = (): HttpHandler =>
+  mockApiJson("get", "/admin/users", ok, {
+    body: {
+      items: [
+        {
+          displayName: "Borrower Alice",
+          externalIdentities: [],
+          id: sharedBorrowerId,
+          role: "borrower",
+        },
+      ],
+    },
+  });
+
+const mockLenderOrganizations = (): HttpHandler =>
+  mockApiJson("get", "/admin/organizations", ok, {
+    body: {
+      items: [
+        {
+          createdAt: detectedAt,
+          id: sharedBorrowerId,
+          kind: "invitation",
+          memberCount: 0,
+          name: "Borrower Team",
+          status: "approved",
+        },
+      ],
+    },
+  });
+
 describe("貸し手の概要", () => {
   it("ホームに重要な3件と期限・容量を出す", async () => {
     const server = listenConsole(
       mockMe("owner"),
       mockApiJson("get", "/admin/action-required", ok, { body: { items } }),
-      mockApiJson("get", "/admin/lendings", ok, {
-        body: {
-          items: [
-            {
-              borrower: { id: "test-borrower", kind: "user" },
-              expiresAt: detectedAt,
-              id: "loan",
-              limits: quota,
-              status: "active",
-              usage,
-            },
-          ],
-        },
-      }),
+      mockLenderDeadlines(),
+      mockLenderUsers(),
+      mockLenderOrganizations(),
       mockApiJson("get", "/admin/compute-hosts", ok, {
         body: {
           items: [
@@ -87,7 +141,14 @@ describe("貸し手の概要", () => {
       expect(await actionList.findByText("Worker が停止")).toBeDefined();
       expect(actionList.getByText("再試行の上限です")).toBeDefined();
       expect(actionList.queryByText("組織に管理者がいません")).toBeNull();
-      expect(await screen.findByText("test-borrower")).toBeDefined();
+      expect(
+        [
+          await screen.findByText("Borrower Alice"),
+          screen.getByText("Borrower Team"),
+          screen.getByText("利用者（表示名不明、ID: unknown-user）"),
+          screen.queryByText(sharedBorrowerId),
+        ].map(Boolean),
+      ).toStrictEqual([true, true, true, false]);
       expect(await screen.findByText("test-host-capacity")).toBeDefined();
     } finally {
       server.close();
