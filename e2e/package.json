@@ -11,9 +11,11 @@
     "lint": "biome check . --error-on-warnings",
     "format": "biome format --write .",
     "typecheck": "tsc --project tsconfig.json",
-    "test": "sh scripts/run-tests.sh"
+    "test": "sh scripts/run-tests.sh",
+    "test:visual": "sh scripts/run-visual.sh"
   },
   "devDependencies": {
-    "@playwright/test": "1.65.1"
+    "@playwright/test": "1.65.1",
+    "yaml": "2.9.1"
   }
 }

@@ -12,3 +12,6 @@ node_modules/
 Thumbs.db
 *.log
 coverage/
+
+# 画面のスクリーンショットの出力
+e2e/visual-results/

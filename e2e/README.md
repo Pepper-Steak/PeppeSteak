@@ -26,3 +26,13 @@ VM・公開・Operation など未実装の操作はこの E2E の対象に含め
 踏み台・Firewall・自宅の外からの到達性など、UI と API だけでは確かめられない条件は実機の検証手順で確認する。
 
 実機を使うシナリオは専用 VM・借り手・公開名に限定する。
+
+## 画面のスクリーンショット
+
+`pnpm run test:visual` は、画面の状態ごとのスクリーンショットを `e2e/visual-results/` に撮る。Backend は起動しない。画面を静的に配信し、`/api/v1/` への要求を `api/openapi.yaml` の契約から作った応答に差し替える。実プロセスを通す上の E2E とは別に、見た目の確認だけを速く繰り返すためのもの。
+
+- `visual/scenarios.ts`: 撮る画面と状態。`screen` は [画面ごとの仕様](../docs/architecture/screens.md) の見出し（「借り手/ホーム」）、`states` は同じ資料の `設定名: 値` に合わせる。応答は状態に合わせて `overrides` で operationId ごとに差し替える（空・失敗・読み込み中・期限が近いなど）。
+- `visual/openapi-mock.ts`: 契約から応答を作る。新しい API を呼ぶ画面は、定義を足さなくても既定の応答で描ける。値は仮のもの（`サンプル`、数値は 1）なので、見た目の確認に足りなければ `overrides` で書く。
+- `visual-results/report.md`: `screens.md` の状態のうち、撮れたものと撮れていないものの一覧。ルートが無い画面、「準備中」のままの画面、API の呼び出しが終わらない画面、契約に無い API 呼び出しも書く。
+
+画面を足したら、`scenarios.ts` に状態を足し、`report.md` に抜けが残らないことを確かめる。PR では CI（`.github/workflows/visual.yml`）が同じものを撮り、要約と画像を Artifact に残す。
