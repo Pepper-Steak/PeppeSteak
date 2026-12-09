@@ -1,0 +1,66 @@
+name: Visual
+
+# pnpm run test:visual を実行する。画面の状態ごとのスクリーンショットと、
+# docs/architecture/screens.md の状態のうち撮れていないものの一覧（report.md）を残す。
+on:
+  pull_request:
+    paths:
+      - frontend/**
+      - api/openapi.yaml
+      - docs/architecture/screens.md
+      - e2e/visual/**
+      - e2e/scripts/run-visual.sh
+      - e2e/playwright.visual.config.ts
+      - package.json
+      - pnpm-lock.yaml
+      - .node-version
+      - .github/workflows/visual.yml
+      - "!frontend/**/*.test.ts"
+      - "!frontend/**/*.test.tsx"
+      - "!**/biome.jsonc"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  visual:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          cache: true
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Install Chromium
+        run: pnpm -F e2e exec playwright install --with-deps --only-shell chromium
+      - name: Screenshots
+        run: pnpm run test:visual
+      # 撮れなかった状態を、プルリクの「Checks」の要約から読めるようにする。
+      - name: Summarize
+        if: always()
+        run: |
+          if [ -f e2e/visual-results/report.md ]; then
+            cat e2e/visual-results/report.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: visual-results
+          path: e2e/visual-results/
+          if-no-files-found: ignore
+          retention-days: 14

@@ -38,6 +38,7 @@ dependency-cruiser の SWC parser で解析し、TypeScript 7 の compiler API �
 - 画面を埋め込んだ実行用のバイナリは `pnpm run build`（フロントエンド、Backend の順）で作る。
 - Go だけなら `make -C backend check`。
 - E2E は `check` に含まれない。実行は `pnpm run test:e2e`（[E2E](../e2e/README.md)）。
+- 画面の状態ごとのスクリーンショットも `check` に含まれない。実行は `pnpm run test:visual`（[E2E](../e2e/README.md) の「画面のスクリーンショット」）。
 
 ## Git のフック
 
