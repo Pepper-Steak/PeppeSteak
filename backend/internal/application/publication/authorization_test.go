@@ -1,0 +1,138 @@
+package publication_test
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"testing"
+	"time"
+
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
+	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/publication"
+	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/publication"
+)
+
+type accessFixture struct {
+	borrower identity.BorrowerReference
+	err      error
+}
+
+var errIdentityUnavailable = errors.New("identity unavailable")
+
+func (f accessFixture) ActingBorrower(
+	context.Context,
+	string,
+	string,
+	time.Time,
+) (identity.BorrowerReference, error) {
+	return f.borrower, f.err
+}
+
+type inventoryFixture struct{ reads int }
+
+func (f *inventoryFixture) ListPublicNames(
+	context.Context,
+	identity.BorrowerReference,
+) ([]domain.PublicName, error) {
+	f.reads++
+
+	return nil, nil
+}
+
+func (f *inventoryFixture) ListEndpoints(
+	context.Context,
+	identity.BorrowerReference,
+) ([]domain.Endpoint, error) {
+	f.reads++
+
+	return nil, nil
+}
+
+func (*inventoryFixture) FindEndpoint(
+	context.Context,
+	domain.EndpointID,
+) (app.OwnedEndpoint, error) {
+	return app.OwnedEndpoint{}, apperror.NotFound("endpoint.not_found")
+}
+
+func TestListsRejectInvalidBorrowerReferences(t *testing.T) {
+	t.Parallel()
+
+	for _, borrower := range []identity.BorrowerReference{
+		{},
+		{UserID: "other"},
+		{OrganizationID: "other"},
+		{UserID: "alice", OrganizationID: "alice"},
+		{UserID: "other", OrganizationID: "alice"},
+	} {
+		t.Run(fmt.Sprintf("%+v", borrower), func(t *testing.T) {
+			t.Parallel()
+
+			inventory := &inventoryFixture{}
+			queries := app.NewQueries(
+				inventory,
+				inventory,
+				accessFixture{borrower: borrower},
+				time.Now,
+			)
+			ctx := identity.WithPrincipal(t.Context(), identity.Principal{UserID: "alice"})
+			_, namesErr := queries.ListPublicNames(ctx, "alice")
+
+			_, endpointsErr := queries.ListEndpoints(ctx, "alice")
+			for _, err := range []error{namesErr, endpointsErr} {
+				problem, ok := apperror.As(err)
+				if !ok || problem.Kind != apperror.KindNotFound ||
+					problem.Code != "borrower.not_found" {
+					t.Fatalf("expected borrower.not_found, got %v", err)
+				}
+			}
+
+			if inventory.reads != 0 {
+				t.Fatalf("unauthorized inventory reads: %d", inventory.reads)
+			}
+		})
+	}
+}
+
+func TestListAuthorizationErrors(t *testing.T) {
+	t.Parallel()
+
+	for _, testCase := range []struct {
+		name     string
+		err      error
+		wantCode string
+	}{
+		{"not found", fmt.Errorf("lookup: %w", apperror.NotFound("membership.not_found")), "borrower.not_found"},
+		{"internal", errIdentityUnavailable, ""},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			inventory := &inventoryFixture{}
+			queries := app.NewQueries(
+				inventory,
+				inventory,
+				accessFixture{err: testCase.err},
+				time.Now,
+			)
+			ctx := identity.WithPrincipal(t.Context(), identity.Principal{UserID: "alice"})
+
+			_, err := queries.ListPublicNames(ctx, "alice")
+			if testCase.wantCode == "" {
+				if !errors.Is(err, errIdentityUnavailable) {
+					t.Fatalf("expected internal error, got %v", err)
+				}
+			} else {
+				problem, ok := apperror.As(err)
+				if !ok || problem.Code != testCase.wantCode {
+					t.Fatalf("expected %s, got %v", testCase.wantCode, err)
+				}
+			}
+
+			if inventory.reads != 0 {
+				t.Fatal("inventory read after authorization error")
+			}
+		})
+	}
+}
