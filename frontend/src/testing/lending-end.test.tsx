@@ -137,7 +137,7 @@ describe("貸出終了の再送", () => {
       fireEvent.click(screen.getByRole("button", { name: endAction }));
       expect(
         await screen.findByText(
-          "remove_routes: サーバーで問題が起きました。",
+          "公開の停止で止まりました: サーバーで問題が起きました。",
           {},
           { timeout: waitForPollingMs },
         ),

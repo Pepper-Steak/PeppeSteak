@@ -29,6 +29,7 @@ const confirmationFacts = ({
   { detail: describeNames(publications), lost: true, term: "停止する公開サービス" },
   { detail: describeNames(instances), lost: true, term: "停止する VM" },
   { detail: describeNames(instances), term: "残るディスク（VM 名）" },
+  { detail: describeNames(publications), term: "冷却期間に入る公開名" },
 ];
 
 const progressStep = (operation: Operation, names: readonly string[]): StepState => {
@@ -51,7 +52,13 @@ const asSteps = (operation: Operation): readonly Step[] =>
 
 const failureDetail = ({ failure }: Operation): string => {
   if (failure !== undefined) {
-    return `${failure.step}: ${problemMessage(failure.code)}`;
+    const label = requiredSteps.find(({ names }: { readonly names: readonly string[] }) =>
+      names.includes(failure.step),
+    )?.label;
+    if (label !== undefined) {
+      return `${label}で止まりました: ${problemMessage(failure.code)}`;
+    }
+    return problemMessage(failure.code);
   }
   return "処理履歴で状態を確認してください。";
 };
