@@ -7,6 +7,8 @@ interface PublicationRow {
   readonly target: string;
   readonly status: "failed" | "pending" | "ready";
   readonly onRemove: () => void;
+  readonly url?: string | undefined;
+  readonly onCopyUrl?: (() => void) | undefined;
 }
 
 type PublicationList =
@@ -28,10 +30,16 @@ interface PublicationNotice {
   readonly onUndo?: (() => void) | undefined;
 }
 
+interface HeldName {
+  readonly name: string;
+  readonly releasedOn?: string | undefined;
+}
+
 interface Props {
   readonly ownerLabel: string | undefined;
   readonly list: PublicationList;
-  readonly heldNames: readonly string[] | undefined;
+  readonly heldNames: readonly HeldName[] | undefined;
+  readonly onPublicNameBlur?: (() => void) | undefined;
   readonly onRetry: () => void;
   readonly lending: "active" | "paused" | "unavailable";
   readonly fields: PublicationFields;
@@ -41,10 +49,12 @@ interface Props {
   readonly onRegister: () => void;
   readonly busy: boolean;
   readonly progress: readonly Step[] | undefined;
+  readonly copyNotice?: PublicationNotice | undefined;
   readonly notice: PublicationNotice | undefined;
 }
 
 export type {
+  HeldName,
   Props,
   PublicationField,
   PublicationFieldErrors,

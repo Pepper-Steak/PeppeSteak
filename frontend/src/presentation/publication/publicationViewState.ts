@@ -2,7 +2,7 @@
 import type { ApiFailure } from "../../application/api/ApiResult.ts";
 import type { ConsoleLendingStatus } from "../../application/lending/consoleReads.ts";
 import type { Operation } from "../../application/operation/operation.ts";
-import { inspectProgress } from "../../application/publication/publications.ts";
+import { checkPublicName, inspectProgress } from "../../application/publication/publications.ts";
 import { fieldErrorMessages } from "../api/apiErrors.ts";
 import type { Step } from "../ui/Stepper/Stepper.tsx";
 import type {
@@ -30,10 +30,30 @@ const stepLabels = new Map<string, string>([
   ["revoke_port", "ポートの解除"],
 ]);
 
-const formErrors = (fields: PublicationFields): PublicationFieldErrors => {
+const publicNameMessages = {
+  empty: "公開名を入力してください。",
+  format: "英小文字・数字・ハイフンで 1〜32 文字、先頭と末尾は英小文字か数字にしてください。",
+  reserved: "この名前は予約されているため登録できません。",
+} as const;
+const publicNameError = (
+  value: string,
+  reservedNames?: ReadonlySet<string>,
+): string | undefined => {
+  const issue = checkPublicName(value, reservedNames);
+  if (issue === undefined) {
+    return undefined;
+  }
+  return publicNameMessages[issue];
+};
+
+const formErrors = (
+  fields: PublicationFields,
+  reservedNames?: ReadonlySet<string>,
+): PublicationFieldErrors => {
   const result: Partial<Record<PublicationField, string>> = {};
-  if (fields.publicName.trim() === "") {
-    result.publicName = "公開名を入力してください。";
+  const nameError = publicNameError(fields.publicName, reservedNames);
+  if (nameError !== undefined) {
+    result.publicName = nameError;
   }
   if (fields.instanceId === "") {
     result.instanceId = "対象 VM を選択してください。";
@@ -89,4 +109,4 @@ const viewLending = (
   return "unavailable";
 };
 
-export { failureNotice, formErrors, inputFailure, viewLending, visibleProgress };
+export { failureNotice, formErrors, inputFailure, publicNameError, viewLending, visibleProgress };

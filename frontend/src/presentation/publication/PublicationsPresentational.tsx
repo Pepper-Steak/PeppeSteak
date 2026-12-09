@@ -1,4 +1,4 @@
-import type { FormEvent, ReactElement } from "react";
+import type { ReactElement, SubmitEvent } from "react";
 import { Button } from "../ui/Button/Button.tsx";
 import { Card } from "../ui/Card/Card.tsx";
 import { Field } from "../ui/Field/Field.tsx";
@@ -12,15 +12,20 @@ import { StatusPill } from "../ui/StatusPill/StatusPill.tsx";
 import { Stepper } from "../ui/Stepper/Stepper.tsx";
 import { Heading, Text } from "../ui/Text/Text.tsx";
 
-import type { Props, PublicationList, PublicationNotice } from "./publicationProps.ts";
+import type {
+  HeldName,
+  Props,
+  PublicationList,
+  PublicationNotice,
+  PublicationRow,
+} from "./publicationProps.ts";
 
 const registerLabel = "公開する";
 const unregisterLabel = "解除する";
-const undoLabel = "元に戻す";
 const publicNameLabel = "公開名";
 const newTitle = "公開を登録";
 const listTitle = "公開サービス";
-const heldTitle = "保留中の公開名";
+const publicationSuffix = ".iaas.tukushityann.net";
 const cookieNotice =
   "公開名どうしはブラウザーでは同じサイトとして扱われます。Cookie は他の公開名に送られないよう、公開名ごとに設定してください。";
 const propagationNotice = "公開したばかりの名前は、つながるまで最大 5 分かかる場合があります。";
@@ -34,24 +39,61 @@ const labels = {
   ready: { label: "利用可能", tone: "ok" },
 } as const;
 
+const PublicationName = ({ row }: { readonly row: PublicationRow }): ReactElement => {
+  if (row.url === undefined) {
+    return <Text variant="strong">{row.name}</Text>;
+  }
+  return (
+    <a href={row.url} rel="noreferrer" target="_blank">
+      {row.url}
+    </a>
+  );
+};
+
+const copyLabel = "URL をコピー";
+const reuseLabel = "再登録";
+
+const heldAction =
+  (onReuse: (name: string) => void, name: string): (() => void) =>
+  (): void =>
+    onReuse(name);
+
+const currentRows = (list: PublicationList): readonly PublicationRow[] => {
+  if (list.status === "ready") {
+    return list.rows;
+  }
+  return [];
+};
+
 const PublicationRows = ({
   list,
   blocked,
+  heldNames,
+  onReuse,
 }: {
   readonly list: PublicationList;
   readonly blocked: boolean;
-}): ReactElement | undefined => {
-  if (list.status !== "ready") {
-    return undefined;
-  }
+  readonly heldNames: readonly HeldName[];
+  readonly onReuse: (name: string) => void;
+}): ReactElement => {
+  const rows = currentRows(list);
 
   return (
     <Stack>
-      {list.rows.map((row) => (
+      {rows.map((row) => (
         <Card key={row.id}>
           <Row align="between">
             <Stack gap="small">
-              <Text variant="strong">{row.name}</Text>
+              <PublicationName row={row} />
+              {row.onCopyUrl !== undefined && (
+                <Button
+                  aria-label={`${row.name} の URL をコピー`}
+                  onClick={row.onCopyUrl}
+                  variant="text"
+                >
+                  {copyLabel}
+                </Button>
+              )}
               <Text>{row.target}</Text>
             </Stack>
             <StatusPill {...labels[row.status]} />
@@ -66,6 +108,24 @@ const PublicationRows = ({
           </Row>
         </Card>
       ))}
+      {heldNames.map(({ name, releasedOn }) => (
+        <Card key={`held:${name}`}>
+          <Row align="between">
+            <Stack gap="small">
+              <Text variant="strong">{name}</Text>
+              {releasedOn !== undefined && <Text variant="muted">{`${releasedOn} に解除`}</Text>}
+            </Stack>
+            <StatusPill label="保留中" tone="off" />
+            <Button
+              aria-label={`${name} を再登録`}
+              disabled={blocked}
+              onClick={heldAction(onReuse, name)}
+            >
+              {reuseLabel}
+            </Button>
+          </Row>
+        </Card>
+      ))}
     </Stack>
   );
 };
@@ -76,17 +136,7 @@ const ScreenNotice = ({
   readonly notice: PublicationNotice | undefined;
 }): ReactElement | undefined => {
   if (notice?.kind === "success" && notice.onUndo !== undefined) {
-    return (
-      <Notice
-        actions={
-          <Button onClick={notice.onUndo} variant="on-tint">
-            {undoLabel}
-          </Button>
-        }
-        title={notice.title}
-        tone="success"
-      />
-    );
+    return <Notice title={notice.title} tone="success" undo={{ onUndo: notice.onUndo }} />;
   }
   if (notice !== undefined) {
     return <Notice title={notice.title} tone={notice.kind} />;
@@ -98,13 +148,17 @@ const RegistrationForm = ({
   fields,
   errors,
   onChange,
+  onPublicNameBlur,
   vmOptions,
   onRegister,
   blocked,
-}: Pick<Props, "fields" | "errors" | "onChange" | "vmOptions" | "onRegister"> & {
+}: Pick<
+  Props,
+  "fields" | "errors" | "onChange" | "onPublicNameBlur" | "vmOptions" | "onRegister"
+> & {
   readonly blocked: boolean;
 }): ReactElement => {
-  const submit = (event: FormEvent<HTMLFormElement>): void => {
+  const submit = (event: SubmitEvent<HTMLFormElement>): void => {
     event.preventDefault();
     if (!blocked) {
       onRegister();
@@ -118,9 +172,14 @@ const RegistrationForm = ({
   return (
     <form onSubmit={submit}>
       <Stack>
-        <Field error={errors.publicName} label={publicNameLabel}>
+        <Field
+          error={errors.publicName}
+          hint={`公開名の後ろに ${publicationSuffix} が付きます。`}
+          label={publicNameLabel}
+        >
           <TextInput
             disabled={blocked}
+            onBlur={onPublicNameBlur}
             onChange={setPublicName}
             required={true}
             value={fields.publicName}
@@ -158,8 +217,21 @@ const RegistrationForm = ({
   );
 };
 
+const publicationListStatus = (
+  list: PublicationList,
+  held: readonly HeldName[],
+): PublicationList["status"] => {
+  if (list.status === "empty" && held.length > 0) {
+    return "ready";
+  }
+  return list.status;
+};
+
 const PublicationsPresentational = (props: Props): ReactElement => {
   const { ownerLabel, list, lending, busy, heldNames, notice, progress, onRetry } = props;
+  const held = heldNames ?? [];
+  const listStatus = publicationListStatus(list, held);
+  const reuse = (name: string): void => props.onChange("publicName", name);
   const blocked =
     busy || lending !== "active" || list.status === "loading" || list.status === "error";
   let listError = "公開サービスを読み込めませんでした。";
@@ -174,6 +246,7 @@ const PublicationsPresentational = (props: Props): ReactElement => {
         <Notice title="貸出は一時停止中です。表示だけ確認できます。" tone="warn" />
       )}
       <ScreenNotice notice={notice} />
+      <ScreenNotice notice={props.copyNotice} />
       {progress !== undefined && <Stepper label="公開登録の進み具合" steps={progress} />}
       <Stack>
         <Heading level={2}>{listTitle}</Heading>
@@ -181,23 +254,11 @@ const PublicationsPresentational = (props: Props): ReactElement => {
           empty={listEmpty}
           error={{ message: listError, onRetry }}
           loadingLabel="公開サービスを読み込み中"
-          status={list.status}
+          status={listStatus}
         >
-          <PublicationRows blocked={blocked} list={list} />
+          <PublicationRows blocked={blocked} heldNames={held} list={list} onReuse={reuse} />
         </ListState>
       </Stack>
-      {heldNames !== undefined && heldNames.length > 0 && (
-        <Stack>
-          <Heading level={2}>{heldTitle}</Heading>
-          <Card>
-            <Stack gap="small">
-              {heldNames.map((name) => (
-                <Text key={name}>{name}</Text>
-              ))}
-            </Stack>
-          </Card>
-        </Stack>
-      )}
       <Stack>
         <Heading level={2}>{newTitle}</Heading>
         <Card>
@@ -206,6 +267,7 @@ const PublicationsPresentational = (props: Props): ReactElement => {
             errors={props.errors}
             fields={props.fields}
             onChange={props.onChange}
+            onPublicNameBlur={props.onPublicNameBlur}
             onRegister={props.onRegister}
             vmOptions={props.vmOptions}
           />

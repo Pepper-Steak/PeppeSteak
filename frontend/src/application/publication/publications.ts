@@ -1,3 +1,4 @@
+import { publicNameIssue } from "../../domain/publication/publicName.ts";
 import {
   type PartState,
   type Readiness,
@@ -5,6 +6,7 @@ import {
   readiness,
   registrationProgress,
 } from "../../domain/publication/readiness.ts";
+
 import type { ApiResult } from "../api/ApiResult.ts";
 import {
   type GenerateIdempotencyKey,
@@ -67,6 +69,11 @@ const inspectReadiness = (endpoint: PublicEndpointDetail): Readiness => readines
 const inspectProgress = (steps: Operation["steps"]): readonly RegistrationProgress[] =>
   registrationProgress(steps);
 
+const checkPublicName = (
+  value: string,
+  reservedNames?: ReadonlySet<string>,
+): ReturnType<typeof publicNameIssue> => publicNameIssue(value, reservedNames);
+
 export type {
   PublicationActionPort,
   PublicationActionUseCases,
@@ -75,4 +82,4 @@ export type {
   PublicName,
 };
 
-export { createPublicationActionUseCases, inspectProgress, inspectReadiness };
+export { checkPublicName, createPublicationActionUseCases, inspectProgress, inspectReadiness };
