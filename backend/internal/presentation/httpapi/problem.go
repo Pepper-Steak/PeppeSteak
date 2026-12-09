@@ -20,13 +20,14 @@ const problemContentType = "application/problem+json"
 // statusByKind is the single place that decides which HTTP status each error kind gets.
 // docs/architecture/api.md explains the choices.
 var statusByKind = map[apperror.Kind]int{ //nolint:gochecknoglobals // read-only lookup table
-	apperror.KindInvalid:         http.StatusUnprocessableEntity,
-	apperror.KindUnauthenticated: http.StatusUnauthorized,
-	apperror.KindForbidden:       http.StatusForbidden,
-	apperror.KindNotFound:        http.StatusNotFound,
-	apperror.KindConflict:        http.StatusConflict,
-	apperror.KindUnavailable:     http.StatusNotImplemented,
-	apperror.KindGone:            http.StatusGone,
+	apperror.KindInvalid:            http.StatusUnprocessableEntity,
+	apperror.KindUnauthenticated:    http.StatusUnauthorized,
+	apperror.KindForbidden:          http.StatusForbidden,
+	apperror.KindNotFound:           http.StatusNotFound,
+	apperror.KindConflict:           http.StatusConflict,
+	apperror.KindUnavailable:        http.StatusNotImplemented,
+	apperror.KindGone:               http.StatusGone,
+	apperror.KindServiceUnavailable: http.StatusServiceUnavailable,
 }
 
 // resultFromStatus は HTTP status から result を決める。

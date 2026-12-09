@@ -10,6 +10,11 @@ import (
 // IsActiveStatus reports whether a lending status from an application read model is active.
 func IsActiveStatus(status string) bool { return status == domain.Active.String() }
 
+// CanAcceptWork checks the lending state and deadline of a transaction's lending projection.
+func CanAcceptWork(status string, expiresAt, now time.Time) bool {
+	return IsActiveStatus(status) && now.Before(expiresAt)
+}
+
 // ResourcesData は貸出の入力と出力で使う資源量。
 type ResourcesData struct {
 	CPUCores        int

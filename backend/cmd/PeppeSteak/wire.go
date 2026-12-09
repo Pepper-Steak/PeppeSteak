@@ -92,7 +92,6 @@ func newHandlerWithLending(
 
 	// Production IdP authentication and persistent session management are not implemented yet.
 	sessions := infraidentity.NewDevSessions(users, httpapi.SessionCookieName, cfg.allowedOrigin)
-
 	root := http.NewServeMux()
 	root.Handle("/api/v1/", httpapi.NewHandler(httpapi.Config{
 		Server: newAPIServer(
@@ -154,9 +153,10 @@ func newAPIServer(
 	client *ent.Client,
 	audit *appidentity.AuditService,
 ) httpapi.Server {
-	// Issue #10 supplies the VM inventory and publication readers.
+	// Issue #10 supplies the VM inventory and publication storage.
 	vmQueries := appcompute.NewInstanceQueries(nil, borrowerAccess, time.Now)
 	publications := apppublication.NewQueries(nil, nil, borrowerAccess, now)
+	registrations := apppublication.NewRegistrations(nil, borrowerAccess, now, nil)
 
 	return httpapi.NewServer(
 		presidentity.NewHandlerWithUserManagement(identity, newManagementService(client, audit)),
@@ -166,7 +166,8 @@ func newAPIServer(
 		// Issue #10 supplies the transactional VM store.
 		prescompute.Handler{Service: appcompute.NewService(nil, now)},
 	).WithVMQueries(prescompute.NewQueryHandler(vmQueries)).
-		WithPublication(prespublication.NewHandler(publications))
+		WithPublication(prespublication.NewHandler(publications)).
+		WithPublicationRegistrations(prespublication.NewRegistrationHandler(registrations))
 }
 
 // seedDevUsers creates fixed users for local development if they do not exist yet.

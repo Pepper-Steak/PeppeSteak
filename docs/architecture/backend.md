@@ -121,6 +121,15 @@ GitHub の Org の同期は、Worker が10分ごとに行う（D-80）。
 - 組織の申請・取り下げ・承認・却下・作成・種類の変更、メンバーの招待・外すこと・除外、組織の管理者の指名と解除を受け付ける。誰ができるかは D-82。
 - 組織に関する API の置き場所は [ADR](../adr/2026-11-20-organization-api.md) に従う。メンバーの管理は組織の管理者と貸し手の両方が行うので `/organizations/...` に置き、貸し手だけが行う承認・却下・GitHub の Org 連携を `/admin/organizations/...` に置く。
 
+### 公開サービスの登録・解除受付
+
+- 登録は、貸出・対象 VM・公開名を読み取ったトランザクションで確定する。公開名、必要な枠の予約、Endpoint、Operation、再送用の受付記録を一緒に保存する。保持済みの名前を同じ貸出で再利用するときは、すでに上限に数えた枠を使う（D-22）。
+- 上限と保留中の名前を含む使用量は割当の保存側から受け取る。上限が未設定なら登録できない。冷却中の名前は保存済みの冷却終了時刻に達してから再利用でき、終了時刻が不明な間は登録できない。上限と冷却期間の決定は [Issue #30](https://github.com/Pepper-Steak/PeppeSteak/issues/30) で扱う。
+- 登録受付時点では DNS・経路・TLS はすべて `pending` とする。保存アダプター、共通の受付記録、外部サービスとの照合は [Issue #10](https://github.com/Pepper-Steak/PeppeSteak/issues/10) で接続する。
+- 解除は保存済みの Endpoint の借り手を認可し、その Endpoint が属する貸出が有効かつ期限内で、進行中の Operation がない場合に受け付ける。一時停止と貸出終了時の外部処理は貸出側の Operation が行う（D-10、D-68）。
+- 解除受付では Endpoint の進行中 Operation と受付記録を一緒に保存し、Endpoint・観測状態・公開名・上限の枠を保持する。再送は元の借り手としての権限を確認してから受付時の応答を返す。
+- Worker は外部での解除完了を確認してから Endpoint を一覧・詳細から外し、貸出が続く間は公開名を同じ貸出の保留に移す。貸出終了時に公開名を冷却に移し、冷却終了時刻が未確定の間は再割り当てしない（D-22、[Issue #30](https://github.com/Pepper-Steak/PeppeSteak/issues/30)）。同じ VM・ポートを使う他の公開サービスが必要とする Firewall の許可は維持する。完了時の永続化と外部処理は [Issue #10](https://github.com/Pepper-Steak/PeppeSteak/issues/10) で接続する。
+
 ## SSH 公開鍵
 
 - 受け付ける形式は OpenSSH の `ssh-ed25519` だけとする（F-13）。

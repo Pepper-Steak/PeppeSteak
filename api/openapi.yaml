@@ -482,6 +482,8 @@ paths:
           $ref: "#/components/responses/Conflict"
         "422":
           $ref: "#/components/responses/Unprocessable"
+        "503":
+          $ref: "#/components/responses/PublicationQuotaUnavailable"
   /endpoints/{endpointId}:
     parameters:
       - $ref: "#/components/parameters/EndpointId"
@@ -519,6 +521,8 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
   /borrowers/{borrowerId}/operations:
     parameters:
       - $ref: "#/components/parameters/BorrowerId"
@@ -1808,6 +1812,12 @@ components:
             $ref: "#/components/schemas/Problem"
     Unprocessable:
       description: 値の検証に失敗
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    PublicationQuotaUnavailable:
+      description: 公開名の上限または使用量を確認できない（`publication.quota_unavailable`）
       content:
         application/problem+json:
           schema:

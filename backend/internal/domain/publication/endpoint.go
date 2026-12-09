@@ -18,8 +18,11 @@ const (
 	Failed  EndpointPartState = "failed"
 )
 
-// ErrInvalidEndpoint indicates invalid stored publication data.
-var ErrInvalidEndpoint = errors.New("publication: invalid endpoint")
+// Endpoint errors distinguish malformed data from conflicting operations.
+var (
+	ErrInvalidEndpoint = errors.New("publication: invalid endpoint")
+	ErrEndpointBusy    = errors.New("publication: endpoint already has an active operation")
+)
 
 // EndpointSnapshot holds persisted configuration and observed state. A zero time
 // means no observation has been recorded. An empty operation ID means no active operation.
@@ -57,6 +60,21 @@ func RestoreEndpoint(state *EndpointSnapshot) (Endpoint, error) {
 // all three parts are Ready.
 func (endpoint *Endpoint) Snapshot() EndpointSnapshot {
 	return endpoint.state
+}
+
+// RequestRemoval records the operation without changing any external observations.
+func (endpoint *Endpoint) RequestRemoval(operationID string) error {
+	if endpoint.state.ID == "" || operationID == "" {
+		return ErrInvalidEndpoint
+	}
+
+	if endpoint.state.ActiveOperationID != "" {
+		return ErrEndpointBusy
+	}
+
+	endpoint.state.ActiveOperationID = operationID
+
+	return nil
 }
 
 func (state EndpointPartState) valid() bool {

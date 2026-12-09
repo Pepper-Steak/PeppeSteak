@@ -62,6 +62,7 @@ func TestFromKind(t *testing.T) {
 		{apperror.KindUnauthenticated, outcome.Denied()},
 		{apperror.KindForbidden, outcome.Denied()},
 		{apperror.KindUnavailable, outcome.Error()},
+		{apperror.KindServiceUnavailable, outcome.Error()},
 		{apperror.Kind(0), outcome.Error()},
 		{apperror.Kind(999), outcome.Error()},
 	}

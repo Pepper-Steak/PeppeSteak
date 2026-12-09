@@ -1399,6 +1399,9 @@ type NotFound = Problem
 // PayloadTooLarge RFC 9457 の problem details。Frontend は `code` で表示を決める。
 type PayloadTooLarge = Problem
 
+// PublicationQuotaUnavailable RFC 9457 の problem details。Frontend は `code` で表示を決める。
+type PublicationQuotaUnavailable = Problem
+
 // Unauthorized RFC 9457 の problem details。Frontend は `code` で表示を決める。
 type Unauthorized = Problem
 
@@ -3751,6 +3754,8 @@ type GoneApplicationProblemPlusJSONResponse Problem
 type NotFoundApplicationProblemPlusJSONResponse Problem
 
 type PayloadTooLargeApplicationProblemPlusJSONResponse Problem
+
+type PublicationQuotaUnavailableApplicationProblemPlusJSONResponse Problem
 
 type UnauthorizedApplicationProblemPlusJSONResponse Problem
 
@@ -7005,6 +7010,22 @@ func (response CreateEndpoint422ApplicationProblemPlusJSONResponse) VisitCreateE
 	return err
 }
 
+type CreateEndpoint503ApplicationProblemPlusJSONResponse struct {
+	PublicationQuotaUnavailableApplicationProblemPlusJSONResponse
+}
+
+func (response CreateEndpoint503ApplicationProblemPlusJSONResponse) VisitCreateEndpointResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type CreateEndpointdefaultApplicationProblemPlusJSONResponse struct {
 	Body       Problem
 	StatusCode int
@@ -7608,6 +7629,22 @@ func (response DeleteEndpoint404ApplicationProblemPlusJSONResponse) VisitDeleteE
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteEndpoint409ApplicationProblemPlusJSONResponse struct {
+	ConflictApplicationProblemPlusJSONResponse
+}
+
+func (response DeleteEndpoint409ApplicationProblemPlusJSONResponse) VisitDeleteEndpointResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
 	_, err := buf.WriteTo(w)
 	return err
 }

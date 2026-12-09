@@ -35,6 +35,7 @@ Frontend と Backend の契約。対象は管理 UI から使う API だけで�
 | 409 | 今の状態では実行できない（重複、貸出が有効でない、上限超過、同時更新） | `ssh_key.already_registered`、`request.concurrent_update` |
 | 422 | 値の検証に失敗した | `ssh_key.unsupported_type`、`ssh_key.malformed`、`ssh_key.private_key`、`ssh_key.invalid_name` |
 | 501 | 契約にあるが未実装 | `api.not_implemented` |
+| 503 | 操作に必要な設定や依存先を利用できない | `publication.quota_unavailable` |
 | 500 | 想定外。内容は返さずログにだけ残す | `internal` |
 
 ## VM の削除受付
