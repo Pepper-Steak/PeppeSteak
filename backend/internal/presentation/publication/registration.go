@@ -1,4 +1,3 @@
-// Package publication converts publication API requests and responses.
 package publication
 
 import (

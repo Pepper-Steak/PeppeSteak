@@ -1,4 +1,3 @@
-// Package publication provides use cases for publication resources.
 package publication
 
 import (
