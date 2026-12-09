@@ -50,7 +50,7 @@ const borrowerTopics: readonly Topic[] = [
   {
     paragraphs: [
       "VM は貸し出された仮想マシンです。持ち主は、VM などを管理する個人または組織を指します。",
-      "利用料金は未確定です。",
+      "利用料金：メンバーに昼飯1回おごり",
     ],
     title: "用語と料金",
   },
