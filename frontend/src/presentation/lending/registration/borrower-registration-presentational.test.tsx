@@ -6,8 +6,8 @@ import { BorrowerRegistrationPresentational } from "./BorrowerRegistrationPresen
 
 type Props = ComponentProps<typeof BorrowerRegistrationPresentational>;
 
-const setValue = vi.fn<(value: string) => void>();
-const field: Props["form"]["fields"]["displayName"] = { setValue, value: "" };
+const fieldChange = vi.fn<(value: string) => void>();
+const field: Props["form"]["fields"]["displayName"] = { setValue: fieldChange, value: "" };
 const form: Props["form"] = {
   fields: {
     cpuCores: field,
@@ -18,8 +18,12 @@ const form: Props["form"] = {
     publicNameCount: field,
     storageGiB: field,
   },
-  onPresetChange: setValue,
+  onPresetChange: fieldChange,
   preset: "custom",
+  presets: [
+    { body: "small 2 台 · 30 日", title: "授業の課題用", value: "class" },
+    { body: "上限を自分で入力します。", title: "自分で決める", value: "custom" },
+  ],
 };
 
 const link = {
@@ -30,27 +34,99 @@ const link = {
 const retryLabel = "貸出だけやり直す";
 
 describe("借り手の登録の表示", () => {
-  it.each([
-    ["leaving", "入力の下書きを残して画面を離れます。"],
-    ["restored", "入力の下書きを復元しました。"],
-  ] as const)("下書きの %s を案内する", (draft, message) => {
+  it("移動前に入力を続けるか下書きを捨てるか選べる", () => {
+    const onContinue = vi.fn();
+    const onDiscardAndLeave = vi.fn();
     render(
       <BorrowerRegistrationPresentational
         busy={false}
-        draft={draft}
+        draft={{ kind: "leaving", onContinue, onDiscardAndLeave }}
         form={form}
         state={{ kind: "editing", onRegister: vi.fn() }}
       />,
     );
-    expect(screen.getByText(message)).toBeDefined();
-    expect(screen.getByLabelText("誰に渡すかのメモ")).toBeDefined();
+    expect(screen.getByText("画面を離れますか？")).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "入力を続ける" }));
+    fireEvent.click(screen.getByRole("button", { name: "下書きを捨てて移動" }));
+    expect(onContinue).toHaveBeenCalledTimes(1);
+    expect(onDiscardAndLeave).toHaveBeenCalledTimes(1);
   });
 
+  it("復元日時を表示し、下書きを消せる", () => {
+    const onClear = vi.fn();
+    const restoredAt = "2026-12-10 09:00";
+    render(
+      <BorrowerRegistrationPresentational
+        busy={false}
+        draft={{ kind: "restored", onClear, restoredAt }}
+        form={form}
+        state={{ kind: "editing", onRegister: vi.fn() }}
+      />,
+    );
+    expect(screen.getByText(`復元日時: ${restoredAt}`)).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "下書きを消す" }));
+    expect(onClear).toHaveBeenCalledTimes(1);
+  });
+
+  it("説明つきのひな型を選べて、既定値の上限は閉じた状態で表示する", () => {
+    const onPresetChange = vi.fn();
+    render(
+      <BorrowerRegistrationPresentational
+        busy={false}
+        draft={{ kind: "none" }}
+        form={{ ...form, onPresetChange, preset: "class" }}
+        state={{ kind: "editing", onRegister: vi.fn() }}
+      />,
+    );
+    expect(screen.getByText("small 2 台 · 30 日")).toBeDefined();
+    expect(screen.getByLabelText("CPU コア数").closest("details")?.hasAttribute("open")).toBe(
+      false,
+    );
+    fireEvent.click(screen.getByRole("radio", { name: "自分で決める" }));
+    expect(onPresetChange).toHaveBeenCalledWith("custom");
+  });
+});
+
+describe("貸出条件の入力", () => {
+  const renderEditing = (fields: Props["form"]["fields"]): void => {
+    render(
+      <BorrowerRegistrationPresentational
+        busy={false}
+        draft={{ kind: "none" }}
+        form={{ ...form, fields }}
+        state={{ kind: "editing", onRegister: vi.fn() }}
+      />,
+    );
+  };
+
+  it("期限は日付で入力する", () => {
+    const setValue = vi.fn();
+    renderEditing({ ...form.fields, expiresAt: { setValue, value: "2026-12-12" } });
+    const deadline = screen.getByLabelText("貸出の期限");
+    expect(deadline.getAttribute("type")).toBe("date");
+    fireEvent.change(deadline, { target: { value: "2026-12-14" } });
+    expect(setValue).toHaveBeenCalledWith("2026-12-14");
+  });
+
+  it("メモリは GiB で表示し、入力は MiB に戻す", () => {
+    const setValue = vi.fn();
+    renderEditing({ ...form.fields, memoryMiB: { setValue, value: "4096" } });
+    const memory = screen.getByRole("spinbutton", { name: "メモリ (GiB)" });
+    expect(memory.closest("details")).toBeNull();
+    expect(screen.getByDisplayValue("4")).toBe(memory);
+    fireEvent.change(memory, { target: { value: "1.5" } });
+    expect(setValue).toHaveBeenCalledWith("1536");
+    fireEvent.change(memory, { target: { value: "" } });
+    expect(setValue).toHaveBeenCalledWith("");
+  });
+});
+
+describe("借り手の登録の完了と入力の再試行", () => {
   it("成功時のリンクと失効日時を表示し、コピーを委譲する", () => {
     render(
       <BorrowerRegistrationPresentational
         busy={false}
-        draft="none"
+        draft={{ kind: "none" }}
         form={form}
         state={{ kind: "complete", link }}
       />,
@@ -66,7 +142,7 @@ describe("借り手の登録の表示", () => {
     render(
       <BorrowerRegistrationPresentational
         busy={false}
-        draft="none"
+        draft={{ kind: "none" }}
         form={form}
         state={{ kind: "lending-rejected", link, onRetry }}
       />,
@@ -82,7 +158,7 @@ describe("通信結果が不明な場合", () => {
     render(
       <BorrowerRegistrationPresentational
         busy={false}
-        draft="none"
+        draft={{ kind: "none" }}
         form={form}
         state={{ kind: "verify-user", onFindUser: vi.fn() }}
       />,
@@ -95,7 +171,7 @@ describe("通信結果が不明な場合", () => {
     render(
       <BorrowerRegistrationPresentational
         busy={false}
-        draft="none"
+        draft={{ kind: "none" }}
         form={form}
         state={{ kind: "verify-lending", link, onFindLending: vi.fn() }}
       />,
