@@ -285,8 +285,10 @@ func TestRetryLendingGuard(t *testing.T) {
 		state   string
 		blocked bool
 	}{
+		{4, "paused", true},
 		{4, "terminating", true},
 		{4, "terminated", true},
+		{3, "paused", false},
 		{3, "terminating", false},
 		{3, "terminated", false},
 	} {

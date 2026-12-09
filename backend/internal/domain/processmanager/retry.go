@@ -66,7 +66,7 @@ func (l LendingProgress) CanRunStep(step string, now time.Time) (bool, error) {
 			return false, ErrInvalidRetryProgress
 		}
 
-		if now.Before(l.ExpiresAt) {
+		if l.State == "active" && now.Before(l.ExpiresAt) {
 			return true, nil
 		}
 	case "terminating", "terminated":
@@ -75,6 +75,8 @@ func (l LendingProgress) CanRunStep(step string, now time.Time) (bool, error) {
 	}
 
 	switch step {
+	case "restore_power", "restore_routes", "allow_bastion":
+		return l.State == "paused" && now.Before(l.ExpiresAt), nil
 	case "power_off", "remove_route", "delete_dns_record", "revoke_port", "remove_routes",
 		"block_bastion", "power_off_instances", "delete_dns_records", "start_cooldown":
 		return true, nil
