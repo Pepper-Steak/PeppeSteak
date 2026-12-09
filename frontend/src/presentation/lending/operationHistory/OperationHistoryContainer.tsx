@@ -13,6 +13,7 @@ import { kindLabel, kindOptions, statusLabel, statusOptions } from "./historyLab
 import type { HistoryDetail, HistoryList, HistoryRow } from "./historyView.ts";
 import { OperationHistoryPresentational } from "./OperationHistoryPresentational.tsx";
 import { useHistoryFilters } from "./useHistoryFilters.ts";
+import { type HistoryNames, useHistoryNames } from "./useHistoryNames.ts";
 import { useHistoryRetry } from "./useHistoryRetry.ts";
 
 const failureText = (operation: Operation): string | undefined => {
@@ -20,6 +21,18 @@ const failureText = (operation: Operation): string | undefined => {
     return `${operation.failure.step}: ${problemMessage(operation.failure.code)}`;
   }
   return undefined;
+};
+
+const identifiers = (operation: Operation): readonly string[] => {
+  const entries = [
+    `処理 ID: ${operation.id}`,
+    `貸出 ID: ${operation.lendingId}`,
+    `対象 ID: ${operation.target.id}`,
+  ];
+  if (operation.requestedBy !== undefined) {
+    entries.push(`依頼者 ID: ${operation.requestedBy}`);
+  }
+  return entries;
 };
 
 const detailView = (
@@ -39,6 +52,7 @@ const detailView = (
   return {
     failure: failureText(data),
     id: data.id,
+    identifiers: identifiers(data),
     status: "ready",
     steps: data.steps.map(({ name, status }) => `${name}: ${statusLabel(status).label}`),
   };
@@ -47,6 +61,7 @@ const detailView = (
 const listView = (
   query: UseQueryResult<readonly Operation[]>,
   row: (item: Operation) => HistoryRow,
+  isFiltered: boolean,
 ): HistoryList => {
   if (query.error !== null) {
     const onReload = async (): Promise<void> => {
@@ -58,7 +73,7 @@ const listView = (
     return { status: "loading" };
   }
   if (query.data.length === 0) {
-    return { status: "empty" };
+    return { isFiltered, status: "empty" };
   }
   return { rows: query.data.map(row), status: "ready" };
 };
@@ -66,26 +81,26 @@ const listView = (
 const rowOf = (
   operation: Operation,
   select: (id: string) => void,
-  sendRetry: (operation: Operation) => void,
-  isRetryBusy: boolean,
+  retry: ReturnType<typeof useHistoryRetry>,
+  names: HistoryNames,
 ): HistoryRow => {
   const status = statusLabel(operation.status);
   const onDetail = (): void => select(operation.id);
   let onRetry: (() => void) | undefined;
   if (canRetryOperation(operation, "owner")) {
-    onRetry = (): void => sendRetry(operation);
+    onRetry = (): void => retry.send(operation);
   }
   return {
     failure: failureText(operation),
     id: operation.id,
-    lendingId: operation.lendingId,
+    lending: names.lending(operation),
     onDetail,
     onRetry,
-    requester: operation.requestedBy ?? "Worker",
-    retryBusy: isRetryBusy,
+    requester: names.requester(operation),
+    retryBusy: retry.busy,
     statusLabel: status.label,
     statusTone: status.tone,
-    target: `${operation.target.type}: ${operation.target.id}`,
+    target: names.target(operation),
     title: kindLabel(operation.kind),
     updatedAt: new Date(operation.updatedAt),
   };
@@ -132,8 +147,7 @@ export const OperationHistoryContainer = (): ReactElement => {
   const [selected, setSelected] = useState<string>();
   const now = useNow();
   const { detail, query, retry } = useHistoryQueries(filters, selected, setSelected);
-  const toRow = (operation: Operation): HistoryRow =>
-    rowOf(operation, setSelected, retry.send, retry.busy);
+  const names = useHistoryNames(query.data ?? []);
   const authFailure = findAuthFailure([query.error, detail.error, retry.error]);
   if (authFailure !== undefined) {
     return <ApiErrorRedirect failure={authFailure.failure} />;
@@ -147,7 +161,12 @@ export const OperationHistoryContainer = (): ReactElement => {
       detail={detailView(selected, detail.data, detail.error)}
       filters={input}
       kindOptions={kindOptions}
-      list={listView(query, toRow)}
+      lendingOptions={names.lendingOptions}
+      list={listView(
+        query,
+        (operation: Operation): HistoryRow => rowOf(operation, setSelected, retry, names),
+        Object.keys(filters).length > 0,
+      )}
       now={now}
       onFilter={submit}
       onKind={onKind}

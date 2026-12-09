@@ -15,6 +15,7 @@ const renderView = (list: HistoryList): void => {
     <OperationHistoryPresentational
       filters={filters}
       kindOptions={options}
+      lendingOptions={options}
       list={list}
       now={now}
       onFilter={noop}
@@ -33,8 +34,13 @@ describe("貸し手の処理履歴", () => {
   });
 
   it("空の一覧を表示する", () => {
-    renderView({ status: "empty" });
+    renderView({ isFiltered: true, status: "empty" });
     expect(screen.getByText("該当する処理はありません。")).toBeDefined();
+  });
+
+  it("絞り込み前の空の一覧には案内を出し分ける", () => {
+    renderView({ isFiltered: false, status: "empty" });
+    expect(screen.getByText("まだ処理はありません")).toBeDefined();
   });
 
   it("失敗時は表示の再読み込みを依頼する", () => {
@@ -50,13 +56,13 @@ describe("貸し手の処理履歴", () => {
       rows: [
         {
           id: "op-1",
-          lendingId: "lending-1",
+          lending: "借り手の名前",
           onDetail: vi.fn(),
           requester: "Worker",
           retryBusy: false,
           statusLabel: "完了",
           statusTone: "ok",
-          target: "instance: vm-1",
+          target: "演習サーバー",
           title: "VM を起動",
           updatedAt: new Date("2026-11-30T00:00:00Z"),
         },
@@ -64,7 +70,7 @@ describe("貸し手の処理履歴", () => {
       status: "ready",
     });
     expect(screen.getByRole("table", { name: "処理履歴" })).toBeDefined();
-    expect(screen.getByText("instance: vm-1")).toBeDefined();
+    expect(screen.getByText("演習サーバー")).toBeDefined();
     expect(screen.getByText("完了")).toBeDefined();
     expect(screen.getByText("10 分前", { exact: false })).toBeDefined();
   });

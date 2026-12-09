@@ -7,7 +7,7 @@ export interface HistoryFilters {
 export interface HistoryRow {
   readonly id: string;
   readonly title: string;
-  readonly lendingId: string;
+  readonly lending: string;
   readonly target: string;
   readonly requester: string;
   readonly statusLabel: string;
@@ -20,7 +20,8 @@ export interface HistoryRow {
 }
 
 export type HistoryList =
-  | { readonly status: "loading" | "empty" }
+  | { readonly status: "loading" }
+  | { readonly status: "empty"; readonly isFiltered: boolean }
   | { readonly status: "error"; readonly message: string; readonly onReload: () => void }
   | { readonly status: "ready"; readonly rows: readonly HistoryRow[] };
 
@@ -30,6 +31,7 @@ export type HistoryDetail =
   | {
       readonly status: "ready";
       readonly id: string;
+      readonly identifiers: readonly string[];
       readonly steps: readonly string[];
       readonly failure?: string | undefined;
     };

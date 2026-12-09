@@ -25,13 +25,38 @@ export interface OperationFilters {
   readonly status?: OperationStatus;
 }
 
+export interface NamedHistoryResource {
+  readonly id: string;
+  readonly name: string;
+}
+
+export interface HistoryLending {
+  readonly id: string;
+  readonly borrower: Operation["borrower"];
+  readonly expiresAt: string;
+}
+
+export type HistoryResourceKind = Exclude<Operation["target"]["type"], "lending">;
+
+export interface OperationHistoryNames {
+  readonly users: () => Promise<ApiResult<readonly NamedHistoryResource[]>>;
+  readonly organizations: () => Promise<ApiResult<readonly NamedHistoryResource[]>>;
+  readonly lendings: () => Promise<ApiResult<readonly HistoryLending[]>>;
+  readonly resources: (
+    lendingId: string,
+    kind: HistoryResourceKind,
+  ) => Promise<ApiResult<readonly NamedHistoryResource[]>>;
+}
+
 export interface OperationHistoryPort {
+  readonly names: OperationHistoryNames;
   readonly list: (filters: OperationFilters) => Promise<ApiResult<readonly Operation[]>>;
   readonly get: (operationId: string) => Promise<ApiResult<Operation>>;
   readonly retry: (operationId: string, key: string) => Promise<ApiResult<Operation>>;
 }
 
 export interface OperationHistory {
+  readonly names: OperationHistoryNames;
   readonly list: OperationHistoryPort["list"];
   readonly get: OperationHistoryPort["get"];
   readonly prepareRetry: (operation: Operation) => SubmitOperation | undefined;
@@ -43,6 +68,7 @@ export const createOperationHistory = (
 ): OperationHistory => ({
   get: port.get,
   list: port.list,
+  names: port.names,
   prepareRetry: (operation: Operation): SubmitOperation | undefined => {
     if (!canRetryOperation(operation, "owner")) {
       return undefined;
