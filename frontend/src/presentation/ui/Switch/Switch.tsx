@@ -12,6 +12,7 @@ export interface SwitchProps {
   readonly label: string;
   readonly checked: boolean;
   readonly onChange: (isChecked: boolean) => void;
+  readonly disabled?: boolean | undefined;
   /** 色だけに頼らないよう、今の状態を言葉でも出す。 */
   readonly onText?: string | undefined;
   readonly offText?: string | undefined;
@@ -22,13 +23,19 @@ export const Switch = ({
   label,
   checked,
   onChange,
+  disabled = false,
   onText = "オン",
   offText = "オフ",
 }: SwitchProps): ReactElement => {
-  const handleClick = (): void => onChange(!checked);
+  const handleClick = (): void => {
+    if (!disabled) {
+      onChange(!checked);
+    }
+  };
   return (
     <button
       aria-checked={checked}
+      aria-disabled={disabled}
       className="ps-switch"
       onClick={handleClick}
       role="switch"

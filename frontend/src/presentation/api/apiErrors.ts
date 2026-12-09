@@ -25,6 +25,8 @@ const messages = new Map<string, string>([
   ["ssh_key.private_key", "秘密鍵ではなく公開鍵を入力してください。"],
   ["ssh_key.unsupported_type", "Ed25519 の公開鍵を入力してください。"],
 ]);
+const firstClientErrorStatus = 400;
+const firstServerErrorStatus = 500;
 
 export const problemMessage = (code: string): string =>
   messages.get(code) ?? "処理を完了できませんでした。";
@@ -58,6 +60,16 @@ export class ApiQueryError extends Error {
     this.failure = failure;
   }
 }
+
+export const isDefinitiveApiRejection = (error: unknown): boolean => {
+  if (!(error instanceof ApiQueryError) || error.failure.kind === "network") {
+    return false;
+  }
+  const { status } = error.failure;
+  return (
+    status !== undefined && status >= firstClientErrorStatus && status < firstServerErrorStatus
+  );
+};
 
 export const unwrapApiResult = <T>(result: ApiResult<T>): T => {
   if (result.kind === "success") {

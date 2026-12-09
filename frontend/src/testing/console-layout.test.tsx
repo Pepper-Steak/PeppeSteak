@@ -13,12 +13,38 @@ import {
 import { mockApiJson, mockApiOrigin } from "./mockApi.ts";
 import { renderConsole } from "./renderApiContainer.tsx";
 
+const vmListHeading = /^VM\s*（仮想マシン）$/u;
 const noContent = 204;
 const unauthorizedStatus = 401;
+const personalLending = {
+  borrower: { id: personal.id, kind: personal.kind },
+  expiresAt: "2027-12-01T00:00:00Z",
+  id: "lending-personal",
+  limits: {
+    cpuCores: 2,
+    instanceCount: 2,
+    memoryMiB: 2048,
+    publicNameCount: 1,
+    storageGiB: 20,
+  },
+  status: "active",
+  usage: {
+    cpuCores: 0,
+    instanceCount: 0,
+    memoryMiB: 0,
+    publicNameCount: 0,
+    storageGiB: 0,
+  },
+} as const;
 
 describe("管理画面の役割別メニュー", () => {
   it("借り手は個人だけの場合も画面を移動できる", async () => {
-    const server = listenConsole(mockMe(), mockSshKeys());
+    const server = listenConsole(
+      mockMe(),
+      mockSshKeys(),
+      mockApiJson("get", "/borrowers/{borrowerId}/instances", ok, { body: { items: [] } }),
+      mockApiJson("get", "/borrowers/{borrowerId}/lending", ok, { body: personalLending }),
+    );
     try {
       renderConsole("/console/borrower/keys");
       expect((await screen.findByRole("heading", { level: 1 })).textContent).toContain("接続の鍵");
@@ -26,7 +52,7 @@ describe("管理画面の役割別メニュー", () => {
       expect(screen.getByText("持ち主: 個人（Alice）")).toBeDefined();
       expect(screen.queryByRole("combobox")).toBeNull();
       fireEvent.click(screen.getByRole("link", { name: "VM" }));
-      expect(await screen.findByRole("heading", { name: "VM" })).toBeDefined();
+      expect(await screen.findByRole("heading", { level: 1, name: vmListHeading })).toBeDefined();
     } finally {
       server.close();
     }

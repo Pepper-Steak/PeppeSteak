@@ -3,6 +3,7 @@ import { AppShell } from "../ui/AppShell/AppShell.tsx";
 import { Button, ButtonLink } from "../ui/Button/Button.tsx";
 import { Card, CardRow, Section } from "../ui/Card/Card.tsx";
 import { ChoiceGroup } from "../ui/ChoiceGroup/ChoiceGroup.tsx";
+import { CodeBlock } from "../ui/CodeBlock/CodeBlock.tsx";
 import { ConfirmPanel } from "../ui/ConfirmPanel/ConfirmPanel.tsx";
 import { DataTable } from "../ui/DataTable/DataTable.tsx";
 import { DateTime } from "../ui/DateTime/DateTime.tsx";
@@ -153,6 +154,7 @@ const TypeSamples = (): ReactElement => (
       <Text variant="strong">{sample.strong}</Text>
       <Text variant="figure">{sample.figure}</Text>
       <Text variant="code">{sample.code}</Text>
+      <CodeBlock value={`Host ${sample.code}\n  User ubuntu`} />
       <Row>
         <Text>{sample.publicName}</Text>
         <InfoTip label="公開名とは" tip="Web で公開するときの名前。URL の先頭になります。" />

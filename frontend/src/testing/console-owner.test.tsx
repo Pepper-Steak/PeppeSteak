@@ -8,8 +8,17 @@ import type { components } from "../infrastructure/api/schema.gen.ts";
 import { browserOwnerPreference } from "../infrastructure/identity/consolePreferences.ts";
 import { ownerQueryKey } from "../presentation/query/queryKeys.ts";
 import { listenConsole, mockMe, mockSshKeys, organization, personal } from "./consoleFixtures.ts";
-import { mockApiOrigin } from "./mockApi.ts";
+import { mockApiJson, mockApiOrigin } from "./mockApi.ts";
 import { renderConsole } from "./renderApiContainer.tsx";
+
+type ConsoleQueryClient = ReturnType<typeof renderConsole>["queryClient"];
+
+const cachedLendingStatus = (
+  queryClient: ConsoleQueryClient,
+  borrower: typeof personal | typeof organization,
+): string | undefined =>
+  queryClient.getQueryData<{ readonly status: string }>(ownerQueryKey("lending", borrower, "home"))
+    ?.status;
 
 const limits = {
   cpuCores: 2,
@@ -18,6 +27,7 @@ const limits = {
   publicNameCount: 1,
   storageGiB: 20,
 };
+const okStatus = 200;
 const usage = { cpuCores: 0, instanceCount: 0, memoryMiB: 0, publicNameCount: 0, storageGiB: 0 };
 
 const lendingFor = (borrowerId: string): components["schemas"]["Lending"] => {
@@ -50,6 +60,9 @@ describe("持ち主の選択", () => {
 const listenOwners = (borrowerIds: string[]): ReturnType<typeof listenConsole> =>
   listenConsole(
     mockMe("borrower", [personal, organization]),
+    mockSshKeys(),
+    mockApiJson("get", "/borrowers/{borrowerId}/instances", okStatus, { body: { items: [] } }),
+    mockApiJson("get", "/borrowers/{borrowerId}/operations", okStatus, { body: { items: [] } }),
     http.get<{ borrowerId: string }>(
       `${mockApiOrigin}/api/v1/borrowers/:borrowerId/lending`,
       ({ params }) => {
@@ -71,14 +84,12 @@ describe("持ち主と API の対象", () => {
     const server = listenOwners(ids);
     try {
       const { queryClient } = renderConsole("/console/borrower");
-      await screen.findByText("貸出中");
+      await screen.findByText("状態: 貸出中");
       fireEvent.change(screen.getByRole("combobox"), { target: { value: ownerKey(organization) } });
-      expect(await screen.findByText("一時停止中")).toBeDefined();
+      expect(await screen.findByText("状態: 一時停止中")).toBeDefined();
       expect({
-        forOrganization: queryClient.getQueryData(
-          ownerQueryKey("lending", organization, "current"),
-        ),
-        forPersonal: queryClient.getQueryData(ownerQueryKey("lending", personal, "current")),
+        forOrganization: cachedLendingStatus(queryClient, organization),
+        forPersonal: cachedLendingStatus(queryClient, personal),
         requested: ids,
       }).toStrictEqual({
         forOrganization: "paused",
@@ -96,7 +107,7 @@ describe("持ち主と API の対象", () => {
     const server = listenOwners(ids);
     try {
       renderConsole("/console/borrower");
-      expect(await screen.findByText("一時停止中")).toBeDefined();
+      expect(await screen.findByText("状態: 一時停止中")).toBeDefined();
       expect(ids).toStrictEqual([organization.id]);
       expect(screen.getByText("持ち主: Lab（組織）")).toBeDefined();
     } finally {

@@ -1,12 +1,17 @@
 import { createPrepareInstanceStart } from "../application/compute/instancePower.ts";
+import { createComputeUseCases } from "../application/compute/instances.ts";
 import { createSessionUseCases } from "../application/identity/session.ts";
 import { createSshKeyUseCases } from "../application/identity/sshKeys.ts";
+import { createOperationReads } from "../application/operation/operationReads.ts";
 import {
   createOperationPoller,
   type PollingClock,
 } from "../application/operation/pollOperation.ts";
+import { createPublicationUseCases } from "../application/publication/endpoints.ts";
 import { createApiClient } from "../infrastructure/api/client.ts";
+import { browserCopyText } from "../infrastructure/clipboard/browserCopyText.ts";
 import { createInstancePowerApi } from "../infrastructure/compute/instancePowerApi.ts";
+import { createInstancesApi } from "../infrastructure/compute/instancesApi.ts";
 import {
   browserLoginReturn,
   browserOwnerPreference,
@@ -20,6 +25,8 @@ import {
   generateIdempotencyKey,
 } from "../infrastructure/operation/browserOperationPorts.ts";
 import { createGetOperation } from "../infrastructure/operation/operationApi.ts";
+import { createOperationReadsApi } from "../infrastructure/operation/operationReadsApi.ts";
+import { createPublicationApi } from "../infrastructure/publication/endpointsApi.ts";
 import type { ApiUseCases } from "../presentation/app/apiUseCasesContext.ts";
 
 export const createApiUseCases = (
@@ -27,15 +34,17 @@ export const createApiUseCases = (
   clock: PollingClock = browserPollingClock,
 ): ApiUseCases => {
   const api = createApiClient(origin);
+  const generateKey = generateIdempotencyKey;
   return {
+    clipboard: browserCopyText,
+    compute: createComputeUseCases(createInstancesApi(api), generateKey),
     consoleReads: createConsoleReads(api),
     loginReturn: browserLoginReturn,
     ownerPreference: browserOwnerPreference,
     pollOperation: createOperationPoller(createGetOperation(api), clock),
-    prepareInstanceStart: createPrepareInstanceStart(
-      createInstancePowerApi(api),
-      generateIdempotencyKey,
-    ),
+    operations: createOperationReads(createOperationReadsApi(api), generateKey),
+    publication: createPublicationUseCases(createPublicationApi(api)),
+    prepareInstanceStart: createPrepareInstanceStart(createInstancePowerApi(api), generateKey),
     session: createSessionUseCases(createSessionApi(api)),
     sshKeyFileReader: browserSshKeyFileReader,
     sshKeys: createSshKeyUseCases(createSshKeyApi(api)),

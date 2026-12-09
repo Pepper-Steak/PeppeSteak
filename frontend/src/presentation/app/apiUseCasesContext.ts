@@ -1,4 +1,6 @@
 import { createContext, useContext } from "react";
+import type { CopyTextPort } from "../../application/clipboard/copyText.ts";
+import type { ComputeUseCases } from "../../application/compute/instances.ts";
 import type {
   LoginReturn,
   OwnerPreference,
@@ -7,9 +9,13 @@ import type {
 import type { SshKeyFileReaderPort, SshKeyPort } from "../../application/identity/sshKeys.ts";
 import type { ConsoleReads } from "../../application/lending/consoleReads.ts";
 import type { SubmitOperation } from "../../application/operation/operation.ts";
+import type { OperationReads } from "../../application/operation/operationReads.ts";
 import type { PollOperation } from "../../application/operation/pollOperation.ts";
+import type { PublicationUseCases } from "../../application/publication/endpoints.ts";
 
 export interface ApiUseCases {
+  readonly clipboard: CopyTextPort;
+  readonly compute: ComputeUseCases;
   readonly consoleReads: ConsoleReads;
   readonly loginReturn: LoginReturn;
   readonly ownerPreference: OwnerPreference;
@@ -18,6 +24,8 @@ export interface ApiUseCases {
   readonly sshKeys: SshKeyPort;
   readonly prepareInstanceStart: (instanceId: string) => SubmitOperation;
   readonly pollOperation: PollOperation;
+  readonly operations: OperationReads;
+  readonly publication: PublicationUseCases;
 }
 
 export const ApiUseCasesContext = createContext<ApiUseCases | undefined>(undefined);
