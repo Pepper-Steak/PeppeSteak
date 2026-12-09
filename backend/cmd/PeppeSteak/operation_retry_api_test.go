@@ -313,6 +313,48 @@ func TestRetryLendingGuard(t *testing.T) {
 	}
 }
 
+func TestRetryStoppedResumeAfterPausingAgain(t *testing.T) {
+	t.Parallel()
+
+	now := time.Unix(1000, 0).UTC()
+	record := retryHistory(now)[3]
+	record.ID = "resume"
+	record.Kind = "resume_lending"
+	record.TargetType = "lending"
+	record.TargetID = record.LendingID
+	record.Steps = []app.OperationStepView{
+		{Name: "restore_power", Status: "succeeded"},
+		{Name: "restore_routes", Status: "failed"},
+		{Name: "allow_bastion", Status: "pending"},
+	}
+	record.Failure.Step = "restore_routes"
+
+	for _, test := range []struct {
+		state   string
+		blocked bool
+	}{
+		{"active", false},
+		{"paused", true},
+	} {
+		store := newRetryStore(&record, now)
+		store.lease.State = test.state
+		api := newOperationHTTP(t, store, store, operationAccess{}, func() time.Time { return now })
+
+		got := api.retry("owner", record.ID, retryKeyFirst)
+
+		job := store.job(t, record.ID)
+		if got.status != http.StatusAccepted || job.blocked != test.blocked {
+			t.Fatalf(
+				"resume retry during %s: %d %s, blocked=%t",
+				test.state,
+				got.status,
+				got.body,
+				job.blocked,
+			)
+		}
+	}
+}
+
 func TestRetryAtomicUpdate(t *testing.T) {
 	t.Parallel()
 
