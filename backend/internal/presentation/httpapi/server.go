@@ -192,6 +192,14 @@ func (s Server) AdminCreateLending(
 	return s.lending.AdminCreateLending(ctx, request)
 }
 
+// AdminUpdateLending forwards to the lending handler.
+func (s Server) AdminUpdateLending(
+	ctx context.Context,
+	request openapi.AdminUpdateLendingRequestObject,
+) (openapi.AdminUpdateLendingResponseObject, error) {
+	return s.lending.AdminUpdateLending(ctx, request)
+}
+
 // AdminPauseLending forwards to the lending handler.
 func (s Server) AdminPauseLending(
 	ctx context.Context,

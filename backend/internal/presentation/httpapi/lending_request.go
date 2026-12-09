@@ -36,8 +36,8 @@ func validateRequestJSON(r *http.Request, contents []byte) error {
 		return err
 	}
 
-	if r.Method == http.MethodPost && r.URL.Path == "/api/v1/admin/lendings" {
-		return validateLendingFields(contents)
+	if isLendingRoute(r) {
+		return validateLendingRouteFields(r, contents)
 	}
 
 	if r.Method == http.MethodPost && r.URL.Path == "/api/v1/invitations/accept" {
@@ -55,6 +55,66 @@ func validateRequestJSON(r *http.Request, contents []byte) error {
 	id, instancePath := strings.CutPrefix(r.URL.Path, "/api/v1/instances/")
 	if r.Method == http.MethodPatch && instancePath && id != "" && !strings.Contains(id, "/") {
 		return requireObjectFields(contents, "", []string{"keyLookupEnabled"})
+	}
+
+	return nil
+}
+
+func isLendingRoute(r *http.Request) bool {
+	if r.Method == http.MethodPost && r.URL.Path == "/api/v1/admin/lendings" {
+		return true
+	}
+
+	return r.Method == http.MethodPatch && lendingIDOf(r.URL.Path) != ""
+}
+
+func lendingIDOf(path string) string {
+	id, underLendings := strings.CutPrefix(path, "/api/v1/admin/lendings/")
+	if !underLendings || strings.Contains(id, "/") {
+		return ""
+	}
+
+	return id
+}
+
+func validateLendingRouteFields(r *http.Request, contents []byte) error {
+	if r.Method == http.MethodPatch {
+		return validateUpdateLendingFields(contents)
+	}
+
+	return validateLendingFields(contents)
+}
+
+func quotaFieldNames() []string {
+	return []string{"cpuCores", "memoryMiB", "storageGiB", "instanceCount", "publicNameCount"}
+}
+
+// null is not allowed for the optional fields, so an invalid field never lets the other one
+// change. A present limits object needs every quota so omission or null is not read as 0.
+func validateUpdateLendingFields(contents []byte) error {
+	var fields map[string]json.RawMessage
+
+	err := json.Unmarshal(contents, &fields)
+	if err != nil {
+		return fmt.Errorf("decode lending update fields: %w", err)
+	}
+
+	optional := []string{"expiresAt", "limits"}
+	present := make([]string, 0, len(optional))
+
+	for _, name := range optional {
+		if _, exists := fields[name]; exists {
+			present = append(present, name)
+		}
+	}
+
+	err = requireFields(fields, "", present)
+	if err != nil {
+		return err
+	}
+
+	if _, hasLimits := fields["limits"]; hasLimits {
+		return requireObjectFields(fields["limits"], "limits.", quotaFieldNames())
 	}
 
 	return nil
@@ -127,11 +187,7 @@ func validateLendingFields(contents []byte) error {
 		return err
 	}
 
-	return requireObjectFields(
-		fields["limits"],
-		"limits.",
-		[]string{"cpuCores", "memoryMiB", "storageGiB", "instanceCount", "publicNameCount"},
-	)
+	return requireObjectFields(fields["limits"], "limits.", quotaFieldNames())
 }
 
 func requireObjectFields(contents json.RawMessage, prefix string, names []string) error {

@@ -43,6 +43,12 @@ type CreateCommand struct {
 	Limits    ResourcesData
 }
 
+// UpdateCommand は貸し手が指定する変更内容。nil の項目は変更しない。
+type UpdateCommand struct {
+	ExpiresAt *time.Time
+	Limits    *ResourcesData
+}
+
 func resourcesData(resources domain.Resources) ResourcesData {
 	return ResourcesData{
 		CPUCores:        resources.CPUCores(),

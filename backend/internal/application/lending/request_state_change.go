@@ -59,7 +59,7 @@ func (s *Service) RequestStateChange(
 			Action: string(action),
 			Target: lendingID,
 			Result: outcome.Success(),
-			Reason: "normal",
+			Reason: auditReasonNormal,
 		})
 	}
 

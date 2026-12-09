@@ -76,9 +76,9 @@ func Restore(
 		return Lending{}, err
 	}
 
-	expiresAt = expiresAt.UTC()
-	if expiresAt.IsZero() || expiresAt.Year() < 1 || expiresAt.Year() > 9999 {
-		return Lending{}, ErrInvalidExpiry
+	expiresAt, err = normalizeExpiry(expiresAt)
+	if err != nil {
+		return Lending{}, err
 	}
 
 	err = limits.validateQuota()
@@ -91,7 +91,7 @@ func Restore(
 		return Lending{
 			id:        id,
 			borrower:  borrower,
-			expiresAt: expiresAt.UTC(),
+			expiresAt: expiresAt,
 			limits:    limits,
 			status:    status,
 			version:   version,
@@ -135,9 +135,7 @@ func (l Lending) CheckAvailable(now time.Time) error {
 
 // CheckUsage は予約・保留を含む使用量が全項目で上限内か検査する。
 func (l Lending) CheckUsage(usage Resources) error {
-	if usage.cpuCores > l.limits.cpuCores || usage.memoryMiB > l.limits.memoryMiB ||
-		usage.storageGiB > l.limits.storageGiB || usage.instanceCount > l.limits.instanceCount ||
-		usage.publicNameCount > l.limits.publicNameCount {
+	if !usage.within(l.limits) {
 		return ErrQuotaExceeded
 	}
 
@@ -181,6 +179,62 @@ func (l Lending) Terminate() (Lending, error) {
 	l.status = Terminating
 
 	return l, nil
+}
+
+// ChangeExpiry は有効・一時停止中の貸出の期限を未来の時刻へ変更する。
+// 期限切れで有効のままの貸出も、期限を延ばして再び使える。
+func (l Lending) ChangeExpiry(expiresAt, now time.Time) (Lending, error) {
+	if !l.isModifiable() {
+		return Lending{}, ErrNotModifiable
+	}
+
+	expiresAt, err := normalizeExpiry(expiresAt)
+	if err != nil {
+		return Lending{}, err
+	}
+
+	if !expiresAt.After(now) {
+		return Lending{}, ErrExpiryNotFuture
+	}
+
+	l.expiresAt = expiresAt
+
+	return l, nil
+}
+
+// ChangeLimits は有効・一時停止中の貸出の上限を変更する。
+// 予約・保留を含む現在の使用量を下回る上限は拒否する。使用量と同じ値は許す。
+func (l Lending) ChangeLimits(limits, usage Resources) (Lending, error) {
+	if !l.isModifiable() {
+		return Lending{}, ErrNotModifiable
+	}
+
+	err := limits.validateQuota()
+	if err != nil {
+		return Lending{}, err
+	}
+
+	if !usage.within(limits) {
+		return Lending{}, ErrLimitsBelowUsage
+	}
+
+	l.limits = limits
+
+	return l, nil
+}
+
+func (l Lending) isModifiable() bool {
+	return l.status == Active || l.status == Paused
+}
+
+// normalizeExpiry は期限を UTC にそろえ、表現できる範囲かを確かめる。
+func normalizeExpiry(expiresAt time.Time) (time.Time, error) {
+	expiresAt = expiresAt.UTC()
+	if expiresAt.IsZero() || expiresAt.Year() < 1 || expiresAt.Year() > 9999 {
+		return time.Time{}, ErrInvalidExpiry
+	}
+
+	return expiresAt, nil
 }
 
 func (l Lending) checkDeadline(now time.Time) error {

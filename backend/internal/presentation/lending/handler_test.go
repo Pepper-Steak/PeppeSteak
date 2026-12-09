@@ -38,6 +38,11 @@ func TestHandlerRequiresPrincipalAndConnectedService(t *testing.T) {
 			return err
 		},
 		func(ctx context.Context) error {
+			_, err := handler.AdminUpdateLending(ctx, openapi.AdminUpdateLendingRequestObject{})
+
+			return err
+		},
+		func(ctx context.Context) error {
 			_, err := handler.AdminPauseLending(ctx, openapi.AdminPauseLendingRequestObject{})
 
 			return err
