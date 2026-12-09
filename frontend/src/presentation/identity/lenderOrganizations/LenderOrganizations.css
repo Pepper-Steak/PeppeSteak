@@ -1,0 +1,19 @@
+@layer screens {
+  .ps-lender-orgs__form {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-16);
+  }
+
+  .ps-lender-orgs__form > .ps-field,
+  .ps-lender-orgs__form > .ps-choices,
+  .ps-lender-orgs__terms {
+    inline-size: 100%;
+  }
+
+  .ps-lender-orgs__terms {
+    display: grid;
+    gap: var(--space-16);
+  }
+}
