@@ -7,11 +7,11 @@ const notices: readonly {
   readonly state: ComponentProps<typeof LoginPresentational>["state"];
   readonly title: string;
 }[] = [
-  { state: "normal", title: "PeppeSteak を利用するにはログインしてください。" },
+  { state: "normal", title: "貸し手に登録されたアカウントで入ります" },
   { state: "session", title: "ログインが切れました。ログインすると、開いていた画面に戻ります。" },
   {
     state: "unregistered",
-    title: "このアカウントは登録されていません。別のアカウントを使うか、貸し手に確認してください。",
+    title: "このアカウントは登録されていません。",
   },
   {
     state: "excluded",
@@ -29,6 +29,26 @@ describe("ログインの表示", () => {
     expect(
       screen.getByRole<HTMLButtonElement>("button", { name: "GitHub でログイン" }).disabled,
     ).toBe(true);
+  });
+
+  it("初回ログインの案内を表示し、通常時は通知の帯を出さない", () => {
+    const { container } = render(
+      <LoginPresentational busy={false} onRecheck={vi.fn()} state="normal" />,
+    );
+    expect(
+      screen.getByText(
+        "はじめての方は、招待リンクから入ってください。メールアドレスは保存しません。",
+      ),
+    ).toBeDefined();
+    expect(screen.getByText("Google・GitHub でのログインは準備中です。")).toBeDefined();
+    expect(container.querySelector(".ps-notice")).toBeNull();
+  });
+
+  it("未登録の利用者に招待リンクからの進み方を伝える", () => {
+    render(<LoginPresentational busy={false} onRecheck={vi.fn()} state="unregistered" />);
+    expect(screen.getByRole("alert").textContent).toContain(
+      "PeppeSteak は招待制です。貸し手から届いた招待リンクを開いて、アカウントを紐付けてください。",
+    );
   });
 
   it("操作を props の関数に渡す", () => {

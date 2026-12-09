@@ -60,7 +60,7 @@ describe("未ログインの入口", () => {
     try {
       renderConsole();
       expect(await screen.findByRole("heading", { name: loginHeading })).toBeDefined();
-      expect(screen.getByText("PeppeSteak を利用するにはログインしてください。")).toBeDefined();
+      expect(screen.getByText("貸し手に登録されたアカウントで入ります")).toBeDefined();
       expect(screen.queryByRole("button", { name: "ログインし直す" })).toBeNull();
     } finally {
       server.close();
