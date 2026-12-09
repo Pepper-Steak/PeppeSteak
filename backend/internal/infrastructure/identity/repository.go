@@ -33,6 +33,7 @@ func (r *Repository) Add(ctx context.Context, account domain.User) error {
 			SetID(string(account.ID())).
 			SetDisplayName(account.DisplayName()).
 			SetRole(string(account.Role())).
+			SetPersonalInvite(account.PersonallyInvited()).
 			SetVersion(account.Version()).
 			Save(ctx)
 		if err != nil {
@@ -59,13 +60,18 @@ func (r *Repository) FindByID(ctx context.Context, id domain.UserID) (domain.Use
 		return domain.User{}, err
 	}
 
-	return domain.RestoreUser(
+	account := domain.RestoreUser(
 		domain.UserID(row.ID),
 		row.DisplayName,
 		domain.Role(row.Role),
 		keys,
 		row.Version,
-	), nil
+	)
+	if row.PersonalInvite {
+		account = account.WithPersonalInvitation()
+	}
+
+	return account, nil
 }
 
 // Save は保存済みのバージョンが account.Version() と一致する場合に変更を保存する。

@@ -8,6 +8,9 @@ import (
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/identity/ent/auditrecord"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/identity/ent/externalidentity"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/identity/ent/invitation"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/identity/ent/organization"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/identity/ent/organizationexclusion"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/identity/ent/organizationmembership"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/identity/ent/schema"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/identity/ent/sshkey"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/identity/ent/user"
@@ -95,6 +98,92 @@ func init() {
 	invitationDescID := invitationFields[0].Descriptor()
 	// invitation.IDValidator is a validator for the "id" field. It is called by the builders before save.
 	invitation.IDValidator = invitationDescID.Validators[0].(func(string) error)
+	organizationFields := schema.Organization{}.Fields()
+	_ = organizationFields
+	// organizationDescKind is the schema descriptor for kind field.
+	organizationDescKind := organizationFields[1].Descriptor()
+	// organization.KindValidator is a validator for the "kind" field. It is called by the builders before save.
+	organization.KindValidator = organizationDescKind.Validators[0].(func(string) error)
+	// organizationDescName is the schema descriptor for name field.
+	organizationDescName := organizationFields[2].Descriptor()
+	// organization.NameValidator is a validator for the "name" field. It is called by the builders before save.
+	organization.NameValidator = organizationDescName.Validators[0].(func(string) error)
+	// organizationDescPurpose is the schema descriptor for purpose field.
+	organizationDescPurpose := organizationFields[3].Descriptor()
+	// organization.DefaultPurpose holds the default value on creation for the purpose field.
+	organization.DefaultPurpose = organizationDescPurpose.Default.(string)
+	// organizationDescStatus is the schema descriptor for status field.
+	organizationDescStatus := organizationFields[4].Descriptor()
+	// organization.StatusValidator is a validator for the "status" field. It is called by the builders before save.
+	organization.StatusValidator = organizationDescStatus.Validators[0].(func(string) error)
+	// organizationDescApplicantID is the schema descriptor for applicant_id field.
+	organizationDescApplicantID := organizationFields[5].Descriptor()
+	// organization.DefaultApplicantID holds the default value on creation for the applicant_id field.
+	organization.DefaultApplicantID = organizationDescApplicantID.Default.(string)
+	// organizationDescGoogleMode is the schema descriptor for google_mode field.
+	organizationDescGoogleMode := organizationFields[6].Descriptor()
+	// organization.DefaultGoogleMode holds the default value on creation for the google_mode field.
+	organization.DefaultGoogleMode = organizationDescGoogleMode.Default.(string)
+	// organizationDescGoogleDomain is the schema descriptor for google_domain field.
+	organizationDescGoogleDomain := organizationFields[7].Descriptor()
+	// organization.DefaultGoogleDomain holds the default value on creation for the google_domain field.
+	organization.DefaultGoogleDomain = organizationDescGoogleDomain.Default.(string)
+	// organizationDescWorkspaceCanCreate is the schema descriptor for workspace_can_create field.
+	organizationDescWorkspaceCanCreate := organizationFields[8].Descriptor()
+	// organization.DefaultWorkspaceCanCreate holds the default value on creation for the workspace_can_create field.
+	organization.DefaultWorkspaceCanCreate = organizationDescWorkspaceCanCreate.Default.(bool)
+	// organizationDescGithubOrgID is the schema descriptor for github_org_id field.
+	organizationDescGithubOrgID := organizationFields[9].Descriptor()
+	// organization.DefaultGithubOrgID holds the default value on creation for the github_org_id field.
+	organization.DefaultGithubOrgID = organizationDescGithubOrgID.Default.(string)
+	// organizationDescGithubOrgName is the schema descriptor for github_org_name field.
+	organizationDescGithubOrgName := organizationFields[10].Descriptor()
+	// organization.DefaultGithubOrgName holds the default value on creation for the github_org_name field.
+	organization.DefaultGithubOrgName = organizationDescGithubOrgName.Default.(string)
+	// organizationDescVersion is the schema descriptor for version field.
+	organizationDescVersion := organizationFields[12].Descriptor()
+	// organization.DefaultVersion holds the default value on creation for the version field.
+	organization.DefaultVersion = organizationDescVersion.Default.(int)
+	// organizationDescID is the schema descriptor for id field.
+	organizationDescID := organizationFields[0].Descriptor()
+	// organization.IDValidator is a validator for the "id" field. It is called by the builders before save.
+	organization.IDValidator = organizationDescID.Validators[0].(func(string) error)
+	organizationexclusionFields := schema.OrganizationExclusion{}.Fields()
+	_ = organizationexclusionFields
+	// organizationexclusionDescOrganizationID is the schema descriptor for organization_id field.
+	organizationexclusionDescOrganizationID := organizationexclusionFields[1].Descriptor()
+	// organizationexclusion.OrganizationIDValidator is a validator for the "organization_id" field. It is called by the builders before save.
+	organizationexclusion.OrganizationIDValidator = organizationexclusionDescOrganizationID.Validators[0].(func(string) error)
+	// organizationexclusionDescUserID is the schema descriptor for user_id field.
+	organizationexclusionDescUserID := organizationexclusionFields[2].Descriptor()
+	// organizationexclusion.UserIDValidator is a validator for the "user_id" field. It is called by the builders before save.
+	organizationexclusion.UserIDValidator = organizationexclusionDescUserID.Validators[0].(func(string) error)
+	// organizationexclusionDescID is the schema descriptor for id field.
+	organizationexclusionDescID := organizationexclusionFields[0].Descriptor()
+	// organizationexclusion.IDValidator is a validator for the "id" field. It is called by the builders before save.
+	organizationexclusion.IDValidator = organizationexclusionDescID.Validators[0].(func(string) error)
+	organizationmembershipFields := schema.OrganizationMembership{}.Fields()
+	_ = organizationmembershipFields
+	// organizationmembershipDescOrganizationID is the schema descriptor for organization_id field.
+	organizationmembershipDescOrganizationID := organizationmembershipFields[1].Descriptor()
+	// organizationmembership.OrganizationIDValidator is a validator for the "organization_id" field. It is called by the builders before save.
+	organizationmembership.OrganizationIDValidator = organizationmembershipDescOrganizationID.Validators[0].(func(string) error)
+	// organizationmembershipDescUserID is the schema descriptor for user_id field.
+	organizationmembershipDescUserID := organizationmembershipFields[2].Descriptor()
+	// organizationmembership.UserIDValidator is a validator for the "user_id" field. It is called by the builders before save.
+	organizationmembership.UserIDValidator = organizationmembershipDescUserID.Validators[0].(func(string) error)
+	// organizationmembershipDescRoute is the schema descriptor for route field.
+	organizationmembershipDescRoute := organizationmembershipFields[3].Descriptor()
+	// organizationmembership.RouteValidator is a validator for the "route" field. It is called by the builders before save.
+	organizationmembership.RouteValidator = organizationmembershipDescRoute.Validators[0].(func(string) error)
+	// organizationmembershipDescAdmin is the schema descriptor for admin field.
+	organizationmembershipDescAdmin := organizationmembershipFields[4].Descriptor()
+	// organizationmembership.DefaultAdmin holds the default value on creation for the admin field.
+	organizationmembership.DefaultAdmin = organizationmembershipDescAdmin.Default.(bool)
+	// organizationmembershipDescID is the schema descriptor for id field.
+	organizationmembershipDescID := organizationmembershipFields[0].Descriptor()
+	// organizationmembership.IDValidator is a validator for the "id" field. It is called by the builders before save.
+	organizationmembership.IDValidator = organizationmembershipDescID.Validators[0].(func(string) error)
 	sshkeyFields := schema.SSHKey{}.Fields()
 	_ = sshkeyFields
 	// sshkeyDescUserID is the schema descriptor for user_id field.
@@ -131,8 +220,12 @@ func init() {
 	userDescRole := userFields[2].Descriptor()
 	// user.RoleValidator is a validator for the "role" field. It is called by the builders before save.
 	user.RoleValidator = userDescRole.Validators[0].(func(string) error)
+	// userDescPersonalInvite is the schema descriptor for personal_invite field.
+	userDescPersonalInvite := userFields[3].Descriptor()
+	// user.DefaultPersonalInvite holds the default value on creation for the personal_invite field.
+	user.DefaultPersonalInvite = userDescPersonalInvite.Default.(bool)
 	// userDescVersion is the schema descriptor for version field.
-	userDescVersion := userFields[3].Descriptor()
+	userDescVersion := userFields[4].Descriptor()
 	// user.DefaultVersion holds the default value on creation for the version field.
 	user.DefaultVersion = userDescVersion.Default.(int)
 	// userDescID is the schema descriptor for id field.

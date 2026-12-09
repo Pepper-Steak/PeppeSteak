@@ -32,7 +32,8 @@ const (
 	assetsPrefix = "assets/"
 
 	contentSecurityPolicy = "default-src 'self'; script-src 'self'; style-src 'self'; " +
-		"img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; " +
+		"img-src 'self' data: https://avatars.githubusercontent.com; " +
+		"font-src 'self'; connect-src 'self'; object-src 'none'; " +
 		"base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
 	cacheImmutable  = "public, max-age=31536000, immutable"
 	cacheRevalidate = "no-cache"

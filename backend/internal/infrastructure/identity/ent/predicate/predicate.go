@@ -15,6 +15,15 @@ type ExternalIdentity func(*sql.Selector)
 // Invitation is the predicate function for invitation builders.
 type Invitation func(*sql.Selector)
 
+// Organization is the predicate function for organization builders.
+type Organization func(*sql.Selector)
+
+// OrganizationExclusion is the predicate function for organizationexclusion builders.
+type OrganizationExclusion func(*sql.Selector)
+
+// OrganizationMembership is the predicate function for organizationmembership builders.
+type OrganizationMembership func(*sql.Selector)
+
 // SSHKey is the predicate function for sshkey builders.
 type SSHKey func(*sql.Selector)
 

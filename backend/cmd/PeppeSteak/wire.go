@@ -68,7 +68,7 @@ func newHandlerWithLending(
 
 	client := infraidentity.NewClient(db)
 	users := infraidentity.NewRepository(client)
-	borrowerAccess := infraidentity.NewLendingAccess(users)
+	borrowerAccess := infraidentity.NewLendingAccess(users, users, infraidentity.SystemClock{})
 	auditRecorder := infraidentity.NewAuditRecorder(client)
 	auditLogger := appidentity.NewAuditService(auditRecorder, logger)
 	clock := infraidentity.SystemClock{}
@@ -79,7 +79,7 @@ func newHandlerWithLending(
 		clock,
 		infraidentity.RandomIDs{},
 		auditLogger,
-	)
+	).WithOrganizations(users)
 	if lendings == nil {
 		lendings = applending.NewService(
 			infralending.NewStore(db),
@@ -195,6 +195,10 @@ func seedDevUsers(ctx context.Context, users domain.Repository) error {
 			return fmt.Errorf("build dev user %s: %w", seed.id, err)
 		}
 
+		if seed.role == domain.RoleBorrower {
+			user = user.WithPersonalInvitation()
+		}
+
 		err = users.Add(ctx, user)
 		if err != nil {
 			return fmt.Errorf("seed dev user %s: %w", seed.id, err)
@@ -236,10 +240,11 @@ func newManagementService(
 	client *ent.Client,
 	audit *appidentity.AuditService,
 ) *appidentity.ManagementService {
+	// GitHub App のインストール先は App の秘密鍵が要る（#59、#173）。つなぐまで 501 を返す。
 	return appidentity.NewManagementService(
 		infraidentity.NewManagementStore(client),
 		infraidentity.SystemClock{},
 		infraidentity.InvitationSecrets{},
 		audit,
-	)
+	).WithGitHub(infraidentity.NewGitHubUsers(http.DefaultClient, "https://api.github.com"), nil)
 }

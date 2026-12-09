@@ -92,12 +92,6 @@ func managementError(err error) error {
 		return apperror.NotFound("external_identity.not_found")
 	case errors.Is(err, domain.ErrInvitationGone):
 		return apperror.New(apperror.KindGone, "invitation.gone", "invitation expired or consumed")
-	case errors.Is(err, domain.ErrOrganizationUnavailable):
-		return apperror.New(
-			apperror.KindConflict,
-			"organization.invitation_not_supported",
-			"organization cannot accept invitation",
-		)
 	case errors.Is(err, domain.ErrExternalIdentityConflict):
 		return apperror.New(
 			apperror.KindConflict,
@@ -113,7 +107,7 @@ func managementError(err error) error {
 			"name must be 1 to 64 characters",
 		)
 	default:
-		return err
+		return organizationError(err)
 	}
 }
 

@@ -12,6 +12,16 @@ func (s *ManagementService) issuePersonalInvitation(
 	tx ManagementTransaction,
 	userID domain.UserID,
 ) (InvitationView, error) {
+	return s.issueInvitation(ctx, tx, userID, "")
+}
+
+// issueInvitation は招待を保存し、利用者に渡すトークンを返す。組織が空なら個人招待。
+func (s *ManagementService) issueInvitation(
+	ctx context.Context,
+	tx ManagementTransaction,
+	userID domain.UserID,
+	organizationID domain.OrganizationID,
+) (InvitationView, error) {
 	token, err := s.secrets.NewToken()
 	if err != nil {
 		return InvitationView{}, err
@@ -20,7 +30,7 @@ func (s *ManagementService) issuePersonalInvitation(
 	invitation, err := domain.NewInvitation(
 		domain.InvitationID(s.secrets.NewID()),
 		userID,
-		"",
+		organizationID,
 		s.secrets.Digest(token),
 		s.clock.Now(),
 	)

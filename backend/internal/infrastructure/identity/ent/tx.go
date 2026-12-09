@@ -18,6 +18,12 @@ type Tx struct {
 	ExternalIdentity *ExternalIdentityClient
 	// Invitation is the client for interacting with the Invitation builders.
 	Invitation *InvitationClient
+	// Organization is the client for interacting with the Organization builders.
+	Organization *OrganizationClient
+	// OrganizationExclusion is the client for interacting with the OrganizationExclusion builders.
+	OrganizationExclusion *OrganizationExclusionClient
+	// OrganizationMembership is the client for interacting with the OrganizationMembership builders.
+	OrganizationMembership *OrganizationMembershipClient
 	// SSHKey is the client for interacting with the SSHKey builders.
 	SSHKey *SSHKeyClient
 	// User is the client for interacting with the User builders.
@@ -156,6 +162,9 @@ func (tx *Tx) init() {
 	tx.AuditRecord = NewAuditRecordClient(tx.config)
 	tx.ExternalIdentity = NewExternalIdentityClient(tx.config)
 	tx.Invitation = NewInvitationClient(tx.config)
+	tx.Organization = NewOrganizationClient(tx.config)
+	tx.OrganizationExclusion = NewOrganizationExclusionClient(tx.config)
+	tx.OrganizationMembership = NewOrganizationMembershipClient(tx.config)
 	tx.SSHKey = NewSSHKeyClient(tx.config)
 	tx.User = NewUserClient(tx.config)
 }

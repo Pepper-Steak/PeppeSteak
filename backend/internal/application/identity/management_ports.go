@@ -16,33 +16,54 @@ type ManagementStore interface {
 
 // ManagementTransaction uses the same connection for all operations; never open a second DB connection.
 type ManagementTransaction interface {
+	UserTransaction
+	OrganizationTransaction
+}
+
+// UserTransaction reads and writes users, invitations and sessions in a management transaction.
+type UserTransaction interface {
 	FindUser(ctx context.Context, id domain.UserID) (domain.User, error)
 	ListUsers(ctx context.Context) ([]domain.User, error)
 	AddUser(ctx context.Context, user domain.User) error
 	// SaveUser preserves SSH keys and links and enforces global link ID and issuer/subject uniqueness.
 	SaveUser(ctx context.Context, user domain.User) error
+	// FindUserByExternalIdentity returns domain.ErrUserNotFound when no user owns the pair.
+	FindUserByExternalIdentity(ctx context.Context, issuer, subject string) (domain.User, error)
 	FindInvitation(ctx context.Context, digest string) (domain.Invitation, error)
 	// SaveInvitation enforces unique IDs/digests and prevents concurrent reuse.
 	SaveInvitation(ctx context.Context, invitation domain.Invitation) error
-	OrganizationAdmission(
-		ctx context.Context,
-		id domain.OrganizationID,
-	) (domain.OrganizationAdmission, error)
-	// AddInvitedMember records the invitation membership and its eligibility under D-79;
-	// it never grants administrator privileges. Existing invitation membership is idempotent.
-	AddInvitedMember(
-		ctx context.Context,
-		organizationID domain.OrganizationID,
-		userID domain.UserID,
-	) error
 	RevokeSession(ctx context.Context, reference string) error
 	RevokeUserSessions(ctx context.Context, userID domain.UserID) error
+}
+
+// OrganizationTransaction reads and writes organizations and their invitations.
+type OrganizationTransaction interface {
+	// FindOrganization returns domain.ErrOrganizationNotFound when the organization does not exist.
+	FindOrganization(ctx context.Context, id domain.OrganizationID) (domain.Organization, error)
+	ListOrganizations(ctx context.Context) ([]domain.Organization, error)
+	ListOrganizationsForUser(ctx context.Context, id domain.UserID) ([]domain.Organization, error)
+	HasPendingOrganizationApplication(ctx context.Context, id domain.UserID) (bool, error)
+	AddOrganization(ctx context.Context, organization *domain.Organization) error
+	// SaveOrganization replaces members, routes and exclusions when the stored version matches.
+	SaveOrganization(ctx context.Context, organization *domain.Organization) error
+	// DeleteOrganization removes a rejected or withdrawn application and its pending invitations.
+	DeleteOrganization(ctx context.Context, id domain.OrganizationID) error
+	// UnusedInvitationIDs lists IDs of unconsumed, unexpired organization invitations at now.
+	UnusedInvitationIDs(
+		ctx context.Context,
+		id domain.OrganizationID,
+		now time.Time,
+	) ([]string, error)
+	// DeleteUnusedInvitations invalidates every unconsumed organization invitation (D-80).
+	DeleteUnusedInvitations(ctx context.Context, id domain.OrganizationID) error
 }
 
 // InvitationSecrets supplies unique IDs (user IDs use a user prefix) and CSPRNG tokens of at least 160 bits.
 // Tokens must have at least 32 characters. Digest returns a deterministic cryptographic hash, never plaintext.
 type InvitationSecrets interface {
 	NewID() string
+	// NewOrganizationID returns an identifier that never collides with user IDs (organization prefix).
+	NewOrganizationID() string
 	NewToken() (string, error)
 	Digest(token string) string
 }

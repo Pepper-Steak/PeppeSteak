@@ -53,12 +53,13 @@ func RestoreSSHKey(id SSHKeyID, name string, key SSHPublicKey, createdAt time.Ti
 //
 //nolint:recvcheck // 読取は値レシーバーを使い、状態変更はポインター経由で集約を更新するため
 type User struct {
-	id          UserID
-	displayName string
-	role        Role
-	keys        []SSHKey
-	identities  []ExternalIdentity
-	version     int
+	id             UserID
+	displayName    string
+	role           Role
+	keys           []SSHKey
+	identities     []ExternalIdentity
+	version        int
+	personalInvite bool
 }
 
 // NewUser は初期 version 1 の利用者を作る。
@@ -71,26 +72,38 @@ func NewUser(id UserID, displayName string, role Role) (User, error) {
 	}
 
 	return User{
-		id:          id,
-		displayName: displayName,
-		role:        role,
-		keys:        nil,
-		identities:  nil,
-		version:     1,
+		id:             id,
+		displayName:    displayName,
+		role:           role,
+		keys:           nil,
+		identities:     nil,
+		version:        1,
+		personalInvite: false,
 	}, nil
 }
 
 // RestoreUser は保存済みの利用者を再構築する。Repository だけが呼ぶ。
 func RestoreUser(id UserID, displayName string, role Role, keys []SSHKey, version int) User {
 	return User{
-		id:          id,
-		displayName: displayName,
-		role:        role,
-		keys:        slices.Clone(keys),
-		identities:  nil,
-		version:     version,
+		id:             id,
+		displayName:    displayName,
+		role:           role,
+		keys:           slices.Clone(keys),
+		identities:     nil,
+		version:        version,
+		personalInvite: false,
 	}
 }
+
+// WithPersonalInvitation は個人として招待された利用者の状態を返す。
+func (u User) WithPersonalInvitation() User {
+	u.personalInvite = true
+
+	return u
+}
+
+// PersonallyInvited は個人として招待された記録があるかを返す。
+func (u User) PersonallyInvited() bool { return u.personalInvite }
 
 // ID は利用者の ID を返す。
 func (u User) ID() UserID { return u.id }

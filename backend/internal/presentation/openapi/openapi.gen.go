@@ -724,6 +724,15 @@ type Connection struct {
 // ConnectionStatus preparing は接続情報の準備中。ready は踏み台と VM の fingerprint が両方取得済み。host_key_unknown は VM の接続情報が利用可能だが VM fingerprint を未受信で instanceHostKeyFingerprint が null の状態。未受信時の接続可否は
 type ConnectionStatus string
 
+// ConvertGitHubOrganizationRequest defines model for ConvertGitHubOrganizationRequest.
+type ConvertGitHubOrganizationRequest struct {
+	// Confirmation 切り替えのプレビューが返した確認値。
+	Confirmation string `json:"confirmation"`
+
+	// GithubOrgId 連携する GitHub の Org の数値の ID。
+	GithubOrgId string `json:"githubOrgId"`
+}
+
 // CreateEndpointRequest defines model for CreateEndpointRequest.
 type CreateEndpointRequest struct {
 	InstanceId string `json:"instanceId"`
@@ -813,6 +822,9 @@ type FieldError struct {
 
 // GitHubConversionPreview defines model for GitHubConversionPreview.
 type GitHubConversionPreview struct {
+	// Confirmation 確認した影響範囲を切り替えの確定時に照合する値。
+	Confirmation string `json:"confirmation"`
+
 	// OrganizationAdminCount 役割がなくなる組織の管理者の人数。
 	OrganizationAdminCount int `json:"organizationAdminCount"`
 
@@ -1123,9 +1135,14 @@ type OrganizationMember struct {
 	DisplayName string `json:"displayName"`
 
 	// Memberships 同じ人が複数の経路で所属することがある。
-	Memberships       []OrganizationMembership `json:"memberships"`
-	OrganizationAdmin bool                     `json:"organizationAdmin"`
-	UserId            string                   `json:"userId"`
+	Memberships []OrganizationMembership `json:"memberships"`
+
+	// OrganizationAdmin 現在の所属と作成資格で、組織の管理者として操作できるか。
+	OrganizationAdmin bool `json:"organizationAdmin"`
+
+	// OrganizationAdminAssigned 組織の管理者への指名が記録されているか。現在の権限が失効していても解除できる。
+	OrganizationAdminAssigned bool   `json:"organizationAdminAssigned"`
+	UserId                    string `json:"userId"`
 }
 
 // OrganizationMemberList defines model for OrganizationMemberList.
@@ -1480,7 +1497,7 @@ type AdminUpdateOrganizationJSONRequestBody = UpdateOrganizationRequest
 type AdminApproveOrganizationJSONRequestBody = ApproveOrganizationRequest
 
 // AdminConvertOrganizationToGitHubJSONRequestBody defines body for AdminConvertOrganizationToGitHub for application/json ContentType.
-type AdminConvertOrganizationToGitHubJSONRequestBody = CreateGitHubOrganizationRequest
+type AdminConvertOrganizationToGitHubJSONRequestBody = ConvertGitHubOrganizationRequest
 
 // AdminRegisterTemplateJSONRequestBody defines body for AdminRegisterTemplate for application/json ContentType.
 type AdminRegisterTemplateJSONRequestBody = RegisterTemplateRequest
