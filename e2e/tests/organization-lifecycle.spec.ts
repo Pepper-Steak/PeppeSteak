@@ -48,7 +48,7 @@ const apply = async (page: Page): Promise<void> => {
   await page.getByRole("textbox", { name: "目的" }).fill("E2E の組織");
   await page.getByRole("button", { name: "組織を申請" }).click();
   await expect(
-    page.locator(mainArea).getByText(`${organizationName} の申請を、貸し手の承認待ちです`),
+    page.locator(mainArea).getByText(`${organizationName} の申請は、貸し手の承認待ちです`),
   ).toBeVisible();
 };
 
