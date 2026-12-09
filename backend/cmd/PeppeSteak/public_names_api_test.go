@@ -89,7 +89,8 @@ func newPublicationClient(
 ) *apiClient {
 	t.Helper()
 
-	server := httpapi.NewServer(nil, nil, nil, prescompute.Handler{}).WithPublication(pres.NewHandler(queries))
+	server := httpapi.NewServer(nil, nil, nil, prescompute.Handler{}).
+		WithPublication(pres.NewHandler(queries))
 	listener := httptest.NewServer(httpapi.NewHandler(httpapi.Config{
 		Server:        server,
 		Authenticator: authenticator,

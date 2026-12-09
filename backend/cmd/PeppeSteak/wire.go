@@ -95,7 +95,14 @@ func newHandlerWithLending(
 
 	root := http.NewServeMux()
 	root.Handle("/api/v1/", httpapi.NewHandler(httpapi.Config{
-		Server:         newAPIServer(identityService, lendings, borrowerAccess, clock.Now, client, auditLogger),
+		Server: newAPIServer(
+			identityService,
+			lendings,
+			borrowerAccess,
+			clock.Now,
+			client,
+			auditLogger,
+		),
 		Authenticator:  sessions,
 		AuditLogger:    auditLogger,
 		TrustedProxies: cfg.trustedProxies,
