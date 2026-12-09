@@ -217,7 +217,10 @@ func TestOrganizationMemberAuthorization(t *testing.T) {
 
 	organization := fixture.store.Organizations[domain.OrganizationID(fixture.orgID)]
 
-	err = organization.AdmitInvitedMember(domain.UserID(carol.UserID))
+	err = organization.AdmitInvitedMember(
+		domain.UserID(carol.UserID),
+		time.Date(2026, 11, 26, 0, 0, 0, 0, time.UTC),
+	)
 	if err != nil {
 		t.Fatal(err)
 	}

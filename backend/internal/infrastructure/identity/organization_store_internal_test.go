@@ -81,7 +81,7 @@ func TestOrganizationRoundTrip(t *testing.T) {
 			return findErr
 		}
 
-		findErr = stored.AdmitInvitedMember("bob")
+		findErr = stored.AdmitInvitedMember("bob", time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC))
 		if findErr != nil {
 			return findErr
 		}

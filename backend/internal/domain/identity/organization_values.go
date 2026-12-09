@@ -12,6 +12,7 @@ const (
 	maxOrganizationNameRunes    = 64
 	maxOrganizationPurposeRunes = 500
 	maxWorkspaceDomainBytes     = 253
+	minWorkspaceDomainLabels    = 2
 	// githubOrgMembershipLifetime は同期で確かめた GitHub の Org の所属が有効な期間（D-80）。
 	githubOrgMembershipLifetime = 24 * time.Hour
 	// workspaceMembershipLifetime は最後のログインから Workspace の所属が有効な期間（D-78）。
@@ -101,16 +102,25 @@ func NewGoogleAccounts(mode GoogleAccountMode, domain string) (GoogleAccounts, e
 }
 
 func validWorkspaceDomain(domain string) bool {
-	if domain == "" || len(domain) > maxWorkspaceDomainBytes || !strings.Contains(domain, ".") ||
-		strings.HasPrefix(domain, ".") || strings.HasSuffix(domain, ".") ||
-		strings.Contains(domain, "..") {
+	if domain == "" || len(domain) > maxWorkspaceDomainBytes {
 		return false
 	}
 
-	for _, character := range domain {
-		if (character < 'a' || character > 'z') && (character < '0' || character > '9') &&
-			character != '-' && character != '.' {
+	labels := strings.Split(domain, ".")
+	if len(labels) < minWorkspaceDomainLabels {
+		return false
+	}
+
+	for _, label := range labels {
+		if label == "" || len(label) > 63 || label[0] == '-' || label[len(label)-1] == '-' {
 			return false
+		}
+
+		for _, character := range label {
+			if (character < 'a' || character > 'z') && (character < '0' || character > '9') &&
+				character != '-' {
+				return false
+			}
 		}
 	}
 
@@ -200,9 +210,9 @@ func (m Membership) Active(now time.Time) bool {
 	case MembershipRouteInvitation:
 		return true
 	case MembershipRouteGitHubOrg:
-		return now.Before(m.verifiedAt.Add(githubOrgMembershipLifetime))
+		return !m.verifiedAt.IsZero() && now.Before(m.verifiedAt.Add(githubOrgMembershipLifetime))
 	case MembershipRouteWorkspaceDomain:
-		return now.Before(m.verifiedAt.Add(workspaceMembershipLifetime))
+		return !m.verifiedAt.IsZero() && now.Before(m.verifiedAt.Add(workspaceMembershipLifetime))
 	default:
 		return false
 	}

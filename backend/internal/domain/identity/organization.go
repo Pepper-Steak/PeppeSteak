@@ -262,6 +262,19 @@ func (o *Organization) AdminCount() int {
 	return count
 }
 
+// ActiveAdminCount は now の時点で所属が有効な組織の管理者の人数を返す。
+func (o *Organization) ActiveAdminCount(now time.Time) int {
+	count := 0
+
+	for _, member := range o.members {
+		if member.admin && member.Active(now) {
+			count++
+		}
+	}
+
+	return count
+}
+
 // CheckWithdrawal は申請した本人だけが承認の前に取り下げられることを確かめる（D-79）。
 func (o *Organization) CheckWithdrawal(caller UserID) error {
 	if o.applicantID != caller {
@@ -313,7 +326,7 @@ func (o *Organization) UpdateSettings(google *GoogleAccounts, workspaceCanCreate
 		}
 
 		if o.googleAccounts != *google {
-			o.removeWorkspaceMemberships()
+			o.invalidateWorkspaceMemberships()
 		}
 
 		o.googleAccounts = *google
@@ -328,13 +341,13 @@ func (o *Organization) UpdateSettings(google *GoogleAccounts, workspaceCanCreate
 
 // CheckInvitationIssuance は招待リンクの発行と GitHub のアカウントの追加ができるかを確かめる。
 // 承認の前と組織の管理者がいない組織は招待を止める（D-79、D-82）。
-func (o *Organization) CheckInvitationIssuance() error {
+func (o *Organization) CheckInvitationIssuance(now time.Time) error {
 	switch {
 	case o.kind != OrganizationKindInvitation:
 		return ErrInvitationNotSupported
 	case !o.Approved():
 		return ErrOrganizationNotApproved
-	case o.AdminCount() == 0:
+	case o.ActiveAdminCount(now) == 0:
 		return ErrOrganizationAdminMissing
 	default:
 		return nil
@@ -342,8 +355,8 @@ func (o *Organization) CheckInvitationIssuance() error {
 }
 
 // AdmitInvitedMember は招待の経路で加える。既に招待の経路があれば何もしない。除外は解く。
-func (o *Organization) AdmitInvitedMember(userID UserID) error {
-	err := o.CheckInvitationIssuance()
+func (o *Organization) AdmitInvitedMember(userID UserID, now time.Time) error {
+	err := o.CheckInvitationIssuance(now)
 	if err != nil {
 		return err
 	}
@@ -354,8 +367,8 @@ func (o *Organization) AdmitInvitedMember(userID UserID) error {
 }
 
 // AddGitHubAccount は確かめた GitHub のアカウントの利用者を招待の経路で加える（D-58）。
-func (o *Organization) AddGitHubAccount(userID UserID) error {
-	err := o.CheckInvitationIssuance()
+func (o *Organization) AddGitHubAccount(userID UserID, now time.Time) error {
+	err := o.CheckInvitationIssuance(now)
 	if err != nil {
 		return err
 	}
@@ -382,6 +395,10 @@ func (o *Organization) AppointAdmin(
 		return err
 	}
 
+	if !o.members[index].Active(now) {
+		return ErrMemberNotEligible
+	}
+
 	if o.members[index].admin {
 		return nil
 	}
@@ -397,7 +414,7 @@ func (o *Organization) AppointAdmin(
 }
 
 // DismissAdmin は組織の管理者を解除する。最後の組織の管理者は解除できない（D-82）。
-func (o *Organization) DismissAdmin(userID UserID) error {
+func (o *Organization) DismissAdmin(userID UserID, now time.Time) error {
 	index, err := o.adminTarget(userID)
 	if err != nil {
 		return err
@@ -407,7 +424,7 @@ func (o *Organization) DismissAdmin(userID UserID) error {
 		return nil
 	}
 
-	if o.AdminCount() == 1 {
+	if o.members[index].Active(now) && o.ActiveAdminCount(now) == 1 {
 		return ErrLastOrganizationAdmin
 	}
 
@@ -419,7 +436,7 @@ func (o *Organization) DismissAdmin(userID UserID) error {
 
 // RemoveMember は招待と Workspace の経路の所属を外す。Workspace の経路で入った人は除外する（D-78）。
 // GitHub の Org の経路は GitHub の側で外す。byLender は貸し手による操作か（D-80）。
-func (o *Organization) RemoveMember(userID UserID, byLender bool) error {
+func (o *Organization) RemoveMember(userID UserID, byLender bool, now time.Time) error {
 	index := o.memberIndex(userID)
 	if index < 0 {
 		return ErrOrganizationMemberNotFound
@@ -432,7 +449,7 @@ func (o *Organization) RemoveMember(userID UserID, byLender bool) error {
 	switch {
 	case !removable:
 		return ErrMemberManagedByGitHub
-	case member.admin && o.AdminCount() == 1:
+	case member.admin && member.Active(now) && o.ActiveAdminCount(now) == 1:
 		return ErrLastOrganizationAdmin
 	case o.kind == OrganizationKindGitHubOrg && !byLender:
 		return ErrMemberRemovalRequiresLender
@@ -520,25 +537,20 @@ func (o *Organization) ConvertToGitHub(org GitHubOrg) error {
 	return nil
 }
 
-// removeWorkspaceMemberships は Workspace の扱いを変えたときに、古い設定で得た所属を失効させる。
-func (o *Organization) removeWorkspaceMemberships() {
-	remainingMembers := make([]OrganizationMember, 0, len(o.members))
+// invalidateWorkspaceMemberships は設定変更で所属を失効させ、経路の記録は作成資格判定のために残す。
+func (o *Organization) invalidateWorkspaceMemberships() {
 	for index := range o.members {
-		member := o.members[index]
+		member := &o.members[index]
 
-		memberships := slices.DeleteFunc(member.Memberships(), func(value Membership) bool {
-			return value.route == MembershipRouteWorkspaceDomain
-		})
-		if len(memberships) > 0 {
-			remainingMembers = append(remainingMembers, OrganizationMember{
-				userID:      member.userID,
-				admin:       member.admin,
-				memberships: memberships,
-			})
+		memberships := member.Memberships()
+		for membershipIndex := range memberships {
+			if memberships[membershipIndex].route == MembershipRouteWorkspaceDomain {
+				memberships[membershipIndex].verifiedAt = time.Time{}
+			}
 		}
-	}
 
-	o.members = remainingMembers
+		member.memberships = memberships
+	}
 }
 
 func (o *Organization) memberIndex(userID UserID) int {

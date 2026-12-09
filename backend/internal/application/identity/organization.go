@@ -280,7 +280,7 @@ func (s *ManagementService) CreateOrganizationInvitation(
 				return err
 			}
 
-			err = organization.CheckInvitationIssuance()
+			err = organization.CheckInvitationIssuance(now)
 			if err != nil {
 				return err
 			}
@@ -405,7 +405,7 @@ func (s *ManagementService) AddOrganizationMember(
 				return err
 			}
 
-			return organization.CheckInvitationIssuance()
+			return organization.CheckInvitationIssuance(now)
 		})
 	if err != nil {
 		return OrganizationMemberView{}, err
@@ -434,7 +434,7 @@ func (s *ManagementService) AddOrganizationMember(
 				return findErr
 			}
 
-			findErr = organization.AddGitHubAccount(user.ID())
+			findErr = organization.AddGitHubAccount(user.ID(), now)
 			if findErr != nil {
 				return findErr
 			}
@@ -553,7 +553,7 @@ func (s *ManagementService) RemoveOrganizationMember(
 				return err
 			}
 
-			err = organization.RemoveMember(domain.UserID(userID), actor.lender)
+			err = organization.RemoveMember(domain.UserID(userID), actor.lender, now)
 			if err != nil {
 				return err
 			}
@@ -571,7 +571,7 @@ func changeAdmin(
 	now time.Time,
 ) error {
 	if !input.OrganizationAdmin {
-		return organization.DismissAdmin(target.ID())
+		return organization.DismissAdmin(target.ID(), now)
 	}
 
 	organizations, err := tx.ListOrganizations(ctx)

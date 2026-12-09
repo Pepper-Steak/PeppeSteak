@@ -70,6 +70,14 @@ func TestNewGoogleAccounts(t *testing.T) {
 		{"workspace without dot", domain.GoogleAccountsWorkspace, "localhost", "", false},
 		{"workspace with space", domain.GoogleAccountsWorkspace, "a b.jp", "", false},
 		{"workspace with double dot", domain.GoogleAccountsWorkspace, "a..jp", "", false},
+		{"workspace label starts with hyphen", domain.GoogleAccountsWorkspace, "-lab.example.jp", "", false},
+		{"workspace label ends with hyphen", domain.GoogleAccountsWorkspace, "lab-.example.jp", "", false},
+		{"workspace label is too long", domain.GoogleAccountsWorkspace, strings.Repeat("a", 64) + ".jp", "", false},
+		{
+			"workspace domain is too long", domain.GoogleAccountsWorkspace,
+			strings.Repeat("a", 63) + "." + strings.Repeat("b", 63) + "." +
+				strings.Repeat("c", 63) + "." + strings.Repeat("d", 63), "", false,
+		},
 		{"unknown", "all", "", "", false},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -187,8 +195,18 @@ func TestWorkspaceMembershipEndsWhenPolicyChanges(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if org.IsActiveMember("bob", orgNow()) {
-		t.Fatal("workspace-only membership remained active after policy change")
+	bob, ok := org.Member("bob")
+	if !ok || bob.Active(orgNow()) || !bob.HasRoute(domain.MembershipRouteWorkspaceDomain) {
+		t.Fatal("workspace membership must be inactive while retaining its origin")
+	}
+
+	borrower, err := domain.NewUser("bob", "Bob", domain.RoleBorrower)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if domain.CanCreateOrganization(&borrower, []domain.Organization{org}, orgNow()) {
+		t.Fatal("revoked workspace member became eligible to create an organization")
 	}
 
 	if !org.IsActiveMember("alice", orgNow()) {
@@ -210,7 +228,7 @@ func TestApplyMakesApplicantFirstAdmin(t *testing.T) {
 		t.Fatal("applicant must be the first administrator")
 	}
 
-	err := org.CheckInvitationIssuance()
+	err := org.CheckInvitationIssuance(orgNow())
 	if !errors.Is(err, domain.ErrOrganizationNotApproved) {
 		t.Fatalf("pending invitation: %v", err)
 	}
@@ -259,22 +277,22 @@ func TestInvitationMembers(t *testing.T) {
 
 	org := approvedOrganization(t)
 
-	err := org.AdmitInvitedMember("bob")
+	err := org.AdmitInvitedMember("bob", orgNow())
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	err = org.AdmitInvitedMember("bob")
+	err = org.AdmitInvitedMember("bob", orgNow())
 	if err != nil {
 		t.Fatalf("idempotent admission: %v", err)
 	}
 
-	err = org.AddGitHubAccount("bob")
+	err = org.AddGitHubAccount("bob", orgNow())
 	if !errors.Is(err, domain.ErrOrganizationMemberExists) {
 		t.Fatalf("duplicate: %v", err)
 	}
 
-	err = org.AddGitHubAccount("carol")
+	err = org.AddGitHubAccount("carol", orgNow())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -289,7 +307,7 @@ func TestAppointAndDismissAdmin(t *testing.T) {
 
 	org := approvedOrganization(t)
 
-	err := org.AdmitInvitedMember("bob")
+	err := org.AdmitInvitedMember("bob", orgNow())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -311,7 +329,7 @@ func TestAppointAndDismissAdmin(t *testing.T) {
 
 	organizations := []domain.Organization{org}
 
-	err = org.DismissAdmin("alice")
+	err = org.DismissAdmin("alice", orgNow())
 	if !errors.Is(err, domain.ErrLastOrganizationAdmin) {
 		t.Fatalf("last admin: %v", err)
 	}
@@ -331,7 +349,7 @@ func TestAppointAndDismissAdmin(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	err = org.DismissAdmin("alice")
+	err = org.DismissAdmin("alice", orgNow())
 	if err != nil {
 		t.Fatalf("dismiss with another admin: %v", err)
 	}
@@ -341,22 +359,136 @@ func TestAppointAndDismissAdmin(t *testing.T) {
 	}
 }
 
+func TestExpiredWorkspaceAdminDoesNotCountAsActiveAdmin(t *testing.T) {
+	t.Parallel()
+
+	org := domain.RestoreOrganization(&domain.OrganizationSnapshot{
+		ID:             "org",
+		Kind:           domain.OrganizationKindInvitation,
+		Status:         domain.OrganizationStatusApproved,
+		GoogleAccounts: domain.RestoreGoogleAccounts(domain.GoogleAccountsWorkspace, "example.jp"),
+		Members: []domain.OrganizationMember{
+			domain.RestoreOrganizationMember("alice", true, []domain.Membership{
+				domain.RestoreMembership(domain.MembershipRouteInvitation, time.Time{}),
+			}),
+			domain.RestoreOrganizationMember("bob", true, []domain.Membership{
+				domain.RestoreMembership(
+					domain.MembershipRouteWorkspaceDomain,
+					orgNow().Add(-8*24*time.Hour),
+				),
+			}),
+		},
+		CreatedAt: orgNow(),
+		Version:   1,
+	})
+
+	if org.ActiveAdminCount(orgNow()) != 1 {
+		t.Fatal("expired workspace administrator counted as active")
+	}
+
+	err := org.DismissAdmin(
+		"alice",
+		orgNow(),
+	)
+	if !errors.Is(err, domain.ErrLastOrganizationAdmin) {
+		t.Fatalf("dismiss active last administrator: %v", err)
+	}
+
+	err = org.RemoveMember(
+		"alice",
+		false,
+		orgNow(),
+	)
+	if !errors.Is(err, domain.ErrLastOrganizationAdmin) {
+		t.Fatalf("remove active last administrator: %v", err)
+	}
+}
+
+func TestOrganizationWithoutAnActiveAdminCannotAcceptInvitations(t *testing.T) {
+	t.Parallel()
+
+	org := domain.RestoreOrganization(&domain.OrganizationSnapshot{
+		ID:             "org",
+		Kind:           domain.OrganizationKindInvitation,
+		Status:         domain.OrganizationStatusApproved,
+		GoogleAccounts: domain.RestoreGoogleAccounts(domain.GoogleAccountsWorkspace, "example.jp"),
+		Members: []domain.OrganizationMember{
+			domain.RestoreOrganizationMember("alice", true, []domain.Membership{
+				domain.RestoreMembership(
+					domain.MembershipRouteWorkspaceDomain,
+					orgNow().Add(-8*24*time.Hour),
+				),
+			}),
+		},
+		CreatedAt: orgNow(),
+		Version:   1,
+	})
+
+	err := org.CheckInvitationIssuance(
+		orgNow(),
+	)
+	if !errors.Is(err, domain.ErrOrganizationAdminMissing) {
+		t.Fatalf("invitation issuance without an active admin: %v", err)
+	}
+}
+
+func TestCannotAppointAnInactiveMemberAsAdministrator(t *testing.T) {
+	t.Parallel()
+
+	target := domain.RestoreOrganization(&domain.OrganizationSnapshot{
+		ID:             "target",
+		Kind:           domain.OrganizationKindInvitation,
+		Status:         domain.OrganizationStatusApproved,
+		GoogleAccounts: domain.RestoreGoogleAccounts(domain.GoogleAccountsWorkspace, "example.jp"),
+		Members: []domain.OrganizationMember{
+			domain.RestoreOrganizationMember("alice", true, []domain.Membership{
+				domain.RestoreMembership(domain.MembershipRouteInvitation, time.Time{}),
+			}),
+			domain.RestoreOrganizationMember("bob", false, []domain.Membership{
+				domain.RestoreMembership(
+					domain.MembershipRouteWorkspaceDomain,
+					orgNow().Add(-8*24*time.Hour),
+				),
+			}),
+		},
+		CreatedAt: orgNow(),
+		Version:   1,
+	})
+
+	other := approvedOrganization(t)
+
+	err := other.AdmitInvitedMember("bob", orgNow())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	bob, err := domain.NewUser("bob", "Bob", domain.RoleBorrower)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = target.AppointAdmin(&bob, []domain.Organization{target, other}, orgNow())
+	if !errors.Is(err, domain.ErrMemberNotEligible) {
+		t.Fatalf("appoint inactive member: %v", err)
+	}
+}
+
 func TestRemoveMember(t *testing.T) {
 	t.Parallel()
 
 	org := approvedOrganization(t)
 
-	err := org.AdmitInvitedMember("bob")
+	err := org.AdmitInvitedMember("bob", orgNow())
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	err = org.RemoveMember("alice", false)
+	err = org.RemoveMember("alice", false, orgNow())
 	if !errors.Is(err, domain.ErrLastOrganizationAdmin) {
 		t.Fatalf("last admin: %v", err)
 	}
 
-	err = org.RemoveMember("bob", false)
+	err = org.RemoveMember("bob", false, orgNow())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -365,7 +497,7 @@ func TestRemoveMember(t *testing.T) {
 		t.Fatal("bob must be removed")
 	}
 
-	err = org.RemoveMember("bob", false)
+	err = org.RemoveMember("bob", false, orgNow())
 	if !errors.Is(err, domain.ErrOrganizationMemberNotFound) {
 		t.Fatalf("removed twice: %v", err)
 	}
@@ -398,7 +530,7 @@ func TestWorkspaceMemberRemovalExcludes(t *testing.T) {
 		Version:   1,
 	})
 
-	err := org.RemoveMember("dave", false)
+	err := org.RemoveMember("dave", false, orgNow())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -407,7 +539,7 @@ func TestWorkspaceMemberRemovalExcludes(t *testing.T) {
 		t.Fatalf("excluded = %v", excluded)
 	}
 
-	err = org.AdmitInvitedMember("dave")
+	err = org.AdmitInvitedMember("dave", orgNow())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -444,17 +576,17 @@ func TestGitHubOrganizationRules(t *testing.T) {
 
 	org := githubOrganization(t)
 
-	err := org.RemoveMember("gh-only", true)
+	err := org.RemoveMember("gh-only", true, orgNow())
 	if !errors.Is(err, domain.ErrMemberManagedByGitHub) {
 		t.Fatalf("github member: %v", err)
 	}
 
-	err = org.RemoveMember("invited", false)
+	err = org.RemoveMember("invited", false, orgNow())
 	if !errors.Is(err, domain.ErrMemberRemovalRequiresLender) {
 		t.Fatalf("non-lender: %v", err)
 	}
 
-	err = org.RemoveMember("invited", true)
+	err = org.RemoveMember("invited", true, orgNow())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -469,7 +601,7 @@ func TestGitHubOrganizationRules(t *testing.T) {
 		t.Fatalf("admin: %v", err)
 	}
 
-	err = org.AdmitInvitedMember("x")
+	err = org.AdmitInvitedMember("x", orgNow())
 	if !errors.Is(err, domain.ErrInvitationNotSupported) {
 		t.Fatalf("invite: %v", err)
 	}
@@ -606,7 +738,7 @@ func TestCanCreateOrganization(t *testing.T) {
 
 	invited := approvedOrganization(t)
 
-	err = invited.AdmitInvitedMember("bob")
+	err = invited.AdmitInvitedMember("bob", orgNow())
 	if err != nil {
 		t.Fatal(err)
 	}

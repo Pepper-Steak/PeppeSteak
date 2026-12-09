@@ -2,6 +2,7 @@ package identity
 
 import (
 	"context"
+	"time"
 	"unicode/utf8"
 
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
@@ -33,7 +34,9 @@ func (s *ManagementService) AcceptInvitation(ctx context.Context, token string) 
 				return err
 			}
 
-			invitation, err = invitation.Consume(s.clock.Now())
+			now := s.clock.Now()
+
+			invitation, err = invitation.Consume(now)
 			if err != nil {
 				return err
 			}
@@ -43,7 +46,7 @@ func (s *ManagementService) AcceptInvitation(ctx context.Context, token string) 
 				return err
 			}
 
-			err = joinInvitedOrganization(ctx, tx, invitation)
+			err = joinInvitedOrganization(ctx, tx, invitation, now)
 			if err != nil {
 				return err
 			}
@@ -82,6 +85,7 @@ func joinInvitedOrganization(
 	ctx context.Context,
 	tx ManagementTransaction,
 	invitation domain.Invitation,
+	now time.Time,
 ) error {
 	if invitation.OrganizationID() == "" {
 		return nil
@@ -92,7 +96,7 @@ func joinInvitedOrganization(
 		return err
 	}
 
-	err = organization.AdmitInvitedMember(invitation.UserID())
+	err = organization.AdmitInvitedMember(invitation.UserID(), now)
 	if err != nil {
 		return err
 	}
