@@ -14,6 +14,7 @@ import (
 	appcompute "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/compute"
 	appidentity "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	applending "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/lending"
+	apppublication "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/publication"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/identity"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/database"
 	infraidentity "github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/identity"
@@ -24,6 +25,7 @@ import (
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/httpapi"
 	presidentity "github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/identity"
 	preslending "github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/lending"
+	prespublication "github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/publication"
 )
 
 // newHandler is the composition root: it migrates the database, builds each layer from the
@@ -69,11 +71,12 @@ func newHandlerWithLending(
 	borrowerAccess := infraidentity.NewLendingAccess(users)
 	auditRecorder := infraidentity.NewAuditRecorder(client)
 	auditLogger := appidentity.NewAuditService(auditRecorder, logger)
+	clock := infraidentity.SystemClock{}
 
 	identityService := appidentity.NewService(
 		users,
 		infraidentity.SSHKeyParser{},
-		infraidentity.SystemClock{},
+		clock,
 		infraidentity.RandomIDs{},
 		auditLogger,
 	)
@@ -81,7 +84,7 @@ func newHandlerWithLending(
 		lendings = applending.NewService(
 			infralending.NewStore(db),
 			borrowerAccess,
-			infraidentity.SystemClock{},
+			clock,
 			infralending.RandomIDs{},
 			auditLogger,
 		)
@@ -90,23 +93,16 @@ func newHandlerWithLending(
 	// Production IdP authentication and persistent session management are not implemented yet.
 	sessions := infraidentity.NewDevSessions(users, httpapi.SessionCookieName, cfg.allowedOrigin)
 
-	// Issue #10 supplies the shared VM inventory reader.
-	vmQueries := prescompute.NewQueryHandler(
-		appcompute.NewInstanceQueries(nil, borrowerAccess, time.Now),
-	)
 	root := http.NewServeMux()
 	root.Handle("/api/v1/", httpapi.NewHandler(httpapi.Config{
-		Server: httpapi.NewServer(
-			presidentity.NewHandlerWithUserManagement(
-				identityService,
-				newManagementService(client, auditLogger),
-			),
-			preslending.NewHandler(lendings),
-			// #10 connects the #51 registry; #22 supplies approved fixed size definitions.
-			prescompute.NewHandler(appcompute.NewCatalog(nil, nil)),
-			// Issue #10 supplies the transactional VM store.
-			prescompute.Handler{Service: appcompute.NewService(nil, time.Now)},
-		).WithVMQueries(vmQueries),
+		Server: newAPIServer(
+			identityService,
+			lendings,
+			borrowerAccess,
+			clock.Now,
+			client,
+			auditLogger,
+		),
 		Authenticator:  sessions,
 		AuditLogger:    auditLogger,
 		TrustedProxies: cfg.trustedProxies,
@@ -148,6 +144,29 @@ func migrateDatabase(ctx context.Context, db *sql.DB) error {
 	}
 
 	return nil
+}
+
+func newAPIServer(
+	identity *appidentity.Service,
+	lendings *applending.Service,
+	borrowerAccess *infraidentity.LendingAccess,
+	now func() time.Time,
+	client *ent.Client,
+	audit *appidentity.AuditService,
+) httpapi.Server {
+	// Issue #10 supplies the VM inventory and publication readers.
+	vmQueries := appcompute.NewInstanceQueries(nil, borrowerAccess, time.Now)
+	publications := apppublication.NewQueries(nil, nil, borrowerAccess, now)
+
+	return httpapi.NewServer(
+		presidentity.NewHandlerWithUserManagement(identity, newManagementService(client, audit)),
+		preslending.NewHandler(lendings),
+		// #10 connects the #51 registry; #22 supplies approved fixed size definitions.
+		prescompute.NewHandler(appcompute.NewCatalog(nil, nil)),
+		// Issue #10 supplies the transactional VM store.
+		prescompute.Handler{Service: appcompute.NewService(nil, now)},
+	).WithVMQueries(prescompute.NewQueryHandler(vmQueries)).
+		WithPublication(prespublication.NewHandler(publications))
 }
 
 // seedDevUsers creates fixed users for local development if they do not exist yet.
