@@ -5,6 +5,7 @@ const status = {
   ok: 200,
   created: 201,
   accepted: 202,
+  unauthorized: 401,
   forbidden: 403,
   notFound: 404,
   notImplemented: 501,
@@ -145,8 +146,27 @@ const expectOperationPolling = async (
     status.notFound,
     "operation.not_found",
   );
+  await expectOperationStoreUnavailable(client, sessions, location);
+};
+
+const expectOperationStoreUnavailable = async (
+  client: APIRequestContext,
+  sessions: Sessions,
+  location: string,
+): Promise<void> => {
   await expectProblem(
     await client.get("/api/v1/borrowers/dev-alice/operations", { headers: sessions.alice }),
+    status.notImplemented,
+    "api.not_implemented",
+  );
+  const retryHeaders = { "Idempotency-Key": "e2e-lending-retry" };
+  await expectProblem(
+    await client.post(`${location}/retry`, { headers: { ...retryHeaders, cookie: "anonymous=1" } }),
+    status.unauthorized,
+    "auth.unauthenticated",
+  );
+  await expectProblem(
+    await client.post(`${location}/retry`, { headers: { ...sessions.owner, ...retryHeaders } }),
     status.notImplemented,
     "api.not_implemented",
   );

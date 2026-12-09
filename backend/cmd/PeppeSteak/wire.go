@@ -169,6 +169,7 @@ func newAPIServer(
 	)
 	adminDeletion := appcompute.NewAdminDeletion(nil, infraidentity.SystemClock{}, audit)
 	operations := appprocessmanager.NewLegacyQueries(borrowerAccess, now, lendings, registrations)
+	operationRetry := appprocessmanager.NewRetrier(nil, borrowerAccess, now)
 
 	return httpapi.NewServer(
 		presidentity.NewHandlerWithUserManagement(identity, newManagementService(client, audit)),
@@ -181,7 +182,7 @@ func newAPIServer(
 		WithAdminInstances(prescompute.NewAdminHandler(adminQueries, adminDeletion)).
 		WithPublication(prespublication.NewHandler(publications)).
 		WithPublicationRegistrations(prespublication.NewRegistrationHandler(registrations)).
-		WithOperationQueries(presprocessmanager.NewHandler(operations))
+		WithOperationQueries(presprocessmanager.NewHandler(operations).WithRetry(operationRetry))
 }
 
 // newConsoleHandler gives the console the same request ID, source IP and access log as the API,

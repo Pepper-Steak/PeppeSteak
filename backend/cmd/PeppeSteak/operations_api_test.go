@@ -103,9 +103,22 @@ func newOperationAPI(
 ) *apiClient {
 	t.Helper()
 
-	queries := app.NewQueries(store, access, func() time.Time { return now })
+	return newOperationHTTP(t, store, nil, access, func() time.Time { return now })
+}
+
+func newOperationHTTP(
+	t *testing.T,
+	store app.Store,
+	retryStore app.RetryStore,
+	access operationAccess,
+	now func() time.Time,
+) *apiClient {
+	t.Helper()
+
+	queries := app.NewQueries(store, access, now)
+	retrier := app.NewRetrier(retryStore, access, now)
 	server := httpapi.NewServer(nil, nil, nil, compute.Handler{}).
-		WithOperationQueries(pres.NewHandler(queries))
+		WithOperationQueries(pres.NewHandler(queries).WithRetry(retrier))
 	listener := httptest.NewServer(httpapi.NewHandler(httpapi.Config{
 		Server:        server,
 		Authenticator: vmSessions{},

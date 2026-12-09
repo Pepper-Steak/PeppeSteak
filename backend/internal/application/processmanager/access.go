@@ -17,21 +17,33 @@ func AuthorizeDetail(
 	owner BorrowerData,
 	now time.Time,
 ) error {
+	_, err := authorizeOperation(ctx, access, caller, owner, now)
+
+	return err
+}
+
+func authorizeOperation(
+	ctx context.Context,
+	access Access,
+	caller identity.Principal,
+	owner BorrowerData,
+	now time.Time,
+) (bool, error) {
 	if access == nil {
-		return unavailable()
+		return false, unavailable()
 	}
 
 	profile, err := access.GetMe(ctx, caller)
 	if err != nil {
-		return err
+		return false, err
 	}
 
 	if profile.ID != caller.UserID || caller.UserID == "" {
-		return apperror.Unauthenticated()
+		return false, apperror.Unauthenticated()
 	}
 
 	if profile.Role == "owner" {
-		return nil
+		return true, nil
 	}
 
 	borrower, err := actingBorrower(
@@ -43,14 +55,14 @@ func AuthorizeDetail(
 		"operation.not_found",
 	)
 	if err != nil {
-		return err
+		return false, err
 	}
 
 	if borrower != owner {
-		return apperror.NotFound("operation.not_found")
+		return false, apperror.NotFound("operation.not_found")
 	}
 
-	return nil
+	return false, nil
 }
 
 func actingBorrower(

@@ -302,6 +302,14 @@ func (s Server) GetOperation(
 	return s.operations.GetOperation(ctx, request)
 }
 
+// RetryOperation forwards the retry request to the process manager.
+func (s Server) RetryOperation(
+	ctx context.Context,
+	request openapi.RetryOperationRequestObject,
+) (openapi.RetryOperationResponseObject, error) {
+	return s.operations.RetryOperation(ctx, request)
+}
+
 // GetMe forwards to the identity handler.
 func (s Server) GetMe(
 	ctx context.Context,

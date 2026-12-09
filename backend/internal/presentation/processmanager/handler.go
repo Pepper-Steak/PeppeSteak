@@ -8,13 +8,21 @@ import (
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/openapi"
 )
 
-// Handler serves Operation history and progress.
+// Handler serves Operation history and retry requests.
 type Handler struct {
 	queries *app.Queries
+	retrier *app.Retrier
 }
 
 // NewHandler wires the Operation queries.
-func NewHandler(queries *app.Queries) Handler { return Handler{queries: queries} }
+func NewHandler(queries *app.Queries) Handler { return Handler{queries: queries, retrier: nil} }
+
+// WithRetry wires the retry use case to the same HTTP handler.
+func (h Handler) WithRetry(retrier *app.Retrier) Handler {
+	h.retrier = retrier
+
+	return h
+}
 
 // ListOperations returns the borrower's Operation history.
 func (h Handler) ListOperations(
@@ -45,4 +53,19 @@ func (h Handler) GetOperation(
 	}
 
 	return openapi.GetOperation200JSONResponse(OperationDTO(&view)), nil
+}
+
+// RetryOperation returns the accepted operation and its polling location.
+func (h Handler) RetryOperation(
+	ctx context.Context,
+	request openapi.RetryOperationRequestObject,
+) (openapi.RetryOperationResponseObject, error) {
+	view, err := h.retrier.Retry(ctx, request.OperationId, request.Params.IdempotencyKey)
+	if err != nil {
+		return nil, err
+	}
+
+	return openapi.RetryOperation202JSONResponse{
+		AcceptedJSONResponse: AcceptedOperation(&view),
+	}, nil
 }
