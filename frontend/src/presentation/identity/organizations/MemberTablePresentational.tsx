@@ -131,7 +131,10 @@ const MemberRemovalConfirm = ({
         confirmLabel="除外する"
         facts={[
           { detail: "組織の VM の操作と、新しい SSH 接続", lost: true, term: "できなくなること" },
-          { detail: "招待されても、このアカウントは二度と加われません", term: "その後" },
+          {
+            detail: "Workspace からの自動参加は止まります。個別に招待すると、再び加われます",
+            term: "その後",
+          },
         ]}
         onCancel={onCancel}
         onConfirm={onConfirm}

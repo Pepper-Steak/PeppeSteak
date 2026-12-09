@@ -123,10 +123,18 @@ const approvalError = (outcome: ApprovalOutcome | undefined): string | undefined
   return undefined;
 };
 
+const attachmentError = (outcome: ApprovalOutcome | undefined): string | undefined => {
+  if (outcome?.kind === "lendingFailed") {
+    return apiFailureMessage(outcome.failure);
+  }
+  return undefined;
+};
+
 export type { GoogleInput };
 export {
   approval,
   approvalError,
+  attachmentError,
   defaultTerms,
   domainError,
   googleFromApplication,

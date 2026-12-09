@@ -38,6 +38,7 @@ const props = (overrides: Partial<LenderOrganizationsProps> = {}): LenderOrganiz
   installations: { creatingOrgId: undefined, error: undefined, list: ready([]), onCreate: vi.fn() },
   now,
   onConvert: vi.fn(),
+  onSettings: vi.fn(),
   onLend: vi.fn(),
   onReview: vi.fn(),
   organizations: ready([{ hasLending: false, organization: approved }]),
@@ -189,6 +190,7 @@ describe("組織の画面（貸し手）の GitHub の Org 連携", () => {
       preview: ready([
         {
           organizationAdminCount: 1,
+          confirmation: "preview-lab",
           removedMembers: [
             {
               active: true,

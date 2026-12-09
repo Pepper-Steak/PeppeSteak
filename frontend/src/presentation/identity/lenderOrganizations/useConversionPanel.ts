@@ -23,7 +23,7 @@ const previewState = (
     };
     return { message: query.error.message, onRetry: retry, status: "error" };
   }
-  if (query.data === undefined) {
+  if (query.isFetching || query.data === undefined) {
     return { status: "loading" };
   }
   return { items: [query.data], status: "ready" };
@@ -45,13 +45,24 @@ interface PanelInput {
 const toPanel = (input: PanelInput): Omit<ConversionPanel, "onSelect"> => {
   const { organization, convert, notify, close } = input;
   const choices = unlinked(input.installations);
-  const selectedOrgId = input.chosen || (choices[0]?.githubOrg.id ?? "");
+  const chosen = choices.find(({ githubOrg }) => githubOrg.id === input.chosen);
+  const selectedOrgId = chosen?.githubOrg.id ?? choices[0]?.githubOrg.id ?? "";
   const onConfirm = (): void => {
+    const confirmation = input.preview.data?.confirmation;
+    if (input.preview.isFetching || confirmation === undefined || selectedOrgId === "") {
+      return;
+    }
     const onSuccess = (): void => {
       notify({ kind: "converted", name: organization.name });
       close();
     };
-    convert.mutate({ githubOrgId: selectedOrgId, organizationId: organization.id }, { onSuccess });
+    const onError = (): void => {
+      input.preview.refetch().catch(() => undefined);
+    };
+    convert.mutate(
+      { confirmation, githubOrgId: selectedOrgId, organizationId: organization.id },
+      { onError, onSuccess },
+    );
   };
   return {
     choices,

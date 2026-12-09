@@ -231,11 +231,19 @@ describe("組織の管理者の画面（role: admin）", () => {
     const onAdd = vi.fn();
     const githubTool = {
       ...github,
-      found: { id: "583231", login: "octocat", name: "Octocat" },
+      found: {
+        avatarUrl: "https://avatars.githubusercontent.com/u/583231",
+        id: "583231",
+        login: "octocat",
+        name: "Octocat",
+      },
       onAdd,
     };
     renderView(adminView(management(), invite(undefined), githubTool));
 
+    expect(screen.getByRole("img", { name: "@octocat のアバター" }).getAttribute("src")).toBe(
+      githubTool.found.avatarUrl,
+    );
     fireEvent.click(screen.getByRole("button", { name: "組織に加える" }));
     expect(onAdd).toHaveBeenCalledTimes(1);
     expect(screen.getByRole("button", { name: "相手を確かめる" })).toBeDefined();

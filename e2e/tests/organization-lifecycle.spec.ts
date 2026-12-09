@@ -69,7 +69,19 @@ const approve = async (browser: Browser, origin: string): Promise<void> => {
   await expect(
     page.locator(mainArea).getByText(`${organizationName} を承認し、貸出を付けました`),
   ).toBeVisible();
+  await saveWorkspaceSettings(page);
   await page.context().close();
+};
+
+const saveWorkspaceSettings = async (page: Page): Promise<void> => {
+  const row = page
+    .getByRole("table", { name: "組織", exact: true })
+    .getByRole("row", { name: organizationRow });
+  await row.getByRole("button", { name: "参加設定を変える" }).click();
+  await page.getByRole("radio", { name: "Workspace 全体", exact: true }).check();
+  await page.getByRole("textbox", { name: "Workspace のドメイン" }).fill("lab.example.jp");
+  await page.getByRole("button", { name: "設定を保存" }).click();
+  await page.getByText(`${organizationName} の参加設定を保存しました`).waitFor();
 };
 
 const inviteMember = async (page: Page): Promise<void> => {

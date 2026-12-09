@@ -17,6 +17,10 @@ const messages = new Map<string, string>([
   ["organization.already_github_org", "この組織はすでに GitHub の Org と連携しています。"],
   ["organization.applicant_required", "申請を取り下げられるのは、申請した本人だけです。"],
   ["organization.application_exists", "承認を待っている申請がすでにあります。"],
+  [
+    "organization.conversion_preview_changed",
+    "組織の状態が変わりました。切り替えの影響をもう一度確認してください。",
+  ],
   ["organization.creation_not_allowed", "あなたは組織を申請できません。"],
   ["organization.github_org_already_linked", "この Org はほかの組織と連携しています。"],
   ["organization.invalid", "組織の名前と目的を確認してください。"],

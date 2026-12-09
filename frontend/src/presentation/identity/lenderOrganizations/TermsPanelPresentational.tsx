@@ -13,6 +13,7 @@ import type {
   GoogleSettings,
   LendingTermsField,
   LendingTermsFormProps,
+  SettingsPanel,
   TermsPanel,
 } from "./lenderOrganizationTypes.ts";
 import "./LenderOrganizations.css";
@@ -257,4 +258,36 @@ const RejectSection = ({ panel }: { readonly panel: TermsPanel }): ReactElement 
   return <RejectConfirm panel={panel} />;
 };
 
-export { TermsPanelPresentational };
+const saveSettingsLabel = "設定を保存";
+const SettingsPanelPresentational = ({
+  panel,
+}: {
+  readonly panel: SettingsPanel;
+}): ReactElement => {
+  const submit = (event: SubmitEvent<HTMLFormElement>): void => {
+    event.preventDefault();
+    panel.onSubmit();
+  };
+  return (
+    <Section title={`${panel.organization.name} の Google の参加設定`}>
+      <Stack>
+        <PanelError message={panel.error} />
+        <Card>
+          <form className="ps-lender-orgs__form" noValidate={true} onSubmit={submit}>
+            <GoogleFields google={panel.google} />
+            <Row>
+              <Button busy={panel.submitting} submit={true} variant="primary">
+                {saveSettingsLabel}
+              </Button>
+              <Button onClick={panel.onClose} variant="text">
+                {closeLabel}
+              </Button>
+            </Row>
+          </form>
+        </Card>
+      </Stack>
+    </Section>
+  );
+};
+
+export { SettingsPanelPresentational, TermsPanelPresentational };

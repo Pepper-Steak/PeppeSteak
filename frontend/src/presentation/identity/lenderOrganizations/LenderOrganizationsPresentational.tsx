@@ -22,7 +22,10 @@ import type {
   OutcomeNotice,
 } from "./lenderOrganizationTypes.ts";
 import { itemsOf, listProps } from "./listHelpers.ts";
-import { TermsPanelPresentational } from "./TermsPanelPresentational.tsx";
+import {
+  SettingsPanelPresentational,
+  TermsPanelPresentational,
+} from "./TermsPanelPresentational.tsx";
 
 const pageTitle = "組織";
 const applicationsEmpty = {
@@ -49,6 +52,8 @@ const Outcome = ({ outcome }: { readonly outcome: OutcomeNotice }): ReactElement
       return (
         <Notice title={`${outcome.name} を作りました。続けて貸出を付けてください`} tone="success" />
       );
+    case "settingsSaved":
+      return <Notice title={`${outcome.name} の参加設定を保存しました`} tone="success" />;
     case "converted":
       return (
         <Notice title={`${outcome.name} を GitHub の Org 連携に切り替えました`} tone="success" />
@@ -120,9 +125,11 @@ const OrganizationActions = ({
 }): ReactElement => {
   const lend = (): void => props.onLend(row.organization);
   const convert = (): void => props.onConvert(row.organization);
+  const settings = (): void => props.onSettings(row.organization);
   return (
     <Row align="end">
       <LendButton onClick={lend} row={row} />
+      <SettingsButton onClick={settings} row={row} />
       <ConvertButton onClick={convert} row={row} />
     </Row>
   );
@@ -141,6 +148,24 @@ const LendButton = ({
   return (
     <Button onClick={onClick} size="compact" variant="text">
       {lendLabel}
+    </Button>
+  );
+};
+
+const settingsLabel = "参加設定を変える";
+const SettingsButton = ({
+  row,
+  onClick,
+}: {
+  readonly row: OrganizationRow;
+  readonly onClick: () => void;
+}): ReactElement | undefined => {
+  if (row.organization.kind !== "invitation") {
+    return undefined;
+  }
+  return (
+    <Button onClick={onClick} size="compact" variant="text">
+      {settingsLabel}
     </Button>
   );
 };
@@ -205,6 +230,9 @@ const Panel = ({
   }
   if (panel.kind === "lend" && at === "organizations") {
     return <TermsPanelPresentational panel={panel} />;
+  }
+  if (panel.kind === "settings" && at === "organizations") {
+    return <SettingsPanelPresentational panel={panel} />;
   }
   if (panel.kind === "convert" && at === "organizations") {
     return <ConversionPanelPresentational panel={panel} />;

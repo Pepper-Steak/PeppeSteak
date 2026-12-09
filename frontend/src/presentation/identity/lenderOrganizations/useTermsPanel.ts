@@ -13,11 +13,13 @@ import type {
   LendingTermsFormProps,
   OutcomeNotice,
   RejectionState,
+  SettingsPanel,
   TermsPanel,
 } from "./lenderOrganizationTypes.ts";
 import {
   approval,
   approvalError,
+  attachmentError,
   defaultTerms,
   domainError,
   type GoogleInput,
@@ -30,6 +32,7 @@ import {
   useApproveAndLend,
   useAttachLending,
   useRejectOrganization,
+  useUpdateOrganizationSettings,
 } from "./useLenderOrganizationQueries.ts";
 
 interface FormState {
@@ -39,8 +42,10 @@ interface FormState {
   readonly confirmingReject: boolean;
 }
 
+type PanelKind = "approve" | "lend" | "settings";
+
 interface Selection {
-  readonly kind: "approve" | "lend";
+  readonly kind: PanelKind;
   readonly organization: Organization;
   readonly form: FormState;
 }
@@ -49,6 +54,7 @@ interface Mutations {
   readonly approve: ReturnType<typeof useApproveAndLend>;
   readonly lend: ReturnType<typeof useAttachLending>;
   readonly reject: ReturnType<typeof useRejectOrganization>;
+  readonly settings: ReturnType<typeof useUpdateOrganizationSettings>;
 }
 
 interface PanelContext {
@@ -61,14 +67,22 @@ interface PanelContext {
 }
 
 interface TermsPanelController {
-  readonly panel: TermsPanel | undefined;
-  readonly open: (kind: "approve" | "lend", organization: Organization) => void;
+  readonly panel: TermsPanel | SettingsPanel | undefined;
+  readonly open: (kind: PanelKind, organization: Organization) => void;
   readonly close: () => void;
 }
 
-const freshForm = (organization: Organization): FormState => ({
+const initialGoogle = (kind: PanelKind, organization: Organization): GoogleInput => {
+  const google = googleFromApplication(organization);
+  if (kind === "settings") {
+    return { ...google, canCreate: organization.workspaceMembersCanCreateOrganizations };
+  }
+  return google;
+};
+
+const freshForm = (kind: PanelKind, organization: Organization): FormState => ({
   confirmingReject: false,
-  google: googleFromApplication(organization),
+  google: initialGoogle(kind, organization),
   showErrors: false,
   terms: defaultTerms,
 });
@@ -144,10 +158,14 @@ const readyTerms = ({
 const submitHandler = (context: PanelContext): (() => void) => {
   const { selection, mutations, update, notify, close } = context;
   const finish = (outcome: ApprovalOutcome): void => {
-    if (outcome.kind !== "approvalFailed") {
-      notify(outcomeNotice(outcome, selection.organization.name, selection.kind));
-      close();
+    if (selection.kind === "settings" || outcome.kind === "approvalFailed") {
+      return;
     }
+    if (selection.kind === "lend" && outcome.kind === "lendingFailed") {
+      return;
+    }
+    notify(outcomeNotice(outcome, selection.organization.name, selection.kind));
+    close();
   };
   return (): void => {
     update({ showErrors: true });
@@ -165,8 +183,39 @@ const submitHandler = (context: PanelContext): (() => void) => {
   };
 };
 
-const toPanel = (context: PanelContext): TermsPanel => {
+const toSettingsPanel = (context: PanelContext): SettingsPanel => {
+  const { close, mutations, notify, selection, update } = context;
+  const { organization, form } = selection;
+  const onSubmit = (): void => {
+    update({ showErrors: true });
+    if (domainError(form.google) !== undefined) {
+      return;
+    }
+    const onSuccess = (): void => {
+      notify({ kind: "settingsSaved", name: organization.name });
+      close();
+    };
+    mutations.settings.mutate(
+      { organizationId: organization.id, settings: approval(form.google) },
+      { onSuccess },
+    );
+  };
+  return {
+    error: errorOf(mutations.settings),
+    google: googleSettings(context),
+    kind: "settings",
+    onClose: close,
+    onSubmit,
+    organization,
+    submitting: mutations.settings.isPending,
+  };
+};
+
+const toPanel = (context: PanelContext): TermsPanel | SettingsPanel => {
   const { selection, mutations, close } = context;
+  if (selection.kind === "settings") {
+    return toSettingsPanel(context);
+  }
   const common = {
     onClose: close,
     onSubmit: submitHandler(context),
@@ -174,7 +223,7 @@ const toPanel = (context: PanelContext): TermsPanel => {
     terms: termsProps(context),
   };
   if (selection.kind === "lend") {
-    const error = firstMessage(approvalError(mutations.lend.data), errorOf(mutations.lend));
+    const error = firstMessage(attachmentError(mutations.lend.data), errorOf(mutations.lend));
     return { ...common, error, kind: "lend", submitting: mutations.lend.isPending };
   }
   return {
@@ -201,14 +250,15 @@ const useTermsPanel = (
     approve: useApproveAndLend(),
     lend: useAttachLending(),
     reject: useRejectOrganization(),
+    settings: useUpdateOrganizationSettings(),
   };
   const close = (): void => setSelection(undefined);
-  const open = (kind: "approve" | "lend", organization: Organization): void => {
+  const open = (kind: PanelKind, organization: Organization): void => {
     for (const mutation of Object.values(mutations)) {
       mutation.reset();
     }
     notify({ kind: "none" });
-    setSelection({ form: freshForm(organization), kind, organization });
+    setSelection({ form: freshForm(kind, organization), kind, organization });
   };
   if (selection === undefined) {
     return { close, open, panel: undefined };

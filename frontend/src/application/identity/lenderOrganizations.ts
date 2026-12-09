@@ -9,6 +9,7 @@ export interface GitHubInstallation {
 }
 
 export interface GitHubConversionPreview {
+  readonly confirmation: string;
   readonly removedMembers: readonly OrganizationMember[];
   readonly organizationAdminCount: number;
   readonly unusedInvitationCount: number;
@@ -26,6 +27,10 @@ export interface LenderOrganizationPort {
     organizationId: string,
     approval: OrganizationApproval,
   ) => Promise<ApiResult<Organization>>;
+  readonly updateSettings: (
+    organizationId: string,
+    settings: OrganizationApproval,
+  ) => Promise<ApiResult<Organization>>;
   readonly reject: (organizationId: string) => Promise<ApiResult<undefined>>;
   readonly listInstallations: () => Promise<ApiResult<readonly GitHubInstallation[]>>;
   readonly createGitHubOrganization: (githubOrgId: string) => Promise<ApiResult<Organization>>;
@@ -35,6 +40,7 @@ export interface LenderOrganizationPort {
   readonly convertToGitHub: (
     organizationId: string,
     githubOrgId: string,
+    confirmation: string,
   ) => Promise<ApiResult<Organization>>;
 }
 

@@ -40,6 +40,7 @@ export interface OrganizationMember {
 }
 
 export interface GitHubUser {
+  readonly avatarUrl: string;
   readonly id: string;
   readonly login: string;
   readonly name: string | undefined;

@@ -166,6 +166,7 @@ const ConversionPreview = ({
       busy={panel.converting}
       confirmLabel="切り替える"
       facts={previewFacts(panel.organization.name, preview)}
+      key={preview.confirmation}
       onCancel={panel.onClose}
       onConfirm={panel.onConfirm}
       requireName={panel.organization.name}

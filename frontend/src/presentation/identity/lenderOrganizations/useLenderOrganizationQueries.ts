@@ -29,6 +29,7 @@ interface LendInput {
 }
 
 interface ConvertInput {
+  readonly confirmation: string;
   readonly organizationId: string;
   readonly githubOrgId: string;
 }
@@ -39,6 +40,7 @@ const installationsKey = ["identity", "admin", "github-installations"] as const;
 
 const refresh = async (client: QueryClient): Promise<void> => {
   await Promise.all([
+    client.invalidateQueries({ queryKey: ["identity", "me"] }),
     client.invalidateQueries({ queryKey: organizationsKey }),
     client.invalidateQueries({ queryKey: lendingsKey }),
     client.invalidateQueries({ queryKey: installationsKey }),
@@ -127,8 +129,29 @@ const useConvertToGitHub = (): UseMutationResult<Organization, Error, ConvertInp
   const { lenderOrganizations } = useApiUseCases();
   const client = useQueryClient();
   return useMutation({
-    mutationFn: async ({ organizationId, githubOrgId }: ConvertInput): Promise<Organization> =>
-      unwrapApiResult(await lenderOrganizations.convertToGitHub(organizationId, githubOrgId)),
+    mutationFn: async ({
+      confirmation,
+      organizationId,
+      githubOrgId,
+    }: ConvertInput): Promise<Organization> =>
+      unwrapApiResult(
+        await lenderOrganizations.convertToGitHub(organizationId, githubOrgId, confirmation),
+      ),
+    onSuccess: (): Promise<void> => refresh(client),
+  });
+};
+
+interface SettingsInput {
+  readonly organizationId: string;
+  readonly settings: OrganizationApproval;
+}
+
+const useUpdateOrganizationSettings = (): UseMutationResult<Organization, Error, SettingsInput> => {
+  const { lenderOrganizations } = useApiUseCases();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ organizationId, settings }: SettingsInput): Promise<Organization> =>
+      unwrapApiResult(await lenderOrganizations.updateSettings(organizationId, settings)),
     onSuccess: (): Promise<void> => refresh(client),
   });
 };
@@ -143,4 +166,5 @@ export {
   useCreateGitHubOrganization,
   useInstallations,
   useRejectOrganization,
+  useUpdateOrganizationSettings,
 };

@@ -61,7 +61,8 @@ const toMember = (wire: Schemas["OrganizationMember"]): OrganizationMember => ({
   userId: wire.userId,
 });
 
-const toGitHubUser = ({ id, login, name }: Schemas["GitHubUser"]): GitHubUser => ({
+const toGitHubUser = ({ avatarUrl, id, login, name }: Schemas["GitHubUser"]): GitHubUser => ({
+  avatarUrl,
   id,
   login,
   name: name ?? undefined,
@@ -87,6 +88,7 @@ const toInstallation = ({
 });
 
 const toPreview = (wire: Schemas["GitHubConversionPreview"]): GitHubConversionPreview => ({
+  confirmation: wire.confirmation,
   organizationAdminCount: wire.organizationAdminCount,
   removedMembers: wire.removedMembers.map(toMember),
   unusedInvitationCount: wire.unusedInvitationCount,
@@ -196,11 +198,12 @@ const createGitHubRequests = (client: ApiClient): GitHubRequests => ({
   convertToGitHub: (
     organizationId: string,
     githubOrgId: string,
+    confirmation: string,
   ): Promise<ApiResult<Organization>> =>
     sendApiRequest(
       () =>
         client.request("post", "/admin/organizations/{organizationId}/github-conversion", {
-          body: { githubOrgId },
+          body: { confirmation, githubOrgId },
           params: organizationPath(organizationId),
         }),
       toOrganization,
@@ -225,6 +228,14 @@ const createGitHubRequests = (client: ApiClient): GitHubRequests => ({
     ),
 });
 
+const settingsBody = ({
+  googleAccounts,
+  workspaceMembersCanCreateOrganizations,
+}: OrganizationApproval): Schemas["ApproveOrganizationRequest"] => ({
+  googleAccounts: fromGoogleAccounts(googleAccounts),
+  workspaceMembersCanCreateOrganizations,
+});
+
 const createLenderOrganizationApi = (client: ApiClient): LenderOrganizationPort => ({
   ...createGitHubRequests(client),
   approve: (
@@ -234,10 +245,7 @@ const createLenderOrganizationApi = (client: ApiClient): LenderOrganizationPort 
     sendApiRequest(
       () =>
         client.request("post", "/admin/organizations/{organizationId}/approve", {
-          body: {
-            googleAccounts: fromGoogleAccounts(approval.googleAccounts),
-            workspaceMembersCanCreateOrganizations: approval.workspaceMembersCanCreateOrganizations,
-          },
+          body: settingsBody(approval),
           params: organizationPath(organizationId),
         }),
       toOrganization,
@@ -246,6 +254,18 @@ const createLenderOrganizationApi = (client: ApiClient): LenderOrganizationPort 
     sendApiRequest(
       () => client.request("get", "/admin/organizations"),
       ({ items }) => items.map(toOrganization),
+    ),
+  updateSettings: (
+    organizationId: string,
+    settings: OrganizationApproval,
+  ): Promise<ApiResult<Organization>> =>
+    sendApiRequest(
+      () =>
+        client.request("patch", "/admin/organizations/{organizationId}", {
+          body: settingsBody(settings),
+          params: organizationPath(organizationId),
+        }),
+      toOrganization,
     ),
   reject: (organizationId: string): Promise<ApiResult<undefined>> =>
     sendEmptyApiRequest(() =>

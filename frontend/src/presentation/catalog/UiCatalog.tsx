@@ -1,5 +1,6 @@
 import { type ReactElement, useState } from "react";
 import { AppShell } from "../ui/AppShell/AppShell.tsx";
+import { Avatar } from "../ui/Avatar/Avatar.tsx";
 import { Button, ButtonLink } from "../ui/Button/Button.tsx";
 import { Card, CardRow, Section } from "../ui/Card/Card.tsx";
 import { ChoiceGroup } from "../ui/ChoiceGroup/ChoiceGroup.tsx";
@@ -403,6 +404,12 @@ export const UiCatalog = (): ReactElement => (
       </Section>
       <TypeSamples />
       <Buttons />
+      <Section title="Avatar">
+        <Avatar
+          description="Octocat のアバター"
+          src="https://avatars.githubusercontent.com/u/583231"
+        />
+      </Section>
       <Status />
       <Notices />
       <Fields />

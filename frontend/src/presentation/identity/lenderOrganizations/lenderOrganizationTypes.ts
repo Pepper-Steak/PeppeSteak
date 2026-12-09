@@ -87,7 +87,17 @@ interface ConversionPanel {
   readonly onClose: () => void;
 }
 
-type LenderPanel = TermsPanel | ConversionPanel | { readonly kind: "none" };
+interface SettingsPanel {
+  readonly kind: "settings";
+  readonly organization: Organization;
+  readonly google: GoogleSettings;
+  readonly submitting: boolean;
+  readonly error: string | undefined;
+  readonly onSubmit: () => void;
+  readonly onClose: () => void;
+}
+
+type LenderPanel = TermsPanel | SettingsPanel | ConversionPanel | { readonly kind: "none" };
 
 /** 結果の知らせ。貸出だけ失敗したら、承認済みで貸出のない組織として残ったことを伝える。 */
 type OutcomeNotice =
@@ -97,7 +107,8 @@ type OutcomeNotice =
   | { readonly kind: "rejected"; readonly name: string }
   | { readonly kind: "lendingFailed"; readonly name: string; readonly message: string }
   | { readonly kind: "created"; readonly name: string }
-  | { readonly kind: "converted"; readonly name: string };
+  | { readonly kind: "converted"; readonly name: string }
+  | { readonly kind: "settingsSaved"; readonly name: string };
 
 interface InstallationsState {
   readonly list: ListState<GitHubInstallation>;
@@ -116,6 +127,7 @@ interface LenderOrganizationsProps {
   readonly onReview: (organization: Organization) => void;
   readonly onLend: (organization: Organization) => void;
   readonly onConvert: (organization: Organization) => void;
+  readonly onSettings: (organization: Organization) => void;
 }
 
 export type {
@@ -134,5 +146,6 @@ export type {
   OrganizationRow,
   OutcomeNotice,
   RejectionState,
+  SettingsPanel,
   TermsPanel,
 };

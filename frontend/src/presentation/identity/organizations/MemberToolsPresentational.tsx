@@ -1,4 +1,5 @@
 import type { ReactElement, SubmitEvent } from "react";
+import { Avatar } from "../../ui/Avatar/Avatar.tsx";
 import { Button } from "../../ui/Button/Button.tsx";
 import { Card, Section } from "../../ui/Card/Card.tsx";
 import { DateTime } from "../../ui/DateTime/DateTime.tsx";
@@ -112,7 +113,10 @@ const FoundAccount = ({ github }: { readonly github: GitHubTool }): ReactElement
       title={`${name}（@${github.found.login}）`}
       tone="note"
     >
-      {`GitHub の ID ${github.found.id} を組織に加えます。`}
+      <Row>
+        <Avatar description={`@${github.found.login} のアバター`} src={github.found.avatarUrl} />
+        <Text>{`GitHub の ID ${github.found.id} を組織に加えます。`}</Text>
+      </Row>
     </Notice>
   );
 };

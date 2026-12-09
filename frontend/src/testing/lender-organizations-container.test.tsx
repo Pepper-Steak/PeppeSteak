@@ -131,3 +131,81 @@ describe("組織の画面（貸し手）のコンテナ", () => {
     }
   });
 });
+
+describe("承認済み組織の操作", () => {
+  it("貸出の付け直しが失敗しても入力を残す", async () => {
+    const backend: Backend = {
+      approveBodies: [],
+      lendingBodies: [],
+      organizations: [{ ...application, status: "approved" }],
+    };
+    const server = listenConsole(...handlers(backend, conflict));
+    try {
+      const panel = await attachLending();
+      expect(await within(panel).findByText("この借り手にはすでに貸出があります。")).toBeDefined();
+      expect(within(panel).getByLabelText("期限")).toHaveProperty("value", "2030-03-31");
+      expect(backend.approveBodies).toStrictEqual([]);
+    } finally {
+      server.close();
+    }
+  });
+
+  it("現在の Workspace 設定を表示し、変更を保存する", async () => {
+    const { patched, server } = listenWorkspaceSettings();
+    try {
+      const domain = await openWorkspaceSettings();
+      expect(domain).toHaveProperty("value", "lab.example.jp");
+      changeWorkspaceDomain(domain);
+      expect(await screen.findByText("ml-lab の参加設定を保存しました")).toBeDefined();
+      expect(patched).toStrictEqual([
+        {
+          googleAccounts: { domain: "new.example.jp", mode: "workspace" },
+          workspaceMembersCanCreateOrganizations: true,
+        },
+      ]);
+    } finally {
+      server.close();
+    }
+  });
+});
+
+const openWorkspaceSettings = async (): Promise<HTMLElement> => {
+  renderConsole("/console/lender/organizations");
+  fireEvent.click(await screen.findByRole("button", { name: "参加設定を変える" }));
+  return screen.getByRole("textbox", { name: "Workspace のドメイン" });
+};
+
+const changeWorkspaceDomain = (domain: HTMLElement): void => {
+  fireEvent.change(domain, { target: { value: "new.example.jp" } });
+  fireEvent.click(screen.getByRole("button", { name: "設定を保存" }));
+};
+
+const attachLending = async (): Promise<HTMLElement> => {
+  renderConsole("/console/lender/organizations");
+  const table = await screen.findByRole("table", { name: "組織" });
+  fireEvent.click(within(table).getByRole("button", { name: "貸出を付ける" }));
+  fireEvent.change(screen.getByLabelText("期限"), { target: { value: "2030-03-31" } });
+  const panel = screen.getByRole("region", { name: "ml-lab に貸出を付ける" });
+  fireEvent.click(within(panel).getByRole("button", { name: "貸出を付ける" }));
+  return panel;
+};
+
+const listenWorkspaceSettings = (): {
+  readonly patched: readonly unknown[];
+  readonly server: ReturnType<typeof listenConsole>;
+} => {
+  const lab: Organization = {
+    ...application,
+    googleAccounts: { domain: "lab.example.jp", mode: "workspace" },
+    status: "approved",
+    workspaceMembersCanCreateOrganizations: true,
+  };
+  const backend: Backend = { approveBodies: [], lendingBodies: [], organizations: [lab] };
+  const patched: unknown[] = [];
+  const patchSettings = http.patch(`${api}/admin/organizations/org_lab`, async ({ request }) => {
+    patched.push(await request.json());
+    return HttpResponse.json(lab);
+  });
+  const server = listenConsole(...handlers(backend, created), patchSettings);
+  return { patched, server };
+};

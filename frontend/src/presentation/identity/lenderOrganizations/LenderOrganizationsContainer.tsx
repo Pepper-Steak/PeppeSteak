@@ -81,6 +81,7 @@ const organizationRows = (
 
 interface PanelControls {
   readonly onConvert: (organization: Organization) => void;
+  readonly onSettings: (organization: Organization) => void;
   readonly onLend: (organization: Organization) => void;
   readonly onReview: (organization: Organization) => void;
 }
@@ -92,6 +93,10 @@ const panelControls = (
   onConvert: (organization: Organization): void => {
     terms.close();
     conversion.open(organization);
+  },
+  onSettings: (organization: Organization): void => {
+    conversion.close();
+    terms.open("settings", organization);
   },
   onLend: (organization: Organization): void => {
     conversion.close();
@@ -123,6 +128,7 @@ const LenderOrganizationsContainer = (): ReactElement => {
       onConvert={controls.onConvert}
       onLend={controls.onLend}
       onReview={controls.onReview}
+      onSettings={controls.onSettings}
       organizations={toListState([organizations, lendings], () =>
         organizationRows(organizations.data, lendings.data),
       )}

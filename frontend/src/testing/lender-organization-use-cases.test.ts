@@ -47,6 +47,7 @@ const terms: LendingTerms = {
 const port = (approve: ApiResult<Organization>): LenderOrganizationPort => ({
   approve: vi.fn(() => Promise.resolve(approve)),
   convertToGitHub: vi.fn(),
+  updateSettings: vi.fn(),
   createGitHubOrganization: vi.fn(),
   list: vi.fn(),
   listInstallations: vi.fn(),
