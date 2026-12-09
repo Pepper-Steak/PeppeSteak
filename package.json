@@ -25,6 +25,7 @@
     "test:frontend": "pnpm -F frontend test",
     "test:backend": "make -C backend test",
     "test:e2e": "pnpm -F e2e test",
+    "test:visual": "pnpm -F e2e test:visual",
     "build": "pnpm -F frontend build && pnpm run build:backend",
     "build:backend": "make -C backend build",
     "generate:api": "pnpm -F api-tools generate",
