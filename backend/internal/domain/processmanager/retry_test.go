@@ -54,38 +54,47 @@ func TestLendingAllowsStep(t *testing.T) {
 	now := time.Unix(1000, 0).UTC()
 	for _, test := range []struct {
 		state string
+		kind  string
 		step  string
 		until time.Time
 		want  bool
 	}{
-		{"active", "power_on", now.Add(time.Minute), true},
-		{"active", "power_on", now, false},
-		{"paused", "power_on", now.Add(time.Minute), false},
-		{"paused", "allow_port", now.Add(time.Minute), false},
-		{"paused", "apply_route", now.Add(time.Minute), false},
-		{"active", "restore_power", now.Add(time.Minute), true},
-		{"active", "restore_routes", now.Add(time.Minute), true},
-		{"active", "allow_bastion", now.Add(time.Minute), true},
-		{"active", "restore_power", now, false},
-		{"paused", "restore_power", now.Add(time.Minute), false},
-		{"paused", "restore_routes", now.Add(time.Minute), false},
-		{"paused", "allow_bastion", now.Add(time.Minute), false},
-		{"paused", "remove_route", now.Add(time.Minute), true},
-		{"terminating", "restore_routes", time.Time{}, false},
-		{"terminated", "configure_firewall", time.Time{}, false},
-		{"terminated", "apply_route", time.Time{}, false},
-		{"terminated", "allow_bastion", time.Time{}, false},
-		{"terminated", "power_on", time.Time{}, false},
-		{"terminated", "unknown_step", time.Time{}, false},
-		{"terminating", "remove_route", time.Time{}, true},
-		{"terminated", "delete_dns_record", time.Time{}, true},
-		{"terminated", "start_cooldown", time.Time{}, true},
+		{"active", "start_instance", "power_on", now.Add(time.Minute), true},
+		{"active", "start_instance", "power_on", now, false},
+		{"paused", "start_instance", "power_on", now.Add(time.Minute), false},
+		{"paused", "create_endpoint", "allow_port", now.Add(time.Minute), false},
+		{"paused", "create_endpoint", "apply_route", now.Add(time.Minute), false},
+		{"active", "resume_lending", "restore_power", now.Add(time.Minute), true},
+		{"active", "resume_lending", "restore_routes", now.Add(time.Minute), true},
+		{"active", "resume_lending", "allow_bastion", now.Add(time.Minute), true},
+		{"active", "resume_lending", "restore_power", now, false},
+		{"paused", "resume_lending", "restore_power", now.Add(time.Minute), false},
+		{"paused", "resume_lending", "restore_routes", now.Add(time.Minute), false},
+		{"paused", "resume_lending", "allow_bastion", now.Add(time.Minute), false},
+		{"active", "pause_lending", "remove_routes", now.Add(time.Minute), false},
+		{"active", "pause_lending", "block_bastion", now.Add(time.Minute), false},
+		{"active", "pause_lending", "power_off_instances", now.Add(time.Minute), false},
+		{"active", "pause_lending", "block_bastion", now, false},
+		{"paused", "pause_lending", "block_bastion", now.Add(time.Minute), true},
+		{"terminating", "pause_lending", "block_bastion", time.Time{}, true},
+		{"terminated", "pause_lending", "block_bastion", time.Time{}, true},
+		{"terminating", "terminate_lending", "block_bastion", time.Time{}, true},
+		{"paused", "delete_endpoint", "remove_route", now.Add(time.Minute), true},
+		{"terminating", "resume_lending", "restore_routes", time.Time{}, false},
+		{"terminated", "create_instance", "configure_firewall", time.Time{}, false},
+		{"terminated", "create_endpoint", "apply_route", time.Time{}, false},
+		{"terminated", "resume_lending", "allow_bastion", time.Time{}, false},
+		{"terminated", "start_instance", "power_on", time.Time{}, false},
+		{"terminated", "delete_instance", "unknown_step", time.Time{}, false},
+		{"terminating", "delete_endpoint", "remove_route", time.Time{}, true},
+		{"terminated", "delete_endpoint", "delete_dns_record", time.Time{}, true},
+		{"terminated", "terminate_lending", "start_cooldown", time.Time{}, true},
 	} {
 		lending := processmanager.LendingProgress{State: test.state, ExpiresAt: test.until}
-		got, err := lending.CanRunStep(test.step, now)
+		got, err := lending.CanRunStep(test.kind, test.step, now)
 
 		if err != nil || got != test.want {
-			t.Errorf("%s / %s = %t, %v", test.state, test.step, got, err)
+			t.Errorf("%s / %s / %s = %t, %v", test.state, test.kind, test.step, got, err)
 		}
 	}
 }

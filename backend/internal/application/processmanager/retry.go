@@ -146,7 +146,7 @@ func retryInTransaction(
 
 	index := transition.StepIndex
 
-	allowed, err := lending.CanRunStep(next.Steps[index].Name, now)
+	allowed, err := lending.CanRunStep(next.Kind, next.Steps[index].Name, now)
 	if err != nil {
 		return OperationView{}, err
 	}

@@ -57,17 +57,23 @@ type LendingProgress struct {
 	ExpiresAt time.Time
 }
 
-// CanRunStep is checked again against current lending data before every Worker step.
+// CanRunStep checks the saved operation kind and the current lending state before a step.
 // Known cleanup steps can run even after expiry or termination.
-func (l LendingProgress) CanRunStep(step string, now time.Time) (bool, error) {
+func (l LendingProgress) CanRunStep(kind, step string, now time.Time) (bool, error) {
 	switch l.State {
 	case "active", "paused":
 		if l.ExpiresAt.IsZero() {
 			return false, ErrInvalidRetryProgress
 		}
 
-		if l.State == "active" && now.Before(l.ExpiresAt) {
-			return true, nil
+		if l.State == "active" {
+			if kind == "pause_lending" {
+				return false, nil
+			}
+
+			if now.Before(l.ExpiresAt) {
+				return true, nil
+			}
 		}
 	case "terminating", "terminated":
 	default:
