@@ -537,6 +537,7 @@ export interface paths {
          * メンバーを組織から外す
          * @description 組織の管理者と貸し手が行える。本人は自分を外して組織を抜けられる。
          *     Workspace のドメインの経路で入った人は除外として記録し、ログインしても加えない（D-78）。
+         *     承認前の組織では外せない（409 `organization.not_approved`）。申請者は組織の申請を取り下げられる。
          *     最後の組織の管理者は外せない（409 `organization.last_admin`）。
          *     GitHub の Org の経路だけで入った人は GitHub の側で外す（409 `organization.member_managed_by_github`）。
          *     GitHub の Org 連携の組織に招待の経路で残っている人は、貸し手だけが外せる（D-80）。
@@ -547,6 +548,7 @@ export interface paths {
         /**
          * 組織の管理者に指名する、または解除する
          * @description 組織の管理者と貸し手が行える（D-82）。指名できるのは、組織を作れる立場のメンバーに限る（422 `organization.member_not_eligible`）。
+         *     承認前の組織は 409 `organization.not_approved`。
          *     最後の組織の管理者は解除できない（409 `organization.last_admin`）。貸し手は、組織の管理者がいなくなった組織の復旧に使う。
          *     GitHub の Org 連携の組織は組織の管理者を持たない（409 `organization.admin_not_supported`）。
          */
@@ -1295,7 +1297,10 @@ export interface components {
         OrganizationMember: {
             userId: string;
             displayName: string;
+            /** @description 現在の所属と作成資格で、組織の管理者として操作できるか。 */
             organizationAdmin: boolean;
+            /** @description 組織の管理者への指名が記録されているか。現在の権限が失効していても解除できる。 */
+            organizationAdminAssigned: boolean;
             /** @description 有効な経路が1つでもあれば true。 */
             active: boolean;
             /** @description 同じ人が複数の経路で所属することがある。 */

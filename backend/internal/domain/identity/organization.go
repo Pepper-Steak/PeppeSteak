@@ -414,12 +414,12 @@ func (o *Organization) AppointAdmin(
 		return ErrMemberNotEligible
 	}
 
-	if o.members[index].admin {
-		return nil
-	}
-
 	if !CanCreateOrganization(user, organizations, now) {
 		return ErrMemberNotEligible
+	}
+
+	if o.members[index].admin {
+		return nil
 	}
 
 	o.members = slices.Clone(o.members)
@@ -461,6 +461,10 @@ func (o *Organization) RemoveMember(
 	now time.Time,
 	eligible EligibleOrganizationAdmins,
 ) error {
+	if !o.Approved() {
+		return ErrOrganizationNotApproved
+	}
+
 	index := o.memberIndex(userID)
 	if index < 0 {
 		return ErrOrganizationMemberNotFound
@@ -622,6 +626,10 @@ func (o *Organization) checkConversion() error {
 }
 
 func (o *Organization) adminTarget(userID UserID) (int, error) {
+	if !o.Approved() {
+		return -1, ErrOrganizationNotApproved
+	}
+
 	if o.kind != OrganizationKindInvitation {
 		return -1, ErrAdminNotSupported
 	}

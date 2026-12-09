@@ -12,6 +12,7 @@ import (
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/identity/ent"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/identity/ent/externalidentity"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/identity/ent/invitation"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/identity/ent/organization"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/identity/ent/sshkey"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/identity/ent/user"
 	"modernc.org/sqlite"
@@ -280,6 +281,20 @@ func (m *managementTransaction) ListOrganizationsForUser(
 	ctx context.Context, id domain.UserID,
 ) ([]domain.Organization, error) {
 	return txTables(m.tx).listForUser(ctx, id)
+}
+
+func (m *managementTransaction) HasPendingOrganizationApplication(
+	ctx context.Context, id domain.UserID,
+) (bool, error) {
+	exists, err := m.tx.Organization.Query().Where(
+		organization.ApplicantIDEQ(string(id)),
+		organization.StatusEQ(string(domain.OrganizationStatusPending)),
+	).Exist(ctx)
+	if err != nil {
+		return false, fmt.Errorf("find pending organization application: %w", err)
+	}
+
+	return exists, nil
 }
 
 func (m *managementTransaction) AddOrganization(

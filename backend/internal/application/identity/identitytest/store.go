@@ -189,6 +189,23 @@ func (s *Store) ListOrganizationsForUser(
 	}), err
 }
 
+// HasPendingOrganizationApplication checks the applicant, independent of memberships.
+func (s *Store) HasPendingOrganizationApplication(
+	_ context.Context,
+	id domain.UserID,
+) (bool, error) {
+	for orgID := range s.Organizations {
+		organization := s.Organizations[orgID]
+
+		if organization.Status() == domain.OrganizationStatusPending &&
+			organization.ApplicantID() == id {
+			return true, nil
+		}
+	}
+
+	return false, nil
+}
+
 // AddOrganization checks uniqueness.
 func (s *Store) AddOrganization(_ context.Context, organization *domain.Organization) error {
 	if _, ok := s.Organizations[organization.ID()]; ok {

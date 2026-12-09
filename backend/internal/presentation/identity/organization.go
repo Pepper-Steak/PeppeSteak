@@ -337,10 +337,11 @@ func toMember(view app.OrganizationMemberView) openapi.OrganizationMember {
 	}
 
 	return openapi.OrganizationMember{
-		UserId:            view.UserID,
-		DisplayName:       view.DisplayName,
-		OrganizationAdmin: view.OrganizationAdmin,
-		Active:            view.Active,
-		Memberships:       memberships,
+		UserId:                    view.UserID,
+		DisplayName:               view.DisplayName,
+		OrganizationAdmin:         view.OrganizationAdmin,
+		OrganizationAdminAssigned: view.OrganizationAdminAssigned,
+		Active:                    view.Active,
+		Memberships:               memberships,
 	}
 }

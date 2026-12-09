@@ -1135,9 +1135,14 @@ type OrganizationMember struct {
 	DisplayName string `json:"displayName"`
 
 	// Memberships 同じ人が複数の経路で所属することがある。
-	Memberships       []OrganizationMembership `json:"memberships"`
-	OrganizationAdmin bool                     `json:"organizationAdmin"`
-	UserId            string                   `json:"userId"`
+	Memberships []OrganizationMembership `json:"memberships"`
+
+	// OrganizationAdmin 現在の所属と作成資格で、組織の管理者として操作できるか。
+	OrganizationAdmin bool `json:"organizationAdmin"`
+
+	// OrganizationAdminAssigned 組織の管理者への指名が記録されているか。現在の権限が失効していても解除できる。
+	OrganizationAdminAssigned bool   `json:"organizationAdminAssigned"`
+	UserId                    string `json:"userId"`
 }
 
 // OrganizationMemberList defines model for OrganizationMemberList.

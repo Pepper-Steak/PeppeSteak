@@ -52,11 +52,12 @@ type MembershipView struct {
 
 // OrganizationMemberView はメンバーと所属の経路。
 type OrganizationMemberView struct {
-	UserID            string
-	DisplayName       string
-	OrganizationAdmin bool
-	Active            bool
-	Memberships       []MembershipView
+	OrganizationAdminAssigned bool
+	UserID                    string
+	DisplayName               string
+	OrganizationAdmin         bool
+	Active                    bool
+	Memberships               []MembershipView
 }
 
 // OrganizationInvitationView は組織への招待で登録した利用者と、一度だけ返す招待リンク。

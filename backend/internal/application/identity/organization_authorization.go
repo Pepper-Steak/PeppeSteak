@@ -23,6 +23,17 @@ func canCreateOrganization(
 	return domain.CanCreateOrganization(user, organizations, now), nil
 }
 
+func memberAdminEligible(
+	ctx context.Context, tx OrganizationTransaction, user *domain.User,
+	member domain.OrganizationMember, now time.Time,
+) (bool, error) {
+	if !member.Admin() || !member.Active(now) {
+		return false, nil
+	}
+
+	return canCreateOrganization(ctx, tx, user, now)
+}
+
 // eligibleOrganizationAdmins resolves current eligibility within the caller's transaction.
 func eligibleOrganizationAdmins(
 	ctx context.Context, tx ManagementTransaction, organization *domain.Organization, now time.Time,

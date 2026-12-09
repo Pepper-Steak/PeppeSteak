@@ -452,10 +452,19 @@ func TestWorkspaceAdminLosesAuthorityWhenCreationIsDisabled(t *testing.T) {
 		app.UpdateOrganizationMemberInput{OrganizationAdmin: false})
 	requireCode(t, err, "organization.last_admin")
 
-	_, err = fixture.service.ListOrganizationMembers(ctx, fixture.bob, fixture.orgID)
+	members, err := fixture.service.ListOrganizationMembers(ctx, fixture.bob, fixture.orgID)
 	if err != nil {
 		t.Fatal(err)
 	}
+
+	for _, member := range members {
+		if member.UserID == "bob" && member.Active && !member.OrganizationAdmin &&
+			member.OrganizationAdminAssigned {
+			return
+		}
+	}
+
+	t.Fatal("revoked administrator should remain assigned without active authority")
 }
 
 func TestWorkspaceRemovalDoesNotGrantOrganizationCreation(t *testing.T) {
@@ -474,4 +483,67 @@ func TestWorkspaceRemovalDoesNotGrantOrganizationCreation(t *testing.T) {
 		GoogleAccounts: app.GoogleAccountsInput{Mode: "invited_only", Domain: ""},
 	})
 	requireCode(t, err, "organization.creation_not_allowed")
+}
+
+func TestPendingApplicantCannotBeRemovedAfterLosingCreationEligibility(t *testing.T) {
+	t.Parallel()
+
+	fixture := workspaceMemberFixture(t)
+	ctx := t.Context()
+	input := app.ApplyOrganizationInput{
+		Name: "Another lab", Purpose: "Research",
+		GoogleAccounts: app.GoogleAccountsInput{Mode: "invited_only", Domain: ""},
+	}
+
+	application, err := fixture.service.ApplyOrganization(ctx, fixture.bob, input)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	allowed := false
+
+	_, err = fixture.service.AdminUpdateOrganization(ctx, fixture.owner, fixture.orgID,
+		app.UpdateOrganizationInput{WorkspaceMembersCanCreate: &allowed})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = fixture.service.RemoveOrganizationMember(
+		ctx,
+		fixture.bob,
+		application.ID,
+		fixture.bob.UserID,
+	)
+	requireCode(t, err, "organization.not_approved")
+
+	err = fixture.service.WithdrawOrganizationApplication(ctx, fixture.bob, application.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestPendingApplicationWithoutMembershipStillCounts(t *testing.T) {
+	t.Parallel()
+
+	fixture := newOrganizationFixture(t)
+	ctx := t.Context()
+	input := app.ApplyOrganizationInput{
+		Name: "Another lab", Purpose: "Research",
+		GoogleAccounts: app.GoogleAccountsInput{Mode: "invited_only", Domain: ""},
+	}
+	fixture.store.Organizations["orphan"] = domain.RestoreOrganization(&domain.OrganizationSnapshot{
+		ID:          "orphan",
+		Kind:        domain.OrganizationKindInvitation,
+		Status:      domain.OrganizationStatusPending,
+		ApplicantID: domain.UserID(fixture.alice.UserID),
+		Version:     1,
+	})
+
+	_, err := fixture.service.ApplyOrganization(ctx, fixture.alice, input)
+	requireCode(t, err, "organization.application_exists")
+
+	err = fixture.service.WithdrawOrganizationApplication(ctx, fixture.alice, "orphan")
+	if err != nil {
+		t.Fatal(err)
+	}
 }

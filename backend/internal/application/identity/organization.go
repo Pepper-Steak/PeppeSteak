@@ -3,7 +3,6 @@ package identity
 import (
 	"context"
 	"errors"
-	"slices"
 	"time"
 
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
@@ -87,11 +86,19 @@ func visibleOrganization(
 		return domain.Organization{}, err
 	}
 
-	if !actor.lender && !organization.IsActiveMember(actor.user.ID(), now) {
+	if !actor.lender && !organizationVisibleToBorrower(&organization, actor.user.ID(), now) {
 		return domain.Organization{}, domain.ErrOrganizationNotFound
 	}
 
 	return organization, nil
+}
+
+func organizationVisibleToBorrower(
+	organization *domain.Organization, userID domain.UserID, now time.Time,
+) bool {
+	return organization.IsActiveMember(userID, now) ||
+		organization.Status() == domain.OrganizationStatusPending &&
+			organization.ApplicantID() == userID
 }
 
 // managedOrganization は組織の管理者と貸し手にだけメンバーの管理を許す（D-82）。
@@ -141,7 +148,7 @@ func (s *ManagementService) ListOrganizations(
 			}
 
 			for index := range organizations {
-				if organizations[index].IsActiveMember(actor.user.ID(), now) {
+				if organizationVisibleToBorrower(&organizations[index], actor.user.ID(), now) {
 					views = append(views, organizationView(&organizations[index], now))
 				}
 			}
@@ -180,10 +187,12 @@ func (s *ManagementService) ApplyOrganization(
 				)
 			}
 
-			if slices.ContainsFunc(organizations, func(organization domain.Organization) bool {
-				return organization.Status() == domain.OrganizationStatusPending &&
-					organization.ApplicantID() == actor.user.ID()
-			}) {
+			pending, err := tx.HasPendingOrganizationApplication(ctx, actor.user.ID())
+			if err != nil {
+				return err
+			}
+
+			if pending {
 				return apperror.New(
 					apperror.KindConflict,
 					"organization.application_exists",
@@ -463,10 +472,21 @@ func (s *ManagementService) AddOrganizationMember(
 				return findErr
 			}
 
-			member, _ := organization.Member(user.ID())
-			view = memberView(&user, member, now)
+			findErr = tx.SaveOrganization(ctx, &organization)
+			if findErr != nil {
+				return findErr
+			}
 
-			return tx.SaveOrganization(ctx, &organization)
+			member, _ := organization.Member(user.ID())
+
+			eligibleAdmin, findErr := memberAdminEligible(ctx, tx, &user, member, now)
+			if findErr != nil {
+				return findErr
+			}
+
+			view = memberView(&user, member, now, eligibleAdmin)
+
+			return nil
 		})
 
 	return view, err
@@ -546,7 +566,7 @@ func (s *ManagementService) UpdateOrganizationMember(
 			}
 
 			member, _ := organization.Member(target.ID())
-			view = memberView(&target, member, now)
+			view = memberView(&target, member, now, input.OrganizationAdmin)
 
 			return tx.SaveOrganization(ctx, &organization)
 		})
@@ -671,7 +691,12 @@ func memberViews(
 			return nil, err
 		}
 
-		views = append(views, memberView(&user, member, now))
+		eligible, err := memberAdminEligible(ctx, tx, &user, member, now)
+		if err != nil {
+			return nil, err
+		}
+
+		views = append(views, memberView(&user, member, now, eligible))
 	}
 
 	return views, nil
@@ -681,6 +706,7 @@ func memberView(
 	user *domain.User,
 	member domain.OrganizationMember,
 	now time.Time,
+	adminEligible bool,
 ) OrganizationMemberView {
 	memberships := make([]MembershipView, 0, len(member.Memberships()))
 	for _, membership := range member.Memberships() {
@@ -692,10 +718,11 @@ func memberView(
 	}
 
 	return OrganizationMemberView{
-		UserID:            string(user.ID()),
-		DisplayName:       user.DisplayName(),
-		OrganizationAdmin: member.Admin(),
-		Active:            member.Active(now),
-		Memberships:       memberships,
+		UserID:                    string(user.ID()),
+		DisplayName:               user.DisplayName(),
+		OrganizationAdmin:         member.Admin() && member.Active(now) && adminEligible,
+		OrganizationAdminAssigned: member.Admin(),
+		Active:                    member.Active(now),
+		Memberships:               memberships,
 	}
 }
