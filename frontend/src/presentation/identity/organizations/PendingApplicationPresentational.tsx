@@ -69,7 +69,7 @@ const PendingApplicationPresentational = ({
 }: PendingApplicationProps): ReactElement => (
   <Section title="申請中">
     <Stack>
-      <Notice title={`${organization.name} の申請を、貸し手の承認待ちです`} tone="note">
+      <Notice title={`${organization.name} の申請は、貸し手の承認待ちです`} tone="note">
         {waitingBody}
       </Notice>
       <WithdrawalError message={withdrawal.error} />

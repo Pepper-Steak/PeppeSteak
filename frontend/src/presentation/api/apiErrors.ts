@@ -22,7 +22,10 @@ const messages = new Map<string, string>([
   ["organization.invalid", "組織の名前と目的を確認してください。"],
   ["organization.invalid_google_accounts", "Workspace のドメインを確認してください。"],
   ["organization.invitation_not_supported", "GitHub の Org 連携の組織には招待できません。"],
-  ["organization.last_admin", "最後の組織の管理者は、外すことも解除することもできません。"],
+  [
+    "organization.last_admin",
+    "組織の管理者が 1 人だけのときは、その人を外すことも、管理者から解除することもできません。",
+  ],
   ["organization.member_exists", "このアカウントはすでにメンバーです。"],
   [
     "organization.member_managed_by_github",

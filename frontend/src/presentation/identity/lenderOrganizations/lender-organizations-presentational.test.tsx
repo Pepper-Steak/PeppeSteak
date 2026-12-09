@@ -135,6 +135,10 @@ describe("組織の画面（貸し手）の承認", () => {
     expect(screen.getByText("ml-lab を承認する")).toBeDefined();
     expect(screen.getByLabelText("vCPU")).toHaveProperty("value", "4");
     expect(screen.getByText("期限を YYYY-MM-DD の形で入力してください。")).toBeDefined();
+    expect(screen.getByText("「Workspace 全体」から入った人が、組織を作れるか")).toBeDefined();
+    expect(
+      screen.getByText("既定。「Workspace 全体」から入った人は、組織を作れません。"),
+    ).toBeDefined();
     fireEvent.click(screen.getByRole("button", { name: "承認" }));
     expect(onSubmit).toHaveBeenCalledTimes(1);
   });

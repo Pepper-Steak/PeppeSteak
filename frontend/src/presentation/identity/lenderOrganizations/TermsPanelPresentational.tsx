@@ -43,8 +43,16 @@ const googleChoices = [
   },
 ] as const;
 const creationChoices = [
-  { body: "既定。Workspace から入った人は組織を作れません。", title: "作れない", value: "no" },
-  { body: "Workspace から入った人も、新しい組織を申請できます。", title: "作れる", value: "yes" },
+  {
+    body: "既定。「Workspace 全体」から入った人は、組織を作れません。",
+    title: "作れない",
+    value: "no",
+  },
+  {
+    body: "「Workspace 全体」から入った人も、組織を申請できます。",
+    title: "作れる",
+    value: "yes",
+  },
 ] as const;
 const approveLabel: string = "承認";
 const rejectLabel = "却下";
@@ -111,7 +119,7 @@ const GoogleFields = ({ google }: { readonly google: GoogleSettings }): ReactEle
       <WorkspaceDomain google={google} />
       <ChoiceGroup
         choices={creationChoices}
-        legend="この組織のメンバーが、新しい組織を申請できるか"
+        legend="「Workspace 全体」から入った人が、組織を作れるか"
         onChange={changeCanCreate}
         value={creation}
       />

@@ -30,7 +30,7 @@ const applyDescription =
 const memberAskBody = "招待やメンバーの変更は、組織の管理者に頼んでください。";
 const notEligibleBody =
   // biome-ignore lint/security/noSecrets: 画面に出す文言で、秘密情報ではない。
-  "組織を申請できるのは、招待で登録した人です。GitHub の Org から入った人は申請できません。";
+  "組織を申請できるのは、招待で登録した人です。GitHub の Org から入った人は申請できず、「Workspace 全体」から入った人は組織の設定によります。";
 const switchOwnerBody = "所属している組織は、メニューの「持ち主」で組織を選ぶと見られます。";
 const membersEmpty = { body: "メンバーを加えると、ここに出ます。", title: "メンバーはいません" };
 const ignoreRetry = (): void => {

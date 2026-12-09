@@ -12,8 +12,8 @@ import "./Organization.css";
 
 const inviteHint = "招待する人が分かる名前です。リンクは 72 時間、1 回だけ使えます。";
 const issueLabel = "招待リンクを発行";
-const lookupLabel = "確かめる";
-const addLabel = "追加";
+const lookupLabel = "相手を確かめる";
+const addLabel = "組織に加える";
 const githubHint = "ユーザー名から相手を確かめてから、数値の ID で加えます。";
 const linkHint = "このリンクを、自分の連絡手段で渡してください。";
 const expiresLabel = "期限";

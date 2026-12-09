@@ -109,8 +109,9 @@ const github: GitHubTool = {
 const adminView = (
   managed: MemberManagement = management(),
   tool: InviteTool = invite(undefined),
+  githubTool: GitHubTool = github,
 ): OrganizationView => ({
-  github,
+  github: githubTool,
   invite: tool,
   management: managed,
   members: { rows, status: "ready" },
@@ -163,6 +164,12 @@ describe("組織の画面の申請（org: none）", () => {
     expect(screen.queryByLabelText("組織の名前")).toBeNull();
     expect(screen.getByText("組織を申請できません")).toBeDefined();
     expect(screen.getByText("組織に所属しています")).toBeDefined();
+    expect(
+      screen.getByText(
+        // biome-ignore lint/security/noSecrets: UI copy is asserted here, not a credential.
+        "組織を申請できるのは、招待で登録した人です。GitHub の Org から入った人は申請できず、「Workspace 全体」から入った人は組織の設定によります。",
+      ),
+    ).toBeDefined();
   });
 });
 
@@ -201,7 +208,7 @@ describe("組織の申請中（org: pending）", () => {
     };
     renderView({ org: "pending", organization: { ...lab, status: "pending" }, withdrawal });
 
-    expect(screen.getByText("ml-lab の申請を、貸し手の承認待ちです")).toBeDefined();
+    expect(screen.getByText("ml-lab の申請は、貸し手の承認待ちです")).toBeDefined();
     fireEvent.click(screen.getByRole("button", { name: "取り下げる" }));
     expect(onConfirm).toHaveBeenCalledTimes(1);
   });
@@ -218,6 +225,20 @@ describe("組織の管理者の画面（role: admin）", () => {
     expect(within(table).getByText("alice（あなた）")).toBeDefined();
     fireEvent.click(firstElement(within(table).getAllByRole("button", { name: "管理者に指名" })));
     expect(managed.actions.onToggleAdmin).toHaveBeenCalledWith(bobRow);
+  });
+
+  it("ユーザー名から相手を確かめて組織に加える", () => {
+    const onAdd = vi.fn();
+    const githubTool = {
+      ...github,
+      found: { id: "583231", login: "octocat", name: "Octocat" },
+      onAdd,
+    };
+    renderView(adminView(management(), invite(undefined), githubTool));
+
+    fireEvent.click(screen.getByRole("button", { name: "組織に加える" }));
+    expect(onAdd).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("button", { name: "相手を確かめる" })).toBeDefined();
   });
 
   it("除外は名前を入力するまで確定できない", () => {

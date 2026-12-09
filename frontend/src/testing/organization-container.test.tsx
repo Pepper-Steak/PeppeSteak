@@ -97,7 +97,7 @@ describe("組織の画面のコンテナ（申請）", () => {
       await screen.findByLabelText("組織の名前");
       fillApplication();
       fireEvent.click(screen.getByRole("button", { name: "組織を申請" }));
-      expect(await screen.findByText("ml-lab の申請を、貸し手の承認待ちです")).toBeDefined();
+      expect(await screen.findByText("ml-lab の申請は、貸し手の承認待ちです")).toBeDefined();
       expect(state.body).toStrictEqual({
         googleAccounts: { mode: "invited_only" },
         name: "ml-lab",
@@ -212,7 +212,7 @@ describe("組織の画面のコンテナ（メンバーを加える）", () => {
       fireEvent.change(await screen.findByLabelText("GitHub のユーザー名"), {
         target: { value: "ghost" },
       });
-      fireEvent.click(screen.getByRole("button", { name: "確かめる" }));
+      fireEvent.click(screen.getByRole("button", { name: "相手を確かめる" }));
       expect(
         await screen.findByText("GitHub にそのユーザー名のアカウントがありません。"),
       ).toBeDefined();
