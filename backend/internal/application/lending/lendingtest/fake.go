@@ -14,6 +14,7 @@ import (
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/lending"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/processmanager"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/lending"
 )
 
@@ -165,7 +166,7 @@ func (tx *transaction) Usage(_ context.Context, id domain.ID) (domain.Resources,
 func (tx *transaction) FindReceipt(
 	_ context.Context,
 	actorID, key string,
-) (app.Receipt, bool, error) {
+) (processmanager.Receipt, bool, error) {
 	receipt, found := tx.receipts[[2]string{actorID, key}]
 
 	return receipt, found, tx.store.fail("find_receipt")

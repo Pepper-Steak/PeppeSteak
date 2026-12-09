@@ -1,8 +1,7 @@
 package lending
 
 import (
-	"time"
-
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/processmanager"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/lending"
 )
 
@@ -30,51 +29,18 @@ const (
 	operationPending = "pending"
 )
 
-// OperationRecord は保存した Operation。借り手は対象の貸出から、段階は種類から決まる。
-type OperationRecord struct {
-	ID        string
-	ActorID   string
-	Kind      string
-	TargetID  string
-	Status    string
-	CreatedAt time.Time
-}
-
-// OperationStepView は Operation の段階と、その進み具合。
-type OperationStepView struct {
-	Name   string
-	Status string
-}
-
-// OperationFailureView は処理が止まった段階と公開用の理由を表す。
-type OperationFailureView struct {
-	Step string
-	Code string
-}
-
-// OperationView は Operation の読み取り結果。段階の実行と進捗管理は Worker が担う。
-// Worker が進めるまで、Status と各段階は pending のまま、UpdatedAt は CreatedAt と同じになる。
-type OperationView struct {
-	ID          string
-	Kind        string
-	TargetType  string
-	TargetID    string
-	Borrower    BorrowerData
-	LendingID   string
-	RequestedBy string
-	Status      string
-	Steps       []OperationStepView
-	Failure     *OperationFailureView
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
-}
-
-// Receipt は依頼キーと受付時の Operation の記録。Worker の進捗更新で上書きしない。
-// 依頼者は Operation.ActorID で、依頼者とキーの組で一意になる。
-type Receipt struct {
-	Key       string
-	Operation OperationRecord
-}
+type (
+	// OperationRecord is the acceptance record used by the existing lending adapter.
+	OperationRecord = processmanager.AcceptanceRecord
+	// OperationStepView is a step in the shared Operation snapshot.
+	OperationStepView = processmanager.OperationStepView
+	// OperationFailureView is the public reason associated with a stopped step.
+	OperationFailureView = processmanager.OperationFailureView
+	// OperationView is the shared Operation snapshot used by existing callers.
+	OperationView = processmanager.OperationView
+	// Receipt is the immutable acceptance receipt used by lending.
+	Receipt = processmanager.Receipt
+)
 
 // operationStepNames は貸出の状態変更の段階を、実行する順に返す。
 // 順序は docs/architecture/architecture.md の処理の流れに従う。

@@ -1,61 +1,19 @@
 package lending
 
 import (
-	"net/url"
-
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/lending"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/openapi"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/processmanager"
 )
 
 // AcceptedOperation は非同期操作の受付結果と照会先を返す。
 func AcceptedOperation(view *app.OperationView) openapi.AcceptedJSONResponse {
-	location := "/api/v1/operations/" + url.PathEscape(view.ID)
-
-	return openapi.AcceptedJSONResponse{
-		Headers: openapi.AcceptedResponseHeaders{Location: &location},
-		Body:    OperationDTO(view),
-	}
+	return processmanager.AcceptedOperation(view)
 }
 
 // OperationDTO は操作の状態を OpenAPI の応答型に変換する。
 func OperationDTO(view *app.OperationView) openapi.Operation {
-	steps := make([]openapi.OperationStep, 0, len(view.Steps))
-	for _, step := range view.Steps {
-		steps = append(steps, openapi.OperationStep{
-			Name:   openapi.OperationStepName(step.Name),
-			Status: openapi.OperationStepStatus(step.Status),
-		})
-	}
-
-	var requestedBy *string
-	if view.RequestedBy != "" {
-		requestedBy = &view.RequestedBy
-	}
-
-	var failure *openapi.OperationFailure
-	if view.Failure != nil {
-		failure = &openapi.OperationFailure{
-			Step: openapi.OperationStepName(view.Failure.Step),
-			Code: view.Failure.Code,
-		}
-	}
-
-	return openapi.Operation{
-		Id:   view.ID,
-		Kind: openapi.OperationKind(view.Kind),
-		Target: openapi.OperationTarget{
-			Type: openapi.OperationTargetType(view.TargetType),
-			Id:   view.TargetID,
-		},
-		Borrower:    toBorrowerRef(view.Borrower),
-		LendingId:   view.LendingID,
-		RequestedBy: requestedBy,
-		Status:      openapi.OperationStatus(view.Status),
-		Steps:       steps,
-		Failure:     failure,
-		CreatedAt:   view.CreatedAt,
-		UpdatedAt:   view.UpdatedAt,
-	}
+	return processmanager.OperationDTO(view)
 }
 
 func toBorrowerRef(borrower app.BorrowerData) openapi.BorrowerRef {

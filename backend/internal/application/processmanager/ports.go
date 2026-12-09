@@ -1,0 +1,89 @@
+// Package processmanager owns Operation read models and persistence contracts.
+package processmanager
+
+import (
+	"context"
+	"time"
+
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
+)
+
+// BorrowerData identifies the owner of an Operation by kind and ID.
+type BorrowerData struct {
+	Kind string
+	ID   string
+}
+
+// OperationStepView is a saved step in execution order.
+type OperationStepView struct {
+	Name   string
+	Status string
+}
+
+// OperationFailureView contains only the public failure code and its step.
+type OperationFailureView struct {
+	Step string
+	Code string
+}
+
+// OperationView is the shared snapshot of acceptance or current progress.
+// An empty RequestedBy identifies an Operation started by the Worker.
+type OperationView struct {
+	ID          string
+	Kind        string
+	TargetType  string
+	TargetID    string
+	Borrower    BorrowerData
+	LendingID   string
+	RequestedBy string
+	Status      string
+	Steps       []OperationStepView
+	Failure     *OperationFailureView
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+}
+
+// DetailReader returns a snapshot and reports false only when the ID is missing.
+type DetailReader interface {
+	FindOperation(ctx context.Context, id string) (OperationView, bool, error)
+}
+
+// Store returns current progress independently of the immutable acceptance receipt.
+// Each returned step has its persisted status and contractual execution order.
+type Store interface {
+	DetailReader
+	ListOperations(ctx context.Context, borrower BorrowerData) ([]OperationView, error)
+}
+
+// Access reads current identity and membership information outside Operation transactions.
+type Access interface {
+	GetMe(ctx context.Context, caller identity.Principal) (identity.MeView, error)
+	ActingBorrower(
+		ctx context.Context,
+		userID, borrowerID string,
+		now time.Time,
+	) (identity.BorrowerReference, error)
+}
+
+// AcceptanceRecord is the initial lending Operation stored by the existing adapter.
+type AcceptanceRecord struct {
+	ID        string
+	ActorID   string
+	Kind      string
+	TargetID  string
+	Status    string
+	CreatedAt time.Time
+}
+
+// Receipt keeps the original acceptance separate from later progress.
+type Receipt struct {
+	Key       string
+	Operation AcceptanceRecord
+}
+
+// AcceptanceStore is implemented on the same transaction as the business change.
+// The adapter must enforce unique actor/key pairs and Operation IDs.
+type AcceptanceStore interface {
+	FindReceipt(ctx context.Context, actorID, key string) (Receipt, bool, error)
+	AddReceipt(ctx context.Context, receipt Receipt) error
+}

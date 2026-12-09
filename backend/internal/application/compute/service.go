@@ -10,6 +10,7 @@ import (
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/lending"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/processmanager"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/compute"
 )
 
@@ -355,7 +356,7 @@ func replayReceipt(
 	actor string,
 	cmd Command,
 	now time.Time,
-) (lending.OperationView, bool, error) {
+) (processmanager.OperationView, bool, error) {
 	var empty lending.OperationView
 	if cmd.Action == Lookup {
 		return empty, false, nil

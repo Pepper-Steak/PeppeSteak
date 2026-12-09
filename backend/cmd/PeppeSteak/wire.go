@@ -14,6 +14,7 @@ import (
 	appcompute "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/compute"
 	appidentity "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	applending "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/lending"
+	appprocessmanager "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/processmanager"
 	apppublication "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/publication"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/identity"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/database"
@@ -26,6 +27,7 @@ import (
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/httprequest"
 	presidentity "github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/identity"
 	preslending "github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/lending"
+	presprocessmanager "github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/processmanager"
 	prespublication "github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/publication"
 )
 
@@ -154,8 +156,8 @@ func newAPIServer(
 	client *ent.Client,
 	audit *appidentity.AuditService,
 ) httpapi.Server {
-	// Issue #10 supplies the VM inventory and publication storage.
-	vmQueries := appcompute.NewInstanceQueries(nil, borrowerAccess, time.Now)
+	// Issue #10 supplies the VM inventory, publication storage and shared Operation store.
+	vmQueries := appcompute.NewInstanceQueries(nil, borrowerAccess, now)
 	publications := apppublication.NewQueries(nil, nil, borrowerAccess, now)
 	registrations := apppublication.NewRegistrations(nil, borrowerAccess, now, nil)
 	// 終了した貸出に残った VM の一覧と削除。台帳と保存先は #10 がつなぐまで 501 を返す。
@@ -166,6 +168,7 @@ func newAPIServer(
 		audit,
 	)
 	adminDeletion := appcompute.NewAdminDeletion(nil, infraidentity.SystemClock{}, audit)
+	operations := appprocessmanager.NewLegacyQueries(borrowerAccess, now, lendings, registrations)
 
 	return httpapi.NewServer(
 		presidentity.NewHandlerWithUserManagement(identity, newManagementService(client, audit)),
@@ -177,7 +180,8 @@ func newAPIServer(
 	).WithVMQueries(prescompute.NewQueryHandler(vmQueries)).
 		WithAdminInstances(prescompute.NewAdminHandler(adminQueries, adminDeletion)).
 		WithPublication(prespublication.NewHandler(publications)).
-		WithPublicationRegistrations(prespublication.NewRegistrationHandler(registrations))
+		WithPublicationRegistrations(prespublication.NewRegistrationHandler(registrations)).
+		WithOperationQueries(presprocessmanager.NewHandler(operations))
 }
 
 // newConsoleHandler gives the console the same request ID, source IP and access log as the API,

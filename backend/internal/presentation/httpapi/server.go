@@ -7,6 +7,7 @@ import (
 	identityhandler "github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/identity"
 	lendinghandler "github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/lending"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/openapi"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/processmanager"
 	publicationhandler "github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/publication"
 )
 
@@ -24,6 +25,7 @@ type Server struct {
 	adminVMs      computehandler.AdminHandler
 	publication   *publicationhandler.Handler
 	registrations *publicationhandler.RegistrationHandler
+	operations    processmanager.Handler
 }
 
 // NewServer collects the context handlers.
@@ -43,6 +45,7 @@ func NewServer(
 		adminVMs:      computehandler.AdminHandler{},
 		publication:   nil,
 		registrations: nil,
+		operations:    processmanager.Handler{},
 	}
 }
 
@@ -276,34 +279,27 @@ func (s Server) AdminTerminateLending(
 	return s.lending.AdminTerminateLending(ctx, request)
 }
 
-// GetOperation resolves VM, publication and lending operations at their shared polling URL.
+// WithOperationQueries wires the shared Operation HTTP handler.
+func (s Server) WithOperationQueries(handler processmanager.Handler) Server {
+	s.operations = handler
+
+	return s
+}
+
+// ListOperations forwards the borrower history request.
+func (s Server) ListOperations(
+	ctx context.Context,
+	request openapi.ListOperationsRequestObject,
+) (openapi.ListOperationsResponseObject, error) {
+	return s.operations.ListOperations(ctx, request)
+}
+
+// GetOperation forwards the shared polling request.
 func (s Server) GetOperation(
 	ctx context.Context,
 	request openapi.GetOperationRequestObject,
 ) (openapi.GetOperationResponseObject, error) {
-	view, found, err := s.instances.Service.FindOperation(ctx, request.OperationId)
-	if err != nil {
-		return nil, err
-	}
-
-	if found {
-		return openapi.GetOperation200JSONResponse(lendinghandler.OperationDTO(&view)), nil
-	}
-
-	publication, found, err := s.registrations.FindOperation(ctx, request.OperationId)
-	if err != nil {
-		return nil, err
-	}
-
-	if found {
-		return openapi.GetOperation200JSONResponse(publication), nil
-	}
-
-	if s.lending == nil {
-		return s.Unimplemented.GetOperation(ctx, request)
-	}
-
-	return s.lending.GetOperation(ctx, request)
+	return s.operations.GetOperation(ctx, request)
 }
 
 // GetMe forwards to the identity handler.

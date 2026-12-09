@@ -207,6 +207,7 @@ Operation はメモリだけに置かない。
 
 - Operation の保存は process manager（`application/processmanager`）が持つ。種類が lending・compute・publication にまたがるので、どのコンテキストの保存にも置かない。
 - 各コンテキストは、業務上の変更と同じトランザクションで Operation と依頼キーを登録する。登録の port は process manager が公開する。
+- 借り手の一覧と個別の進捗は process manager の照会 port から読む。照会は保存した借り手の種別と ID を使い、段階と更新日時は保存済みの値を返す。共通の保存先がつながるまでは、接続済みの貸出・VM・公開サービスの照会で受付時の Location を利用でき、一覧は `501 api.not_implemented` を返す。共通の保存先への移行は [Issue #10](https://github.com/Pepper-Steak/PeppeSteak/issues/10) で扱う。
 - 段階ごとに、状態・試行回数・外部タスク ID を保存する。
 - 段階の処理は、その資源を持つコンテキストの application が公開する。Worker は、種類に登録された処理を順に呼ぶ。
 - 段階を始める前に貸出の状態を確かめる。終了処理中・終了の貸出で接続や公開を作る段階・戻す段階は進めず、Operation を `canceled` にする。
