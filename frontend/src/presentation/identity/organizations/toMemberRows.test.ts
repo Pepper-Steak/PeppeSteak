@@ -13,7 +13,8 @@ describe("所属が切れたメンバーの管理者操作", () => {
         verifiedAt: "2026-11-01T00:00:00Z",
       },
     ],
-    organizationAdmin: isOrganizationAdmin,
+    organizationAdmin: false,
+    organizationAdminAssigned: isOrganizationAdmin,
     userId: "bob",
   });
 

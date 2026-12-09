@@ -18,7 +18,7 @@ const adminAction = (member: OrganizationMember, context: MemberRowContext): Adm
   if (!(context.manageable && hasAdminRole(context.kind))) {
     return "none";
   }
-  if (member.organizationAdmin) {
+  if (member.organizationAdminAssigned) {
     return "dismiss";
   }
   if (!member.active) {

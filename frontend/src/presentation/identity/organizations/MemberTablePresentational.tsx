@@ -35,6 +35,9 @@ const RoleCell = ({ row }: { readonly row: MemberRow }): ReactElement => {
   if (!row.member.active) {
     return <StatusPill label="所属が切れています" tone="off" />;
   }
+  if (row.member.organizationAdminAssigned && !row.member.organizationAdmin) {
+    return <StatusPill label="管理者権限なし" tone="warn" />;
+  }
   return <StatusPill label={roleText(row.member)} tone="ok" />;
 };
 

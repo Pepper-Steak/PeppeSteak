@@ -35,6 +35,7 @@ export interface OrganizationMember {
   readonly userId: string;
   readonly displayName: string;
   readonly organizationAdmin: boolean;
+  readonly organizationAdminAssigned: boolean;
   readonly active: boolean;
   readonly memberships: readonly OrganizationMembership[];
 }

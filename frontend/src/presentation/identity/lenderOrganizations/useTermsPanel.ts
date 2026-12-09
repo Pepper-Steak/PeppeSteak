@@ -25,6 +25,7 @@ import {
   type GoogleInput,
   googleFromApplication,
   outcomeNotice,
+  settingsChanges,
   termsErrorMessages,
   termsErrors,
 } from "./termsForm.ts";
@@ -195,10 +196,12 @@ const toSettingsPanel = (context: PanelContext): SettingsPanel => {
       notify({ kind: "settingsSaved", name: organization.name });
       close();
     };
-    mutations.settings.mutate(
-      { organizationId: organization.id, settings: approval(form.google) },
-      { onSuccess },
-    );
+    const settings = settingsChanges(initialGoogle("settings", organization), form.google);
+    if (Object.keys(settings).length === 0) {
+      close();
+      return;
+    }
+    mutations.settings.mutate({ organizationId: organization.id, settings }, { onSuccess });
   };
   return {
     error: errorOf(mutations.settings),

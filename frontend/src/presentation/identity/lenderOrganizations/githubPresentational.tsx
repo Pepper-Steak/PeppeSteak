@@ -138,10 +138,13 @@ const ConversionChoices = ({ panel }: { readonly panel: ConversionPanel }): Reac
       </Notice>
     );
   }
-  const options = panel.choices.map(({ githubOrg }) => ({
-    label: `${githubOrg.name}（ID ${githubOrg.id}）`,
-    value: githubOrg.id,
-  }));
+  const options = [
+    { label: "連携する Org を選ぶ", value: "" },
+    ...panel.choices.map(({ githubOrg }) => ({
+      label: `${githubOrg.name}（ID ${githubOrg.id}）`,
+      value: githubOrg.id,
+    })),
+  ];
   return (
     <Field label="連携する Org">
       <Select onChange={panel.onSelect} options={options} value={panel.selectedOrgId} />
@@ -154,7 +157,7 @@ const ConversionPreview = ({
 }: {
   readonly panel: ConversionPanel;
 }): ReactElement | undefined => {
-  if (panel.preview.status !== "ready" || panel.choices.length === 0) {
+  if (panel.preview.status !== "ready" || panel.selectedOrgId === "") {
     return undefined;
   }
   const [preview] = panel.preview.items;
@@ -166,7 +169,7 @@ const ConversionPreview = ({
       busy={panel.converting}
       confirmLabel="切り替える"
       facts={previewFacts(panel.organization.name, preview)}
-      key={preview.confirmation}
+      key={`${preview.confirmation}:${panel.selectedOrgId}`}
       onCancel={panel.onClose}
       onConfirm={panel.onConfirm}
       requireName={panel.organization.name}

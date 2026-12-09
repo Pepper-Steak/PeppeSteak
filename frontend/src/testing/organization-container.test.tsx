@@ -43,6 +43,7 @@ const members: Member[] = [
     displayName: personal.displayName,
     memberships: [{ active: true, route: "invitation", verifiedAt: null }],
     organizationAdmin: true,
+    organizationAdminAssigned: true,
     userId: personal.id,
   },
   {
@@ -50,6 +51,7 @@ const members: Member[] = [
     displayName: "Bob",
     memberships: [{ active: true, route: "invitation", verifiedAt: null }],
     organizationAdmin: false,
+    organizationAdminAssigned: false,
     userId: "bob",
   },
 ];
@@ -157,7 +159,11 @@ describe("組織の画面のコンテナ（組織の管理者）", () => {
     const handlers = adminHandlers(
       http.patch(`${membersUrl}/bob`, async ({ request }) => {
         patched.push(await request.json());
-        return HttpResponse.json({ ...members[1], organizationAdmin: true });
+        return HttpResponse.json({
+          ...members[1],
+          organizationAdmin: true,
+          organizationAdminAssigned: true,
+        });
       }),
     );
     await withServer(handlers, async () => {

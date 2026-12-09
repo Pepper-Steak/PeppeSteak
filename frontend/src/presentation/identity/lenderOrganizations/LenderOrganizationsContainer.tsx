@@ -3,7 +3,7 @@ import { type ReactElement, useState } from "react";
 import type { Organization } from "../../../application/identity/organizations.ts";
 import {
   type LendingSummary,
-  organizationsWithLending,
+  organizationLendingStatuses,
 } from "../../../application/lending/lendingAdmin.ts";
 import { useNow } from "../../ui/DateTime/useNow.ts";
 import { LenderOrganizationsPresentational } from "./LenderOrganizationsPresentational.tsx";
@@ -73,10 +73,10 @@ const organizationRows = (
   if (organizations === undefined || lendings === undefined) {
     return undefined;
   }
-  const lent = organizationsWithLending(lendings);
+  const lent = organizationLendingStatuses(lendings);
   return organizations
     .filter(({ status }) => status === "approved")
-    .map((organization) => ({ hasLending: lent.has(organization.id), organization }));
+    .map((organization) => ({ lendingStatus: lent.get(organization.id), organization }));
 };
 
 interface PanelControls {

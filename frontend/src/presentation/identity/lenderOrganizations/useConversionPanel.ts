@@ -46,7 +46,7 @@ const toPanel = (input: PanelInput): Omit<ConversionPanel, "onSelect"> => {
   const { organization, convert, notify, close } = input;
   const choices = unlinked(input.installations);
   const chosen = choices.find(({ githubOrg }) => githubOrg.id === input.chosen);
-  const selectedOrgId = chosen?.githubOrg.id ?? choices[0]?.githubOrg.id ?? "";
+  const selectedOrgId = chosen?.githubOrg.id ?? "";
   const onConfirm = (): void => {
     const confirmation = input.preview.data?.confirmation;
     if (input.preview.isFetching || confirmation === undefined || selectedOrgId === "") {

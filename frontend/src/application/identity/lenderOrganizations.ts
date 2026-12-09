@@ -20,6 +20,8 @@ export interface OrganizationApproval {
   readonly workspaceMembersCanCreateOrganizations: boolean;
 }
 
+export type OrganizationSettingsUpdate = Partial<OrganizationApproval>;
+
 /** 貸し手だけが行う組織の API（`/admin/organizations`、`/admin/github-installations`）。 */
 export interface LenderOrganizationPort {
   readonly list: () => Promise<ApiResult<readonly Organization[]>>;
@@ -29,7 +31,7 @@ export interface LenderOrganizationPort {
   ) => Promise<ApiResult<Organization>>;
   readonly updateSettings: (
     organizationId: string,
-    settings: OrganizationApproval,
+    settings: OrganizationSettingsUpdate,
   ) => Promise<ApiResult<Organization>>;
   readonly reject: (organizationId: string) => Promise<ApiResult<undefined>>;
   readonly listInstallations: () => Promise<ApiResult<readonly GitHubInstallation[]>>;

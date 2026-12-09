@@ -110,10 +110,16 @@ const ReviewButton = ({
 };
 
 const StateCell = ({ row }: { readonly row: OrganizationRow }): ReactElement => {
-  if (!row.hasLending) {
-    return <StatusPill label="貸出なし" tone="warn" />;
+  switch (row.lendingStatus) {
+    case "active":
+      return <StatusPill label="貸出中" tone="ok" />;
+    case "paused":
+      return <StatusPill label="一時停止中" tone="warn" />;
+    case "terminating":
+      return <StatusPill label="終了処理中" tone="warn" />;
+    default:
+      return <StatusPill label="貸出なし" tone="warn" />;
   }
-  return <StatusPill label="貸出中" tone="ok" />;
 };
 
 const OrganizationActions = ({
@@ -142,7 +148,7 @@ const LendButton = ({
   readonly row: OrganizationRow;
   readonly onClick: () => void;
 }): ReactElement | undefined => {
-  if (row.hasLending) {
+  if (row.lendingStatus !== undefined) {
     return undefined;
   }
   return (

@@ -1,4 +1,7 @@
-import type { ApprovalOutcome } from "../../../application/identity/lenderOrganizations.ts";
+import type {
+  ApprovalOutcome,
+  OrganizationSettingsUpdate,
+} from "../../../application/identity/lenderOrganizations.ts";
 import {
   type GoogleAccountMode,
   toGoogleAccounts,
@@ -101,6 +104,27 @@ const approval = (
   workspaceMembersCanCreateOrganizations: google.canCreate,
 });
 
+const settingsChanges = (before: GoogleInput, after: GoogleInput): OrganizationSettingsUpdate => {
+  const previous = approval(before);
+  const next = approval(after);
+  const changes: {
+    googleAccounts?: typeof next.googleAccounts;
+    workspaceMembersCanCreateOrganizations?: boolean;
+  } = {};
+  if (
+    previous.googleAccounts.mode !== next.googleAccounts.mode ||
+    previous.googleAccounts.domain !== next.googleAccounts.domain
+  ) {
+    changes.googleAccounts = next.googleAccounts;
+  }
+  if (
+    previous.workspaceMembersCanCreateOrganizations !== next.workspaceMembersCanCreateOrganizations
+  ) {
+    changes.workspaceMembersCanCreateOrganizations = next.workspaceMembersCanCreateOrganizations;
+  }
+  return changes;
+};
+
 const outcomeNotice = (
   outcome: ApprovalOutcome,
   name: string,
@@ -139,6 +163,7 @@ export {
   domainError,
   googleFromApplication,
   outcomeNotice,
+  settingsChanges,
   termsErrorMessages,
   termsErrors,
 };

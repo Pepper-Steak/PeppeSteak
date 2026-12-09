@@ -4,6 +4,7 @@ import type {
 } from "../../../application/identity/lenderOrganizations.ts";
 import type { GoogleAccountMode as AccountMode } from "../../../application/identity/organizationRules.ts";
 import type { Organization as OrganizationValue } from "../../../application/identity/organizations.ts";
+import type { OngoingLendingStatus } from "../../../application/lending/lendingAdmin.ts";
 import type {
   LendingTermsInput,
   LendingTermsField as TermsField,
@@ -24,7 +25,7 @@ type ListState<T> =
 interface OrganizationRow {
   readonly organization: Organization;
   /** 終了していない貸出があるか。承認済みで貸出のない組織に「貸出を付ける」を出す。 */
-  readonly hasLending: boolean;
+  readonly lendingStatus: OngoingLendingStatus | undefined;
 }
 
 interface LendingTermsFormProps {

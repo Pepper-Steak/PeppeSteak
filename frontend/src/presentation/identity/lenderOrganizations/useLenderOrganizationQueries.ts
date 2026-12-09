@@ -11,6 +11,7 @@ import type {
   GitHubConversionPreview,
   GitHubInstallation,
   OrganizationApproval,
+  OrganizationSettingsUpdate,
 } from "../../../application/identity/lenderOrganizations.ts";
 import type { Organization } from "../../../application/identity/organizations.ts";
 import type { LendingSummary, LendingTerms } from "../../../application/lending/lendingAdmin.ts";
@@ -143,7 +144,7 @@ const useConvertToGitHub = (): UseMutationResult<Organization, Error, ConvertInp
 
 interface SettingsInput {
   readonly organizationId: string;
-  readonly settings: OrganizationApproval;
+  readonly settings: OrganizationSettingsUpdate;
 }
 
 const useUpdateOrganizationSettings = (): UseMutationResult<Organization, Error, SettingsInput> => {

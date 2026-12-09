@@ -41,6 +41,7 @@ const member = (
   displayName: userId,
   memberships: [{ active: true, route, verifiedAt: undefined }],
   organizationAdmin: isAdmin,
+  organizationAdminAssigned: isAdmin,
   userId,
 });
 

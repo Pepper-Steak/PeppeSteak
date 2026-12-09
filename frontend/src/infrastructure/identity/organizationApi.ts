@@ -4,6 +4,7 @@ import type {
   GitHubInstallation,
   LenderOrganizationPort,
   OrganizationApproval,
+  OrganizationSettingsUpdate,
 } from "../../application/identity/lenderOrganizations.ts";
 import type {
   GitHubUser,
@@ -58,6 +59,7 @@ const toMember = (wire: Schemas["OrganizationMember"]): OrganizationMember => ({
     verifiedAt: verifiedAt ?? undefined,
   })),
   organizationAdmin: wire.organizationAdmin,
+  organizationAdminAssigned: wire.organizationAdminAssigned,
   userId: wire.userId,
 });
 
@@ -236,6 +238,17 @@ const settingsBody = ({
   workspaceMembersCanCreateOrganizations,
 });
 
+const updateBody = (settings: OrganizationSettingsUpdate): Schemas["UpdateOrganizationRequest"] => {
+  const body: Schemas["UpdateOrganizationRequest"] = {};
+  if (settings.googleAccounts !== undefined) {
+    body.googleAccounts = fromGoogleAccounts(settings.googleAccounts);
+  }
+  if (settings.workspaceMembersCanCreateOrganizations !== undefined) {
+    body.workspaceMembersCanCreateOrganizations = settings.workspaceMembersCanCreateOrganizations;
+  }
+  return body;
+};
+
 const createLenderOrganizationApi = (client: ApiClient): LenderOrganizationPort => ({
   ...createGitHubRequests(client),
   approve: (
@@ -257,12 +270,12 @@ const createLenderOrganizationApi = (client: ApiClient): LenderOrganizationPort 
     ),
   updateSettings: (
     organizationId: string,
-    settings: OrganizationApproval,
+    settings: OrganizationSettingsUpdate,
   ): Promise<ApiResult<Organization>> =>
     sendApiRequest(
       () =>
         client.request("patch", "/admin/organizations/{organizationId}", {
-          body: settingsBody(settings),
+          body: updateBody(settings),
           params: organizationPath(organizationId),
         }),
       toOrganization,

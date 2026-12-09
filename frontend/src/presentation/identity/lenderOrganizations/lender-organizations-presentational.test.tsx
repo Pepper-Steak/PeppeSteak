@@ -41,7 +41,7 @@ const props = (overrides: Partial<LenderOrganizationsProps> = {}): LenderOrganiz
   onSettings: vi.fn(),
   onLend: vi.fn(),
   onReview: vi.fn(),
-  organizations: ready([{ hasLending: false, organization: approved }]),
+  organizations: ready([{ lendingStatus: undefined, organization: approved }]),
   outcome: { kind: "none" },
   panel: { kind: "none" },
   ...overrides,
@@ -178,36 +178,84 @@ describe("組織の画面（貸し手）の承認", () => {
 
 describe("組織の画面（貸し手）の GitHub の Org 連携", () => {
   it("切り替える前に外れる人を出し、名前の入力で確定する", () => {
-    const panel: ConversionPanel = {
-      choices: [{ githubOrg: { id: "42", name: "pepper" }, organizationId: undefined }],
-      converting: false,
-      error: undefined,
-      kind: "convert",
-      onClose: vi.fn(),
-      onConfirm: vi.fn(),
-      onSelect: vi.fn(),
-      organization: approved,
-      preview: ready([
-        {
-          organizationAdminCount: 1,
-          confirmation: "preview-lab",
-          removedMembers: [
-            {
-              active: true,
-              displayName: "tanaka",
-              memberships: [],
-              organizationAdmin: false,
-              userId: "tanaka",
-            },
-          ],
-          unusedInvitationCount: 2,
-        },
-      ]),
-      selectedOrgId: "42",
-    };
+    const panel = conversionPanel();
     render(<LenderOrganizationsPresentational {...props({ panel })} />);
 
     expect(screen.getByText("tanaka")).toBeDefined();
     expect(screen.getByRole("button", { name: "切り替える" })).toHaveProperty("disabled", true);
+  });
+});
+
+const conversionPanel = (): ConversionPanel => ({
+  choices: [{ githubOrg: { id: "42", name: "pepper" }, organizationId: undefined }],
+  converting: false,
+  error: undefined,
+  kind: "convert",
+  onClose: vi.fn(),
+  onConfirm: vi.fn(),
+  onSelect: vi.fn(),
+  organization: approved,
+  preview: ready([
+    {
+      organizationAdminCount: 1,
+      confirmation: "preview-lab",
+      removedMembers: [
+        {
+          active: true,
+          displayName: "tanaka",
+          memberships: [],
+          organizationAdmin: false,
+          organizationAdminAssigned: false,
+          userId: "tanaka",
+        },
+      ],
+      unusedInvitationCount: 2,
+    },
+  ]),
+  selectedOrgId: "42",
+});
+
+describe("組織の GitHub Org 切り替えの確認", () => {
+  it("選んだ連携先が変わると確認名を入れ直す", () => {
+    const panel = conversionPanel();
+    const choices = [
+      ...panel.choices,
+      { githubOrg: { id: "43", name: "robo" }, organizationId: undefined },
+    ];
+    const { rerender } = render(
+      <LenderOrganizationsPresentational {...props({ panel: { ...panel, choices } })} />,
+    );
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: approved.name } });
+    expect(screen.getByRole("button", { name: "切り替える" })).toHaveProperty("disabled", false);
+    rerender(
+      <LenderOrganizationsPresentational
+        {...props({ panel: { ...panel, choices, selectedOrgId: "43" } })}
+      />,
+    );
+    expect(screen.getByRole("button", { name: "切り替える" })).toHaveProperty("disabled", true);
+  });
+
+  it("連携先が未選択なら切り替えを確定できない", () => {
+    const panel = { ...conversionPanel(), selectedOrgId: "" };
+    render(<LenderOrganizationsPresentational {...props({ panel })} />);
+    expect(screen.queryByRole("button", { name: "切り替える" })).toBeNull();
+  });
+});
+
+describe("承認済み組織の貸出状態", () => {
+  it.each([
+    ["active", "貸出中"],
+    ["paused", "一時停止中"],
+    ["terminating", "終了処理中"],
+  ] as const)("%s の状態を表示し、重ねて貸し出さない", (lendingStatus, label) => {
+    render(
+      <LenderOrganizationsPresentational
+        {...props({
+          organizations: ready([{ lendingStatus, organization: approved }]),
+        })}
+      />,
+    );
+    expect(screen.getByText(label)).toBeDefined();
+    expect(screen.queryByRole("button", { name: "貸出を付ける" })).toBeNull();
   });
 });

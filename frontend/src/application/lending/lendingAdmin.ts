@@ -25,14 +25,17 @@ export interface LendingAdminPort {
   ) => Promise<ApiResult<LendingSummary>>;
 }
 
-/** 終了していない貸出を持つ組織の ID。承認済みで貸出のない組織を見分けるのに使う。 */
-export const organizationsWithLending = (
+export type OngoingLendingStatus = Exclude<LendingStatus, "terminated">;
+
+/** 終了していない貸出の状態を組織ごとに返す。 */
+export const organizationLendingStatuses = (
   lendings: readonly LendingSummary[],
-): ReadonlySet<string> =>
-  new Set(
-    lendings
-      .filter(
-        (lending) => lending.borrowerKind === "organization" && lending.status !== "terminated",
-      )
-      .map((lending) => lending.borrowerId),
-  );
+): ReadonlyMap<string, OngoingLendingStatus> => {
+  const statuses = new Map<string, OngoingLendingStatus>();
+  for (const lending of lendings) {
+    if (lending.borrowerKind === "organization" && lending.status !== "terminated") {
+      statuses.set(lending.borrowerId, lending.status);
+    }
+  }
+  return statuses;
+};

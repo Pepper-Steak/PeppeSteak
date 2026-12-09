@@ -160,9 +160,20 @@ describe("承認済み組織の操作", () => {
       expect(patched).toStrictEqual([
         {
           googleAccounts: { domain: "new.example.jp", mode: "workspace" },
-          workspaceMembersCanCreateOrganizations: true,
         },
       ]);
+    } finally {
+      server.close();
+    }
+  });
+  it("作成許可だけを変えた場合、古いドメインを送り直さない", async () => {
+    const { patched, server } = listenWorkspaceSettings();
+    try {
+      await openWorkspaceSettings();
+      fireEvent.click(screen.getByRole("radio", { name: "作れない" }));
+      fireEvent.click(screen.getByRole("button", { name: "設定を保存" }));
+      expect(await screen.findByText("ml-lab の参加設定を保存しました")).toBeDefined();
+      expect(patched).toStrictEqual([{ workspaceMembersCanCreateOrganizations: false }]);
     } finally {
       server.close();
     }
