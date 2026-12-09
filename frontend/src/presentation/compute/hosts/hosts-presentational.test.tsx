@@ -1,8 +1,9 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, test as it, vi } from "vitest";
 import { HostsPresentational } from "./HostsPresentational.tsx";
 
 const onUpdate = vi.fn();
+const now = new Date("2026-12-01T00:00:00Z");
 const onRetry = vi.fn();
 
 describe("提供ホストの一覧", () => {
@@ -11,6 +12,7 @@ describe("提供ホストの一覧", () => {
       <HostsPresentational
         busy={false}
         hosts={{ status: "loading" }}
+        now={now}
         onUpdate={onUpdate}
         templates={{ status: "empty" }}
       />,
@@ -21,6 +23,7 @@ describe("提供ホストの一覧", () => {
       <HostsPresentational
         busy={false}
         hosts={{ status: "empty" }}
+        now={now}
         onUpdate={onUpdate}
         templates={{ status: "loading" }}
       />,
@@ -34,11 +37,38 @@ describe("提供ホストの一覧", () => {
       <HostsPresentational
         busy={false}
         hosts={{ message: "取得失敗", onRetry, status: "error" }}
+        now={now}
         onUpdate={onUpdate}
         templates={{ status: "empty" }}
       />,
     );
     expect(screen.getByText("取得失敗")).toBeDefined();
     expect(screen.getByRole("button", { name: "もう一度読み込む" })).toBeDefined();
+  });
+});
+
+describe("テンプレートの確認", () => {
+  it("無効化の前に影響と残るものを確認する", () => {
+    const onCancel = vi.fn();
+    const onConfirm = vi.fn();
+    render(
+      <HostsPresentational
+        busy={false}
+        disableConfirmation={{ id: "test-template", onCancel, onConfirm }}
+        hosts={{ status: "empty" }}
+        now={now}
+        onUpdate={onUpdate}
+        templates={{
+          items: [{ enabled: true, id: "test-template", name: "Test template", sources: [] }],
+          status: "ready",
+        }}
+      />,
+    );
+    expect(
+      screen.getByText("このテンプレートを新しい VM の作成に使えなくなります。"),
+    ).toBeDefined();
+    expect(screen.getByText("このテンプレートから作成済みの VM には影響しません。")).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "無効にする" }));
+    expect(onConfirm).toHaveBeenCalledExactlyOnceWith();
   });
 });

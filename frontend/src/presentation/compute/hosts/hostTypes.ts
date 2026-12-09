@@ -20,3 +20,9 @@ export type Update =
   | { readonly kind: "maintenance"; readonly id: string; readonly value: boolean }
   | { readonly kind: "registration"; readonly name: string; readonly sources: readonly Source[] }
   | { readonly kind: "enablement"; readonly id: string; readonly value: boolean };
+
+export interface DisableConfirmation {
+  readonly id: string;
+  readonly onCancel: () => void;
+  readonly onConfirm: () => void;
+}

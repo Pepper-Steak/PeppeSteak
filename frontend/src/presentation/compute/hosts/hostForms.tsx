@@ -4,12 +4,15 @@ import { Field } from "../../ui/Field/Field.tsx";
 import { TextInput } from "../../ui/Field/TextInput.tsx";
 import { Notice } from "../../ui/Notice/Notice.tsx";
 import { Stack } from "../../ui/Stack/Stack.tsx";
+import { hostMemoryGiB, hostMemoryMiB } from "./hostMemory.ts";
 import type { HostRow, Source, Update } from "./hostTypes.ts";
 
 const save = "貸出容量を保存";
-const register = "テンプレートを登録";
-const invalidCapacity = "貸出容量には0以上の整数を入力してください。";
-const invalidSource = "テンプレート名と、少なくとも1つの正の整数の VMID を入力してください。";
+const register = "テンプレートを追加";
+const invalidCapacity =
+  "CPU とストレージには0以上の整数を、メモリには MiB に換算できる GiB の値を入力してください。";
+const invalidSource = "テンプレート名と、少なくとも1つの100以上の整数の VMID を入力してください。";
+const minVmid = 100;
 const digits = /^\d+$/u;
 
 const numberFrom = (value: string): number => {
@@ -30,14 +33,14 @@ const CapacityForm = ({
   busy,
 }: FormProps & { readonly host: HostRow }): ReactElement => {
   const [cpu, setCpu] = useState(String(host.capacity.cpuCores));
-  const [memory, setMemory] = useState(String(host.capacity.memoryMiB));
+  const [memory, setMemory] = useState(String(hostMemoryGiB(host.capacity.memoryMiB)));
   const [storage, setStorage] = useState(String(host.capacity.storageGiB));
   const [invalid, setInvalid] = useState<boolean>(false);
   const submit = (event: FormEvent<HTMLFormElement>): void => {
     event.preventDefault();
     const value = {
       cpuCores: numberFrom(cpu),
-      memoryMiB: numberFrom(memory),
+      memoryMiB: hostMemoryMiB(memory),
       storageGiB: numberFrom(storage),
     };
     if (!Object.values(value).every(Number.isSafeInteger)) {
@@ -60,14 +63,8 @@ const CapacityForm = ({
             value={cpu}
           />
         </Field>
-        <Field label="メモリ（MiB）">
-          <TextInput
-            disabled={busy}
-            inputMode="numeric"
-            onChange={setMemory}
-            required={true}
-            value={memory}
-          />
+        <Field label="メモリ（GiB）">
+          <TextInput disabled={busy} onChange={setMemory} required={true} value={memory} />
         </Field>
         <Field label="ストレージ（GiB）">
           <TextInput
@@ -133,7 +130,7 @@ const TemplateForm = ({
     if (
       name.trim() === "" ||
       sources.length === 0 ||
-      sources.some(({ vmid }) => !Number.isSafeInteger(vmid) || vmid <= 0)
+      sources.some(({ vmid }) => !Number.isSafeInteger(vmid) || vmid < minVmid)
     ) {
       setInvalid(true);
       return;

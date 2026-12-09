@@ -37,7 +37,7 @@ const inputTemplate = async (): Promise<void> => {
   const name = await screen.findByLabelText("テンプレート名");
   fireEvent.change(name, { target: { value: "Example" } });
   fireEvent.change(screen.getByLabelText("Host Aの VMID"), { target: { value: "204" } });
-  fireEvent.click(screen.getByRole("button", { name: "テンプレートを登録" }));
+  fireEvent.click(screen.getByRole("button", { name: "テンプレートを追加" }));
 };
 
 type Server = ReturnType<typeof listenConsole>;
@@ -78,6 +78,7 @@ const finishTemplate = async (): Promise<readonly [HTMLElement, HTMLElement]> =>
   await inputTemplate();
   const saved = await screen.findByText(updated);
   fireEvent.click(screen.getByRole("button", { name: "Template A：無効にする" }));
+  fireEvent.click(screen.getByRole("button", { name: "無効にする" }));
   return [saved, await screen.findByRole("button", { name: "Template A：有効にする" })];
 };
 
@@ -135,6 +136,9 @@ describe("提供ホストの管理", () => {
       expect(await screen.findByRole("button", { name: "Host A：保守を解除" })).toBeDefined();
       expect(screen.getByRole("meter", { name: "CPU" }).getAttribute("aria-valuetext")).toBe(
         "4 / 12 コア",
+      );
+      expect(screen.getByRole("meter", { name: "メモリ" }).getAttribute("aria-valuetext")).toBe(
+        "4 / 8 GiB",
       );
     } finally {
       server.close();

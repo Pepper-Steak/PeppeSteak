@@ -2,13 +2,17 @@ import type { ReactElement, ReactNode } from "react";
 import { ConsolePagePresentational } from "../../app/ConsolePagePresentational.tsx";
 import { Button } from "../../ui/Button/Button.tsx";
 import { Card, Section } from "../../ui/Card/Card.tsx";
+import { ConfirmPanel } from "../../ui/ConfirmPanel/ConfirmPanel.tsx";
+import { DateTime } from "../../ui/DateTime/DateTime.tsx";
 import { ListState } from "../../ui/ListState/ListState.tsx";
 import { Notice } from "../../ui/Notice/Notice.tsx";
 import { Stack } from "../../ui/Stack/Stack.tsx";
+import { StatusPill } from "../../ui/StatusPill/StatusPill.tsx";
 import { Text } from "../../ui/Text/Text.tsx";
 import { UsageBar } from "../../ui/UsageBar/UsageBar.tsx";
 import { CapacityForm, TemplateForm } from "./hostForms.tsx";
-import type { HostRow, Listing, TemplateRow, Update } from "./hostTypes.ts";
+import { hostMemoryGiB } from "./hostMemory.ts";
+import type { DisableConfirmation, HostRow, Listing, TemplateRow, Update } from "./hostTypes.ts";
 
 interface Props {
   readonly hosts: Listing<HostRow>;
@@ -16,6 +20,9 @@ interface Props {
   readonly busy: boolean;
   readonly failure?: string | undefined;
   readonly saved?: boolean | undefined;
+  readonly now: Date;
+  readonly registrationVersion?: number | undefined;
+  readonly disableConfirmation?: DisableConfirmation | undefined;
   readonly onUpdate: (update: Update) => void;
 }
 
@@ -27,9 +34,9 @@ const templateLabel: Readonly<Record<string, string>> = { false: "有効にす�
 const templateStatus: Readonly<Record<string, string>> = { false: "無効", true: "有効" };
 
 const hostStatus = {
-  maintenance: "保守中",
-  online: "稼働中",
-  unreachable: "接続できません",
+  maintenance: { label: "保守中", tone: "off" },
+  online: { label: "稼働中", tone: "ok" },
+  unreachable: { label: "不明", tone: "warn" },
 } as const;
 const emptyHosts = {
   body: "提供ホストの情報が取得されると、ここに表示されます。",
@@ -76,7 +83,41 @@ interface RowProps<T> {
   readonly onUpdate: (update: Update) => void;
 }
 
-const HostCard = ({ row: host, busy, onUpdate }: RowProps<HostRow>): ReactElement => {
+const lastObserved = "最終取得日時: ";
+const unknownTime = "不明";
+
+const HostObserved = ({
+  host,
+  now,
+}: {
+  readonly host: HostRow;
+  readonly now: Date;
+}): ReactElement | undefined => {
+  if (host.observedAt === null) {
+    return (
+      <Text variant="muted">
+        {lastObserved}
+        {unknownTime}
+      </Text>
+    );
+  }
+  if (host.status === "unreachable") {
+    return (
+      <Text variant="muted">
+        {lastObserved}
+        <DateTime now={now} value={new Date(host.observedAt)} />
+      </Text>
+    );
+  }
+  return undefined;
+};
+
+const HostCard = ({
+  row: host,
+  busy,
+  onUpdate,
+  now,
+}: RowProps<HostRow> & { readonly now: Date }): ReactElement => {
   const isMaintenance = host.status === "maintenance";
   const toggle = (): void => onUpdate({ id: host.id, kind: "maintenance", value: !isMaintenance });
   const label = maintenanceLabel[String(isMaintenance)];
@@ -89,7 +130,8 @@ const HostCard = ({ row: host, busy, onUpdate }: RowProps<HostRow>): ReactElemen
     <Card>
       <Stack>
         <Text variant="strong">{host.name}</Text>
-        <Text variant="muted">{hostStatus[host.status]}</Text>
+        <StatusPill {...hostStatus[host.status]} />
+        <HostObserved host={host} now={now} />
         <UsageBar
           label="CPU"
           used={host.allocated.cpuCores}
@@ -98,9 +140,9 @@ const HostCard = ({ row: host, busy, onUpdate }: RowProps<HostRow>): ReactElemen
         />
         <UsageBar
           label="メモリ"
-          used={host.allocated.memoryMiB}
-          limit={host.capacity.memoryMiB}
-          unit="MiB"
+          used={hostMemoryGiB(host.allocated.memoryMiB)}
+          limit={hostMemoryGiB(host.capacity.memoryMiB)}
+          unit="GiB"
         />
         <UsageBar
           label="ストレージ"
@@ -122,7 +164,47 @@ const HostCard = ({ row: host, busy, onUpdate }: RowProps<HostRow>): ReactElemen
   );
 };
 
-const TemplateCard = ({ row, busy, onUpdate }: RowProps<TemplateRow>): ReactElement => {
+const disableFacts = [
+  {
+    detail: "このテンプレートを新しい VM の作成に使えなくなります。",
+    lost: true,
+    term: "使えなくなるもの",
+  },
+  { detail: "このテンプレートから作成済みの VM には影響しません。", term: "残るもの" },
+] as const;
+
+const TemplateDisablePanel = ({
+  busy,
+  row,
+  confirmation,
+}: {
+  readonly busy: boolean;
+  readonly row: TemplateRow;
+  readonly confirmation?: DisableConfirmation | undefined;
+}): ReactElement | undefined => {
+  if (confirmation?.id !== row.id) {
+    return undefined;
+  }
+  return (
+    <ConfirmPanel
+      busy={busy}
+      confirmLabel="無効にする"
+      facts={disableFacts}
+      onCancel={confirmation.onCancel}
+      onConfirm={confirmation.onConfirm}
+      title={`「${row.name}」を無効にしますか`}
+    />
+  );
+};
+
+const TemplateCard = ({
+  row,
+  busy,
+  onUpdate,
+  confirmation,
+}: RowProps<TemplateRow> & {
+  readonly confirmation?: DisableConfirmation | undefined;
+}): ReactElement => {
   const toggle = (): void => onUpdate({ id: row.id, kind: "enablement", value: !row.enabled });
   const label = templateLabel[String(row.enabled)];
   const status = templateStatus[String(row.enabled)];
@@ -139,6 +221,7 @@ const TemplateCard = ({ row, busy, onUpdate }: RowProps<TemplateRow>): ReactElem
         >
           {label}
         </Button>
+        <TemplateDisablePanel busy={busy} confirmation={confirmation} row={row} />
       </Stack>
     </Card>
   );
@@ -152,6 +235,9 @@ export const HostsPresentational = ({
   busy,
   failure,
   saved,
+  now,
+  registrationVersion,
+  disableConfirmation,
   onUpdate,
 }: Props): ReactElement => (
   <ConsolePagePresentational title="提供ホスト">
@@ -161,7 +247,7 @@ export const HostsPresentational = ({
       <ListPanel empty={emptyHosts} listing={hosts} loading="提供ホストを読み込み中">
         {hosts.status === "ready" &&
           hosts.items.map((row) => (
-            <HostCard busy={busy} key={row.id} onUpdate={onUpdate} row={row} />
+            <HostCard busy={busy} key={row.id} now={now} onUpdate={onUpdate} row={row} />
           ))}
       </ListPanel>
     </Section>
@@ -169,11 +255,22 @@ export const HostsPresentational = ({
       <ListPanel empty={emptyTemplates} listing={templates} loading="テンプレートを読み込み中">
         {templates.status === "ready" &&
           templates.items.map((row) => (
-            <TemplateCard busy={busy} key={row.id} onUpdate={onUpdate} row={row} />
+            <TemplateCard
+              busy={busy}
+              confirmation={disableConfirmation}
+              key={row.id}
+              onUpdate={onUpdate}
+              row={row}
+            />
           ))}
       </ListPanel>
       {hosts.status === "ready" && (
-        <TemplateForm busy={busy} hosts={hosts.items} onUpdate={onUpdate} />
+        <TemplateForm
+          busy={busy}
+          hosts={hosts.items}
+          key={registrationVersion}
+          onUpdate={onUpdate}
+        />
       )}
       <Text variant="muted">{fixedSizes}</Text>
     </Section>

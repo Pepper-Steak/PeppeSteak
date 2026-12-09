@@ -1,5 +1,11 @@
-import { type UseQueryResult, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { ReactElement } from "react";
+import {
+  type UseMutationResult,
+  type UseQueryResult,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
+import { type ReactElement, useState } from "react";
 import type {
   AdminTemplate,
   ComputeHost,
@@ -7,8 +13,9 @@ import type {
 } from "../../../application/compute/hostAdmin.ts";
 import { ApiQueryError, unwrapApiResult } from "../../api/apiErrors.ts";
 import { useApiUseCases } from "../../app/apiUseCasesContext.ts";
+import { useNow } from "../../ui/DateTime/useNow.ts";
 import { HostsPresentational } from "./HostsPresentational.tsx";
-import type { Listing, Update } from "./hostTypes.ts";
+import type { DisableConfirmation, Listing, Update } from "./hostTypes.ts";
 
 const hostKey = ["compute", "admin-hosts"] as const;
 const templateKey = ["compute", "admin-templates"] as const;
@@ -67,7 +74,14 @@ const perform = async (api: HostAdmin, update: Update): Promise<ComputeHost | Ad
   }
 };
 
-export const HostsContainer = (): ReactElement => {
+interface HostData {
+  readonly hosts: UseQueryResult<readonly ComputeHost[]>;
+  readonly templates: UseQueryResult<readonly AdminTemplate[]>;
+  readonly registrationVersion: number;
+  readonly mutation: UseMutationResult<ComputeHost | AdminTemplate, Error, Update>;
+}
+
+const useHostData = (): HostData => {
   const { hostAdmin } = useApiUseCases();
   const client = useQueryClient();
   const hosts = useQuery({
@@ -78,10 +92,14 @@ export const HostsContainer = (): ReactElement => {
     queryFn: async () => unwrapApiResult(await hostAdmin.listTemplates()),
     queryKey: templateKey,
   });
+  const [registrationVersion, setRegistrationVersion] = useState(0);
   const mutation = useMutation({
     mutationFn: async (update: Update): Promise<ComputeHost | AdminTemplate> =>
       perform(hostAdmin, update),
     onSuccess: async (_updated: ComputeHost | AdminTemplate, update: Update): Promise<void> => {
+      if (update.kind === "registration") {
+        setRegistrationVersion((current) => current + 1);
+      }
       if (update.kind === "capacity" || update.kind === "maintenance") {
         await client.invalidateQueries({ queryKey: hostKey });
       } else {
@@ -89,16 +107,48 @@ export const HostsContainer = (): ReactElement => {
       }
     },
   });
+  return { hosts, mutation, registrationVersion, templates };
+};
+
+interface DisableInteraction {
+  readonly disableConfirmation?: DisableConfirmation;
+  readonly onUpdate: (value: Update) => void;
+}
+
+const useDisableConfirmation = (apply: (value: Update) => void): DisableInteraction => {
+  const [disableId, setDisableId] = useState<string>();
   const onUpdate = (update: Update): void => {
-    mutation.mutate(update);
+    if (update.kind === "enablement" && !update.value) {
+      setDisableId(update.id);
+      return;
+    }
+    apply(update);
   };
-  const failure = optionalFailure(mutation.error);
+  if (disableId === undefined) {
+    return { onUpdate };
+  }
+  const onCancel = (): void => setDisableId(undefined);
+  const onConfirm = (): void => {
+    onCancel();
+    apply({ id: disableId, kind: "enablement", value: false });
+  };
+  const disableConfirmation: DisableConfirmation = { id: disableId, onCancel, onConfirm };
+  return { disableConfirmation, onUpdate };
+};
+
+export const HostsContainer = (): ReactElement => {
+  const { hosts, mutation, registrationVersion, templates } = useHostData();
+  const { disableConfirmation, onUpdate } = useDisableConfirmation(mutation.mutate);
+  const now = useNow();
   return (
     <HostsPresentational
       busy={mutation.isPending}
-      failure={failure}
+      disableConfirmation={disableConfirmation}
+      failure={optionalFailure(mutation.error)}
       hosts={listing(hosts)}
+      now={now}
       onUpdate={onUpdate}
+      registrationVersion={registrationVersion}
       saved={mutation.isSuccess}
       templates={listing(templates)}
     />
