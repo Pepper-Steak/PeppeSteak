@@ -53,11 +53,7 @@ func managementOwner(ctx context.Context, tx ManagementTransaction, caller Princ
 		return err
 	}
 
-	if user.Role() != domain.RoleOwner {
-		return apperror.New(apperror.KindForbidden, "auth.owner_required", "owner required")
-	}
-
-	return nil
+	return requireOwnerRole(user.Role())
 }
 
 func managementUserView(user domain.User) UserView {

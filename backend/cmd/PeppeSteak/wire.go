@@ -11,6 +11,7 @@ import (
 	"net/textproto"
 	"time"
 
+	appactions "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actionrequired"
 	appcompute "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/compute"
 	appidentity "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	applending "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/lending"
@@ -22,6 +23,7 @@ import (
 	infraidentity "github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/identity"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/identity/ent"
 	infralending "github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/lending"
+	presactions "github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/actionrequired"
 	prescompute "github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/compute"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/console"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/httpapi"
@@ -196,6 +198,8 @@ func newAPIServer(
 	templateAdmin := appcompute.NewTemplateAdmin(
 		nil, nil, borrowerAccess, nil, infraidentity.SystemClock{}, audit,
 	)
+	// Issue #10 connects the sources for the lender's action list.
+	actions := appactions.NewService(nil, identity, now)
 
 	return httpapi.NewServer(
 		presidentity.NewHandlerWithUserManagement(identity, newManagementService(client, audit)),
@@ -211,7 +215,8 @@ func newAPIServer(
 		WithAdminInstances(prescompute.NewAdminHandler(adminQueries, adminDeletion)).
 		WithPublication(prespublication.NewHandler(publications)).
 		WithPublicationRegistrations(prespublication.NewRegistrationHandler(registrations)).
-		WithOperationQueries(presprocessmanager.NewHandler(operations).WithRetry(operationRetry))
+		WithOperationQueries(presprocessmanager.NewHandler(operations).WithRetry(operationRetry)).
+		WithActionRequired(presactions.NewHandler(actions))
 }
 
 // newConsoleHandler gives the console the same request ID, source IP and access log as the API,

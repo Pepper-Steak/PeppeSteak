@@ -116,6 +116,8 @@ GitHub の Org の同期は、Worker が10分ごとに行う（D-80）。
 - 依頼キーで再送を識別し、同じ依頼を二重に実行しない。
 - 一覧・詳細では、希望する状態と、観測した状態・取得時刻を分けて返す。
 - 貸し手には要対応の一覧を返す（対象は D-50）。
+  - 保存された停止中の Operation と各コンテキストの最新の観測を読み出し、要対応を照会時点で判定する。検出・観測時刻を返し、Operation の対象 ID は共通の詳細 API で使う ID とする。
+  - 秘密情報の取得契約には表示用 ID と期限・入れ替え日のメタデータだけを含める。Worker の停止は最後の実行時刻と運用側が定めた判定間隔から判断する。判定間隔の既定値や優先度の並びはここでは定めない。
 - 貸し手に提供ホストの容量・割当済み・状態を返し、貸出容量と保守中を同期で変更する（`GET`・`PATCH /admin/compute-hosts`、D-49、D-89）。`domain/lending` の `ComputeHost` 集約が容量の不変条件を守り、割当済みと予約の合計を1項目でも下回る容量は 409 `compute_host.capacity_below_allocated` にする。状態は、保守中なら `maintenance`、そうでなければ Worker の最後の観測から決め、Proxmox API に届いたときだけ `online`、届かない・まだ観測していないときは `unreachable` とする。保守中のホストと `unreachable` のホストは、`AllocationLedger.Allocate` が配置先から外す（`PlacementHost` の `Maintenance`・`Unreachable` を、adapter が保存済みの状態と観測から立てる。adapter は #10）。
   - 容量の変更は、ホストの取得（ロック）・割当済みの読み取り・保存を1つの transaction で行う。VM の予約も同じ割当台帳を同じロックと版の照合で更新するので、同時に確定した予約は版の競合になり、読み直した割当済みで再判定する。契約は `application/lending` の `HostStore` に書く。
   - 変更の成功は貸し手の操作として監査の記録に残す（`compute_host.update`）。
