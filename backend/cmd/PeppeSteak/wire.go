@@ -23,6 +23,7 @@ import (
 	prescompute "github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/compute"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/console"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/httpapi"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/httprequest"
 	presidentity "github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/identity"
 	preslending "github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/lending"
 	prespublication "github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/publication"
@@ -109,7 +110,7 @@ func newHandlerWithLending(
 		Logger:         logger,
 	}))
 
-	root.Handle("/console/", console.NewHandler(consoleFiles, logger))
+	root.Handle("/console/", newConsoleHandler(consoleFiles, cfg, logger))
 
 	if cfg.devAuth {
 		err := seedDevUsers(ctx, users)
@@ -168,6 +169,17 @@ func newAPIServer(
 	).WithVMQueries(prescompute.NewQueryHandler(vmQueries)).
 		WithPublication(prespublication.NewHandler(publications)).
 		WithPublicationRegistrations(prespublication.NewRegistrationHandler(registrations))
+}
+
+// newConsoleHandler gives the console the same request ID, source IP and access log as the API,
+// so a failure to serve a file can be traced to the request and the client. The console is
+// served without a session, so user_id in its logs is empty.
+func newConsoleHandler(files fs.FS, cfg config, logger *slog.Logger) http.Handler {
+	handler := console.NewHandler(files, logger)
+	handler = httprequest.LogAccess(logger)(handler)
+	handler = httprequest.WithSourceIP(cfg.trustedProxies)(handler)
+
+	return httprequest.WithRequestID(logger)(handler)
 }
 
 // seedDevUsers creates fixed users for local development if they do not exist yet.

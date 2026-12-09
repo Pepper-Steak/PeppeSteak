@@ -12,6 +12,7 @@ import (
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/outcome"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/httprequest"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/openapi"
 )
 
@@ -28,23 +29,6 @@ var statusByKind = map[apperror.Kind]int{ //nolint:gochecknoglobals // read-only
 	apperror.KindUnavailable:        http.StatusNotImplemented,
 	apperror.KindGone:               http.StatusGone,
 	apperror.KindServiceUnavailable: http.StatusServiceUnavailable,
-}
-
-// resultFromStatus は HTTP status から result を決める。
-// Kind から決める outcome.FromKind と、statusByKind を介した結果が一致することをテストで確かめる。
-func resultFromStatus(status int) outcome.Result {
-	switch {
-	case status < http.StatusBadRequest:
-		return outcome.Success()
-	case status == http.StatusUnauthorized, status == http.StatusForbidden:
-		return outcome.Denied()
-	case status < http.StatusInternalServerError:
-		// 401・403 以外の 4xx
-		return outcome.Rejected()
-	default:
-		// 5xx 以上
-		return outcome.Error()
-	}
 }
 
 // writeProblem writes an RFC 9457 response. Frontend code switches on Code, not on the text.
@@ -108,7 +92,7 @@ func handleResponseError(logger *slog.Logger) func(http.ResponseWriter, *http.Re
 				status = http.StatusInternalServerError
 			}
 
-			logHTTPError(logger, r, status, appErr.Code, resultFromStatus(status), err)
+			logHTTPError(logger, r, status, appErr.Code, httprequest.ResultFromStatus(status), err)
 
 			var fieldErrors []openapi.FieldError
 
@@ -155,9 +139,9 @@ func logHTTPError(
 	principal, _ := identity.PrincipalFromContext(r.Context())
 
 	attributes := []slog.Attr{
-		slog.String("request_id", requestIDFromContext(r.Context())),
+		slog.String("request_id", httprequest.RequestID(r.Context())),
 		slog.String("user_id", principal.UserID),
-		slog.String("source_ip", sourceIPFromContext(r.Context())),
+		slog.String("source_ip", httprequest.SourceIP(r.Context())),
 		slog.Int("status", status),
 		result.Attr(),
 		slog.String("error_code", code),

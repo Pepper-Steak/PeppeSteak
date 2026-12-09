@@ -24,7 +24,7 @@
 - 202 で受け付けた操作は `success`。その後の結果は Operation に残す（D-73）。
 - `warning` はやめる。状態の知らせ（画面のビルドがない、要求 ID の生成の失敗など）には `result` を付けず、レベルで探す。起動そのものは `application.started` の `success` で記録する。
 - 監査の記録の `Result` も同じ値にする。DB の列は文字列のままで、保存のときに infrastructure で文字列にする。
-- 値は `application/outcome` の `Result` 型にする。中身を隠した struct で、文字列から作れない。ゼロ値は `error` として扱い、設定忘れを目立たせる。`apperror.Kind` からは `outcome.FromKind`、HTTP の status からは `httpapi` の `resultFromStatus` で決め、すべての Kind で両者が一致することをテストで確かめる。
+- 値は `application/outcome` の `Result` 型にする。中身を隠した struct で、文字列から作れない。ゼロ値は `error` として扱い、設定忘れを目立たせる。`apperror.Kind` からは `outcome.FromKind`、HTTP の status からは `httprequest` の `ResultFromStatus` で決め、すべての Kind で両者が一致することをテストで確かめる。
 - `result` キーの直書きは golangci-lint の sloglint（`forbidden-keys`）で禁止する。書くのは `outcome.Result.Attr` だけ。
 
 ## 理由

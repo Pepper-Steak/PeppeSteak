@@ -8,6 +8,7 @@ import (
 	"net/netip"
 
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/httprequest"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/openapi"
 )
 
@@ -42,11 +43,12 @@ func NewHandler(cfg Config) http.Handler {
 	// Checks run in this order: cache policy, login, CSRF, body size and JSON. Unknown paths under
 	// /api/v1/ also need a session, so unauthenticated callers learn nothing about the routes.
 	protected := chain(routeHandler,
-		withRequestID(cfg.Logger),
-		withSourceIP(cfg.TrustedProxies),
+		httprequest.WithRequestID(cfg.Logger),
+		httprequest.WithSourceIP(cfg.TrustedProxies),
+		withAuditMetadata,
 		secureResponseHeaders,
 		authenticate(cfg.Authenticator, cfg.Logger),
-		logRequest(cfg.Logger),
+		httprequest.LogAccess(cfg.Logger),
 		requireSameOrigin(cfg.AllowedOrigin, cfg.AuditLogger, cfg.Logger),
 		limitAndValidateJSONBody(cfg.Logger),
 	)

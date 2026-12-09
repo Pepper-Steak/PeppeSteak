@@ -15,6 +15,7 @@ import (
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/outcome"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/httprequest"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/openapi"
 )
 
@@ -556,7 +557,7 @@ func TestHandlerLogsRequestAndErrorWithCorrelationFields(t *testing.T) {
 			t.Fatalf("invalid JSON log %q: %v", line, err)
 		}
 
-		if record["request_id"] != response.Header().Get(requestIDHeader) ||
+		if record["request_id"] != response.Header().Get(httprequest.RequestIDHeader) ||
 			record["user_id"] != "user-1" || record["source_ip"] != "192.0.2.1" ||
 			record["result"] != "error" || record["level"] != "ERROR" {
 			t.Fatalf("request correlation fields missing: %+v", record)
