@@ -8,6 +8,7 @@ import { Notice } from "../../ui/Notice/Notice.tsx";
 import { PageHeader } from "../../ui/PageHeader/PageHeader.tsx";
 import { Stack } from "../../ui/Stack/Stack.tsx";
 import { Text } from "../../ui/Text/Text.tsx";
+import type { RegistrationDraftNotice } from "./registrationDraftNotice.ts";
 import {
   type FieldName,
   handOver,
@@ -55,21 +56,8 @@ type ViewState =
     }
   | { readonly kind: "verify-user"; readonly onFindUser: () => void };
 
-type Draft =
-  | { readonly kind: "none" }
-  | {
-      readonly kind: "leaving";
-      readonly onContinue: () => void;
-      readonly onDiscardAndLeave: () => void;
-    }
-  | {
-      readonly kind: "restored";
-      readonly restoredAt: string;
-      readonly onClear: () => void;
-    };
-
 interface Props {
-  readonly draft: Draft;
+  readonly draft: RegistrationDraftNotice;
   readonly form: FormFields;
   readonly busy: boolean;
   readonly state: ViewState;
@@ -77,12 +65,18 @@ interface Props {
 
 const continueLabel = "入力を続ける";
 const discardLabel = "下書きを捨てて移動";
-const discardWarning = "移動すると、入力の下書きが消えます。";
+const discardWarning = "移動すると、入力が消えます。";
+const keepLabel = "下書きを残して移動";
+const keepWarning = "貸出条件だけを下書きに残せます。相手のメモは残りません。";
 const clearLabel = "下書きを消す";
 const adjustLabel = "上限を調整する";
 const presetHint = "選ぶと期限と上限が入ります。あとから数字を直せます。";
 
-const DraftNotice = ({ draft }: { readonly draft: Draft }): ReactElement | undefined => {
+const DraftNotice = ({
+  draft,
+}: {
+  readonly draft: RegistrationDraftNotice;
+}): ReactElement | undefined => {
   switch (draft.kind) {
     case "none":
       return undefined;
@@ -92,13 +86,17 @@ const DraftNotice = ({ draft }: { readonly draft: Draft }): ReactElement | undef
           actions={
             <Stack>
               <Button onClick={draft.onContinue}>{continueLabel}</Button>
+              {draft.onKeepAndLeave !== undefined && (
+                <Button onClick={draft.onKeepAndLeave}>{keepLabel}</Button>
+              )}
               <Button onClick={draft.onDiscardAndLeave}>{discardLabel}</Button>
             </Stack>
           }
           title="画面を離れますか？"
           tone="warn"
         >
-          {discardWarning}
+          {draft.onKeepAndLeave === undefined && discardWarning}
+          {draft.onKeepAndLeave !== undefined && keepWarning}
         </Notice>
       );
     case "restored":
