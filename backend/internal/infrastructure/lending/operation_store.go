@@ -7,15 +7,16 @@ import (
 	"fmt"
 
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/lending"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/processmanager"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/lending"
 )
 
 func (t *transaction) FindReceipt(
 	ctx context.Context,
 	actorID, key string,
-) (app.Receipt, bool, error) {
+) (processmanager.Receipt, bool, error) {
 	var (
-		receipt   app.Receipt
+		receipt   processmanager.Receipt
 		createdAt string
 	)
 

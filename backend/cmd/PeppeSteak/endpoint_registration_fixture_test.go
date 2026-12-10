@@ -15,10 +15,12 @@ import (
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/lending"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/processmanager"
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/publication"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/publication"
 	prescompute "github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/compute"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/httpapi"
+	presoperations "github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/processmanager"
 	pres "github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/publication"
 )
 
@@ -136,7 +138,7 @@ func (tx *endpointRegistrationTx) FindReceipt(
 func (tx *endpointRegistrationTx) FindOperation(
 	_ context.Context,
 	id string,
-) (lending.OperationView, bool, error) {
+) (processmanager.OperationView, bool, error) {
 	operation, found := tx.operations[id]
 
 	return operation, found, nil
@@ -301,8 +303,10 @@ func newEndpointRegistrationFixture(t *testing.T) endpointRegistrationFixture {
 		func() time.Time { return now },
 		[]string{"custom"},
 	)
+	operations := processmanager.NewLegacyQueries(access, func() time.Time { return now }, service)
 	server := httpapi.NewServer(nil, nil, nil, prescompute.Handler{}).
-		WithPublicationRegistrations(pres.NewRegistrationHandler(service))
+		WithPublicationRegistrations(pres.NewRegistrationHandler(service)).
+		WithOperationQueries(presoperations.NewHandler(operations))
 	listener := httptest.NewServer(httpapi.NewHandler(httpapi.Config{
 		Server:        server,
 		Authenticator: access,

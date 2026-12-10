@@ -6,7 +6,7 @@ import (
 
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/lending"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/processmanager"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/compute"
 )
 
@@ -48,14 +48,16 @@ func applyToInstance(
 	return instance.Snapshot(), err
 }
 
-// FindOperation returns found=false for IDs outside compute, allowing the existing lending reader to handle them.
+// FindOperation returns authorized VM progress or found=false when the connected store has no such ID.
 func (s *Service) FindOperation(
 	ctx context.Context,
 	id string,
-) (lending.OperationView, bool, error) {
-	var view lending.OperationView
+) (processmanager.OperationView, bool, error) {
+	var view processmanager.OperationView
 	if s == nil || s.store == nil {
-		return view, false, nil
+		return view, false, apperror.New(
+			apperror.KindUnavailable, "api.not_implemented", "VM operation store is unavailable",
+		)
 	}
 
 	caller, err := identity.PrincipalFromContext(ctx)

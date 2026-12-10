@@ -19,11 +19,13 @@ import (
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/compute"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/lending"
+	appoperations "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/processmanager"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/compute"
 	pres "github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/compute"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/httpapi"
 	lendinghandler "github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/lending"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/openapi"
+	presoperations "github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/processmanager"
 )
 
 type vmStore struct {
@@ -103,7 +105,7 @@ func (s *vmTx) Receipt(actor, key string) (app.Receipt, bool, error) {
 	return r, ok, nil
 }
 
-func (s *vmTx) Operation(id string) (lending.OperationView, bool, error) {
+func (s *vmTx) Operation(id string) (appoperations.OperationView, bool, error) {
 	op, ok := s.operations[id]
 
 	return op, ok, s.readError
@@ -183,12 +185,14 @@ func newVMAPI() *vmAPI {
 			operations: make(map[string]lending.OperationView),
 		},
 	}
+	instances := app.NewService(store, time.Now)
+	operations := appoperations.NewLegacyQueries(nil, time.Now, nil, instances)
 	server := httpapi.NewServer(
 		nil,
 		nil,
 		nil,
-		pres.Handler{Service: app.NewService(store, time.Now)},
-	)
+		pres.Handler{Service: instances},
+	).WithOperationQueries(presoperations.NewHandler(operations))
 
 	return &vmAPI{
 		store: store,

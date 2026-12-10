@@ -7,6 +7,7 @@ import (
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/lending"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/processmanager"
 )
 
 const (
@@ -66,12 +67,12 @@ func idempotencyMismatch() error {
 }
 
 // FindOperation returns an authorized publication operation. A missing operation allows
-// the HTTP router to try a different context's reader.
+// the shared lookup to try a different context's reader.
 func (s *Registrations) FindOperation(
 	ctx context.Context,
 	id string,
-) (lending.OperationView, bool, error) {
-	var view lending.OperationView
+) (processmanager.OperationView, bool, error) {
+	var view processmanager.OperationView
 	if s == nil || s.store == nil {
 		return view, false, nil
 	}

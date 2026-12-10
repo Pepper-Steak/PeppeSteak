@@ -1,7 +1,15 @@
 import { type APIRequestContext, type APIResponse, expect, test as it } from "@playwright/test";
 import { login, originOf, sameOriginHeaders } from "../fixtures/session.ts";
 
-const status = { ok: 200, created: 201, forbidden: 403, notFound: 404 } as const;
+const status = {
+  ok: 200,
+  created: 201,
+  accepted: 202,
+  unauthorized: 401,
+  forbidden: 403,
+  notFound: 404,
+  notImplemented: 501,
+} as const;
 const dayInMilliseconds = 86_400_000;
 const limits = {
   cpuCores: 2,
@@ -109,6 +117,61 @@ interface Flow {
   lending: unknown;
 }
 
+const pauseLending = (
+  client: APIRequestContext,
+  headers: Headers,
+  lending: unknown,
+): Promise<APIResponse> =>
+  client.post(`/api/v1/admin/lendings/${idOf(lending)}/pause`, {
+    headers: { ...headers, "Idempotency-Key": "e2e-lending-pause" },
+  });
+
+const expectOperationPolling = async (
+  client: APIRequestContext,
+  sessions: Sessions,
+  lending: unknown,
+): Promise<void> => {
+  const pause = await pauseLending(client, sessions.owner, lending);
+  expect(pause.status()).toBe(status.accepted);
+  const { location } = pause.headers();
+  if (location === undefined || !location.startsWith("/api/v1/operations/")) {
+    throw new Error("The response did not have an Operation location");
+  }
+
+  const detail = await client.get(location, { headers: sessions.alice });
+  expect(detail.status()).toBe(status.ok);
+  expect(await detail.json()).toStrictEqual(await pause.json());
+  await expectProblem(
+    await client.get(location, { headers: sessions.bob }),
+    status.notFound,
+    "operation.not_found",
+  );
+  await expectOperationStoreUnavailable(client, sessions, location);
+};
+
+const expectOperationStoreUnavailable = async (
+  client: APIRequestContext,
+  sessions: Sessions,
+  location: string,
+): Promise<void> => {
+  await expectProblem(
+    await client.get("/api/v1/borrowers/dev-alice/operations", { headers: sessions.alice }),
+    status.notImplemented,
+    "api.not_implemented",
+  );
+  const retryHeaders = { "Idempotency-Key": "e2e-lending-retry" };
+  await expectProblem(
+    await client.post(`${location}/retry`, { headers: { ...retryHeaders, cookie: "anonymous=1" } }),
+    status.unauthorized,
+    "auth.unauthenticated",
+  );
+  await expectProblem(
+    await client.post(`${location}/retry`, { headers: { ...sessions.owner, ...retryHeaders } }),
+    status.notImplemented,
+    "api.not_implemented",
+  );
+};
+
 const runLendingFlow = async (client: APIRequestContext, origin: string): Promise<Flow> => {
   const sessions: Sessions = {
     owner: sameOriginHeaders(await login(client, "dev-owner", origin), origin),
@@ -204,5 +267,6 @@ it.describe("公開 API の貸出", () => {
 
     // 同じ貸出の期限を貸し手が延ばし、借り手に新しい期限が見えることを確かめる。
     await expectExtension(request, sessions, lending);
+    await expectOperationPolling(request, sessions, lending);
   });
 });
