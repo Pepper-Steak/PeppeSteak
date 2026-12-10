@@ -23,6 +23,7 @@ D-14（[ADR](adr/d-14.md)）に従う。
 
 - nursery 以外の7群は `"error"` で全ルールが有効になる。nursery のうち domain に属するルールは群の指定では有効にならないため、スキーマの `$defs.Nursery` の全ルールを名前で並べる。版を上げたら、この一覧と domain をスキーマから作り直す。
 - Markdown は整形しない。表は桁をそろえない最小の形で書く。
+- nursery の `noUndeclaredCustomProperties` は遅すぎるため止め、同じ検査を `lint:design`（`scripts/design/check-raw-values.mts`）で行う。理由は `biome.jsonc` のコメントに書く。
 
 ## 依存方向の検査
 
