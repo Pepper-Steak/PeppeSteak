@@ -142,3 +142,64 @@ func TestRegisteredTemplateSourcesAreCopied(t *testing.T) {
 		t.Fatalf("aggregate was modified from outside: %+v", got)
 	}
 }
+
+func TestEnsureSourcesUnregistered(t *testing.T) {
+	t.Parallel()
+
+	registered, err := compute.RegisterTemplate(
+		"old", "old", []compute.TemplateSource{mustSource(t, "a", 100), mustSource(t, "b", 200)},
+		time.Time{},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	tests := map[string]struct {
+		sources []compute.TemplateSource
+		taken   bool
+	}{
+		"same pair": {[]compute.TemplateSource{mustSource(t, "a", 100)}, true},
+		"one pair of two": {
+			[]compute.TemplateSource{mustSource(t, "c", 300), mustSource(t, "b", 200)},
+			true,
+		},
+		"same host other vmid": {[]compute.TemplateSource{mustSource(t, "a", 101)}, false},
+		"same vmid other host": {[]compute.TemplateSource{mustSource(t, "c", 100)}, false},
+		"disjoint":             {[]compute.TemplateSource{mustSource(t, "c", 300)}, false},
+	}
+
+	for name, test := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			candidate, candidateErr := compute.RegisterTemplate(
+				"new",
+				"new",
+				test.sources,
+				time.Time{},
+			)
+			if candidateErr != nil {
+				t.Fatal(candidateErr)
+			}
+
+			for _, existing := range []compute.RegisteredTemplate{registered, registered.Disable()} {
+				got := compute.EnsureSourcesUnregistered(
+					[]compute.RegisteredTemplate{existing},
+					candidate,
+				)
+				if test.taken != errors.Is(got, compute.ErrTemplateSourceRegistered) {
+					t.Fatalf("taken = %v, got %v", test.taken, got)
+				}
+
+				if test.taken != candidate.SharesSourceWith(existing) {
+					t.Fatalf("SharesSourceWith = %v", !test.taken)
+				}
+			}
+		})
+	}
+
+	err = compute.EnsureSourcesUnregistered(nil, registered)
+	if err != nil {
+		t.Fatalf("empty registry: %v", err)
+	}
+}

@@ -23,6 +23,8 @@ var (
 	ErrDuplicateTemplateHost = errors.New("compute: duplicate template host")
 	// ErrTemplateNotFound は指定したテンプレートが登録されていないことを示す。
 	ErrTemplateNotFound = errors.New("compute: template not found")
+	// ErrTemplateSourceRegistered は同じ提供ホストと VMID の組が登録済みのテンプレートにあることを示す。
+	ErrTemplateSourceRegistered = errors.New("compute: template source already registered")
 )
 
 // TemplateSource は提供ホスト1台でのテンプレートの VMID を表す値オブジェクト。
@@ -182,4 +184,25 @@ func (t RegisteredTemplate) Catalog() Template {
 // Only such hosts may be placement candidates for the template.
 func (t RegisteredTemplate) HasHost(hostID string) bool {
 	return slices.ContainsFunc(t.sources, func(s TemplateSource) bool { return s.hostID == hostID })
+}
+
+// SharesSourceWith は、提供ホストと VMID が同じ組を両方のテンプレートが持つかを返す。
+// 同じホストでも VMID が違えば共有とみなさない。
+func (t RegisteredTemplate) SharesSourceWith(other RegisteredTemplate) bool {
+	return slices.ContainsFunc(t.sources, func(s TemplateSource) bool {
+		return slices.Contains(other.sources, s)
+	})
+}
+
+// EnsureSourcesUnregistered は、新しいテンプレートの登録先が登録済みのテンプレートと
+// 重ならないことを確かめる。無効にしたテンプレートも VM が参照するので対象に含める。
+func EnsureSourcesUnregistered(
+	registered []RegisteredTemplate,
+	candidate RegisteredTemplate,
+) error {
+	if slices.ContainsFunc(registered, candidate.SharesSourceWith) {
+		return ErrTemplateSourceRegistered
+	}
+
+	return nil
 }

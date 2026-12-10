@@ -77,6 +77,9 @@ func (*templateRegistryFake) MissingSources(
 }
 
 func (f *templateRegistryFake) NewTemplateID() string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
 	f.next++
 
 	return "tpl-" + strconv.Itoa(f.next)
@@ -208,10 +211,10 @@ func expectTemplateProblem(
 
 const registerBody = `{"name":"Ubuntu","sources":[{"computeHostId":"a","vmid":100},{"computeHostId":"b","vmid":200}]}`
 
-func (api *templateAPI) register(t *testing.T, body string) openapi.AdminTemplate {
+func (api *templateAPI) register(t *testing.T) openapi.AdminTemplate {
 	t.Helper()
 
-	rec := api.call(t, "owner", http.MethodPost, "/admin/templates", body)
+	rec := api.call(t, "owner", http.MethodPost, "/admin/templates", registerBody)
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("register = %d %s", rec.Code, rec.Body)
 	}
@@ -231,7 +234,7 @@ func TestTemplateAdminHTTPFlow(t *testing.T) {
 
 	api := newTemplateAPI()
 
-	created := api.register(t, registerBody)
+	created := api.register(t)
 	if created.Id != "tpl-1" || created.Name != "Ubuntu" || !created.Enabled ||
 		len(created.Sources) != 2 || created.Sources[0].ComputeHostId != "a" ||
 		created.Sources[1].Vmid != 200 || created.CreatedAt.IsZero() {
@@ -284,7 +287,7 @@ func TestTemplateAdminHTTPAuthorization(t *testing.T) {
 	t.Parallel()
 
 	api := newTemplateAPI()
-	api.register(t, registerBody)
+	api.register(t)
 
 	for _, request := range []struct{ method, path, body string }{
 		{http.MethodGet, "/admin/templates", ""},
@@ -314,7 +317,7 @@ func TestTemplateAdminHTTPRejections(t *testing.T) {
 	t.Parallel()
 
 	api := newTemplateAPI()
-	api.register(t, registerBody)
+	api.register(t)
 
 	tests := []struct {
 		name, method, path, body string
@@ -390,6 +393,24 @@ func TestTemplateAdminHTTPRejections(t *testing.T) {
 				test.code,
 			)
 		})
+	}
+}
+
+func TestTemplateAdminHTTPRejectsRegisteredSource(t *testing.T) {
+	t.Parallel()
+
+	api := newTemplateAPI()
+	api.register(t)
+
+	expectTemplateProblem(
+		t,
+		api.call(t, "owner", http.MethodPost, "/admin/templates", registerBody),
+		http.StatusConflict,
+		"template.source_registered",
+	)
+
+	if len(api.registry.items) != 1 {
+		t.Fatalf("stored = %d", len(api.registry.items))
 	}
 }
 

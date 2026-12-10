@@ -31,6 +31,9 @@ type TemplateTx interface {
 	// Template は存在しなければ domain.ErrTemplateNotFound を返す。
 	Template(id string) (domain.RegisteredTemplate, error)
 	// Save は登録と変更の両方に使う。公開カタログ（TemplateReader）も同じ登録簿を読む。
+	// 同じ提供ホストと VMID の組を別のテンプレートに保存できないよう、実装は
+	// (提供ホスト, VMID) の一意制約かロックで競合しても重複を許さない。
+	// 違反したときは domain.ErrTemplateSourceRegistered を返す。
 	Save(template domain.RegisteredTemplate) error
 }
 
@@ -87,7 +90,7 @@ type TemplateAdmin struct {
 	audit  identity.AuditLogger
 }
 
-// NewTemplateAdmin は port を受け取る。store か reader が nil の間は 501 を返す。
+// NewTemplateAdmin は port を受け取る。store・reader・ids のどれかが nil の間は 501 を返す。
 func NewTemplateAdmin(
 	store TemplateStore,
 	reader TemplateSourceReader,
@@ -176,7 +179,19 @@ func (s *TemplateAdmin) Register(
 		)
 	}
 
-	err = s.transact(ctx, func(tx TemplateTx) error { return tx.Save(registered) })
+	err = s.transact(ctx, func(tx TemplateTx) error {
+		existing, readErr := tx.Templates()
+		if readErr != nil {
+			return readErr
+		}
+
+		ensureErr := domain.EnsureSourcesUnregistered(existing, registered)
+		if ensureErr != nil {
+			return ensureErr
+		}
+
+		return tx.Save(registered)
+	})
 	if err != nil {
 		return AdminTemplateView{}, templateError(err)
 	}
@@ -290,7 +305,7 @@ func (s *TemplateAdmin) authorize(ctx context.Context) (identity.Principal, erro
 		)
 	}
 
-	if s.store == nil || s.reader == nil {
+	if s.store == nil || s.reader == nil || s.ids == nil {
 		return identity.Principal{}, unavailable()
 	}
 
@@ -390,6 +405,12 @@ func templateError(err error) error {
 			"sources",
 			"template.duplicate_host",
 			"specify each compute host only once",
+		)
+	case errors.Is(err, domain.ErrTemplateSourceRegistered):
+		return apperror.New(
+			apperror.KindConflict,
+			"template.source_registered",
+			"a template is already registered at the host and VMID",
 		)
 	case errors.Is(err, ErrConcurrentUpdate):
 		return apperror.New(

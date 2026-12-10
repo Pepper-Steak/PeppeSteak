@@ -3,6 +3,7 @@ package compute_test
 import (
 	"context"
 	"errors"
+	"maps"
 	"slices"
 	"testing"
 	"time"
@@ -46,9 +47,12 @@ func (f *templateFixture) Transact(_ context.Context, apply func(compute.Templat
 
 	defer func() { f.inTx = false }()
 
+	snapshot := maps.Clone(f.items)
+
 	err := apply(f)
 	if err == nil && f.conflicts > 0 {
 		f.conflicts--
+		f.items = snapshot // 競合で取り消した書き込みは残らない
 
 		return compute.ErrConcurrentUpdate
 	}
@@ -237,6 +241,64 @@ func TestTemplateAdminUnwired(t *testing.T) {
 
 	_, err = noStore.List(asUser("alice"))
 	requireCode(t, err, apperror.KindForbidden, "auth.owner_required")
+
+	noIDs := compute.NewTemplateAdmin(fixture, fixture, fixture, nil, fixture, fixture)
+
+	_, err = noIDs.Register(asUser("owner"), validRegistration())
+	requireCode(t, err, apperror.KindUnavailable, "api.not_implemented")
+}
+
+func TestRegisterTemplateRejectsRegisteredSource(t *testing.T) {
+	t.Parallel()
+
+	ctx := asUser("owner")
+	fixture := newTemplateFixture()
+	fixture.existing["a/101"] = true
+
+	first, err := fixture.service().Register(ctx, &compute.RegisterTemplateCommand{
+		Name:    "first",
+		Sources: []compute.TemplateSourceData{{ComputeHostID: "a", VMID: 100}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	same := &compute.RegisterTemplateCommand{
+		Name:    "again",
+		Sources: []compute.TemplateSourceData{{ComputeHostID: "a", VMID: 100}},
+	}
+
+	_, err = fixture.service().Register(ctx, same)
+	requireCode(t, err, apperror.KindConflict, "template.source_registered")
+
+	if len(fixture.items) != 1 {
+		t.Fatalf("stored = %d", len(fixture.items))
+	}
+
+	// 同じホストでも VMID が違えば登録できる。
+	_, err = fixture.service().Register(ctx, &compute.RegisterTemplateCommand{
+		Name:    "other vmid",
+		Sources: []compute.TemplateSourceData{{ComputeHostID: "a", VMID: 101}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// 無効にしたテンプレートの組も登録できない。
+	disabled := false
+
+	_, err = fixture.service().
+		Update(ctx, first.ID, compute.UpdateTemplateCommand{Enabled: &disabled})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = fixture.service().Register(ctx, same)
+	requireCode(t, err, apperror.KindConflict, "template.source_registered")
+
+	if len(fixture.items) != 2 {
+		t.Fatalf("stored = %d", len(fixture.items))
+	}
 }
 
 func TestRegisterTemplate(t *testing.T) {
@@ -479,8 +541,12 @@ func TestTemplateStoreConflictIsRetried(t *testing.T) {
 	}
 
 	fixture.conflicts = 3
+	fixture.existing["a/101"] = true
 
-	_, err = fixture.service().Register(asUser("owner"), validRegistration())
+	_, err = fixture.service().Register(asUser("owner"), &compute.RegisterTemplateCommand{
+		Name:    "Debian",
+		Sources: []compute.TemplateSourceData{{ComputeHostID: "a", VMID: 101}},
+	})
 	requireCode(t, err, apperror.KindConflict, "request.concurrent_update")
 }
 
@@ -490,8 +556,13 @@ func TestListTemplatesIsOrderedByRegistration(t *testing.T) {
 	fixture := newTemplateFixture()
 	service := fixture.service()
 
-	for range 3 {
-		_, err := service.Register(asUser("owner"), validRegistration())
+	for _, vmid := range []int{101, 102, 103} {
+		fixture.existing["a/"+itoa(vmid)] = true
+
+		_, err := service.Register(asUser("owner"), &compute.RegisterTemplateCommand{
+			Name:    "Ubuntu",
+			Sources: []compute.TemplateSourceData{{ComputeHostID: "a", VMID: vmid}},
+		})
 		if err != nil {
 			t.Fatal(err)
 		}
