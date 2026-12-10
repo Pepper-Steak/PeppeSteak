@@ -1,6 +1,7 @@
 import { expect, test as it } from "@playwright/test";
 import { login, originOf, sameOriginHeaders } from "../fixtures/session.ts";
 
+const ok = 200;
 const unauthorized = 401;
 const notFound = 404;
 const paths = [
@@ -24,5 +25,18 @@ it.describe("borrower VM queries", () => {
     const response = await request.get("/api/v1/borrowers/dev-bob/instances", { headers });
     expect(response.status()).toBe(notFound);
     expect(await response.json()).toMatchObject({ code: "borrower.not_found" });
+  });
+
+  it("lists an empty inventory after login", async ({ request }, testInfo) => {
+    const origin = originOf(testInfo.project.use.baseURL);
+    const headers = sameOriginHeaders(await login(request, "dev-alice", origin), origin);
+
+    const list = await request.get("/api/v1/borrowers/dev-alice/instances", { headers });
+    expect(list.status()).toBe(ok);
+    expect(await list.json()).toMatchObject({ items: [] });
+
+    const missing = await request.get("/api/v1/instances/test-vm", { headers });
+    expect(missing.status()).toBe(notFound);
+    expect(await missing.json()).toMatchObject({ code: "instance.not_found" });
   });
 });
