@@ -13,6 +13,15 @@
     gap: var(--space-8);
   }
 
+  .ps-usage[data-compact="true"] {
+    min-inline-size: 0;
+  }
+
+  .ps-usage[data-compact="true"] .ps-usage__head {
+    justify-content: flex-end;
+    white-space: nowrap;
+  }
+
   .ps-usage__value {
     font-variant-numeric: tabular-nums;
   }

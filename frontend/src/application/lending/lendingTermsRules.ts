@@ -1,6 +1,10 @@
 import {
+  lendingTermsInput as domainLendingTermsInput,
   toLendingTerms as domainToLendingTerms,
+  toLendingTermsPatch as domainToLendingTermsPatch,
   type LendingLimits as Limits,
+  type LendingTermsPatch as Patch,
+  type LendingTermsPatchResult as PatchResult,
   type LendingTermsErrors as TermsErrors,
   type LendingTermsField as TermsField,
   type LendingTermsInput as TermsInput,
@@ -17,11 +21,24 @@ type LendingTermsResult = TermsResult;
 const toLendingTerms = (input: LendingTermsInput, now: Date): LendingTermsResult =>
   domainToLendingTerms(input, now);
 
+type LendingTermsPatch = Patch;
+type LendingTermsPatchResult = PatchResult;
+const lendingTermsInput = (
+  current: Parameters<typeof domainLendingTermsInput>[0],
+): LendingTermsInput => domainLendingTermsInput(current);
+const toLendingTermsPatch = (
+  current: Parameters<typeof domainToLendingTermsPatch>[0],
+  input: LendingTermsInput,
+  now: Date,
+): LendingTermsPatchResult => domainToLendingTermsPatch(current, input, now);
+
 export type {
   LendingLimits,
   LendingTermsErrors,
   LendingTermsField,
   LendingTermsInput,
+  LendingTermsPatch,
+  LendingTermsPatchResult,
   LendingTermsResult,
 };
-export { toLendingTerms };
+export { lendingTermsInput, toLendingTerms, toLendingTermsPatch };

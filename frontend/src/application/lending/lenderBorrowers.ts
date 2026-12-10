@@ -1,3 +1,4 @@
+import type { LendingTermsPatch } from "../../domain/lending/lendingTerms.ts";
 import type { ApiResult } from "../api/ApiResult.ts";
 import {
   type GenerateIdempotencyKey,
@@ -38,12 +39,45 @@ interface LenderBorrowersPort {
   readonly list: () => Promise<ApiResult<readonly BorrowerLending[]>>;
   readonly get: (lendingId: string) => Promise<ApiResult<BorrowerLending>>;
   readonly instances: (lendingId: string) => Promise<ApiResult<readonly BorrowerInstance[]>>;
+  readonly updateTerms: (
+    lendingId: string,
+    patch: LendingTermsPatch,
+  ) => Promise<ApiResult<BorrowerLending>>;
   readonly act: (action: LendingAction, key: string) => Promise<ApiResult<Operation>>;
 }
-interface LenderBorrowers extends Omit<LenderBorrowersPort, "act"> {
+interface GuardedTermsUpdate {
+  readonly before: BorrowerLending;
+  readonly patch: LendingTermsPatch;
+}
+interface LenderBorrowers extends Omit<LenderBorrowersPort, "act" | "updateTerms"> {
+  readonly updateTerms: (update: GuardedTermsUpdate) => Promise<ApiResult<BorrowerLending>>;
   readonly prepare: (action: LendingAction) => SubmitOperation;
 }
 
+const areLimitsEqual = (a: Quota, b: Quota): boolean =>
+  a.cpuCores === b.cpuCores &&
+  a.memoryMiB === b.memoryMiB &&
+  a.storageGiB === b.storageGiB &&
+  a.instanceCount === b.instanceCount &&
+  a.publicNameCount === b.publicNameCount;
+
+const updateTerms = async (
+  port: LenderBorrowersPort,
+  { before, patch }: GuardedTermsUpdate,
+): Promise<ApiResult<BorrowerLending>> => {
+  const current = await port.get(before.id);
+  if (current.kind !== "success") {
+    return current;
+  }
+  const { expiresAt, limits } = current.data;
+  if (
+    (patch.expiresAt !== undefined && Date.parse(expiresAt) !== Date.parse(before.expiresAt)) ||
+    (patch.limits !== undefined && !areLimitsEqual(limits, before.limits))
+  ) {
+    return { code: "request.concurrent_update", errors: [], kind: "problem", status: 409 };
+  }
+  return port.updateTerms(before.id, patch);
+};
 const createLenderBorrowers = (
   port: LenderBorrowersPort,
   key: GenerateIdempotencyKey,
@@ -51,6 +85,8 @@ const createLenderBorrowers = (
   get: port.get,
   instances: port.instances,
   list: port.list,
+  updateTerms: (update: GuardedTermsUpdate): Promise<ApiResult<BorrowerLending>> =>
+    updateTerms(port, update),
   prepare: (action: LendingAction): SubmitOperation =>
     prepareOperationSubmission(key, (idempotency) => port.act(action, idempotency)),
 });
@@ -58,6 +94,7 @@ const createLenderBorrowers = (
 export type {
   BorrowerInstance,
   BorrowerLending,
+  GuardedTermsUpdate,
   LenderBorrowers,
   LenderBorrowersPort,
   LendingAction,

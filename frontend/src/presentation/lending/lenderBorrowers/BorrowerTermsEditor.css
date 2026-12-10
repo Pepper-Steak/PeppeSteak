@@ -1,0 +1,12 @@
+@layer screens {
+  .ps-borrower-terms__fields {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-16);
+  }
+  @media (max-width: 720px) {
+    .ps-borrower-terms__fields {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+}

@@ -27,6 +27,8 @@ import { Swatches } from "./Swatches.tsx";
 import "./UiCatalog.css";
 
 // 見本の値。画面の文言や仮のデータとして写さない。
+const compactUsageLabel = "CPU（コンパクト）";
+
 const sample = {
   all: "すべて",
   running: "動いている",
@@ -144,6 +146,10 @@ const Status = (): ReactElement => (
         <UsageBar label="CPU" limit={8} unit="コア" used={6} />
         <UsageBar label="メモリ" limit={16} unit="GB" used={16} />
         <UsageBar label="ディスク" limit={400} unit="GiB" used={120} />
+        <div>
+          <span>{compactUsageLabel}</span>
+          <UsageBar compact={true} label="CPU" limit={8} unit="コア" used={6} />
+        </div>
       </Columns>
       <Row>
         <DateTime now={now} value={ago(threeMinutes)} />
