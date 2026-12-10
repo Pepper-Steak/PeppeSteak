@@ -16,6 +16,7 @@ import { OperationListContainer } from "../lending/operations/OperationListConta
 import { LenderActionsContainer } from "../lending/overview/LenderActionsContainer.tsx";
 import { LenderHomeContainer } from "../lending/overview/LenderHomeContainer.tsx";
 import { BorrowerStartContainer } from "../lending/start/BorrowerStartContainer.tsx";
+import { PublicationsContainer } from "../publication/PublicationsContainer.tsx";
 import { ConsoleEntryContainer } from "./ConsoleEntryContainer.tsx";
 import { ConsoleErrorContainer } from "./ConsoleErrorContainer.tsx";
 import { ConsoleLayoutContainer } from "./ConsoleLayoutContainer.tsx";
@@ -31,7 +32,7 @@ const homeElements: Readonly<Record<ConsoleRole, RouteObject["element"]>> = {
   owner: <LenderHomeContainer />,
 };
 
-// TODO(#96): 公開画面のコンテナを API と公開 URL の実行時設定に接続する。
+// TODO(#96): 公開 URL の実行時設定を接続する。
 // TODO(#113): 個人の借り手登録画面をルートと招待・貸出 API に接続する。
 // TODO(#100): 招待受け入れ画面をルートと acceptInvitation に接続する。
 const pageElements: Readonly<
@@ -42,6 +43,7 @@ const pageElements: Readonly<
     keys: <SshKeysContainer />,
     operations: <OperationListContainer />,
     organizations: <OrganizationContainer />,
+    publications: <PublicationsContainer />,
     vms: <InstanceListContainer />,
   },
   owner: {

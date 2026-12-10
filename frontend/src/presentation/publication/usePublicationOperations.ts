@@ -1,5 +1,5 @@
 // biome-ignore-all lint/security/noSecrets: Japanese display copy is not a credential.
-import { type QueryKey, useMutation } from "@tanstack/react-query";
+import { type QueryKey, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import type { ApiFailure } from "../../application/api/ApiResult.ts";
 import type { BorrowerOwner } from "../../application/identity/ownerSelection.ts";
@@ -15,6 +15,7 @@ import { useOperationPolling } from "../query/useOperationPolling.ts";
 import type { PublicationNotice } from "./publicationProps.ts";
 import { failureNotice } from "./publicationViewState.ts";
 
+const notFound = 404;
 const intervalMs = 1500;
 const timeoutMs = 300_000;
 
@@ -112,6 +113,16 @@ const finishOperation = (
   return afterCreate(publication, result.operation.target.id);
 };
 
+const requiresReconcile = (failure: ApiFailure): boolean =>
+  failure.kind !== "network" && failure.status === notFound;
+
+const mutationFailureMessage = (failure: ApiFailure): string => {
+  if (requiresReconcile(failure)) {
+    return "対象が見つかりません。最新の一覧を確認してください。";
+  }
+  return apiFailureMessage(failure);
+};
+
 const mutationResult = (
   mutation: {
     readonly error: Error | null;
@@ -126,7 +137,7 @@ const mutationResult = (
     return {
       error: mutation.error.failure,
       isBusy: false,
-      notice: { kind: "error", title: apiFailureMessage(mutation.error.failure) },
+      notice: { kind: "error", title: mutationFailureMessage(mutation.error.failure) },
       operation,
       register,
       remove,
@@ -151,6 +162,7 @@ const usePublicationOperations = (
   affectedKeys: readonly QueryKey[],
 ): PublicationOperations => {
   const poll = useOperationPolling();
+  const queryClient = useQueryClient();
   const [operation, setOperation] = useState<Operation | undefined>();
   const mutation = useMutation({
     mutationFn: async ({ submit, removed }: PublicationAction): Promise<SubmissionResult> => {
@@ -164,6 +176,13 @@ const usePublicationOperations = (
       );
       setOperation(result.operation);
       return finishOperation(result, publication, owner.id, removed);
+    },
+    onError: async (error: Error): Promise<void> => {
+      if (error instanceof ApiQueryError && requiresReconcile(error.failure)) {
+        await Promise.all(
+          affectedKeys.map((queryKey) => queryClient.invalidateQueries({ queryKey })),
+        );
+      }
     },
   });
   const register = (input: PublicationInput): void => {
