@@ -15,6 +15,7 @@ import { ConfirmPanel } from "../../ui/ConfirmPanel/ConfirmPanel.tsx";
 import { Notice } from "../../ui/Notice/Notice.tsx";
 import { Row, Stack } from "../../ui/Stack/Stack.tsx";
 import { BorrowerInstancesPresentational } from "./BorrowerInstancesPresentational.tsx";
+import { BorrowerTermsContainer } from "./BorrowerTermsContainer.tsx";
 import { detailKey, instancesKey } from "./borrowersKeys.ts";
 import { powerStatus } from "./borrowersProjection.ts";
 import { useBorrowerActions } from "./useBorrowerActions.ts";
@@ -165,6 +166,9 @@ const BorrowerDetailsContainer = ({ id }: { readonly id: string }): ReactElement
   const lending = query.data;
   return (
     <Stack>
+      {(lending.status === "active" || lending.status === "paused") && (
+        <BorrowerTermsContainer lending={lending} />
+      )}
       <BorrowerInstanceControls lending={lending} />
     </Stack>
   );

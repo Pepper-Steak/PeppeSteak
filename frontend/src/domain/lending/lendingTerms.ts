@@ -133,12 +133,150 @@ const toLendingTerms = (input: LendingTermsInput, now: Date): LendingTermsResult
   return { expiresAt, limits: toLimits(counts), valid: true };
 };
 
+interface LendingTermsPatch {
+  readonly expiresAt?: string;
+  readonly limits?: LendingLimits;
+}
+
+interface CurrentTerms {
+  readonly expiresAt: string;
+  readonly limits: LendingLimits;
+}
+
+type LendingTermsPatchResult =
+  | { readonly kind: "unchanged" }
+  | { readonly kind: "invalid"; readonly errors: LendingTermsErrors }
+  | { readonly kind: "ready"; readonly patch: LendingTermsPatch };
+
+const lendingTermsInput = ({ expiresAt, limits }: CurrentTerms): LendingTermsInput => ({
+  cpuCores: String(limits.cpuCores),
+  expiresOn: new Date(Date.parse(expiresAt) + japanOffsetMilliseconds).toISOString().slice(0, 10),
+  instanceCount: String(limits.instanceCount),
+  memoryGiB: String(limits.memoryMiB / mibPerGib),
+  publicNameCount: String(limits.publicNameCount),
+  storageGiB: String(limits.storageGiB),
+});
+
+const toChangedCount = (field: CountField, count: number): number => {
+  if (field === "memoryGiB") {
+    return count * mibPerGib;
+  }
+  return count;
+};
+
+const countKey = (field: CountField): keyof LendingLimits => {
+  if (field === "memoryGiB") {
+    return "memoryMiB";
+  }
+  return field;
+};
+
+const changedCount = (
+  field: CountField,
+  value: string,
+  previous: string,
+): number | "invalid" | undefined => {
+  if (value.trim() === previous) {
+    return undefined;
+  }
+  const parsed = parseCount(value, minimums[field]);
+  if (parsed === undefined) {
+    return "invalid";
+  }
+  const count = toChangedCount(field, parsed);
+  if (!Number.isSafeInteger(count)) {
+    return "invalid";
+  }
+  return count;
+};
+
+const changedLimits = (
+  input: LendingTermsInput,
+  base: LendingTermsInput,
+  limits: LendingLimits,
+): { readonly errors: LendingTermsErrors; readonly limits: LendingLimits | undefined } => {
+  const updated = { ...limits };
+  const errors: LendingTermsErrors = {};
+  for (const field of countFields) {
+    const count = changedCount(field, input[field], base[field]);
+    if (count === "invalid") {
+      errors[field] = "invalid";
+    } else if (count !== undefined) {
+      updated[countKey(field)] = count;
+    }
+  }
+  return limitsResult(limits, errors, updated);
+};
+
+const limitsResult = (
+  previous: LendingLimits,
+  errors: LendingTermsErrors,
+  limits: LendingLimits,
+): { readonly errors: LendingTermsErrors; readonly limits: LendingLimits | undefined } => {
+  if (countFields.some((field) => previous[countKey(field)] !== limits[countKey(field)])) {
+    return { errors, limits };
+  }
+  return { errors, limits: undefined };
+};
+
+const changedExpiry = (
+  input: string,
+  previous: string,
+  now: Date,
+): {
+  readonly expiresAt: string | undefined;
+  readonly problem: LendingTermsProblem | undefined;
+} => {
+  if (input.trim() === previous) {
+    return { expiresAt: undefined, problem: undefined };
+  }
+  const expiresAt = endOfDayInJapan(input.trim());
+  return { expiresAt, problem: expiryProblem(expiresAt, now) };
+};
+
+/** 既存の値のうち変更したものだけを検証する。期限を変えなければ元の時刻を保つ。 */
+const toLendingTermsPatch = (
+  current: CurrentTerms,
+  input: LendingTermsInput,
+  now: Date,
+): LendingTermsPatchResult => {
+  const base = lendingTermsInput(current);
+  const counts = changedLimits(input, base, current.limits);
+  const expiry = changedExpiry(input.expiresOn, base.expiresOn, now);
+  if (expiry.problem !== undefined) {
+    counts.errors.expiresOn = expiry.problem;
+  }
+  if (Object.keys(counts.errors).length > 0) {
+    return { errors: counts.errors, kind: "invalid" };
+  }
+  return asPatchResult(counts.limits, expiry.expiresAt);
+};
+
+const asPatchResult = (
+  limits: LendingLimits | undefined,
+  expiresAt: string | undefined,
+): LendingTermsPatchResult => {
+  const patch: { expiresAt?: string; limits?: LendingLimits } = {};
+  if (limits !== undefined) {
+    patch.limits = limits;
+  }
+  if (expiresAt !== undefined) {
+    patch.expiresAt = expiresAt;
+  }
+  if (patch.limits === undefined && patch.expiresAt === undefined) {
+    return { kind: "unchanged" };
+  }
+  return { kind: "ready", patch };
+};
+
 export type {
   LendingLimits,
   LendingTermsErrors,
   LendingTermsField,
   LendingTermsInput,
+  LendingTermsPatch,
+  LendingTermsPatchResult,
   LendingTermsProblem,
   LendingTermsResult,
 };
-export { toLendingTerms };
+export { lendingTermsInput, toLendingTerms, toLendingTermsPatch };

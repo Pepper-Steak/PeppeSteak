@@ -1,0 +1,23 @@
+@layer screens {
+  .ps-borrowers-table .ps-usage {
+    min-inline-size: 0;
+  }
+
+  .ps-borrowers-table .ps-usage__head {
+    justify-content: flex-end;
+    white-space: nowrap;
+  }
+
+  .ps-borrowers-table .ps-usage__head > span:first-child {
+    display: none;
+  }
+
+  .ps-borrowers-table .ps-button {
+    white-space: nowrap;
+  }
+
+  .ps-borrowers-table .ps-table th,
+  .ps-borrowers-table .ps-table td {
+    padding-inline: var(--space-12);
+  }
+}

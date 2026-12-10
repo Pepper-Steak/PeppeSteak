@@ -5,6 +5,7 @@ import type {
   LenderBorrowersPort,
   LendingAction,
 } from "../../application/lending/lenderBorrowers.ts";
+import type { LendingTermsPatch } from "../../application/lending/lendingTermsRules.ts";
 import type { Operation } from "../../application/operation/operation.ts";
 import { type ApiClient, sendApiRequest } from "../api/client.ts";
 import type { components } from "../api/schema.gen.ts";
@@ -146,6 +147,15 @@ const createLenderBorrowersApi = (client: ApiClient): LenderBorrowersPort => ({
     ),
   instances: (lendingId: string): Promise<ApiResult<readonly BorrowerInstance[]>> =>
     readInstances(client, lendingId),
+  updateTerms: (lendingId: string, patch: LendingTermsPatch): Promise<ApiResult<BorrowerLending>> =>
+    sendApiRequest(
+      () =>
+        client.request("patch", "/admin/lendings/{lendingId}", {
+          body: patch,
+          params: { path: { lendingId } },
+        }),
+      toLending,
+    ),
   list: (): Promise<ApiResult<readonly BorrowerLending[]>> => readList(client),
 });
 
