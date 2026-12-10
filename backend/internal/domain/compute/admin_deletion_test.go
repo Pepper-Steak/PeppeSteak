@@ -11,18 +11,20 @@ func TestCheckAdminDeletion(t *testing.T) {
 	t.Parallel()
 
 	for _, testCase := range []struct {
-		name, lending, lifecycle string
-		want                     error
+		name      string
+		lending   compute.LendingProgress
+		lifecycle string
+		want      error
 	}{
-		{"terminated ready", "terminated", compute.LifecycleReady, nil},
-		{"terminated creating", "terminated", compute.LifecycleCreating, nil},
-		{"terminated first boot", "terminated", compute.LifecycleAwaitingFirstBoot, nil},
-		{"active", "active", compute.LifecycleReady, compute.ErrLendingNotTerminated},
-		{"paused", "paused", compute.LifecycleReady, compute.ErrLendingNotTerminated},
-		{"terminating", "terminating", compute.LifecycleReady, compute.ErrLendingNotTerminated},
-		{"unknown status", "", compute.LifecycleReady, compute.ErrLendingNotTerminated},
-		{"terminated deleting", "terminated", compute.LifecycleDeleting, compute.ErrState},
-		{"active deleting", "active", compute.LifecycleDeleting, compute.ErrLendingNotTerminated},
+		{"terminated ready", compute.LendingEnded, compute.LifecycleReady, nil},
+		{"terminated creating", compute.LendingEnded, compute.LifecycleCreating, nil},
+		{"terminated first boot", compute.LendingEnded, compute.LifecycleAwaitingFirstBoot, nil},
+		{"active", compute.LendingOngoing, compute.LifecycleReady, compute.ErrLendingNotTerminated},
+		{"paused", compute.LendingOngoing, compute.LifecycleReady, compute.ErrLendingNotTerminated},
+		{"terminating", compute.LendingOngoing, compute.LifecycleReady, compute.ErrLendingNotTerminated},
+		{"unknown status", compute.LendingOngoing, compute.LifecycleReady, compute.ErrLendingNotTerminated},
+		{"terminated deleting", compute.LendingEnded, compute.LifecycleDeleting, compute.ErrState},
+		{"active deleting", compute.LendingOngoing, compute.LifecycleDeleting, compute.ErrLendingNotTerminated},
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()

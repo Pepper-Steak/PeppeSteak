@@ -194,7 +194,7 @@ func acceptAdminDelete(
 
 	instance := domain.Restore(&state)
 
-	err = instance.CheckAdminDeletion(lease.Status)
+	err = instance.CheckAdminDeletion(lendingProgress(lease.Status))
 	if err == nil {
 		state, err = applyToInstance(
 			tx, &state,
@@ -221,6 +221,15 @@ func acceptAdminDelete(
 	err = tx.Accept(&Receipt{Request: command, Operation: view}, nil)
 
 	return view, err == nil, err
+}
+
+// lendingProgress は貸出の状態を、VM の削除判断に必要な終了済みかどうかへ変換する。
+func lendingProgress(status string) domain.LendingProgress {
+	if lending.IsTerminatedStatus(status) {
+		return domain.LendingEnded
+	}
+
+	return domain.LendingOngoing
 }
 
 func mapAdminDeleteError(err error) error {
