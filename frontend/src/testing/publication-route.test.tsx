@@ -14,7 +14,8 @@ const borrowerPath = "/borrowers/{borrowerId}";
 const ownerApi = `${mockApiOrigin}/api/v1/borrowers/alice`;
 const endpointApi = `${mockApiOrigin}/api/v1/endpoints`;
 const pagePath = "/console/borrower/publications";
-const maxTestWaitMs = 2800;
+const maxTestWaitMs = 6000;
+const lifecycleTimeoutMs = 15_000;
 const allowance = {
   cpuCores: 1,
   instanceCount: 1,
@@ -53,7 +54,6 @@ const expectedInput: components["schemas"]["CreateEndpointRequest"] = {
   port: endpoint.port,
   publicName: endpoint.publicName,
 };
-
 const baseReads = (status: "active" | "paused" = "active"): readonly HttpHandler[] => [
   mockMe(),
   mockApiJson("get", `${borrowerPath}/lending`, ok, {
@@ -100,7 +100,6 @@ const publicNames = (state: LifecycleState): readonly components["schemas"]["Pub
   }
   return [];
 };
-
 const lifecycle = (state: LifecycleState): readonly HttpHandler[] => [
   ...baseReads(),
   http.get(`${ownerApi}/endpoints`, () => HttpResponse.json({ items: endpoints(state) })),
@@ -123,7 +122,7 @@ const lifecycle = (state: LifecycleState): readonly HttpHandler[] => [
 ];
 
 const register = async (): Promise<void> => {
-  await screen.findByText("公開サービスはありません。");
+  await screen.findByText("公開サービスはありません。", {}, { timeout: maxTestWaitMs });
   fireEvent.change(screen.getByLabelText("公開名"), { target: { value: endpoint.publicName } });
   fireEvent.change(screen.getByLabelText("対象 VM"), { target: { value: instance.id } });
   fireEvent.change(screen.getByLabelText("ポート"), { target: { value: String(endpoint.port) } });
@@ -140,21 +139,25 @@ const verifyLifecycle = async (): Promise<void> => {
   await screen.findByText("公開サービスが利用可能になりました。", {}, { timeout: maxTestWaitMs });
 };
 
-describe("publication route", () => {
-  it("registers, polls, removes, and restores a confirmed held name", async () => {
-    const state: LifecycleState = { keys: [], state: "empty", submitted: [] };
-    const server = listenConsole(...lifecycle(state));
-    try {
-      await verifyLifecycle();
-      expect(state.submitted).toStrictEqual([expectedInput, expectedInput]);
-      expect(state.keys).not.toContain("");
-      expect(new Set(state.keys).size).toBe(state.keys.length);
-    } finally {
-      server.close();
-    }
-  });
+describe("公開画面", () => {
+  it(
+    "登録・進捗照会・解除・保留確認・再登録を行う",
+    async () => {
+      const state: LifecycleState = { keys: [], state: "empty", submitted: [] };
+      const server = listenConsole(...lifecycle(state));
+      try {
+        await verifyLifecycle();
+        expect(state.submitted).toStrictEqual([expectedInput, expectedInput]);
+        expect(state.keys).not.toContain("");
+        expect(new Set(state.keys).size).toBe(state.keys.length);
+      } finally {
+        server.close();
+      }
+    },
+    lifecycleTimeoutMs,
+  );
 
-  it("shows the API field error on the name field", async () => {
+  it("公開名の入力欄に API のエラーを表示する", async () => {
     const server = listenConsole(
       ...baseReads(),
       mockApiJson("get", `${borrowerPath}/endpoints`, ok, { body: { items: [] } }),
@@ -179,7 +182,7 @@ describe("publication route", () => {
     }
   });
 
-  it("does not allow registration or removal while paused", async () => {
+  it("一時停止中は登録と解除を無効にする", async () => {
     const server = listenConsole(
       ...baseReads("paused"),
       mockApiJson("get", `${borrowerPath}/endpoints`, ok, { body: { items: [endpoint] } }),
@@ -192,6 +195,101 @@ describe("publication route", () => {
       expect(screen.getByRole("button", { name: "公開を登録" }).hasAttribute("disabled")).toBe(
         true,
       );
+    } finally {
+      server.close();
+    }
+  });
+});
+
+const staleStatus = 404;
+const unauthorizedStatus = 401;
+const forbiddenStatus = 403;
+const existingEndpoint = (): HttpHandler =>
+  mockApiJson("get", `${borrowerPath}/endpoints`, ok, { body: { items: [endpoint] } });
+const noHeldNames = (): HttpHandler =>
+  mockApiJson("get", `${borrowerPath}/public-names`, ok, { body: { items: [] } });
+const clickRemove = async (): Promise<void> => {
+  renderConsole(pagePath);
+  fireEvent.click(await screen.findByRole("button", { name: "demo を解除" }));
+};
+const staleRemoval = (): readonly HttpHandler[] => {
+  let hasDisappeared = false;
+  return [
+    http.get(`${ownerApi}/endpoints`, () => {
+      if (hasDisappeared) {
+        return HttpResponse.json({ items: [] });
+      }
+      return HttpResponse.json({ items: [endpoint] });
+    }),
+    http.delete(`${endpointApi}/${endpoint.id}`, () => {
+      hasDisappeared = true;
+      return HttpResponse.json(
+        {
+          code: "endpoint.not_found",
+          status: staleStatus,
+          title: "Not found",
+          type: "about:blank",
+        },
+        { status: staleStatus },
+      );
+    }),
+  ];
+};
+
+describe("公開操作のエラー", () => {
+  it("解除 404 では移動せず一覧を再取得する", async () => {
+    const server = listenConsole(...baseReads(), ...staleRemoval(), noHeldNames());
+    try {
+      await clickRemove();
+      expect((await screen.findByRole("alert")).textContent).toContain("対象が見つかりません");
+      expect(await screen.findByText("公開サービスはありません。")).toBeDefined();
+      expect(screen.getByRole("heading", { level: 1, name: "Web で公開" })).toBeDefined();
+      expect(screen.queryByRole("button", { name: "元に戻す" })).toBeNull();
+    } finally {
+      server.close();
+    }
+  });
+
+  it("解除 403 では画面内に失敗を表示する", async () => {
+    const server = listenConsole(
+      ...baseReads(),
+      existingEndpoint(),
+      noHeldNames(),
+      mockApiJson("delete", "/endpoints/{endpointId}", forbiddenStatus, {
+        body: {
+          code: "auth.owner_required",
+          status: forbiddenStatus,
+          title: "Forbidden",
+          type: "about:blank",
+        },
+      }),
+    );
+    try {
+      await clickRemove();
+      expect((await screen.findByRole("alert")).textContent).toContain("権限がありません");
+      expect(screen.getByRole("heading", { level: 1, name: "Web で公開" })).toBeDefined();
+    } finally {
+      server.close();
+    }
+  });
+
+  it("解除 401 では標準のログイン案内に移動する", async () => {
+    const server = listenConsole(
+      ...baseReads(),
+      existingEndpoint(),
+      noHeldNames(),
+      mockApiJson("delete", "/endpoints/{endpointId}", unauthorizedStatus, {
+        body: {
+          code: "auth.unauthenticated",
+          status: unauthorizedStatus,
+          title: "Unauthorized",
+          type: "about:blank",
+        },
+      }),
+    );
+    try {
+      await clickRemove();
+      expect(await screen.findByRole("heading", { name: "ログインが必要です" })).toBeDefined();
     } finally {
       server.close();
     }

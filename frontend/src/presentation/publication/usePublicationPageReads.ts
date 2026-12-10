@@ -17,6 +17,8 @@ interface PublicationPageReads {
 
 const endpointsKey = (owner: BorrowerOwner): QueryKey =>
   ownerQueryKey("publication", owner, "endpoints");
+const instancesKey = (owner: BorrowerOwner): QueryKey =>
+  ownerQueryKey("compute", owner, "instances");
 const namesKey = (owner: BorrowerOwner): QueryKey => ownerQueryKey("publication", owner, "names");
 
 const usePublicationPageReads = (owner: BorrowerOwner): PublicationPageReads => {
@@ -30,7 +32,7 @@ const usePublicationPageReads = (owner: BorrowerOwner): PublicationPageReads => 
     instances: useQuery({
       queryFn: async (): Promise<readonly ComputeInstance[]> =>
         unwrapApiResult(await compute.listInstances(owner.id)),
-      queryKey: ownerQueryKey("compute", owner, "instances"),
+      queryKey: instancesKey(owner),
     }),
     lending: useQuery({
       queryFn: async (): Promise<Lending> =>
@@ -46,4 +48,4 @@ const usePublicationPageReads = (owner: BorrowerOwner): PublicationPageReads => 
 };
 
 export type { PublicationPageReads };
-export { endpointsKey, namesKey, usePublicationPageReads };
+export { endpointsKey, instancesKey, namesKey, usePublicationPageReads };

@@ -3,7 +3,7 @@ import { type ReactElement, useState } from "react";
 import { type BorrowerOwner, ownerKey } from "../../application/identity/ownerSelection.ts";
 import type { ConsoleLendingStatus, Lending } from "../../application/lending/consoleReads.ts";
 import { ApiErrorRedirect } from "../api/ApiErrorRedirect.tsx";
-import { apiErrorRoute } from "../api/apiErrorRoute.ts";
+import { apiErrorRoute, isUnauthenticated } from "../api/apiErrorRoute.ts";
 import { ApiQueryError } from "../api/apiErrors.ts";
 import { useApiUseCases } from "../app/apiUseCasesContext.ts";
 import { useConsoleScope } from "../app/consoleScope.ts";
@@ -26,6 +26,7 @@ import {
 } from "./usePublicationOperations.ts";
 import {
   endpointsKey,
+  instancesKey,
   namesKey,
   type PublicationPageReads,
   usePublicationPageReads,
@@ -104,6 +105,39 @@ const usePublicationsForm = (
   return { fields, onChange, onRegister };
 };
 
+const readFailure = (reads: PublicationPageReads): ApiQueryError["failure"] | undefined => {
+  const error = publicationPageError(reads);
+  if (error instanceof ApiQueryError) {
+    return error.failure;
+  }
+  return undefined;
+};
+
+const navigationFailure = (
+  reads: PublicationPageReads,
+  operation: PublicationOperations,
+): ApiQueryError["failure"] | undefined => {
+  if (operation.error !== undefined && isUnauthenticated(operation.error)) {
+    return operation.error;
+  }
+  return readFailure(reads);
+};
+
+const noLongerAvailable = (
+  fields: PublicationFields,
+  options: Props["vmOptions"],
+  hasLoaded: boolean,
+): Props["errors"] => {
+  if (
+    hasLoaded &&
+    fields.instanceId !== "" &&
+    options.every(({ value }) => value !== fields.instanceId)
+  ) {
+    return { instanceId: "選択していた VM は利用できません。対象 VM を選び直してください。" };
+  }
+  return {};
+};
+
 const OwnerPublications = ({
   owner,
   ownerLabel,
@@ -116,15 +150,25 @@ const OwnerPublications = ({
   const operation = usePublicationOperations(owner, publicationActions, [
     endpointsKey(owner),
     namesKey(owner),
+    instancesKey(owner),
   ]);
   const screen = screenProps(reads, operation);
   const form = usePublicationsForm(screen, operation.register);
-  const error = publicationPageError(reads);
-  const failure = operation.error ?? (error instanceof ApiQueryError && error.failure);
-  if (failure && apiErrorRoute(failure, publicationsPath) !== undefined) {
+  const failure = navigationFailure(reads, operation);
+  if (failure !== undefined && apiErrorRoute(failure, publicationsPath) !== undefined) {
     return <ApiErrorRedirect failure={failure} />;
   }
-  return <PublicationsFormContainer {...screen} {...form} ownerLabel={ownerLabel} />;
+  return (
+    <PublicationsFormContainer
+      {...screen}
+      {...form}
+      errors={{
+        ...screen.errors,
+        ...noLongerAvailable(form.fields, screen.vmOptions, reads.instances.isSuccess),
+      }}
+      ownerLabel={ownerLabel}
+    />
+  );
 };
 
 const PublicationsContainer = (): ReactElement => {

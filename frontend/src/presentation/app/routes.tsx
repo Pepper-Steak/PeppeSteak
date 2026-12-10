@@ -32,6 +32,7 @@ const homeElements: Readonly<Record<ConsoleRole, RouteObject["element"]>> = {
   owner: <LenderHomeContainer />,
 };
 
+// TODO(#96): 公開 URL の実行時設定を接続する。
 // TODO(#113): 個人の借り手登録画面をルートと招待・貸出 API に接続する。
 // TODO(#100): 招待受け入れ画面をルートと acceptInvitation に接続する。
 const pageElements: Readonly<
