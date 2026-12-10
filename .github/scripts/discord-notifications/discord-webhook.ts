@@ -7,6 +7,9 @@ interface WebhookDependencies {
   readonly webhookUrl: string | undefined;
 }
 
+/** Discord のメッセージフラグ SUPPRESS_EMBEDS。本文のリンクを埋め込み表示しない。 */
+const SUPPRESS_EMBEDS = 4;
+
 /** Discord が1件のメッセージで受け付ける本文の文字数。 */
 export const DISCORD_CONTENT_LIMIT = 2000;
 
@@ -30,6 +33,7 @@ export class DiscordWebhook {
         content,
         // biome-ignore lint/style/useNamingConvention: Discord の API が定めるキー名。
         allowed_mentions: { parse: [], users: this.#mentions.userIds(intendedMentions) },
+        flags: SUPPRESS_EMBEDS,
       }),
       headers: { "Content-Type": "application/json" },
       method: "POST",
