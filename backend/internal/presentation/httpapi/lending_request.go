@@ -40,6 +40,10 @@ func validateRequestJSON(r *http.Request, contents []byte) error {
 		return validateLendingRouteFields(r, contents)
 	}
 
+	if isComputeHostUpdate(r) {
+		return validateUpdateComputeHostFields(contents)
+	}
+
 	if r.Method == http.MethodPost && r.URL.Path == "/api/v1/invitations/accept" {
 		return validateAcceptInvitationFields(contents)
 	}

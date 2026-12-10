@@ -20,6 +20,7 @@ type Server struct {
 	instances     computehandler.Handler
 	identity      *identityhandler.Handler
 	lending       *lendinghandler.Handler
+	hosts         *lendinghandler.HostHandler
 	compute       *computehandler.CatalogHandler
 	vmQueries     computehandler.QueryHandler
 	adminVMs      computehandler.AdminHandler
@@ -39,6 +40,7 @@ func NewServer(
 		Unimplemented: openapi.Unimplemented{},
 		identity:      identity,
 		lending:       lending,
+		hosts:         nil,
 		compute:       compute,
 		instances:     instances,
 		vmQueries:     computehandler.QueryHandler{},
@@ -149,6 +151,29 @@ func (s Server) WithPublicationRegistrations(
 	s.registrations = handler
 
 	return s
+}
+
+// WithComputeHosts connects the lender's compute host capacity API.
+func (s Server) WithComputeHosts(handler *lendinghandler.HostHandler) Server {
+	s.hosts = handler
+
+	return s
+}
+
+// AdminListComputeHosts forwards to the compute host handler.
+func (s Server) AdminListComputeHosts(
+	ctx context.Context,
+	request openapi.AdminListComputeHostsRequestObject,
+) (openapi.AdminListComputeHostsResponseObject, error) {
+	return s.hosts.AdminListComputeHosts(ctx, request)
+}
+
+// AdminUpdateComputeHost forwards to the compute host handler.
+func (s Server) AdminUpdateComputeHost(
+	ctx context.Context,
+	request openapi.AdminUpdateComputeHostRequestObject,
+) (openapi.AdminUpdateComputeHostResponseObject, error) {
+	return s.hosts.AdminUpdateComputeHost(ctx, request)
 }
 
 // ListInstances forwards to the compute query handler.

@@ -41,6 +41,16 @@ func newAPIClient(t *testing.T) *apiClient {
 func newAPIClientWithLending(t *testing.T, lendings *applending.Service) *apiClient {
 	t.Helper()
 
+	return newAPIClientWithHosts(t, lendings, nil)
+}
+
+func newAPIClientWithHosts(
+	t *testing.T,
+	lendings *applending.Service,
+	hosts *applending.HostService,
+) *apiClient {
+	t.Helper()
+
 	ctx := context.Background()
 
 	db, err := database.Open(ctx, filepath.Join(t.TempDir(), "api.db"))
@@ -58,6 +68,7 @@ func newAPIClientWithLending(t *testing.T, lendings *applending.Service) *apiCli
 		db,
 		slog.New(slog.DiscardHandler),
 		lendings,
+		hosts,
 		testConsoleFiles(),
 	)
 	if err != nil {
