@@ -11,6 +11,7 @@ const bootstrap = (): void => {
   if (container === null) {
     throw new Error("index.html に #root がありません。");
   }
+  // TODO(#96): Backend の実行時設定から公開ホスト・ポートを受け取り、画面に注入する。
   const apiUseCases = createApiUseCases(globalThis.location.origin);
   const queryClient = createQueryClient();
   const router = createAppRouter(import.meta.env.BASE_URL);

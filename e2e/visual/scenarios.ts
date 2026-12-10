@@ -63,6 +63,13 @@ const unauthenticated: Overrides = {
   },
 };
 
+const expectedFor = (screen: string): readonly string[] => {
+  if (screen === "借り手/Web で公開") {
+    return ["listEndpoints", "listPublicNames"];
+  }
+  return [];
+};
+
 const borrower = (
   screen: string,
   path: string,
@@ -70,6 +77,7 @@ const borrower = (
   overrides: Overrides = {},
 ): Scenario => ({
   overrides: { ...me("borrower"), ...overrides },
+  expectedOperations: expectedFor(screen),
   path: `borrower${path}`,
   role: "borrower",
   screen,
@@ -186,7 +194,14 @@ const publicScenarios: readonly Scenario[] = [
     screen: "公開側/ログイン",
     states: { state: "normal" },
   },
-  { overrides: {}, path: "intro", role: "anonymous", screen: "公開側/紹介", states: {} },
+  {
+    overrides: {},
+    path: "intro",
+    role: "anonymous",
+    screen: "公開側/紹介",
+    states: {},
+    noApi: true,
+  },
 ];
 
 /**
@@ -195,6 +210,8 @@ const publicScenarios: readonly Scenario[] = [
  * states は同じ資料の `設定名: 値` に対応させる。資料と合わないと report.ts が指摘する。
  */
 export interface Scenario {
+  readonly expectedOperations?: readonly string[];
+  readonly noApi?: boolean;
   readonly screen: string;
   readonly states: States;
   readonly path: string;

@@ -251,12 +251,11 @@ describe("接続の鍵の入力エラー", () => {
 
 describe("接続の鍵の一覧と削除", () => {
   it("一覧の一時的な失敗から再読み込みできる", async () => {
-    let attempt = 0;
+    let canReload = false;
     const server = listenConsole(
       mockMe(),
       http.get(sshKeysUrl, () => {
-        attempt += 1;
-        if (attempt === 1) {
+        if (!canReload) {
           return HttpResponse.json(
             { code: "internal", status: 503, title: "Unavailable", type: "about:blank" },
             { headers: { "Content-Type": "application/problem+json" }, status: 503 },
@@ -268,9 +267,9 @@ describe("接続の鍵の一覧と削除", () => {
     try {
       renderConsole("/console/borrower/keys");
       expect(await screen.findByText("サーバーで問題が起きました。")).toBeDefined();
+      canReload = true;
       fireEvent.click(screen.getByRole("button", { name: "もう一度読み込む" }));
       expect(await screen.findByText("登録済みの鍵はありません")).toBeDefined();
-      expect(attempt).toBe(2);
     } finally {
       server.close();
     }

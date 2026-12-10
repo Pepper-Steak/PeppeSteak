@@ -40,7 +40,7 @@ it.describe("管理画面の枠", () => {
     await page.goto("/console/");
     await expect(page).toHaveURL(lenderHome);
     await expect(page.getByRole("navigation", { name: "貸し手のメニュー" })).toBeVisible();
-    await page.getByRole("link", { name: "提供ホスト" }).click();
+    await page.getByRole("link", { exact: true, name: "提供ホスト" }).click();
     await expect(page.getByRole("heading", { name: "提供ホスト" })).toBeVisible();
     await page.goto("/console/borrower/keys");
     await expect(page.getByRole("heading", { name: "このページは見られません" })).toBeVisible();

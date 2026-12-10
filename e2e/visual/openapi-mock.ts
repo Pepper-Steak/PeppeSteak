@@ -26,6 +26,7 @@ const formats = new Map<string, string>([
 const httpOk = 200;
 const httpNotFound = 404;
 const httpNoContent = 204;
+const httpAccepted = 202;
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   value instanceof Object && !Array.isArray(value);
@@ -76,6 +77,8 @@ const list = (value: unknown): unknown[] => {
 
 const specRoot = node(document);
 const schemas = record(node(specRoot.components).schemas);
+const sharedResponses = record(node(specRoot.components).responses);
+const responseRefPrefix = "#/components/responses/";
 
 /** 外から来た値を、JSON として確かめながら取り出す。 */
 const toJson = (value: unknown): Json | undefined => {
@@ -159,10 +162,18 @@ const objectOf = (schema: Node, depth: number): Record<string, Json> => {
   return Object.fromEntries(kept.map((key) => [key, synthesize(properties[key], depth + 1)]));
 };
 
+const responseNode = (value: unknown): Node => {
+  const response = node(value);
+  if (typeof response.$ref === "string" && response.$ref.startsWith(responseRefPrefix)) {
+    return node(sharedResponses[response.$ref.slice(responseRefPrefix.length)]);
+  }
+  return response;
+};
+
 const entryOf = (path: string, method: string, operation: Node): Entry => {
   const responses = record(operation.responses);
   const code = Object.keys(responses).find((key) => key.startsWith("2")) ?? String(httpOk);
-  const content = record(node(responses[code]).content);
+  const content = record(responseNode(responses[code]).content);
   return {
     method: method.toUpperCase(),
     operationId: String(operation.operationId),
@@ -179,10 +190,31 @@ const entries: Entry[] = Object.entries(record(specRoot.paths)).flatMap(([path, 
 );
 
 const bodyText = (entry: Entry, override: Override | undefined, status: number): string => {
-  if (status === httpNoContent || entry.schema === undefined) {
+  if (status === httpNoContent) {
     return "";
   }
-  return JSON.stringify(override?.body ?? synthesize(entry.schema));
+  if (override?.body !== undefined) {
+    return JSON.stringify(override.body);
+  }
+  if (entry.schema === undefined) {
+    return "";
+  }
+  return JSON.stringify(synthesize(entry.schema));
+};
+
+const responseHeaders = (body: string, status: number): Record<string, string> => {
+  if (status !== httpAccepted || body.length === 0) {
+    return {};
+  }
+  const value: unknown = JSON.parse(body);
+  if (!isRecord(value)) {
+    return {};
+  }
+  const id: unknown = Reflect.get(value, "id");
+  if (typeof id !== "string") {
+    return {};
+  }
+  return { location: `/api/v1/operations/${encodeURIComponent(id)}` };
 };
 
 const responseOf = (
@@ -190,10 +222,11 @@ const responseOf = (
   override: Override | undefined,
 ): Parameters<Route["fulfill"]>[0] => {
   const status = override?.status ?? entry.status;
+  const body = bodyText(entry, override, status);
   return {
-    body: bodyText(entry, override, status),
+    body,
     contentType: "application/json",
-    headers: { location: "/api/v1/operations/op-1" },
+    headers: responseHeaders(body, status),
     status,
   };
 };

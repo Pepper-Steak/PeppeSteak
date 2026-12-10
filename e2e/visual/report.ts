@@ -34,8 +34,8 @@ const roles = new Set(["借り手", "公開側", "貸し手"]);
 const listValues = ["normal", "empty", "loading", "failed"];
 const heading = /^(?<hashes>#{2,3}) (?<title>.+)$/u;
 const backticked = /`(?<body>[^`]+)`/gu;
-const keyedToken = /^(?<key>[a-zA-Z]+): (?<value>[a-z_]+)$/u;
-const plainToken = /^[a-z_]+$/u;
+const keyedToken = /^(?<key>[a-zA-Z]+): (?<value>[a-zA-Z_]+)$/u;
+const plainToken = /^[a-zA-Z_]+$/u;
 const sectionLevel = 2;
 const summaryLines = 3;
 

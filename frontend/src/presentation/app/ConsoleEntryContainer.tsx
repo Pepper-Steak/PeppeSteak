@@ -4,40 +4,37 @@ import { Navigate } from "react-router";
 import type { CurrentUser } from "../../application/identity/session.ts";
 import { isUnauthenticated } from "../api/apiErrorRoute.ts";
 import { ApiQueryError } from "../api/apiErrors.ts";
+import { LoginPresentational } from "../identity/login/LoginPresentational.tsx";
 import { useMe } from "../identity/useMe.ts";
-import { Button } from "../ui/Button/Button.tsx";
 import { Notice } from "../ui/Notice/Notice.tsx";
-import { PageHeader } from "../ui/PageHeader/PageHeader.tsx";
 import { ApiReadFeedback } from "./ApiReadFeedback.tsx";
 import { useApiUseCases } from "./apiUseCasesContext.ts";
-import { resumeConsole } from "./consoleReturn.ts";
+import { resumeConsole, safeConsoleReturn } from "./consoleReturn.ts";
 import "./app.css";
-
-const checkLoginLabel = "ログイン状態を確認";
-const loginMessage = "Google・GitHub でのログインは準備中です。";
 
 type FailedMe = Extract<UseQueryResult<CurrentUser>, { isError: true }>;
 
 const EntryFailure = ({
   login,
   me,
+  savedReturn,
 }: {
   readonly login: boolean;
   readonly me: FailedMe;
+  readonly savedReturn: string | undefined;
 }): ReactElement => {
   if (me.error instanceof ApiQueryError && isUnauthenticated(me.error.failure)) {
     if (!login) {
       return <Navigate replace={true} to="/login" />;
     }
-    return (
-      <main className="ps-standalone">
-        <PageHeader title="ログイン" />
-        <Notice title={loginMessage} tone="note" />
-        <Button busy={me.isFetching} onClick={me.refetch}>
-          {checkLoginLabel}
-        </Button>
-      </main>
-    );
+    const recheck = (): void => {
+      me.refetch().catch(() => undefined);
+    };
+    // TODO(#98): IdP 接続時に未登録・除外の応答をログイン画面へ対応付ける。
+    if (savedReturn === undefined) {
+      return <LoginPresentational busy={me.isFetching} onRecheck={recheck} state="normal" />;
+    }
+    return <LoginPresentational busy={me.isFetching} onRecheck={recheck} state="session" />;
   }
   return (
     <main className="ps-standalone">
@@ -53,7 +50,7 @@ export const ConsoleEntryContainer = ({
 }): ReactElement => {
   const me = useMe();
   const { loginReturn } = useApiUseCases();
-  const [savedReturn] = useState(() => loginReturn.read());
+  const [savedReturn] = useState(() => safeConsoleReturn(loginReturn.read()));
   const signedIn = me.isSuccess;
   useEffect(() => {
     if (signedIn) {
@@ -61,7 +58,7 @@ export const ConsoleEntryContainer = ({
     }
   }, [loginReturn, signedIn]);
   if (me.isError) {
-    return <EntryFailure login={login} me={me} />;
+    return <EntryFailure login={login} me={me} savedReturn={savedReturn} />;
   }
   if (me.data === undefined) {
     return (

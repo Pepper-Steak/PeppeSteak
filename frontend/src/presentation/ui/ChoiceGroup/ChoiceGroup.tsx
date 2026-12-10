@@ -50,6 +50,7 @@ export interface Choice {
 
 export interface ChoiceGroupProps {
   readonly legend: string;
+  readonly disabled?: boolean | undefined;
   readonly choices: readonly Choice[];
   readonly value: string;
   readonly onChange: (value: string) => void;
@@ -58,13 +59,18 @@ export interface ChoiceGroupProps {
 /** 用途から選ぶ、カードの選択肢。中身はラジオボタンで、1つだけ選べ、矢印キーで移れる。 */
 export const ChoiceGroup = ({
   legend,
+  disabled = false,
   choices,
   value,
   onChange,
 }: ChoiceGroupProps): ReactElement => {
   const nameId = useId();
   return (
-    <fieldset className="ps-choices">
+    <fieldset
+      className="ps-choices"
+      // biome-ignore lint/nursery/noDisabledAttribute: 処理中は選択肢の変更をまとめて止める。
+      disabled={disabled}
+    >
       <legend className="ps-choices__legend">{legend}</legend>
       {choices.map((choice) => (
         <ChoiceCard
