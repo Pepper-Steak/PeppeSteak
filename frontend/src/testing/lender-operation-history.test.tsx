@@ -250,3 +250,48 @@ describe("再試行の不確定な応答", () => {
     }
   });
 });
+
+/** 再試行が 503 になった後、処理がまた止まって一覧が更新されてから、もう一度再試行する。 */
+const retryAfterRefail = async (
+  server: ReturnType<typeof listenConsole>,
+  capture: (request: Request) => void,
+): Promise<void> => {
+  renderConsole(historyPath);
+  fireEvent.click(await screen.findByRole("button", { name: "再試行" }));
+  await screen.findByText("サーバーで問題が起きました。");
+  const refailed = { ...failedOperation, updatedAt: "2026-12-01T00:00:00Z" };
+  server.use(
+    mockApiJson("get", "/admin/operations", ok, { body: { items: [refailed] } }),
+    mockApiJson("post", "/operations/{operationId}/retry", accepted, {
+      body: pendingOperation,
+      inspect: capture,
+    }),
+  );
+  await applyFilters();
+  fireEvent.click(await screen.findByRole("button", { name: "再試行" }));
+};
+
+describe("再試行の後に処理が更新された場合", () => {
+  it("一覧で更新された処理は、新しい冪等キーで再試行する", async () => {
+    const keys: (string | null)[] = [];
+    const capture = (request: Request): void => {
+      keys.push(request.headers.get("Idempotency-Key"));
+    };
+    const url = "/operations/{operationId}/retry";
+    const server = mountHistoryServer(
+      mockApiJson("get", "/admin/operations", ok, { body: { items: [failedOperation] } }),
+      mockApiJson("post", url, unavailable, {
+        body: { code: "internal", status: unavailable, title: "Unavailable", type: "about:blank" },
+        inspect: capture,
+      }),
+    );
+    try {
+      await retryAfterRefail(server, capture);
+      await waitFor(() => expect(keys).toHaveLength(2));
+      expect(keys[1]).toStrictEqual(expect.any(String));
+      expect(keys[1]).not.toBe(keys[0]);
+    } finally {
+      server.close();
+    }
+  });
+});

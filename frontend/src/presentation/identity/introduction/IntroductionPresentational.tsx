@@ -9,7 +9,7 @@ import "../../app/app.css";
 const fee = "利用料金：メンバーに昼飯1回おごり";
 const logIn = "ログイン";
 const lead = "自宅の計算資源を、借り手が使える形で貸し出すための管理画面です。";
-const eligibility = "貸し手が登録したアカウントで利用できます。";
+const eligibility = "招待されたアカウント、または参加している組織のアカウントで利用できます。";
 const features = [
   { title: "容易に貸す", description: "借り手ごとの資源の上限と貸出期限を設定できます。" },
   {

@@ -220,7 +220,7 @@ flowchart LR
   - 残ったディスクの削除（確認あり）。
   - 発行した招待リンクの確認と取り消し。
 - 状態: `list`（一覧の4状態）。
-- API: `adminListLendings`、`adminGetLending`、`adminListUsers`、`adminListOrganizations`、`listSizes`、`adminUpdateLending`、`adminPauseLending`、`adminResumeLending`、`adminListLendingInstances`、`adminListLendingEndpoints`、`adminDeleteInstance`。
+- API: `adminListLendings`、`adminGetLending`、`adminListUsers`、`adminListOrganizations`、`listSizes`、`adminUpdateLending`、`adminPauseLending`、`adminResumeLending`、`adminListLendingInstances`、`adminDeleteInstance`、`getOperation`。
 - API なし: 招待リンクの一覧と取り消し。
 - 未決: 期限の延長の決まり（#26）。残ったディスクを誰が消すかと保持期間（#26）。
 

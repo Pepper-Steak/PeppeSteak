@@ -16,6 +16,7 @@ const numericPort = /^\d{1,5}$/u;
 const maxPort = 65_535;
 type RegistrationStage = ReturnType<typeof inspectProgress>[number]["label"];
 const stageLabel: Readonly<Record<RegistrationStage, string>> = {
+  available: "利用可能",
   certificate: "証明書の準備",
   name: "名前の登録",
   route: "経路設定",
@@ -82,14 +83,26 @@ const inputFailure = (failure: ApiFailure): PublicationFieldErrors => ({
   publicName: fieldMessage(failure, "publicName", "公開名の形式を確認してください。"),
 });
 
-const visibleProgress = (operation: Operation | undefined): readonly Step[] | undefined => {
+/**
+ * 登録の段階の表示。止まった段階があれば段階の表示は出さず、失敗の帯（failureNotice）に任せる。
+ * 進行中の表示と失敗の帯が食い違わないようにするため。
+ */
+const visibleProgress = (
+  operation: Operation | undefined,
+  endpoint?: Parameters<typeof inspectProgress>[1],
+): readonly Step[] | undefined => {
   if (operation?.kind !== "create_endpoint") {
     return undefined;
   }
-  return inspectProgress(operation.steps).map(({ label, state }) => ({
-    label: stageLabel[label],
-    state,
-  }));
+  const stages = inspectProgress(operation.steps, endpoint);
+  const steps: Step[] = [];
+  for (const { label, state } of stages) {
+    if (state === "failed") {
+      return undefined;
+    }
+    steps.push({ label: stageLabel[label], state });
+  }
+  return steps;
 };
 
 const failureNotice = (operation: Operation): PublicationNotice => {

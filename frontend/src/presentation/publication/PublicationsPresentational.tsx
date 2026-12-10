@@ -20,10 +20,10 @@ import type {
   PublicationRow,
 } from "./publicationProps.ts";
 
-const registerLabel = "公開する";
-const unregisterLabel = "解除する";
+const registerLabel = "公開を登録";
+const unregisterLabel = "解除";
 const publicNameLabel = "公開名";
-const newTitle = "公開を登録";
+const newTitle = "公開名を登録";
 const listTitle = "公開サービス";
 const cookieNotice =
   "公開名どうしはブラウザーでは同じサイトとして扱われます。Cookie は他の公開名に送られないよう、公開名ごとに設定してください。";
@@ -97,7 +97,7 @@ const PublicationRows = ({
             </Stack>
             <StatusPill {...labels[row.status]} />
             <Button
-              aria-label={`${row.name} を解除する`}
+              aria-label={`${row.name} を解除`}
               disabled={blocked}
               onClick={row.onRemove}
               variant="danger-text"

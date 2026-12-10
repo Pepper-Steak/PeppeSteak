@@ -8,8 +8,8 @@ import { UsageBar } from "../../ui/UsageBar/UsageBar.tsx";
 import type { BorrowerListProps, Resource, Row } from "./borrowersProps.ts";
 
 const empty = {
-  body: "貸出を作成するまで、ここには何も表示されません。",
-  title: "貸出はありません。",
+  body: "右上の「借り手を登録」から追加します。",
+  title: "借り手はまだいません",
 };
 const blankError = { message: "", onRetry: (): void => undefined };
 const heading = "借り手を読み込み中";

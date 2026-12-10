@@ -1,5 +1,5 @@
 // biome-ignore-all lint/security/noSecrets: 日本語の画面表示と合成データの検証。
-import { fireEvent, screen } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import type { HttpHandler } from "msw/http";
 import { describe, expect, it, vi } from "vitest";
 import type { components } from "../infrastructure/api/schema.gen.ts";
@@ -15,6 +15,7 @@ const postPause = "/admin/lendings/{lendingId}/pause";
 const deleteInstance = "/admin/instances/{instanceId}";
 const accepted = 202;
 const unauthorized = 401;
+const unavailable = 503;
 const quota = {
   cpuCores: 2,
   instanceCount: 1,
@@ -156,6 +157,73 @@ describe("貸出操作の認証切れ", () => {
       fireEvent.click(await screen.findByRole("button", { name: settings }));
       fireEvent.click(await screen.findByRole("button", { name: "貸出を一時停止" }));
       expect(await screen.findByRole("heading", { name: "ログインが必要です" })).toBeDefined();
+    } finally {
+      server.close();
+    }
+  });
+});
+
+const openSettings = async (): Promise<void> => {
+  renderConsole(path);
+  fireEvent.click(await screen.findByRole("button", { name: settings }));
+  await screen.findByText("example-vm");
+};
+const queryButton = (label: string): HTMLElement | null =>
+  screen.queryByRole("button", { name: label });
+
+describe("貸出の状態ごとの操作", () => {
+  it.each([
+    ["active", { delete: false, pause: true, resume: false }],
+    ["paused", { delete: false, pause: false, resume: true }],
+    ["terminating", { delete: false, pause: false, resume: false }],
+    ["terminated", { delete: true, pause: false, resume: false }],
+  ] as const)("%s では許された操作だけを出す", async (status, shown) => {
+    const server = listenConsole(...handlers({ ...record, status }));
+    try {
+      await openSettings();
+      expect(queryButton("貸出を一時停止") !== null).toBe(shown.pause);
+      expect(queryButton("貸出を再開") !== null).toBe(shown.resume);
+      expect(queryButton("example-vm のディスクを削除") !== null).toBe(shown.delete);
+    } finally {
+      server.close();
+    }
+  });
+});
+
+const pauseThenRetry = async (
+  server: ReturnType<typeof listenConsole>,
+  capture: (request: Request) => void,
+): Promise<void> => {
+  await openSettings();
+  fireEvent.click(screen.getByRole("button", { name: "貸出を一時停止" }));
+  const retry = await screen.findByRole("button", { name: "再試行" });
+  server.use(
+    mockApiJson("post", postPause, accepted, {
+      body: { ...complete, kind: "pause_lending" },
+      inspect: capture,
+    }),
+  );
+  fireEvent.click(retry);
+};
+
+describe("貸出操作の再試行", () => {
+  it("応答が不明な失敗の後は、同じ冪等キーで送り直す", async () => {
+    const keys: (string | null)[] = [];
+    const capture = (request: Request): void => {
+      keys.push(request.headers.get("Idempotency-Key"));
+    };
+    const server = listenConsole(
+      ...handlers(record),
+      mockApiJson("post", postPause, unavailable, {
+        body: { code: "internal", status: unavailable, title: "Unavailable", type: "about:blank" },
+        inspect: capture,
+      }),
+    );
+    try {
+      await pauseThenRetry(server, capture);
+      await waitFor(() => expect(keys).toHaveLength(2));
+      expect(keys[0]).toStrictEqual(expect.any(String));
+      expect(keys[1]).toBe(keys[0]);
     } finally {
       server.close();
     }

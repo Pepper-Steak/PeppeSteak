@@ -13,7 +13,9 @@ const farDays = 30;
 const httpForbidden = 403;
 const httpNotFound = 404;
 const httpUnauthorized = 401;
-const httpServerError = 500;
+// 取得の失敗は 501 で返す。500 などの 5xx は画面が待ってから再試行するため、
+// 落ち着いたと判定した時点ではまだ読み込み中の表示のまま撮ってしまう。501 は再試行の対象外。
+const httpNotImplemented = 501;
 
 const personal = { displayName: "田中 太郎", id: "user-1", kind: "user", organizationAdmin: false };
 const borrowersOf = new Map<"borrower" | "owner", Json[]>([
@@ -48,8 +50,8 @@ const emptyList = (...ids: string[]): Overrides => forEach(ids, () => ({ body: {
 const hanging = (...ids: string[]): Overrides => forEach(ids, () => ({ hang: true }));
 const failing = (...ids: string[]): Overrides =>
   forEach(ids, () => ({
-    body: { code: "internal", status: httpServerError, title: "取得できません" },
-    status: httpServerError,
+    body: { code: "internal", status: httpNotImplemented, title: "取得できません" },
+    status: httpNotImplemented,
   }));
 
 const problem = (operationId: string, status: number, code: string): Overrides => ({

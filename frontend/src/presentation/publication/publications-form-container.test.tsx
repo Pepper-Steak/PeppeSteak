@@ -13,7 +13,7 @@ describe("publication form review behavior", () => {
     expect(screen.queryByRole("alert")).toBeNull();
     fireEvent.blur(name);
     expect(screen.getByRole("alert").textContent).toContain("英小文字");
-    fireEvent.click(screen.getByRole("button", { name: "公開する" }));
+    fireEvent.click(screen.getByRole("button", { name: "公開を登録" }));
     expect(register).not.toHaveBeenCalled();
   });
 
@@ -26,7 +26,7 @@ describe("publication form review behavior", () => {
     fireEvent.click(screen.getByRole("button", { name: "held-test を再登録" }));
     expect(name.value).toBe("held-test");
     expect(register).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "公開する" }));
+    fireEvent.click(screen.getByRole("button", { name: "公開を登録" }));
     expect(register).toHaveBeenCalledTimes(1);
   });
 

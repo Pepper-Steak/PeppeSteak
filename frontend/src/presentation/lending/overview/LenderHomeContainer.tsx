@@ -13,9 +13,9 @@ import {
   useLenderHostCapacity,
 } from "./useLenderOverview.ts";
 
+// 要対応と期限は上位 3 件。提供ホストは、状態の悪いホストを落とさないよう全件を出す。
 const overviewLimit = 3;
-const takeHosts = (items: readonly HostCapacity[]): readonly HostCapacity[] =>
-  items.slice(0, overviewLimit);
+const allHosts = (items: readonly HostCapacity[]): readonly HostCapacity[] => items;
 
 const LenderHomeContainer = (): ReactElement => {
   const actions = useLenderActions();
@@ -29,13 +29,18 @@ const LenderHomeContainer = (): ReactElement => {
   const deadlineState = listState(deadlines, (items) =>
     nearestDeadlines(items)
       .slice(0, overviewLimit)
-      .map((item) => Object.assign(item, { expiresAt: new Date(item.expiresAt) })),
+      .map(({ borrower, expiresAt, id, status }) => ({
+        borrower,
+        expiresAt: new Date(expiresAt),
+        id,
+        status,
+      })),
   );
   return (
     <LenderHomePresentational
       actions={actionsState(actions, overviewLimit)}
       deadlines={deadlineState}
-      hosts={listState(hosts, takeHosts)}
+      hosts={listState(hosts, allHosts)}
       now={now}
     />
   );

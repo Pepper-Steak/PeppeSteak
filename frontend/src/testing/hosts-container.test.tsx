@@ -1,6 +1,6 @@
 // biome-ignore-all lint/security/noSecrets: API 応答と日本語の画面表示にはテスト用の固定値だけを使う。
 import { fireEvent, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { components } from "../infrastructure/api/schema.gen.ts";
 import { listenConsole, mockMe, ok } from "./consoleFixtures.ts";
 import { mockApiJson } from "./mockApi.ts";
@@ -27,6 +27,9 @@ const unauthorized = 401;
 const conflict = 409;
 const invalid = 422;
 const created = 201;
+const notFound = 404;
+const capacityHint = /0 以上の整数/u;
+const vmidHint = /100 以上の整数/u;
 const unavailableCapacity = "貸出容量を割当済みの使用量より小さくすることはできません。";
 const unavailableTemplate = "指定した VMID のテンプレートが提供ホストにありません。";
 const updated = "変更を保存しました。";
@@ -199,6 +202,94 @@ describe("提供ホストの認証エラー", () => {
       renderConsole(path);
       changeCapacity(await screen.findByLabelText("CPU（コア）"), "10");
       expect(await screen.findByRole("heading", { name: "ログインが必要です" })).toBeDefined();
+    } finally {
+      server.close();
+    }
+  });
+});
+
+const submitTemplate = async (name: string, vmid: string): Promise<HTMLElement> => {
+  renderConsole(path);
+  fireEvent.change(await screen.findByLabelText("テンプレート名"), { target: { value: name } });
+  fireEvent.change(screen.getByLabelText("Host Aの VMID"), { target: { value: vmid } });
+  fireEvent.click(screen.getByRole("button", { name: "テンプレートを追加" }));
+  return screen.findByText(vmidHint);
+};
+
+describe("提供ホストの入力の検査", () => {
+  it.each(["-1", "1.5", ""])("容量に %j を入れると送信しない", async (value) => {
+    const sent = vi.fn();
+    const server = listenConsole(mockMe("owner"), actions, hosts, templates);
+    try {
+      server.use(
+        mockApiJson("patch", "/admin/compute-hosts/{computeHostId}", ok, {
+          body: host,
+          inspect: sent,
+        }),
+      );
+      renderConsole(path);
+      changeCapacity(await screen.findByLabelText("CPU（コア）"), value);
+      expect(await screen.findByText(capacityHint)).toBeDefined();
+      expect(sent).not.toHaveBeenCalled();
+    } finally {
+      server.close();
+    }
+  });
+
+  it.each([
+    ["Example", ""],
+    ["Example", "0"],
+    ["Example", "99"],
+    ["", "204"],
+  ])("テンプレート名 %j・VMID %j では送信しない", async (name, vmid) => {
+    const sent = vi.fn();
+    const server = listenConsole(mockMe("owner"), actions, hosts, templates);
+    try {
+      server.use(mockApiJson("post", "/admin/templates", created, { body: tmpl, inspect: sent }));
+      expect(await submitTemplate(name, vmid)).toBeDefined();
+      expect(sent).not.toHaveBeenCalled();
+    } finally {
+      server.close();
+    }
+  });
+});
+
+const problemBody = (code: string, status: number): components["schemas"]["Problem"] => ({
+  code,
+  status,
+  title: "Problem",
+  type: "about:blank",
+});
+
+describe("提供ホストの操作の失敗", () => {
+  it("保守の切り替えで 404 が返るとホストが見つからないと案内する", async () => {
+    const server = listenConsole(mockMe("owner"), actions, hosts, templates);
+    try {
+      server.use(
+        mockApiJson("patch", "/admin/compute-hosts/{computeHostId}", notFound, {
+          body: problemBody("compute_host.not_found", notFound),
+        }),
+      );
+      renderConsole(path);
+      fireEvent.click(await screen.findByRole("button", { name: "Host A：保守中にする" }));
+      expect(await screen.findByText("提供ホストが見つかりません。")).toBeDefined();
+    } finally {
+      server.close();
+    }
+  });
+
+  it("有効・無効の切り替えで 404 が返るとテンプレートが見つからないと案内する", async () => {
+    const server = listenConsole(mockMe("owner"), actions, hosts, templates);
+    try {
+      server.use(
+        mockApiJson("patch", "/admin/templates/{templateId}", notFound, {
+          body: problemBody("template.not_found", notFound),
+        }),
+      );
+      renderConsole(path);
+      fireEvent.click(await screen.findByRole("button", { name: "Template A：無効にする" }));
+      fireEvent.click(screen.getByRole("button", { name: "無効にする" }));
+      expect(await screen.findByText("テンプレートが見つかりません。")).toBeDefined();
     } finally {
       server.close();
     }

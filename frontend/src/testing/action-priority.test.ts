@@ -26,4 +26,13 @@ describe("action ranking", () => {
       ["warning", "organizations", false],
     ]);
   });
+
+  it("does not modify the given notices", () => {
+    const notice = sample("host", "compute_host_unreachable", "2026-12-01T00:00:00Z");
+    const [ranked] = rankActions([notice]);
+    expect(ranked?.isAbnormal).toBe(true);
+    expect(notice).toStrictEqual(
+      sample("host", "compute_host_unreachable", "2026-12-01T00:00:00Z"),
+    );
+  });
 });

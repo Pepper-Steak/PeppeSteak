@@ -47,10 +47,17 @@ const rankActions = (items: readonly ActionNotice[]): readonly RankedAction[] =>
     })
     .map((item) => {
       const priority = actionPriority(item.reason);
-      return Object.assign(item, {
+      // 受け取った通知（取得のキャッシュの値）は書き換えず、新しい値を返す。
+      return {
         area: rankedReasons[priority]?.[1] ?? "none",
+        details: item.details,
+        detectedAt: item.detectedAt,
+        id: item.id,
         isAbnormal: priority >= 0 && priority <= abnormal,
-      });
+        reason: item.reason,
+        summary: item.summary,
+        target: item.target,
+      };
     });
 
 export { type ActionNotice, type RankedAction, rankActions };

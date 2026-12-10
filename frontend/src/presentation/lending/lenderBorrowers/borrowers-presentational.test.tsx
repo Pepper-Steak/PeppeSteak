@@ -12,7 +12,7 @@ describe("借り手一覧の4状態", () => {
     );
     expect(screen.getByRole("status", { name: "借り手を読み込み中" })).toBeDefined();
     rerender(<LenderBorrowersPresentational list={{ kind: "empty" }} now={now} />);
-    expect(screen.getByText("貸出はありません。")).toBeDefined();
+    expect(screen.getByText("借り手はまだいません")).toBeDefined();
   });
 
   it("失敗時に再取得できる", () => {
