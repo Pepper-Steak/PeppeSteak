@@ -22,6 +22,7 @@ type Server struct {
 	lending       *lendinghandler.Handler
 	hosts         *lendinghandler.HostHandler
 	compute       *computehandler.CatalogHandler
+	templateAdmin *computehandler.TemplateAdminHandler
 	vmQueries     computehandler.QueryHandler
 	adminVMs      computehandler.AdminHandler
 	publication   *publicationhandler.Handler
@@ -42,6 +43,7 @@ func NewServer(
 		lending:       lending,
 		hosts:         nil,
 		compute:       compute,
+		templateAdmin: nil,
 		instances:     instances,
 		vmQueries:     computehandler.QueryHandler{},
 		adminVMs:      computehandler.AdminHandler{},
@@ -121,6 +123,13 @@ func (s Server) WithAdminInstances(handler computehandler.AdminHandler) Server {
 	return s
 }
 
+// WithTemplateAdmin connects the lender's template management API.
+func (s Server) WithTemplateAdmin(handler *computehandler.TemplateAdminHandler) Server {
+	s.templateAdmin = handler
+
+	return s
+}
+
 // AdminListLendingInstances forwards to the compute admin handler.
 func (s Server) AdminListLendingInstances(
 	ctx context.Context,
@@ -135,6 +144,41 @@ func (s Server) AdminDeleteInstance(
 	request openapi.AdminDeleteInstanceRequestObject,
 ) (openapi.AdminDeleteInstanceResponseObject, error) {
 	return s.adminVMs.AdminDeleteInstance(ctx, request)
+}
+
+// templatesOrUnwired returns a handler without a use case when none is connected, which answers 501.
+func templatesOrUnwired(
+	handler *computehandler.TemplateAdminHandler,
+) *computehandler.TemplateAdminHandler {
+	if handler == nil {
+		return computehandler.NewTemplateAdminHandler(nil)
+	}
+
+	return handler
+}
+
+// AdminListTemplates forwards to the template management handler.
+func (s Server) AdminListTemplates(
+	ctx context.Context,
+	request openapi.AdminListTemplatesRequestObject,
+) (openapi.AdminListTemplatesResponseObject, error) {
+	return templatesOrUnwired(s.templateAdmin).AdminListTemplates(ctx, request)
+}
+
+// AdminRegisterTemplate forwards to the template management handler.
+func (s Server) AdminRegisterTemplate(
+	ctx context.Context,
+	request openapi.AdminRegisterTemplateRequestObject,
+) (openapi.AdminRegisterTemplateResponseObject, error) {
+	return templatesOrUnwired(s.templateAdmin).AdminRegisterTemplate(ctx, request)
+}
+
+// AdminUpdateTemplate forwards to the template management handler.
+func (s Server) AdminUpdateTemplate(
+	ctx context.Context,
+	request openapi.AdminUpdateTemplateRequestObject,
+) (openapi.AdminUpdateTemplateResponseObject, error) {
+	return templatesOrUnwired(s.templateAdmin).AdminUpdateTemplate(ctx, request)
 }
 
 // WithPublication connects the publication query handler at startup.
