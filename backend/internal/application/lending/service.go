@@ -196,11 +196,30 @@ func (s *Service) authorize(
 	caller identity.Principal,
 	requiredRole string,
 ) error {
+	return authorizeCaller(ctx, authorizer{
+		access: s.access, clock: s.clock, audit: s.audit, target: "lending",
+	}, caller, requiredRole)
+}
+
+// authorizer は認可の判定に使う port。拒否した記録の対象名は target に書く。
+type authorizer struct {
+	access identity.LendingAccess
+	clock  Clock
+	audit  identity.AuditLogger
+	target string
+}
+
+func authorizeCaller(
+	ctx context.Context,
+	auth authorizer,
+	caller identity.Principal,
+	requiredRole string,
+) error {
 	if caller.UserID == "" {
 		return apperror.Unauthenticated()
 	}
 
-	profile, err := s.access.GetMe(ctx, caller)
+	profile, err := auth.access.GetMe(ctx, caller)
 	if err != nil {
 		return err
 	}
@@ -210,9 +229,9 @@ func (s *Service) authorize(
 	}
 
 	if requiredRole != "" && profile.Role != requiredRole {
-		identity.RecordRequestDecision(ctx, s.audit, s.clock, caller, identity.AuditDecision{
+		identity.RecordRequestDecision(ctx, auth.audit, auth.clock, caller, identity.AuditDecision{
 			Action: "authorization.denied",
-			Target: "lending",
+			Target: auth.target,
 			Result: outcome.Denied(),
 			Reason: "auth.owner_required",
 		})
