@@ -1277,7 +1277,7 @@ type TemplateList struct {
 type TemplateSource struct {
 	ComputeHostId string `json:"computeHostId"`
 
-	// Vmid その提供ホストでのテンプレートの VMID。
+	// Vmid その提供ホストでのテンプレートの VMID。Proxmox が VM に割り当てる範囲（100〜999999999）。
 	Vmid int `json:"vmid"`
 }
 

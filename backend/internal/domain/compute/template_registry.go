@@ -9,14 +9,17 @@ import (
 	"unicode/utf8"
 )
 
-// MinTemplateVMID は Proxmox が VM に割り当てる VMID の下限。
-const MinTemplateVMID = 100
+// Proxmox が VM に割り当てる VMID の範囲。範囲外の値は Proxmox に問い合わせる前に拒否する。
+const (
+	MinTemplateVMID = 100
+	MaxTemplateVMID = 999_999_999
+)
 
 // テンプレートの登録・変更で守る不変条件の違反。
 var (
 	// ErrInvalidTemplateName は表示名が空白だけ、64 文字を超える、または制御文字・書式文字を含むことを示す。
 	ErrInvalidTemplateName = errors.New("compute: invalid template name")
-	// ErrInvalidTemplateSource は提供ホストの指定が空、または VMID が下限未満であることを示す。
+	// ErrInvalidTemplateSource は提供ホストの指定が空、または VMID が範囲外であることを示す。
 	ErrInvalidTemplateSource = errors.New("compute: invalid template source")
 	// ErrNoTemplateSources はテンプレートの登録先が1つもないことを示す。
 	ErrNoTemplateSources = errors.New("compute: template has no sources")
@@ -37,11 +40,15 @@ type TemplateSource struct {
 
 // NewTemplateSource は提供ホストの ID と VMID の組を検証して作る。
 func NewTemplateSource(hostID string, vmid int) (TemplateSource, error) {
-	if strings.TrimSpace(hostID) == "" || vmid < MinTemplateVMID {
+	if strings.TrimSpace(hostID) == "" || !validTemplateVMID(vmid) {
 		return TemplateSource{}, ErrInvalidTemplateSource
 	}
 
 	return TemplateSource{hostID: hostID, vmid: vmid}, nil
+}
+
+func validTemplateVMID(vmid int) bool {
+	return vmid >= MinTemplateVMID && vmid <= MaxTemplateVMID
 }
 
 // HostID は提供ホストの ID を返す。
@@ -125,7 +132,7 @@ func validateTemplateSources(sources []TemplateSource) error {
 	seen := make(map[string]struct{}, len(sources))
 
 	for _, source := range sources {
-		if strings.TrimSpace(source.hostID) == "" || source.vmid < MinTemplateVMID {
+		if strings.TrimSpace(source.hostID) == "" || !validTemplateVMID(source.vmid) {
 			return ErrInvalidTemplateSource
 		}
 

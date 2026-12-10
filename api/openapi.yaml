@@ -2432,7 +2432,8 @@ components:
         vmid:
           type: integer
           minimum: 100
-          description: その提供ホストでのテンプレートの VMID。
+          maximum: 999999999
+          description: その提供ホストでのテンプレートの VMID。Proxmox が VM に割り当てる範囲（100〜999999999）。
     AdminTemplate:
       type: object
       required: [id, name, enabled, sources, createdAt]

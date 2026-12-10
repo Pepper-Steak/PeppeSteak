@@ -28,10 +28,22 @@ func TestTemplateSourceBounds(t *testing.T) {
 		t.Fatalf("source = %+v, err = %v", source, err)
 	}
 
+	highest, err := compute.NewTemplateSource("host", compute.MaxTemplateVMID)
+	if err != nil || highest.VMID() != 999_999_999 {
+		t.Fatalf("highest = %+v, err = %v", highest, err)
+	}
+
 	for _, input := range []struct {
 		host string
 		vmid int
-	}{{"host", 99}, {"host", 0}, {"host", -1}, {" ", 100}, {"", 100}} {
+	}{
+		{"host", 99},
+		{"host", 0},
+		{"host", -1},
+		{"host", compute.MaxTemplateVMID + 1},
+		{" ", 100},
+		{"", 100},
+	} {
 		_, err := compute.NewTemplateSource(input.host, input.vmid)
 		if !errors.Is(err, compute.ErrInvalidTemplateSource) {
 			t.Errorf("input %+v: %v", input, err)

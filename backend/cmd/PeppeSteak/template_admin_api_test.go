@@ -353,6 +353,11 @@ func TestTemplateAdminHTTPRejections(t *testing.T) {
 			http.StatusUnprocessableEntity, "template.invalid_source",
 		},
 		{
+			"vmid above the Proxmox range", http.MethodPost, "/admin/templates",
+			`{"name":"x","sources":[{"computeHostId":"a","vmid":1000000000}]}`,
+			http.StatusUnprocessableEntity, "template.invalid_source",
+		},
+		{
 			"long name",
 			http.MethodPost,
 			"/admin/templates",

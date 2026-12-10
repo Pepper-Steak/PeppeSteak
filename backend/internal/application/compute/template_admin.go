@@ -396,7 +396,7 @@ func templateError(err error) error {
 		return apperror.Invalid(
 			"sources",
 			"template.invalid_source",
-			"specify a compute host and a VMID of 100 or more",
+			"specify a compute host and a VMID from 100 to 999999999",
 		)
 	case errors.Is(err, domain.ErrNoTemplateSources):
 		return apperror.Invalid("sources", "template.no_sources", "specify at least one source")
