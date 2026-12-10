@@ -14,16 +14,14 @@ import (
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actionrequired"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
-	applending "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/lending"
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/lending/lendingtest"
+	appoperations "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/processmanager"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/actionrequired"
 	domainidentity "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/identity"
-	domainlending "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/lending"
 	pres "github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/actionrequired"
 	prescompute "github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/compute"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/httpapi"
-	preslending "github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/lending"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/openapi"
+	presoperations "github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/processmanager"
 )
 
 const actionPath = "/admin/action-required"
@@ -70,15 +68,22 @@ func (actionSessions) Authenticate(_ context.Context, token string) (identity.Pr
 func newActionClient(
 	t *testing.T,
 	store app.Store,
-	lendings *applending.Service,
+	operations []appoperations.OperationView,
 	now time.Time,
 ) *apiClient {
 	t.Helper()
 
 	ownerAccess := identity.NewService(actionUsers{}, nil, nil, nil, nil)
 	service := app.NewService(store, ownerAccess, func() time.Time { return now })
-	server := httpapi.NewServer(nil, preslending.NewHandler(lendings), nil, prescompute.Handler{}).
-		WithActionRequired(pres.NewHandler(service))
+	// The action list links to the shared Operation detail served by the process manager.
+	operationQueries := appoperations.NewQueries(
+		operationInventory{records: operations, err: nil},
+		operationAccess{},
+		func() time.Time { return now },
+	)
+	server := httpapi.NewServer(nil, nil, nil, prescompute.Handler{}).
+		WithActionRequired(pres.NewHandler(service)).
+		WithOperationQueries(presoperations.NewHandler(operationQueries))
 	listener := httptest.NewServer(httpapi.NewHandler(httpapi.Config{
 		Server:        server,
 		Authenticator: actionSessions{},
@@ -140,8 +145,12 @@ func TestActionRequiredReturnsAllReasonsAndOperationReference(t *testing.T) {
 
 	now := time.Unix(1000, 0).UTC()
 	snapshot := actionSnapshot(now)
-	lendings := actionTestLending(t, &snapshot.Operations[0], now)
-	api := newActionClient(t, &actionStore{snapshot: snapshot}, lendings, now)
+	api := newActionClient(
+		t,
+		&actionStore{snapshot: snapshot},
+		[]appoperations.OperationView{actionFailedOperation(&snapshot.Operations[0])},
+		now,
+	)
 
 	res := api.as("owner", http.MethodGet, actionPath, nil)
 	if res.status != http.StatusOK {
@@ -312,46 +321,19 @@ func actionOrganizations(detectedAt time.Time) []domain.Organization {
 	}
 }
 
-func actionTestLending(
-	t *testing.T,
-	operation *domain.Operation,
-	now time.Time,
-) *applending.Service {
-	t.Helper()
-
-	borrower, err := domainlending.NewBorrower("alice", "")
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	quota, err := domainlending.NewResources(2, 2048, 20, 1, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	lease, err := domainlending.New("lease", borrower, now.Add(time.Hour), quota, now)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	store := lendingtest.NewStore()
-	store.Lendings[lease.ID()] = lease
-	store.Receipts[[2]string{"owner", "pause-key"}] = applending.Receipt{
-		Key: "pause-key",
-		Operation: applending.OperationRecord{
-			ID: operation.ID, ActorID: "owner", Kind: string(applending.Pause),
-			TargetID: string(lease.ID()), Status: operation.Status, CreatedAt: operation.StoppedAt,
+func actionFailedOperation(operation *domain.Operation) appoperations.OperationView {
+	return appoperations.OperationView{
+		ID:         operation.ID,
+		Kind:       "stop_instance",
+		TargetType: "instance",
+		TargetID:   "vm",
+		Status:     operation.Status,
+		Steps:      []appoperations.OperationStepView{{Name: "power_off", Status: "failed"}},
+		Failure: &appoperations.OperationFailureView{
+			Step: "power_off",
+			Code: "compute_host.unreachable",
 		},
+		CreatedAt: operation.StoppedAt.Add(-time.Minute),
+		UpdatedAt: operation.StoppedAt,
 	}
-	access := &lendingtest.Access{
-		Profiles: map[string]identity.MeView{"owner": {ID: "owner", Role: "owner"}},
-	}
-
-	return applending.NewService(
-		store,
-		access,
-		&lendingtest.Clock{Time: now},
-		&lendingtest.IDs{},
-		nil,
-	)
 }
