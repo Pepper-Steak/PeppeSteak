@@ -1,0 +1,372 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
+	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/compute"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/lending"
+	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/compute"
+	pres "github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/compute"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/httpapi"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/openapi"
+)
+
+const (
+	adminLendingPath = "/api/v1/admin/lendings/lease/instances"
+	adminDeletePath  = "/api/v1/admin/instances/vm-1"
+	adminKey         = "admin-delete-key"
+)
+
+type adminAudit struct {
+	mu     sync.Mutex
+	events []identity.AuditEvent
+}
+
+func (a *adminAudit) Record(_ context.Context, event *identity.AuditEvent) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+
+	a.events = append(a.events, *event)
+}
+
+func (a *adminAudit) actions() []string {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+
+	actions := make([]string, 0, len(a.events))
+	for index := range a.events {
+		actions = append(actions, a.events[index].Action+"/"+a.events[index].Reason)
+	}
+
+	return actions
+}
+
+type adminReader struct{ views []app.InstanceView }
+
+func (r adminReader) ListLendingInstances(
+	_ context.Context,
+	lendingID string,
+) ([]app.InstanceView, error) {
+	if lendingID != "lease" {
+		return nil, apperror.NotFound("inventory.missing")
+	}
+
+	return r.views, nil
+}
+
+type adminAccess struct{}
+
+func (adminAccess) GetMe(_ context.Context, caller identity.Principal) (identity.MeView, error) {
+	role := "borrower"
+	if caller.UserID == "owner" {
+		role = "owner"
+	}
+
+	return identity.MeView{ID: caller.UserID, Role: role}, nil
+}
+
+type fixedClock struct{}
+
+func (fixedClock) Now() time.Time { return time.Unix(1_800_000_000, 0).UTC() }
+
+func operationView(id, status string) lending.OperationView {
+	return lending.OperationView{
+		ID: id, Kind: app.Create, TargetType: "instance", TargetID: "vm-1",
+		Borrower:  lending.BorrowerData{ID: "team", Kind: "organization"},
+		LendingID: "lease", RequestedBy: "alice", Status: status,
+	}
+}
+
+type adminFixture struct {
+	*vmAPI
+
+	audit *adminAudit
+}
+
+func newAdminFixture(lendingStatus string) *adminFixture {
+	api := newVMAPI()
+	audit := &adminAudit{}
+
+	api.store.data.lease.Status = lendingStatus
+	api.store.data.lease.Free.Instances = 0
+	api.store.data.count = 1
+	api.store.data.vm = domain.Snapshot{
+		ID: "vm-1", Name: "demo", BorrowerID: "team", BorrowerKind: "organization",
+		LendingID: "lease", TemplateID: "linux", SizeID: "size", HostID: "host",
+		IPAddress: "192.0.2.10", Lifecycle: domain.LifecycleReady,
+		Desired: domain.PowerRunning, Observed: domain.PowerRunning,
+		LookupEnabled: true, CreatedAt: time.Unix(1_700_000_000, 0).UTC(),
+	}
+
+	views := []app.InstanceView{{
+		ID: "vm-1", Name: "demo", LendingID: "lease", TemplateID: "linux", SizeID: "size",
+		Borrower:  identity.BorrowerReference{OrganizationID: "team"},
+		Lifecycle: domain.LifecycleReady, DesiredState: domain.PowerRunning,
+		ObservedState: domain.PowerRunning, IPAddress: "192.0.2.10", KeyLookupEnabled: true,
+		CreatedAt: time.Unix(1_700_000_000, 0).UTC(),
+	}}
+	clock := fixedClock{}
+	admin := pres.NewAdminHandler(
+		app.NewAdminInstanceQueries(adminReader{views: views}, adminAccess{}, clock, audit),
+		app.NewAdminDeletion(api.store, clock, audit),
+	)
+	api.http = httpapi.NewHandler(httpapi.Config{
+		Server: httpapi.NewServer(nil, nil, nil, pres.Handler{}).
+			WithAdminInstances(admin),
+		Authenticator: vmSessions{},
+		Logger:        slog.New(slog.DiscardHandler),
+		AllowedOrigin: testOrigin,
+	})
+
+	return &adminFixture{vmAPI: api, audit: audit}
+}
+
+func (*adminFixture) problem(
+	t *testing.T,
+	res *httptest.ResponseRecorder,
+	status int,
+	code string,
+) {
+	t.Helper()
+	requireProblem(t, response{
+		status: res.Code, header: res.Header(), body: res.Body.Bytes(),
+	}, status, code)
+}
+
+func (f *adminFixture) unchanged(t *testing.T) {
+	t.Helper()
+
+	vm := f.store.data.vm
+	if vm.Lifecycle != domain.LifecycleReady || vm.ActiveOperationID != "" ||
+		len(f.store.data.operations) != 0 || len(f.store.data.receipts) != 0 {
+		t.Fatalf("rejected deletion changed state: %+v", vm)
+	}
+}
+
+func TestAdminDeleteInstanceAcceptsTerminatedLending(t *testing.T) {
+	t.Parallel()
+
+	api := newAdminFixture("terminated")
+	res := api.call(t, "owner", http.MethodDelete, adminDeletePath, adminKey, "")
+	expectVMStatus(t, res, http.StatusAccepted)
+
+	var operation openapi.Operation
+
+	err := json.Unmarshal(res.Body.Bytes(), &operation)
+	if err != nil || operation.Kind != app.Delete || operation.Status != "pending" ||
+		operation.Target.Id != "vm-1" || operation.RequestedBy == nil ||
+		*operation.RequestedBy != "owner" || operation.Borrower.Id != "team" ||
+		res.Header().Get("Location") != "/api/v1/operations/"+operation.Id {
+		t.Fatalf("unexpected acceptance: %s", res.Body)
+	}
+
+	saved := api.store.data.vm
+	if saved.Lifecycle != domain.LifecycleDeleting || saved.ActiveOperationID != operation.Id {
+		t.Fatalf("instance was not marked deleting: %+v", saved)
+	}
+
+	// 容量と IP は Worker が削除を確認するまで戻さない（D-46）。
+	if saved.IPAddress != "192.0.2.10" || api.store.data.count != 1 ||
+		api.store.data.lease.Free.Instances != 0 {
+		t.Fatal("acceptance must not release capacity or the IP")
+	}
+
+	if got := api.audit.actions(); len(got) != 1 || got[0] != "admin_delete_instance/normal" {
+		t.Fatalf("audit = %v", got)
+	}
+
+	view, found, err := app.NewService(api.store, time.Now).FindOperation(
+		identity.WithPrincipal(t.Context(), identity.Principal{UserID: "owner", Role: "owner"}),
+		operation.Id,
+	)
+	if err != nil || !found || view.RequestedBy != "owner" {
+		t.Fatalf("lender cannot poll the operation: %v %v", found, err)
+	}
+}
+
+func TestAdminDeleteInstanceReplay(t *testing.T) {
+	t.Parallel()
+
+	api := newAdminFixture("terminated")
+	first := api.call(t, "owner", http.MethodDelete, adminDeletePath, adminKey, "")
+	second := api.call(t, "owner", http.MethodDelete, adminDeletePath, adminKey, "")
+	expectVMStatus(t, first, http.StatusAccepted)
+	expectVMStatus(t, second, http.StatusAccepted)
+
+	if first.Body.String() != second.Body.String() || len(api.store.data.operations) != 1 ||
+		len(api.store.data.receipts) != 1 || len(api.audit.actions()) != 1 {
+		t.Fatalf("replay created another operation: %s / %s", first.Body, second.Body)
+	}
+
+	other := api.call(t, "owner", http.MethodDelete, adminDeletePath, "another-key-1", "")
+	api.problem(t, other, http.StatusConflict, "instance.state_conflict")
+
+	mismatch := api.call(
+		t,
+		"owner",
+		http.MethodDelete,
+		"/api/v1/admin/instances/vm-2",
+		adminKey,
+		"",
+	)
+	api.problem(t, mismatch, http.StatusUnprocessableEntity, "request.idempotency_mismatch")
+}
+
+func TestAdminDeleteInstanceRejections(t *testing.T) {
+	t.Parallel()
+
+	for _, status := range []string{"active", "paused", "terminating"} {
+		t.Run(status, func(t *testing.T) {
+			t.Parallel()
+
+			api := newAdminFixture(status)
+			res := api.call(t, "owner", http.MethodDelete, adminDeletePath, adminKey, "")
+			api.problem(t, res, http.StatusConflict, "instance.lending_not_terminated")
+			api.unchanged(t)
+
+			if got := api.audit.actions(); len(got) != 1 ||
+				got[0] != "admin_delete_instance/instance.lending_not_terminated" {
+				t.Fatalf("audit = %v", got)
+			}
+		})
+	}
+
+	t.Run("unauthenticated", func(t *testing.T) {
+		t.Parallel()
+
+		api := newAdminFixture("terminated")
+		res := api.call(t, "", http.MethodDelete, adminDeletePath, adminKey, "")
+		api.problem(t, res, http.StatusUnauthorized, "auth.unauthenticated")
+	})
+
+	t.Run("borrower member", func(t *testing.T) {
+		t.Parallel()
+
+		api := newAdminFixture("terminated")
+		res := api.call(t, "alice", http.MethodDelete, adminDeletePath, adminKey, "")
+		api.problem(t, res, http.StatusForbidden, "auth.owner_required")
+		api.unchanged(t)
+	})
+
+	t.Run("unknown instance", func(t *testing.T) {
+		t.Parallel()
+
+		api := newAdminFixture("terminated")
+		res := api.call(t, "owner", http.MethodDelete, "/api/v1/admin/instances/none", adminKey, "")
+		api.problem(t, res, http.StatusNotFound, "instance.not_found")
+	})
+
+	t.Run("invalid key", func(t *testing.T) {
+		t.Parallel()
+
+		api := newAdminFixture("terminated")
+		res := api.call(t, "owner", http.MethodDelete, adminDeletePath, "short", "")
+		api.problem(t, res, http.StatusUnprocessableEntity, "request.invalid_idempotency_key")
+		api.unchanged(t)
+	})
+}
+
+func TestAdminDeleteInterruptedCreation(t *testing.T) {
+	t.Parallel()
+
+	api := newAdminFixture("terminated")
+	api.store.data.vm.Lifecycle = domain.LifecycleCreating
+	api.store.data.vm.ActiveOperationID = "operation-0"
+	api.store.data.operations["operation-0"] = operationView("operation-0", "failed")
+
+	res := api.call(t, "owner", http.MethodDelete, adminDeletePath, adminKey, "")
+	expectVMStatus(t, res, http.StatusAccepted)
+
+	if api.store.data.operations["operation-0"].Status != "canceled" ||
+		api.store.data.vm.Lifecycle != domain.LifecycleDeleting {
+		t.Fatal("interrupted creation was not replaced by the deletion")
+	}
+
+	running := newAdminFixture("terminated")
+	running.store.data.vm.Lifecycle = domain.LifecycleCreating
+	running.store.data.vm.ActiveOperationID = "operation-0"
+	running.store.data.operations["operation-0"] = operationView("operation-0", "running")
+	running.problem(
+		t,
+		running.call(t, "owner", http.MethodDelete, adminDeletePath, adminKey, ""),
+		http.StatusConflict,
+		"instance.state_conflict",
+	)
+}
+
+func TestAdminListLendingInstances(t *testing.T) {
+	t.Parallel()
+
+	api := newAdminFixture("terminated")
+	res := api.call(t, "owner", http.MethodGet, adminLendingPath, "", "")
+	expectVMStatus(t, res, http.StatusOK)
+
+	var list openapi.InstanceList
+
+	err := json.Unmarshal(res.Body.Bytes(), &list)
+	if err != nil || len(list.Items) != 1 || list.Items[0].Id != "vm-1" ||
+		list.Items[0].Borrower.Id != "team" || list.Items[0].LendingId != "lease" {
+		t.Fatalf("unexpected list: %s", res.Body)
+	}
+
+	api.problem(
+		t,
+		api.call(t, "", http.MethodGet, adminLendingPath, "", ""),
+		http.StatusUnauthorized,
+		"auth.unauthenticated",
+	)
+	api.problem(
+		t,
+		api.call(t, "alice", http.MethodGet, adminLendingPath, "", ""),
+		http.StatusForbidden,
+		"auth.owner_required",
+	)
+	api.problem(
+		t,
+		api.call(t, "owner", http.MethodGet, "/api/v1/admin/lendings/none/instances", "", ""),
+		http.StatusNotFound,
+		"lending.not_found",
+	)
+}
+
+func TestAdminInstancesWithoutStore(t *testing.T) {
+	t.Parallel()
+
+	api := newVMAPI()
+	api.http = httpapi.NewHandler(httpapi.Config{
+		Server: httpapi.NewServer(nil, nil, nil, pres.Handler{}).WithAdminInstances(
+			pres.NewAdminHandler(
+				app.NewAdminInstanceQueries(nil, adminAccess{}, fixedClock{}, nil),
+				app.NewAdminDeletion(nil, fixedClock{}, nil),
+			),
+		),
+		Authenticator: vmSessions{},
+		Logger:        slog.New(slog.DiscardHandler),
+		AllowedOrigin: testOrigin,
+	})
+
+	expectVMStatus(
+		t,
+		api.call(t, "owner", http.MethodGet, adminLendingPath, "", ""),
+		http.StatusNotImplemented,
+	)
+	expectVMStatus(
+		t,
+		api.call(t, "owner", http.MethodDelete, adminDeletePath, adminKey, ""),
+		http.StatusNotImplemented,
+	)
+	expectVMStatus(
+		t,
+		api.call(t, "", http.MethodDelete, adminDeletePath, adminKey, ""),
+		http.StatusUnauthorized,
+	)
+}
