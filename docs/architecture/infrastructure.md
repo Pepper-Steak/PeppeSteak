@@ -91,7 +91,7 @@ D-45 に従い、各用途の全対象で公開できる CPU 機能をすべて�
 
 - 環境ごとに異なる値は、コードに書かず、起動設定か管理 DB に置く。
   - 起動設定: ドメイン、公開名の CNAME の TTL（頂点の A に揃える、D-84）、公開の URL のポート、ACME の発行元、借り手用サブネットと IP の範囲、VM 向けの受付口の URL、照会専用入口の待ち受けのアドレス、踏み台の公開名とポートと内部の IP（D-81、D-83）、IdP（クライアント ID・コールバック URL・GitHub App の ID、D-77）、既存のサービスへの転送（名前と転送先）。
-  - 管理 DB: 提供ホストの接続先と貸出容量、テンプレート（貸し手が画面で登録する）。
+  - 管理 DB: 提供ホストの接続先と貸出容量・保守中、テンプレート。貸出容量・保守中・テンプレートは貸し手が画面で変更する。提供ホスト自体の登録は構築時に行い、画面からは作らない（[提供ホストの登録](#提供ホストの登録構築時)）。
 - 構築の道具（将来の IaC）が扱うのは、動かない基盤だけにする。
   - 道具が扱うもの: ゾーンの固定のレコード、IAM、Proxmox の bridge と API token、テンプレート、管理 VM・踏み台 VM。
   - 製品が Worker で扱うもの: 公開名の CNAME、借り手の VM、VM ごとの Firewall の設定。両方から同じものを変更しない。
@@ -155,7 +155,7 @@ D-70〜D-72 に従う。開発中にチームが更新し、本番とは名前�
 3. pool `peppesteak` と `peppesteak-templates` を作り、テンプレートを `peppesteak-templates` に入れる。
 4. パスワードを持たない `peppesteak@pve` と、権限を分離した token `peppesteak@pve!worker`（期限は1年、D-55）を作り、両方に D-60 の ACL を付ける。token は管理 VM の credstore に置く（D-54）。
 5. データセンターとホストの Firewall を、[ネットワーク構成](network.md#proxmox-firewall) のとおりに設定する（D-62）。
-6. `/etc/pve/pve-root-ca.pem` を SSH で取り出し、API の接続先（`https://<基盤管理の IP>:8006`）と一緒に、管理画面で Host に登録する（D-61）。接続先の IP が証明書の SAN に入っていることを確かめる。
+6. `/etc/pve/pve-root-ca.pem` を SSH で取り出し、API の接続先（`https://<基盤管理の IP>:8006`）と一緒に、[提供ホストの登録](#提供ホストの登録構築時)の手順で管理 VM に渡す（D-61）。接続先の IP が証明書の SAN に入っていることを確かめる。
 
 | ACL のパス | ロール（D-60） |
 | --- | --- |
@@ -166,6 +166,20 @@ D-70〜D-72 に従う。開発中にチームが更新し、本番とは名前�
 | `/`（下位に伝えない） | `Sys.Audit` だけを持つ自作のロール |
 
 権限の名前と bridge の ACL のパスは、採用する Proxmox VE の版（#31）で確かめる。[API の権限](https://pve.proxmox.com/pve-docs/api-viewer/)、[利用者と権限](https://pve.proxmox.com/pve-docs/chapter-pveum.html)、[証明書](https://pve.proxmox.com/pve-docs/chapter-sysadmin.html)。
+
+### 提供ホストの登録（構築時）
+
+提供ホストの登録（接続先と API token）は構築時の手順で行い、API と管理画面は作らない（[ADR](../adr/2026-11-19-lender-management-api.md)）。画面と API（`GET`・`PATCH /admin/compute-hosts`）で扱うのは、登録済みのホストの貸出容量と保守中だけ。
+
+| 値 | 置き場 | 備考 |
+| --- | --- | --- |
+| 接続先（`https://<基盤管理の IP>:8006`）と `pve-root-ca.pem`（D-61） | 管理 DB の提供ホストの行 | 秘密ではない |
+| API token（`peppesteak@pve!worker`） | 管理 VM の credstore（`/etc/credstore/peppesteak.*`、D-54） | 秘密情報。管理 DB・起動設定・リポジトリには置かない。使うのは Worker だけで、API は読まない |
+| 貸出容量 | 管理 DB | 登録した直後は 0 とし、D-89 の規則で測った値を貸し手が `PATCH` で設定するまで VM の配置先にならない（設計案） |
+
+- 登録の順序は、手順 1〜6 のあとに token を credstore に置き、管理 VM を再起動して Worker に読ませ、最後に貸出容量を設定する。Worker が Proxmox API に届くことを確かめるまで、状態は `unreachable` と表示される。
+- 未決: 管理 DB の提供ホストの行を作る方法（マイグレーションの初期データ、起動時に設定から取り込む、構築用のコマンドのどれか）は #10 で決める。ADR は、容量を domain を通らない構築用のコマンドで登録する案を退けているので、行を作る手段が容量の書き込みを兼ねてはならない。
+- 実装の状況: 提供ホストの保存先と Worker の観測の接続は #10。接続までは API は 501 `api.not_implemented` を返す。
 
 ## VM の払い出し
 
