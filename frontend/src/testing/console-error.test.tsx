@@ -46,7 +46,7 @@ describe("エラー画面への切り替え", () => {
 });
 
 describe("未ログインの入口", () => {
-  it("入口からログイン画面へ移る", async () => {
+  it("入口からログイン画面を開き、紹介ページへ戻れる", async () => {
     const server = listenConsole(
       mockApiJson("get", "/me", status.unauthorized, {
         body: {
@@ -62,6 +62,8 @@ describe("未ログインの入口", () => {
       expect(await screen.findByRole("heading", { name: loginHeading })).toBeDefined();
       expect(screen.getByText("貸し手に登録されたアカウントで入ります")).toBeDefined();
       expect(screen.queryByRole("button", { name: "ログインし直す" })).toBeNull();
+      fireEvent.click(screen.getByRole("link", { name: "紹介ページへ戻る" }));
+      expect(await screen.findByRole("heading", { name: "PeppeSteak の紹介" })).toBeDefined();
     } finally {
       server.close();
     }

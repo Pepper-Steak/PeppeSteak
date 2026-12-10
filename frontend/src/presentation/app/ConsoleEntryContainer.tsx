@@ -32,9 +32,23 @@ const EntryFailure = ({
     };
     // TODO(#98): IdP 接続時に未登録・除外の応答をログイン画面へ対応付ける。
     if (savedReturn === undefined) {
-      return <LoginPresentational busy={me.isFetching} onRecheck={recheck} state="normal" />;
+      return (
+        <LoginPresentational
+          busy={me.isFetching}
+          introductionTo="/intro"
+          onRecheck={recheck}
+          state="normal"
+        />
+      );
     }
-    return <LoginPresentational busy={me.isFetching} onRecheck={recheck} state="session" />;
+    return (
+      <LoginPresentational
+        busy={me.isFetching}
+        introductionTo="/intro"
+        onRecheck={recheck}
+        state="session"
+      />
+    );
   }
   return (
     <main className="ps-standalone">
