@@ -54,7 +54,7 @@ func newHandler(
 		)
 	}
 
-	return newHandlerWithLending(ctx, cfg, db, logger, nil, consoleFiles)
+	return newHandlerWithLending(ctx, cfg, db, logger, nil, nil, consoleFiles)
 }
 
 func newHandlerWithLending(
@@ -63,6 +63,7 @@ func newHandlerWithLending(
 	db *sql.DB,
 	logger *slog.Logger,
 	lendings *applending.Service,
+	hosts *applending.HostService,
 	consoleFiles fs.FS,
 ) (http.Handler, *appidentity.AuditService, error) {
 	err := migrateDatabase(ctx, db)
@@ -102,6 +103,7 @@ func newHandlerWithLending(
 			db,
 			identityService,
 			lendings,
+			hosts,
 			borrowerAccess,
 			clock.Now,
 			client,
@@ -160,6 +162,7 @@ func newAPIServer(
 	db *sql.DB,
 	identity *appidentity.Service,
 	lendings *applending.Service,
+	hosts *applending.HostService,
 	borrowerAccess *infraidentity.LendingAccess,
 	now func() time.Time,
 	client *ent.Client,
@@ -197,6 +200,8 @@ func newAPIServer(
 		// Issue #10 supplies the transactional VM store.
 		prescompute.Handler{Service: appcompute.NewService(nil, now)},
 	).WithVMQueries(prescompute.NewQueryHandler(vmQueries)).
+		// #10 supplies the host store and Worker observations; until then the API answers 501.
+		WithComputeHosts(preslending.NewHostHandler(hosts)).
 		WithAdminInstances(prescompute.NewAdminHandler(adminQueries, adminDeletion)).
 		WithPublication(prespublication.NewHandler(publications)).
 		WithPublicationRegistrations(prespublication.NewRegistrationHandler(registrations)).

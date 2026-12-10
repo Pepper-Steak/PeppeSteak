@@ -73,6 +73,7 @@ func serveConsoleWithLogs(t *testing.T, files fs.FS, target, message string) log
 		db,
 		slog.New(slog.NewJSONHandler(&logs, nil)),
 		nil,
+		nil,
 		files,
 	)
 	if err != nil {
