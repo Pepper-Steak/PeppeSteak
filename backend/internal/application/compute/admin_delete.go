@@ -9,6 +9,7 @@ import (
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/lending"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/outcome"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/processmanager"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/compute"
 )
 
@@ -46,8 +47,8 @@ func NewAdminDeletion(
 func (s *AdminDeletion) Delete(
 	ctx context.Context,
 	instanceID, key string,
-) (lending.OperationView, error) {
-	var view lending.OperationView
+) (processmanager.OperationView, error) {
+	var view processmanager.OperationView
 
 	caller, err := identity.PrincipalFromContext(ctx)
 	if err != nil {
@@ -95,13 +96,13 @@ func (s *AdminDeletion) Delete(
 	}
 
 	if errors.Is(err, ErrConcurrentUpdate) {
-		return lending.OperationView{}, conflict("request.concurrent_update")
+		return processmanager.OperationView{}, conflict("request.concurrent_update")
 	}
 
 	if err != nil {
 		s.recordFailure(ctx, caller, instanceID, err)
 
-		return lending.OperationView{}, err
+		return processmanager.OperationView{}, err
 	}
 
 	if accepted {
@@ -149,8 +150,8 @@ func acceptAdminDelete(
 	actor string,
 	command Command,
 	now time.Time,
-) (lending.OperationView, bool, error) {
-	var empty lending.OperationView
+) (processmanager.OperationView, bool, error) {
+	var empty processmanager.OperationView
 
 	owner, err := tx.IsOwner(actor)
 	if err != nil {
