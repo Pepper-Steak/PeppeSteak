@@ -20,6 +20,7 @@ const (
 
 type computeHostAPI struct {
 	lendingAPI
+
 	hosts *lendingtest.HostStore
 }
 
@@ -67,10 +68,8 @@ func newComputeHostAPI(t *testing.T) computeHostAPI {
 	client := newAPIClientWithHosts(t, nil, service)
 
 	return computeHostAPI{
-		lendingAPI: lendingAPI{
-			client: client, store: nil, access: access,
-			owner: client.login("dev-owner"), alice: client.login("dev-alice"), bob: "",
-		},
+		client: client, store: nil, access: access,
+		owner: client.login("dev-owner"), alice: client.login("dev-alice"), bob: "",
 		hosts: store,
 	}
 }
