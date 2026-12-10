@@ -11,7 +11,9 @@
   "cpu": [],
   "scripts": {
     "prepare": "git config core.hooksPath .githooks",
-    "check": "pnpm run check:generated && pnpm run lint && pnpm run typecheck && pnpm run test:frontend && pnpm run test:backend",
+    "check": "pnpm run check:web && pnpm run check:go",
+    "check:web": "sh scripts/check-api-types.sh && pnpm run --sequential \"/^lint:(?!backend$)/\" && pnpm run typecheck && pnpm run test:frontend",
+    "check:go": "make -C backend check",
     "check:generated": "make -C backend check-generated && sh scripts/check-api-types.sh",
     "lint": "pnpm run --sequential /^lint:/",
     "lint:biome": "biome ci . --error-on-warnings",
