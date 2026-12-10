@@ -8,7 +8,7 @@ const capacity = { capacity: { cpuCores: 4, memoryMiB: 8192, storageGiB: 100 } }
 
 // 提供ホストの保存先と Worker の観測は #10 で接続する。それまでは認証だけを確かめ、
 // 接続前の API は 501 を返す。接続後は、この仕様を容量の変更と保守中の流れに書き換える。
-it.describe("提供ホストの容量・保守中", () => {
+it.describe("提供ホスト", () => {
   it("requires a session for listing and updating", async ({ request }) => {
     const list = await request.get(hostsPath);
     expect(list.status()).toBe(status.unauthorized);

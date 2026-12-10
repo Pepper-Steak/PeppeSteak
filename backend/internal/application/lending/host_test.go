@@ -204,9 +204,24 @@ func TestHostUpdateErrors(t *testing.T) {
 		{"not found", "missing", capacityCommand(1, 1, 1), "compute_host.not_found"},
 		{"no changes", "host-1", app.UpdateHostCommand{}, "compute_host.no_changes"},
 		{"negative", "host-1", capacityCommand(-1, 8192, 100), "compute_host.invalid_capacity"},
-		{"cpu below", "host-1", capacityCommand(3, 8192, 100), "compute_host.capacity_below_allocated"},
-		{"memory below", "host-1", capacityCommand(4, 8191, 100), "compute_host.capacity_below_allocated"},
-		{"storage below", "host-1", capacityCommand(4, 8192, 99), "compute_host.capacity_below_allocated"},
+		{
+			"cpu below",
+			"host-1",
+			capacityCommand(3, 8192, 100),
+			"compute_host.capacity_below_allocated",
+		},
+		{
+			"memory below",
+			"host-1",
+			capacityCommand(4, 8191, 100),
+			"compute_host.capacity_below_allocated",
+		},
+		{
+			"storage below",
+			"host-1",
+			capacityCommand(4, 8192, 99),
+			"compute_host.capacity_below_allocated",
+		},
 	}
 
 	for _, test := range tests {
@@ -270,7 +285,12 @@ func TestHostUpdateRetriesAfterConcurrentReservationWithRoom(t *testing.T) {
 		}
 	}
 
-	view, err := env.service.Update(t.Context(), env.owner, "host-1", capacityCommand(8, 16384, 200))
+	view, err := env.service.Update(
+		t.Context(),
+		env.owner,
+		"host-1",
+		capacityCommand(8, 16384, 200),
+	)
 	if err != nil {
 		t.Fatal(err)
 	}

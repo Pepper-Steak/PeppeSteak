@@ -31,7 +31,10 @@ type HostTransaction interface {
 	// 作成中の予約の合計を返す。
 	Allocated(ctx context.Context, id domain.HostID) (domain.HostResources, error)
 	// Observation は Worker が最後に保存した観測を返す。まだなければ found=false。
-	Observation(ctx context.Context, id domain.HostID) (observation domain.HostObservation, found bool, err error)
+	Observation(
+		ctx context.Context,
+		id domain.HostID,
+	) (observation domain.HostObservation, found bool, err error)
 	// Save は Version と保存済みの版を照合し、成功時に版を1増やす。不一致は domain.ErrVersionConflict。
 	Save(ctx context.Context, host domain.ComputeHost) error
 }
