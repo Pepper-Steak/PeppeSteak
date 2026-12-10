@@ -6,9 +6,11 @@ type (
 	// Capacity measures resources remaining after existing reservations.
 	Capacity struct{ Cores, MemoryMiB, StorageGiB, Instances int }
 	// PlacementHost describes a registered host eligible for the template.
+	// Maintenance marks a host the lender took out of service (D-49); it never receives new VMs.
 	PlacementHost struct {
-		ID   string
-		Free Capacity
+		ID          string
+		Free        Capacity
+		Maintenance bool
 	}
 )
 
@@ -60,7 +62,7 @@ func (l *AllocationLedger) Allocate(amount Capacity) (Reservation, error) {
 	}
 
 	for _, host := range l.Hosts {
-		if host.ID != "" && amount.fits(host.Free) {
+		if host.ID != "" && !host.Maintenance && amount.fits(host.Free) {
 			return Reservation{HostID: host.ID, IPAddress: address, Amount: amount}, nil
 		}
 	}
