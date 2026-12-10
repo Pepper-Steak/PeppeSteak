@@ -8,6 +8,7 @@ export type RegistrationDraftNotice =
     }
   | {
       readonly kind: "restored";
-      readonly restoredAt: string;
+      readonly savedAt: Date;
+      readonly now: Date;
       readonly onClear: () => void;
     };

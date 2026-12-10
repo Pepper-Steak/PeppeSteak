@@ -37,18 +37,18 @@ const parse = (raw: string): SavedBorrowerLoanDraft | undefined => {
   };
 };
 
-/** 同じタブでの再読込にだけ残す。保存が使えなくても入力は続けられる。 */
+/** 組織の申請と同じく、タブを閉じてもブラウザに下書きを残す。 */
 export const browserBorrowerRegistrationDraft: BorrowerRegistrationDraftStore = {
   clear: (viewerId: string): void => {
     try {
-      globalThis.sessionStorage.removeItem(key(viewerId));
+      globalThis.localStorage.removeItem(key(viewerId));
     } catch {
       // 保存を禁止したブラウザでは操作を続ける。
     }
   },
   read: (viewerId: string): SavedBorrowerLoanDraft | undefined => {
     try {
-      const raw = globalThis.sessionStorage.getItem(key(viewerId));
+      const raw = globalThis.localStorage.getItem(key(viewerId));
       if (raw === null) {
         return undefined;
       }
@@ -59,7 +59,7 @@ export const browserBorrowerRegistrationDraft: BorrowerRegistrationDraftStore = 
   },
   save: (viewerId: string, { terms, savedAt }: SavedBorrowerLoanDraft): boolean => {
     try {
-      globalThis.sessionStorage.setItem(
+      globalThis.localStorage.setItem(
         key(viewerId),
         JSON.stringify({ savedAt, terms: borrowerLoanDraftTerms(terms) }),
       );

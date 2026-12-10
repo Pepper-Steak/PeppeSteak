@@ -52,22 +52,28 @@ describe("借り手の登録の表示", () => {
     expect(onDiscardAndLeave).toHaveBeenCalledTimes(1);
   });
 
-  it("復元日時を表示し、下書きを消せる", () => {
+  it("保存日時を相対時間と一緒に表示し、下書きを消せる", () => {
     const onClear = vi.fn();
-    const restoredAt = "2026-12-10 09:00";
+    const savedAt = new Date("2026-12-10T09:00:00");
+    const now = new Date("2026-12-10T09:10:00");
     render(
       <BorrowerRegistrationPresentational
         busy={false}
-        draft={{ kind: "restored", onClear, restoredAt }}
+        draft={{ kind: "restored", now, onClear, savedAt }}
         form={form}
         state={{ kind: "editing", onRegister: vi.fn() }}
       />,
     );
-    expect(screen.getByText(`復元日時: ${restoredAt}`)).toBeDefined();
+    expect(screen.getByText("保存日時:")).toBeDefined();
+    expect(screen.getByText("2026-12-10 09:00（10 分前）").getAttribute("datetime")).toBe(
+      savedAt.toISOString(),
+    );
     fireEvent.click(screen.getByRole("button", { name: "下書きを消す" }));
     expect(onClear).toHaveBeenCalledTimes(1);
   });
+});
 
+describe("借り手の登録のひな型", () => {
   it("説明つきのひな型を選べて、既定値の上限は閉じた状態で表示する", () => {
     const onPresetChange = vi.fn();
     render(

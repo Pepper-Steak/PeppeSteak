@@ -74,7 +74,7 @@ const leave = (): void => {
 };
 
 const startFixture = (): ReturnType<typeof render> => {
-  globalThis.sessionStorage.clear();
+  store.clear(viewer);
   return renderFixture();
 };
 
@@ -83,9 +83,9 @@ describe("借り手の登録の下書き", () => {
     const first = startFixture();
     fill();
     expect(store.read("owner-b")).toBeUndefined();
-    expect(globalThis.sessionStorage.getItem(globalThis.sessionStorage.key(0) ?? "")).not.toContain(
-      sampleMemo,
-    );
+    expect(
+      globalThis.localStorage.getItem(`peppesteak:borrower-registration-draft:v1:${viewer}`),
+    ).not.toContain(sampleMemo);
     first.unmount();
     renderFixture();
     expect(screen.getByText("入力の下書きを復元しました。")).toBeDefined();

@@ -2,6 +2,7 @@ import type { ReactElement } from "react";
 import { Button } from "../../ui/Button/Button.tsx";
 import { Card, Section } from "../../ui/Card/Card.tsx";
 import { type Choice, ChoiceGroup } from "../../ui/ChoiceGroup/ChoiceGroup.tsx";
+import { DateTime } from "../../ui/DateTime/DateTime.tsx";
 import { Field } from "../../ui/Field/Field.tsx";
 import { TextInput } from "../../ui/Field/TextInput.tsx";
 import { Notice } from "../../ui/Notice/Notice.tsx";
@@ -68,6 +69,7 @@ const discardLabel = "下書きを捨てて移動";
 const discardWarning = "移動すると、入力が消えます。";
 const keepLabel = "下書きを残して移動";
 const keepWarning = "貸出条件だけを下書きに残せます。相手のメモは残りません。";
+const savedAtLabel = "保存日時: ";
 const clearLabel = "下書きを消す";
 const adjustLabel = "上限を調整する";
 const presetHint = "選ぶと期限と上限が入ります。あとから数字を直せます。";
@@ -106,7 +108,8 @@ const DraftNotice = ({
           title="入力の下書きを復元しました。"
           tone="note"
         >
-          {`復元日時: ${draft.restoredAt}`}
+          {savedAtLabel}
+          <DateTime now={draft.now} value={draft.savedAt} />
         </Notice>
       );
     default:

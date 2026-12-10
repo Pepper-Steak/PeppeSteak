@@ -5,13 +5,14 @@ import {
   type BorrowerRegistrationDraftStore,
   borrowerLoanDraftTerms,
 } from "../../../application/lending/borrowerRegistrationDraft.ts";
+import { useNow } from "../../ui/DateTime/useNow.ts";
 import type { RegistrationDraftNotice } from "./registrationDraftNotice.ts";
 
 type RegistrationInput = BorrowerLoanDraft & { readonly displayName: string };
 
 interface DraftState {
   readonly values: RegistrationInput;
-  readonly restoredAt?: string | undefined;
+  readonly savedAt?: Date | undefined;
   readonly isSaved: boolean;
   readonly viewerId: string;
 }
@@ -42,7 +43,7 @@ const initialState = (store: BorrowerRegistrationDraftStore, viewerId: string): 
     return { isSaved: false, values: emptyInput, viewerId };
   }
   return {
-    restoredAt: saved.savedAt,
+    savedAt: new Date(saved.savedAt),
     isSaved: true,
     values: { ...saved.terms, displayName: "" },
     viewerId,
@@ -60,11 +61,6 @@ const forViewer = (
   return initialState(store, viewerId);
 };
 
-const draftTime = new Intl.DateTimeFormat("ja-JP", {
-  dateStyle: "short",
-  timeStyle: "short",
-});
-
 const keepAction = (isSaved: boolean, proceed: () => void): (() => void) | undefined => {
   if (isSaved) {
     return proceed;
@@ -76,6 +72,7 @@ const noticeFor = (
   blocker: Blocker,
   state: DraftState,
   clear: () => void,
+  now: Date,
 ): RegistrationDraftNotice => {
   if (blocker.state === "blocked") {
     const onDiscardAndLeave = (): void => {
@@ -89,11 +86,12 @@ const noticeFor = (
       onKeepAndLeave: keepAction(state.isSaved, blocker.proceed),
     };
   }
-  if (state.restoredAt !== undefined) {
+  if (state.savedAt !== undefined) {
     return {
       kind: "restored",
       onClear: clear,
-      restoredAt: draftTime.format(Date.parse(state.restoredAt)),
+      now,
+      savedAt: state.savedAt,
     };
   }
   return { kind: "none" };
@@ -110,6 +108,7 @@ export const useBorrowerRegistrationDraft = (
   if (state !== current) {
     setState(state);
   }
+  const now = useNow();
   const blocker = useBlocker(shouldConfirmLeave && hasInput(state.values));
   const clear = (): void => {
     store.clear(viewerId);
@@ -125,5 +124,5 @@ export const useBorrowerRegistrationDraft = (
     store.clear(viewerId);
     setState({ isSaved: false, values, viewerId });
   };
-  return { change, clear, notice: noticeFor(blocker, state, clear), values: state.values };
+  return { change, clear, notice: noticeFor(blocker, state, clear, now), values: state.values };
 };
