@@ -70,9 +70,10 @@ describe("未ログインの入口", () => {
   });
 });
 
-const showExpiredLogin = async (): Promise<HTMLElement> => {
+const showExpiredLogin = async (): Promise<void> => {
   fireEvent.click(await screen.findByRole("button", { name: "ログインし直す" }));
-  return screen.findByText("ログインが切れました。ログインすると、開いていた画面に戻ります。");
+  await screen.findByText("ログインが切れました。ログインすると、開いていた画面に戻ります。");
+  await screen.findByRole("link", { name: "紹介ページを見る" });
 };
 
 describe("ログイン後の復帰", () => {
@@ -89,7 +90,7 @@ describe("ログイン後の復帰", () => {
     );
     try {
       const first = renderConsole(`/console${returnTo}`);
-      expect(await showExpiredLogin()).toBeDefined();
+      await showExpiredLogin();
       first.unmount();
       server.use(mockMe(), mockSshKeys());
       renderConsole();

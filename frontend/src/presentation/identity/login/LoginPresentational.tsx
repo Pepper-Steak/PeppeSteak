@@ -50,6 +50,16 @@ const labels = {
   github: "GitHub でログイン",
   check: "ログイン状態を確認",
   introduction: "紹介ページへ戻る",
+  viewIntroduction: "紹介ページを見る",
+} as const;
+
+type IntroductionLabel = (typeof labels)["introduction" | "viewIntroduction"];
+
+const introductionLabel = (state: LoginProps["state"]): IntroductionLabel => {
+  if (state === "session") {
+    return labels.viewIntroduction;
+  }
+  return labels.introduction;
 };
 
 const LoginPresentational = ({
@@ -84,7 +94,7 @@ const LoginPresentational = ({
       <Text variant="muted">{firstLogin}</Text>
       {introductionTo !== undefined && (
         <ButtonLink to={introductionTo} variant="text">
-          {labels.introduction}
+          {introductionLabel(state)}
         </ButtonLink>
       )}
     </Stack>
