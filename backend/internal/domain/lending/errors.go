@@ -17,4 +17,9 @@ var (
 	ErrNotFound          = errors.New("lending: not found")
 	ErrDuplicate         = errors.New("lending: borrower already has an unfinished lending")
 	ErrVersionConflict   = errors.New("lending: concurrent update")
+
+	ErrInvalidHost            = errors.New("lending: invalid compute host")
+	ErrInvalidHostResources   = errors.New("lending: invalid compute host resources")
+	ErrCapacityBelowAllocated = errors.New("lending: capacity below allocated")
+	ErrHostNotFound           = errors.New("lending: compute host not found")
 )
