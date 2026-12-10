@@ -1,0 +1,426 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"strconv"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/compute"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
+	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/compute"
+	pres "github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/compute"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/httpapi"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/openapi"
+)
+
+// templateRegistryFake は登録簿・Proxmox の読み取り・ID・役割の fake を1つにまとめる。
+type templateRegistryFake struct {
+	mu    sync.Mutex
+	items map[string]domain.RegisteredTemplate
+	next  int
+}
+
+func (f *templateRegistryFake) Transact(_ context.Context, apply func(app.TemplateTx) error) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	return apply(f)
+}
+
+func (f *templateRegistryFake) Templates() ([]domain.RegisteredTemplate, error) {
+	result := make([]domain.RegisteredTemplate, 0, len(f.items))
+	for _, item := range f.items {
+		result = append(result, item)
+	}
+
+	return result, nil
+}
+
+func (f *templateRegistryFake) Template(id string) (domain.RegisteredTemplate, error) {
+	item, found := f.items[id]
+	if !found {
+		return domain.RegisteredTemplate{}, domain.ErrTemplateNotFound
+	}
+
+	return item, nil
+}
+
+func (f *templateRegistryFake) Save(item domain.RegisteredTemplate) error {
+	f.items[item.ID()] = item
+
+	return nil
+}
+
+// MissingSources は host "a" の VMID 100 と host "b" の VMID 200 だけが存在する。
+func (*templateRegistryFake) MissingSources(
+	_ context.Context,
+	sources []domain.TemplateSource,
+) ([]domain.TemplateSource, error) {
+	var missing []domain.TemplateSource
+
+	for _, source := range sources {
+		known := (source.HostID() == "a" && source.VMID() == 100) ||
+			(source.HostID() == "b" && source.VMID() == 200)
+		if !known {
+			missing = append(missing, source)
+		}
+	}
+
+	return missing, nil
+}
+
+func (f *templateRegistryFake) NewTemplateID() string {
+	f.next++
+
+	return "tpl-" + strconv.Itoa(f.next)
+}
+
+func (*templateRegistryFake) Now() time.Time {
+	return time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC)
+}
+
+func (*templateRegistryFake) GetMe(
+	_ context.Context,
+	caller identity.Principal,
+) (identity.MeView, error) {
+	return identity.MeView{ID: caller.UserID, Role: caller.Role}, nil
+}
+
+// ListTemplates は公開カタログが同じ登録簿を読む様子を再現する。
+func (f *templateRegistryFake) ListTemplates(context.Context) ([]domain.Template, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	items, _ := f.Templates()
+	projected := make([]domain.Template, 0, len(items))
+
+	for _, item := range items {
+		projected = append(projected, item.Catalog())
+	}
+
+	return projected, nil
+}
+
+// templateSessions は Cookie の値を利用者 ID とし、"owner" だけを貸し手にする。
+type templateSessions struct{}
+
+func (templateSessions) Authenticate(_ context.Context, token string) (identity.Principal, error) {
+	role := "borrower"
+	if token == "owner" {
+		role = "owner"
+	}
+
+	return identity.Principal{UserID: token, Role: role}, nil
+}
+
+type templateAPI struct {
+	registry *templateRegistryFake
+	http     http.Handler
+}
+
+func newTemplateAPI() *templateAPI {
+	registry := &templateRegistryFake{items: map[string]domain.RegisteredTemplate{}}
+	service := app.NewTemplateAdmin(registry, registry, registry, registry, registry, nil)
+
+	return newTemplateAPIWith(registry, service)
+}
+
+// newUnwiredTemplateAPI は保存と Proxmox の読み取りが未接続の状態を再現する。
+func newUnwiredTemplateAPI() *templateAPI {
+	registry := &templateRegistryFake{items: map[string]domain.RegisteredTemplate{}}
+	service := app.NewTemplateAdmin(nil, nil, registry, nil, registry, nil)
+
+	return newTemplateAPIWith(registry, service)
+}
+
+func newTemplateAPIWith(registry *templateRegistryFake, service *app.TemplateAdmin) *templateAPI {
+	server := httpapi.NewServer(
+		nil,
+		nil,
+		pres.NewHandler(app.NewCatalog(registry, nil)),
+		pres.Handler{},
+	).WithTemplateAdmin(pres.NewTemplateAdminHandler(service))
+
+	return &templateAPI{
+		registry: registry,
+		http: httpapi.NewHandler(httpapi.Config{
+			Server:        server,
+			Authenticator: templateSessions{},
+			Logger:        slog.New(slog.DiscardHandler),
+			AllowedOrigin: testOrigin,
+		}),
+	}
+}
+
+func (api *templateAPI) call(
+	t *testing.T,
+	user, method, path, body string,
+) *httptest.ResponseRecorder {
+	t.Helper()
+
+	req := httptest.NewRequestWithContext(
+		t.Context(),
+		method,
+		"/api/v1"+path,
+		strings.NewReader(body),
+	)
+	req.Header.Set("Origin", testOrigin)
+	req.Header.Set("Sec-Fetch-Site", "same-origin")
+
+	if body != "" {
+		req.Header.Set("Content-Type", "application/json")
+	}
+
+	if user != "" {
+		req.Header.Set("Cookie", httpapi.SessionCookieName+"="+user)
+	}
+
+	rec := httptest.NewRecorder()
+	api.http.ServeHTTP(rec, req)
+
+	return rec
+}
+
+func expectTemplateProblem(
+	t *testing.T,
+	rec *httptest.ResponseRecorder,
+	status int,
+	code string,
+) {
+	t.Helper()
+
+	var problem struct {
+		Code string `json:"code"`
+	}
+
+	err := json.Unmarshal(rec.Body.Bytes(), &problem)
+	if rec.Code != status || err != nil || problem.Code != code {
+		t.Fatalf("status %d body %s, want %d %s", rec.Code, rec.Body, status, code)
+	}
+}
+
+const registerBody = `{"name":"Ubuntu","sources":[{"computeHostId":"a","vmid":100},{"computeHostId":"b","vmid":200}]}`
+
+func (api *templateAPI) register(t *testing.T, body string) openapi.AdminTemplate {
+	t.Helper()
+
+	rec := api.call(t, "owner", http.MethodPost, "/admin/templates", body)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("register = %d %s", rec.Code, rec.Body)
+	}
+
+	var template openapi.AdminTemplate
+
+	err := json.Unmarshal(rec.Body.Bytes(), &template)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return template
+}
+
+func TestTemplateAdminHTTPFlow(t *testing.T) {
+	t.Parallel()
+
+	api := newTemplateAPI()
+
+	created := api.register(t, registerBody)
+	if created.Id != "tpl-1" || created.Name != "Ubuntu" || !created.Enabled ||
+		len(created.Sources) != 2 || created.Sources[0].ComputeHostId != "a" ||
+		created.Sources[1].Vmid != 200 || created.CreatedAt.IsZero() {
+		t.Fatalf("created = %+v", created)
+	}
+
+	path := "/admin/templates/" + created.Id
+
+	rec := api.call(t, "owner", http.MethodPatch, path, `{"name":"Ubuntu 26.04","enabled":false}`)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("patch = %d %s", rec.Code, rec.Body)
+	}
+
+	var updated openapi.AdminTemplate
+
+	err := json.Unmarshal(rec.Body.Bytes(), &updated)
+	if err != nil || updated.Name != "Ubuntu 26.04" || updated.Enabled ||
+		len(updated.Sources) != 2 {
+		t.Fatalf("updated = %+v, err = %v", updated, err)
+	}
+
+	// 無効にしたものも貸し手の一覧には残る。
+	rec = api.call(t, "owner", http.MethodGet, "/admin/templates", "")
+
+	var list openapi.AdminTemplateList
+
+	err = json.Unmarshal(rec.Body.Bytes(), &list)
+	if rec.Code != http.StatusOK || err != nil || len(list.Items) != 1 || list.Items[0].Enabled {
+		t.Fatalf("list = %d %s", rec.Code, rec.Body)
+	}
+
+	// 公開カタログには有効なものだけが出る。
+	rec = api.call(t, "alice", http.MethodGet, "/catalog/templates", "")
+	if rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), "tpl-1") {
+		t.Fatalf("catalog shows a disabled template: %d %s", rec.Code, rec.Body)
+	}
+
+	rec = api.call(t, "owner", http.MethodPatch, path, `{"enabled":true}`)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("enable = %d %s", rec.Code, rec.Body)
+	}
+
+	rec = api.call(t, "alice", http.MethodGet, "/catalog/templates", "")
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"name":"Ubuntu 26.04"`) {
+		t.Fatalf("catalog after enable = %d %s", rec.Code, rec.Body)
+	}
+}
+
+func TestTemplateAdminHTTPAuthorization(t *testing.T) {
+	t.Parallel()
+
+	api := newTemplateAPI()
+	api.register(t, registerBody)
+
+	for _, request := range []struct{ method, path, body string }{
+		{http.MethodGet, "/admin/templates", ""},
+		{http.MethodPost, "/admin/templates", registerBody},
+		{http.MethodPatch, "/admin/templates/tpl-1", `{"enabled":false}`},
+	} {
+		expectTemplateProblem(
+			t,
+			api.call(t, "", request.method, request.path, request.body),
+			http.StatusUnauthorized,
+			"auth.unauthenticated",
+		)
+		expectTemplateProblem(
+			t,
+			api.call(t, "alice", request.method, request.path, request.body),
+			http.StatusForbidden,
+			"auth.owner_required",
+		)
+	}
+
+	if !api.registry.items["tpl-1"].Enabled() || len(api.registry.items) != 1 {
+		t.Fatal("a non-owner changed the registry")
+	}
+}
+
+func TestTemplateAdminHTTPRejections(t *testing.T) {
+	t.Parallel()
+
+	api := newTemplateAPI()
+	api.register(t, registerBody)
+
+	tests := []struct {
+		name, method, path, body string
+		status                   int
+		code                     string
+	}{
+		{
+			"source not found", http.MethodPost, "/admin/templates",
+			`{"name":"x","sources":[{"computeHostId":"a","vmid":101}]}`,
+			http.StatusUnprocessableEntity, "template.source_not_found",
+		},
+		{
+			"unregistered host", http.MethodPost, "/admin/templates",
+			`{"name":"x","sources":[{"computeHostId":"ghost","vmid":100}]}`,
+			http.StatusUnprocessableEntity, "template.source_not_found",
+		},
+		{
+			"duplicate host",
+			http.MethodPost,
+			"/admin/templates",
+			`{"name":"x","sources":[{"computeHostId":"a","vmid":100},{"computeHostId":"a","vmid":101}]}`,
+			http.StatusUnprocessableEntity,
+			"template.duplicate_host",
+		},
+		{
+			"no sources", http.MethodPost, "/admin/templates",
+			`{"name":"x","sources":[]}`,
+			http.StatusUnprocessableEntity, "template.no_sources",
+		},
+		{
+			"low vmid", http.MethodPost, "/admin/templates",
+			`{"name":"x","sources":[{"computeHostId":"a","vmid":99}]}`,
+			http.StatusUnprocessableEntity, "template.invalid_source",
+		},
+		{
+			"long name",
+			http.MethodPost,
+			"/admin/templates",
+			`{"name":"` + strings.Repeat(
+				"x",
+				65,
+			) + `","sources":[{"computeHostId":"a","vmid":100}]}`,
+			http.StatusUnprocessableEntity,
+			"template.invalid_name",
+		},
+		{
+			"blank name", http.MethodPost, "/admin/templates",
+			`{"name":"  ","sources":[{"computeHostId":"a","vmid":100}]}`,
+			http.StatusUnprocessableEntity, "template.invalid_name",
+		},
+		{
+			"unknown template", http.MethodPatch, "/admin/templates/missing",
+			`{"enabled":false}`, http.StatusNotFound, "template.not_found",
+		},
+		{
+			"empty patch", http.MethodPatch, "/admin/templates/tpl-1",
+			`{}`, http.StatusUnprocessableEntity, "template.no_changes",
+		},
+		{
+			"blank rename", http.MethodPatch, "/admin/templates/tpl-1",
+			`{"name":" "}`, http.StatusUnprocessableEntity, "template.invalid_name",
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			expectTemplateProblem(
+				t,
+				api.call(t, "owner", test.method, test.path, test.body),
+				test.status,
+				test.code,
+			)
+		})
+	}
+}
+
+func TestTemplateAdminHTTPUnwired(t *testing.T) {
+	t.Parallel()
+
+	api := newUnwiredTemplateAPI()
+
+	expectTemplateProblem(
+		t,
+		api.call(t, "", http.MethodGet, "/admin/templates", ""),
+		http.StatusUnauthorized,
+		"auth.unauthenticated",
+	)
+	expectTemplateProblem(
+		t,
+		api.call(t, "alice", http.MethodGet, "/admin/templates", ""),
+		http.StatusForbidden,
+		"auth.owner_required",
+	)
+
+	for _, request := range []struct{ method, path, body string }{
+		{http.MethodGet, "/admin/templates", ""},
+		{http.MethodPost, "/admin/templates", registerBody},
+		{http.MethodPatch, "/admin/templates/x", `{"enabled":false}`},
+	} {
+		expectTemplateProblem(
+			t,
+			api.call(t, "owner", request.method, request.path, request.body),
+			http.StatusNotImplemented,
+			"api.not_implemented",
+		)
+	}
+}
