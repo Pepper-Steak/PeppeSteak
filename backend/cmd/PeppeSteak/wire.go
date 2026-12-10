@@ -158,6 +158,14 @@ func newAPIServer(
 	vmQueries := appcompute.NewInstanceQueries(nil, borrowerAccess, time.Now)
 	publications := apppublication.NewQueries(nil, nil, borrowerAccess, now)
 	registrations := apppublication.NewRegistrations(nil, borrowerAccess, now, nil)
+	// 終了した貸出に残った VM の一覧と削除。台帳と保存先は #10 がつなぐまで 501 を返す。
+	adminQueries := appcompute.NewAdminInstanceQueries(
+		nil,
+		borrowerAccess,
+		infraidentity.SystemClock{},
+		audit,
+	)
+	adminDeletion := appcompute.NewAdminDeletion(nil, infraidentity.SystemClock{}, audit)
 
 	return httpapi.NewServer(
 		presidentity.NewHandlerWithUserManagement(identity, newManagementService(client, audit)),
@@ -167,6 +175,7 @@ func newAPIServer(
 		// Issue #10 supplies the transactional VM store.
 		prescompute.Handler{Service: appcompute.NewService(nil, now)},
 	).WithVMQueries(prescompute.NewQueryHandler(vmQueries)).
+		WithAdminInstances(prescompute.NewAdminHandler(adminQueries, adminDeletion)).
 		WithPublication(prespublication.NewHandler(publications)).
 		WithPublicationRegistrations(prespublication.NewRegistrationHandler(registrations))
 }

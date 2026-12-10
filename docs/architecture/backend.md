@@ -117,6 +117,7 @@ GitHub の Org の同期は、Worker が10分ごとに行う（D-80）。
 - 一覧・詳細では、希望する状態と、観測した状態・取得時刻を分けて返す。
 - 貸し手には要対応の一覧を返す（対象は D-50）。
 - 貸し手の依頼で、貸出を一時停止・再開する（D-68）。
+- 貸し手は、終了した貸出に残った VM を一覧し（`adminListLendingInstances`）、削除を依頼できる（`adminDeleteInstance`）。どちらも compute コンテキストで扱う。削除は終了した貸出の VM だけが対象で、それ以外は 409 `instance.lending_not_terminated`。受付は借り手の削除と同じ Operation と依頼キーの仕組みを使い、容量の解放と IP の冷却は Worker が削除を確認してから行う（D-46）。
 - API の契約は `api/openapi.yaml`、規約は [管理 UI 向け API](api.md)（D-90）。
 - 組織の申請・取り下げ・承認・却下・作成・種類の変更、メンバーの招待・外すこと・除外、組織の管理者の指名と解除を受け付ける。誰ができるかは D-82。
 - 組織に関する API の置き場所は [ADR](../adr/2026-11-20-organization-api.md) に従う。メンバーの管理は組織の管理者と貸し手の両方が行うので `/organizations/...` に置き、貸し手だけが行う承認・却下・GitHub の Org 連携を `/admin/organizations/...` に置く。

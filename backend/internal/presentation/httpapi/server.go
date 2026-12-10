@@ -21,6 +21,7 @@ type Server struct {
 	lending       *lendinghandler.Handler
 	compute       *computehandler.CatalogHandler
 	vmQueries     computehandler.QueryHandler
+	adminVMs      computehandler.AdminHandler
 	publication   *publicationhandler.Handler
 	registrations *publicationhandler.RegistrationHandler
 }
@@ -39,6 +40,7 @@ func NewServer(
 		compute:       compute,
 		instances:     instances,
 		vmQueries:     computehandler.QueryHandler{},
+		adminVMs:      computehandler.AdminHandler{},
 		publication:   nil,
 		registrations: nil,
 	}
@@ -105,6 +107,29 @@ func (s Server) WithVMQueries(handler computehandler.QueryHandler) Server {
 	s.vmQueries = handler
 
 	return s
+}
+
+// WithAdminInstances connects the lender's VM list and deletion endpoints.
+func (s Server) WithAdminInstances(handler computehandler.AdminHandler) Server {
+	s.adminVMs = handler
+
+	return s
+}
+
+// AdminListLendingInstances forwards to the compute admin handler.
+func (s Server) AdminListLendingInstances(
+	ctx context.Context,
+	request openapi.AdminListLendingInstancesRequestObject,
+) (openapi.AdminListLendingInstancesResponseObject, error) {
+	return s.adminVMs.AdminListLendingInstances(ctx, request)
+}
+
+// AdminDeleteInstance forwards to the compute admin handler.
+func (s Server) AdminDeleteInstance(
+	ctx context.Context,
+	request openapi.AdminDeleteInstanceRequestObject,
+) (openapi.AdminDeleteInstanceResponseObject, error) {
+	return s.adminVMs.AdminDeleteInstance(ctx, request)
 }
 
 // WithPublication connects the publication query handler at startup.
