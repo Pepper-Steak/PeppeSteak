@@ -9,6 +9,7 @@ import { renderConsole } from "./renderApiContainer.tsx";
 
 type Lending = components["schemas"]["Lending"];
 type Patch = components["schemas"]["UpdateLendingRequest"];
+type Problem = components["schemas"]["Problem"];
 const terms = {
   cpuCores: 4,
   instanceCount: 2,
@@ -55,16 +56,20 @@ const openForm = async (): Promise<void> => {
   fireEvent.click(await screen.findByRole("button", { name: `${borrowerName} の設定` }));
   await screen.findByRole("textbox", { name: memoryLabel });
 };
-const saveMemory = (value: string): void => {
-  fireEvent.input(screen.getByRole("textbox", { name: memoryLabel }), { target: { value } });
+const saveTerms = (label: string, value: string): void => {
+  fireEvent.input(screen.getByRole("textbox", { name: label }), { target: { value } });
   fireEvent.click(screen.getByRole("button", { name: saveLabel }));
 };
+
+const saveMemory = (value: string): void => saveTerms(memoryLabel, value);
 
 const showMemoryError = async (): Promise<void> => {
   saveMemory("0");
   await screen.findByText("1 以上の整数を入力してください。");
 };
-const mockedLending = (): {
+const mockedLending = (
+  problem?: Problem,
+): {
   readonly server: ReturnType<typeof listenConsole>;
   readonly sent: readonly Patch[];
   readonly externalChange: () => void;
@@ -75,10 +80,16 @@ const mockedLending = (): {
     ...relatedHandlers(),
     http.get(lendingApi, () => HttpResponse.json({ items: [record] })),
     http.get(itemApi, () => HttpResponse.json(record)),
-    http.patch<never, Patch, Lending>(itemApi, async ({ request }) => {
+    http.patch<never, Patch, Lending | Problem>(itemApi, async ({ request }) => {
       // The fixture feeds only validated OpenAPI values from the real form.
       const patch = await request.json();
       sent.push(patch);
+      if (problem !== undefined) {
+        return HttpResponse.json(problem, {
+          headers: { "Content-Type": "application/problem+json" },
+          status: problem.status,
+        });
+      }
       record = { ...record, ...patch };
       return HttpResponse.json(record);
     }),
@@ -145,4 +156,46 @@ describe("貸出の条件を編集", () => {
       server.close();
     }
   });
+});
+
+describe("サーバーが貸出条件の保存を拒否", () => {
+  it.each([
+    {
+      code: "lending.limits_below_usage",
+      message: "上限は現在の使用量以上にしてください。",
+      status: 409,
+      value: "4",
+      label: memoryLabel,
+      expectedPatch: { limits: { ...terms, memoryMiB: 4096 } },
+    },
+    {
+      code: "lending.expires_at_not_future",
+      message: "期限には未来の日付を入力してください。",
+      status: 422,
+      value: "2030-12-09",
+      label: "期限（日付）",
+      expectedPatch: { expiresAt: "2030-12-09T14:59:59.000Z" },
+    },
+  ])(
+    "保存APIが $code を返すと画面内に理由を表示する",
+    async ({ code, expectedPatch, label, message, status, value }) => {
+      const { sent, server } = mockedLending({
+        code,
+        status,
+        title: "Update rejected",
+        type: "about:blank",
+      });
+      try {
+        await openForm();
+        saveTerms(label, value);
+
+        expect((await screen.findByRole("alert")).textContent).toContain(message);
+        expect(screen.getByRole("textbox", { name: label }).getAttribute("value")).toBe(value);
+        expect(screen.queryByRole("button", { name: "元に戻す" })).toBeNull();
+        expect(sent).toStrictEqual([expectedPatch]);
+      } finally {
+        server.close();
+      }
+    },
+  );
 });
