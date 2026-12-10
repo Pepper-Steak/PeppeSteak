@@ -58,7 +58,10 @@ func TestRegisterTemplate(t *testing.T) {
 		}
 	}
 
-	for _, name := range []string{"", "  ", strings.Repeat("é", 65)} {
+	for _, name := range []string{
+		"", "  ", strings.Repeat("é", 65),
+		"Ubuntu\x00", "Ubuntu\n", "Ubuntu\u200b", "\u202eutnubU",
+	} {
 		_, err := compute.RegisterTemplate("id", name, sources, now)
 		if !errors.Is(err, compute.ErrInvalidTemplateName) {
 			t.Errorf("name %q: %v", name, err)
@@ -106,6 +109,11 @@ func TestRegisteredTemplateChanges(t *testing.T) {
 	_, err = original.Rename(" ")
 	if !errors.Is(err, compute.ErrInvalidTemplateName) {
 		t.Fatalf("blank rename: %v", err)
+	}
+
+	_, err = original.Rename("new\u200b")
+	if !errors.Is(err, compute.ErrInvalidTemplateName) {
+		t.Fatalf("zero-width rename: %v", err)
 	}
 
 	disabled := renamed.Disable()

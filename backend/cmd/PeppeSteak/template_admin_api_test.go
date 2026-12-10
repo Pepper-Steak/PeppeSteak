@@ -369,6 +369,15 @@ func TestTemplateAdminHTTPRejections(t *testing.T) {
 			http.StatusUnprocessableEntity, "template.invalid_name",
 		},
 		{
+			"control character in name", http.MethodPost, "/admin/templates",
+			`{"name":"Ubuntu\u0000","sources":[{"computeHostId":"a","vmid":100}]}`,
+			http.StatusUnprocessableEntity, "template.invalid_name",
+		},
+		{
+			"bidi override rename", http.MethodPatch, "/admin/templates/tpl-1",
+			`{"name":"\u202eutnubU"}`, http.StatusUnprocessableEntity, "template.invalid_name",
+		},
+		{
 			"unknown template", http.MethodPatch, "/admin/templates/missing",
 			`{"enabled":false}`, http.StatusNotFound, "template.not_found",
 		},

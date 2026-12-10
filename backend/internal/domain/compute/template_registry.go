@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -13,7 +14,7 @@ const MinTemplateVMID = 100
 
 // テンプレートの登録・変更で守る不変条件の違反。
 var (
-	// ErrInvalidTemplateName は表示名が空白だけ、または 64 文字を超えることを示す。
+	// ErrInvalidTemplateName は表示名が空白だけ、64 文字を超える、または制御文字・書式文字を含むことを示す。
 	ErrInvalidTemplateName = errors.New("compute: invalid template name")
 	// ErrInvalidTemplateSource は提供ホストの指定が空、または VMID が下限未満であることを示す。
 	ErrInvalidTemplateSource = errors.New("compute: invalid template source")
@@ -100,12 +101,20 @@ func RestoreRegisteredTemplate(
 	}, nil
 }
 
+// validateTemplateName は借り手のカタログにも出る表示名を検証する。
+// 利用者の表示名や SSH 鍵の名前と同じく、NUL などの制御文字と、ゼロ幅文字や
+// 文字の向きを変える書式文字（Cf）を拒否し、見た目と中身が食い違う名前を防ぐ。
 func validateTemplateName(name string) error {
-	if strings.TrimSpace(name) == "" || utf8.RuneCountInString(name) > maxTemplateNameRunes {
+	if strings.TrimSpace(name) == "" || utf8.RuneCountInString(name) > maxTemplateNameRunes ||
+		strings.IndexFunc(name, isTemplateNameControl) >= 0 {
 		return ErrInvalidTemplateName
 	}
 
 	return nil
+}
+
+func isTemplateNameControl(character rune) bool {
+	return unicode.IsControl(character) || unicode.Is(unicode.Cf, character)
 }
 
 func validateTemplateSources(sources []TemplateSource) error {
