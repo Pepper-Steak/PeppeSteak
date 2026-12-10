@@ -187,7 +187,10 @@
         "noThisOutsideOfClass": "error",
         "noTripleSlashReference": "error",
         "noUndeclaredClasses": "error",
-        "noUndeclaredCustomProperties": "error",
+        // 2.6.9 では 1 ファイルの検査に最大 19 秒かかり、CI の biome ci の大半（131 秒中 約 125 秒）を占める。
+        // 同じ検査（var(--…) の参照先が CSS で宣言されているか）は lint:design の
+        // scripts/design/check-raw-values.mts で行う。Biome 側が速くなったら戻す。
+        "noUndeclaredCustomProperties": "off",
         "noUninvokedArrayCallback": "error",
         "noUnmodifiedLoopCondition": "error",
         "noUnnecessaryStringTrim": "error",

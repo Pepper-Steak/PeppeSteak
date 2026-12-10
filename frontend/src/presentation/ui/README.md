@@ -12,7 +12,7 @@ pnpm --filter @peppesteak/frontend dev   # http://localhost:5173/console/_ui
 
 ```sh
 pnpm run generate:tokens   # tokens.gen.css と tokens.gen.ts を作り直す
-pnpm run lint:design       # 生成物が最新か、コントラスト、値の直書きを確かめる
+pnpm run lint:design       # 生成物が最新か、コントラスト、値の直書き、未宣言の var(--…) を確かめる
 ```
 
 色は3段で持つ。画面と部品は、2段目の**役割の名前**だけを使う。
