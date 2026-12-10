@@ -17,6 +17,7 @@ import (
 	appprocessmanager "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/processmanager"
 	apppublication "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/publication"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/identity"
+	infracompute "github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/compute"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/database"
 	infraidentity "github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/identity"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/identity/ent"
@@ -98,6 +99,7 @@ func newHandlerWithLending(
 	root := http.NewServeMux()
 	root.Handle("/api/v1/", httpapi.NewHandler(httpapi.Config{
 		Server: newAPIServer(
+			db,
 			identityService,
 			lendings,
 			borrowerAccess,
@@ -137,18 +139,25 @@ func migrateDatabase(ctx context.Context, db *sql.DB) error {
 		return err
 	}
 
+	computeMigrations, err := infracompute.Migrations()
+	if err != nil {
+		return err
+	}
+
 	err = database.MigrateAll(ctx, db,
 		database.Migration{Scope: infraidentity.MigrationScope, Files: migrations},
 		database.Migration{Scope: infralending.MigrationScope, Files: lendingMigrations},
+		database.Migration{Scope: infracompute.MigrationScope, Files: computeMigrations},
 	)
 	if err != nil {
-		return fmt.Errorf("migrate identity and lending: %w", err)
+		return fmt.Errorf("migrate identity, lending and compute: %w", err)
 	}
 
 	return nil
 }
 
 func newAPIServer(
+	db *sql.DB,
 	identity *appidentity.Service,
 	lendings *applending.Service,
 	borrowerAccess *infraidentity.LendingAccess,
@@ -156,8 +165,17 @@ func newAPIServer(
 	client *ent.Client,
 	audit *appidentity.AuditService,
 ) httpapi.Server {
-	// Issue #10 supplies the VM inventory, publication storage and shared Operation store.
-	vmQueries := appcompute.NewInstanceQueries(nil, borrowerAccess, now)
+	// Bastion settings come from the infrastructure values decided in #169 and #212. They stay
+	// empty until then, so the connection status remains "preparing".
+	vmQueries := appcompute.NewInstanceQueries(
+		infracompute.NewInstanceReader(
+			db,
+			infracompute.BastionSettings{Host: "", Port: 0, User: "", Fingerprint: ""},
+		),
+		borrowerAccess,
+		now,
+	)
+	// Publication storage is supplied by #211; #10 supplies the shared Operation store.
 	publications := apppublication.NewQueries(nil, nil, borrowerAccess, now)
 	registrations := apppublication.NewRegistrations(nil, borrowerAccess, now, nil)
 	// 終了した貸出に残った VM の一覧と削除。台帳と保存先は #10 がつなぐまで 501 を返す。

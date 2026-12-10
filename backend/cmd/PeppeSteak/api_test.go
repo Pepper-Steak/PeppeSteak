@@ -683,13 +683,29 @@ func TestRegisterSSHKeyRejectsBadKeys(t *testing.T) {
 	})
 }
 
-func TestOperationsWithoutHandlersAnswer501(t *testing.T) {
+func TestInstanceQueriesReadTheMigratedInventory(t *testing.T) {
 	t.Parallel()
 
 	api := newAPIClient(t)
+	session := api.login("dev-alice")
 
-	res := api.as(api.login("dev-alice"), http.MethodGet, "/borrowers/dev-alice/instances", nil)
-	requireProblem(t, res, http.StatusNotImplemented, "api.not_implemented")
+	res := api.as(session, http.MethodGet, "/borrowers/dev-alice/instances", nil)
+	if res.status != http.StatusOK {
+		t.Fatalf("list status = %d, want 200; body %s", res.status, res.body)
+	}
+
+	var list struct {
+		Items []json.RawMessage `json:"items"`
+	}
+
+	res.json(t, &list)
+
+	if list.Items == nil || len(list.Items) != 0 {
+		t.Fatalf("items = %v, want empty array; body %s", list.Items, res.body)
+	}
+
+	res = api.as(session, http.MethodGet, "/instances/missing", nil)
+	requireProblem(t, res, http.StatusNotFound, "instance.not_found")
 }
 
 func TestIsLoopback(t *testing.T) {
