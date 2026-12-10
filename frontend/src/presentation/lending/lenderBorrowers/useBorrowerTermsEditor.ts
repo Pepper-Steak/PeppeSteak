@@ -60,12 +60,17 @@ interface TermsInput {
   readonly setErrors: (errors: LendingTermsErrors) => void;
 }
 const useTermsInput = (lending: BorrowerLending): TermsInput => {
-  const [draft, setDraft] = useState<Draft>();
+  const [draft, setDraft] = useState<Draft | undefined>(undefined);
   const [errors, setErrors] = useState<LendingTermsErrors>({});
   const input = draft?.input ?? lendingTermsInput(lending);
   const base = draft?.base ?? lending;
-  const change = (key: LendingTermsField, value: string): void =>
+  const change = (key: LendingTermsField, value: string): void => {
     setDraft({ base, input: { ...input, [key]: value } });
+    if (errors[key] !== undefined) {
+      const { [key]: _previous, ...next } = errors;
+      setErrors(next);
+    }
+  };
   const clear = (): void => {
     setDraft(undefined);
     setErrors({});
@@ -110,7 +115,10 @@ const useBorrowerTermsEditor = (lending: BorrowerLending): Editor => {
     const result = toLendingTermsPatch(form.base, form.input, new Date());
     if (result.kind === "invalid") {
       form.setErrors(result.errors);
-    } else if (result.kind === "ready") {
+      return;
+    }
+    form.setErrors({});
+    if (result.kind === "ready") {
       send({ before: form.base, kind: "save", patch: result.patch });
     }
   };

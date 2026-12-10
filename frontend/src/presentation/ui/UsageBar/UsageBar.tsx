@@ -12,6 +12,8 @@ const meterMax = (used: number, limit: number): number => {
 export interface UsageBarProps {
   /** 例: CPU */
   readonly label: string;
+  /** 近くにラベルがある表などでは、値だけを表示する。 */
+  readonly compact?: boolean;
   readonly used: number;
   readonly limit: number;
   /** 例: コア、GB */
@@ -19,12 +21,18 @@ export interface UsageBarProps {
 }
 
 /** 上限に対する使用量。上限に達すると注意の色になる。読み上げは「6 / 8 コア」の形。 */
-export const UsageBar = ({ label, used, limit, unit }: UsageBarProps): ReactElement => {
+export const UsageBar = ({
+  compact = false,
+  label,
+  used,
+  limit,
+  unit,
+}: UsageBarProps): ReactElement => {
   const text = `${String(used)} / ${String(limit)} ${unit}`;
   return (
-    <div className="ps-usage" data-full={used >= limit}>
+    <div className="ps-usage" data-compact={compact} data-full={used >= limit}>
       <div aria-hidden="true" className="ps-usage__head">
-        <span>{label}</span>
+        {!compact && <span>{label}</span>}
         <span className="ps-usage__value">{text}</span>
       </div>
       <meter

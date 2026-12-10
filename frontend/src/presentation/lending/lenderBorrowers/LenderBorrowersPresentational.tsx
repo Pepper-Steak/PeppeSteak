@@ -19,7 +19,13 @@ const settingsLabel = "設定";
 const resourceColumn = (key: Resource, header: string, unit: string): DataColumn<Row> => ({
   align: "end",
   cell: (row: Row): ReactElement => (
-    <UsageBar label={header} limit={row.usage[key].limit} unit={unit} used={row.usage[key].used} />
+    <UsageBar
+      compact={true}
+      label={header}
+      limit={row.usage[key].limit}
+      unit={unit}
+      used={row.usage[key].used}
+    />
   ),
   header,
   key,

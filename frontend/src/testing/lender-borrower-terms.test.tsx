@@ -60,6 +60,10 @@ const saveMemory = (value: string): void => {
   fireEvent.click(screen.getByRole("button", { name: saveLabel }));
 };
 
+const showMemoryError = async (): Promise<void> => {
+  saveMemory("0");
+  await screen.findByText("1 以上の整数を入力してください。");
+};
 const mockedLending = (): {
   readonly server: ReturnType<typeof listenConsole>;
   readonly sent: readonly Patch[];
@@ -94,6 +98,34 @@ describe("貸出の条件を編集", () => {
       fireEvent.click(await screen.findByRole("button", { name: "元に戻す" }));
       await screen.findAllByText("変更を元に戻しました。");
       expect(sent).toStrictEqual([{ limits: { ...terms, memoryMiB: 4096 } }, { limits: terms }]);
+    } finally {
+      server.close();
+    }
+  });
+
+  it("保存前に上限の別更新を検知し、直した入力欄には古いエラーを残さない", async () => {
+    const { externalChange, sent, server } = mockedLending();
+    try {
+      await openForm();
+      await showMemoryError();
+      externalChange();
+      saveMemory("4");
+      await screen.findAllByText("ほかの操作で更新されました。最新の状態を確認してください。");
+      expect(screen.queryByText("1 以上の整数を入力してください。")).toBeNull();
+      expect(sent).toHaveLength(0);
+    } finally {
+      server.close();
+    }
+  });
+
+  it("元の値に直して保存すると古いエラーを消し、保存リクエストを送らない", async () => {
+    const { sent, server } = mockedLending();
+    try {
+      await openForm();
+      await showMemoryError();
+      saveMemory("2");
+      expect(screen.queryByText("1 以上の整数を入力してください。")).toBeNull();
+      expect(sent).toHaveLength(0);
     } finally {
       server.close();
     }
