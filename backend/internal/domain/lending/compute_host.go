@@ -140,7 +140,7 @@ func (h ComputeHost) SetMaintenance(maintenance bool) ComputeHost {
 
 // StatusFor は観測から状態を決める。保守中は観測より優先する。観測がない（nil）か、
 // Proxmox API に届かなかったときは unreachable とし、届いて初めて online とする。
-// 観測前のホストを配置先にしないための安全側の扱い。
+// 配置の判定も同じ観測から PlacementHost.Unreachable を立てて、unreachable のホストを外す。
 func (h ComputeHost) StatusFor(observation *HostObservation) HostStatus {
 	switch {
 	case h.maintenance:

@@ -6,11 +6,14 @@ type (
 	// Capacity measures resources remaining after existing reservations.
 	Capacity struct{ Cores, MemoryMiB, StorageGiB, Instances int }
 	// PlacementHost describes a registered host eligible for the template.
-	// Maintenance marks a host the lender took out of service (D-49); it never receives new VMs.
+	// Maintenance marks a host the lender took out of service (D-49). Unreachable marks a host
+	// whose Proxmox API the Worker has not reached yet or failed to reach on its last observation;
+	// the adapter must set it from the stored observation. Neither kind of host receives new VMs.
 	PlacementHost struct {
 		ID          string
 		Free        Capacity
 		Maintenance bool
+		Unreachable bool
 	}
 )
 
@@ -62,7 +65,7 @@ func (l *AllocationLedger) Allocate(amount Capacity) (Reservation, error) {
 	}
 
 	for _, host := range l.Hosts {
-		if host.ID != "" && !host.Maintenance && amount.fits(host.Free) {
+		if host.ID != "" && !host.Maintenance && !host.Unreachable && amount.fits(host.Free) {
 			return Reservation{HostID: host.ID, IPAddress: address, Amount: amount}, nil
 		}
 	}
