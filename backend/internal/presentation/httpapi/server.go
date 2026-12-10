@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 
+	actionhandler "github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/actionrequired"
 	computehandler "github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/compute"
 	identityhandler "github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/identity"
 	lendinghandler "github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/lending"
@@ -28,6 +29,7 @@ type Server struct {
 	publication   *publicationhandler.Handler
 	registrations *publicationhandler.RegistrationHandler
 	operations    processmanager.Handler
+	actions       actionhandler.Handler
 }
 
 // NewServer collects the context handlers.
@@ -50,7 +52,23 @@ func NewServer(
 		publication:   nil,
 		registrations: nil,
 		operations:    processmanager.Handler{},
+		actions:       actionhandler.Handler{},
 	}
+}
+
+// WithActionRequired wires the lender's action list handler.
+func (s Server) WithActionRequired(handler actionhandler.Handler) Server {
+	s.actions = handler
+
+	return s
+}
+
+// AdminListActionRequired forwards the lender's action list query.
+func (s Server) AdminListActionRequired(
+	ctx context.Context,
+	_ openapi.AdminListActionRequiredRequestObject,
+) (openapi.AdminListActionRequiredResponseObject, error) {
+	return s.actions.List(ctx)
 }
 
 // ListTemplates forwards the authenticated catalog request.

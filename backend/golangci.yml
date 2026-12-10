@@ -84,6 +84,8 @@ linters:
               desc: Use the other context's public application contract.
             - pkg: github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/publication
               desc: Use the other context's public application contract.
+            - pkg: github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/actionrequired
+              desc: Use the other context's public application contract.
         lending-domain:
           files:
             - "**/internal/domain/lending/**"
@@ -97,6 +99,8 @@ linters:
             - pkg: github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/compute
               desc: Use the other context's public application contract.
             - pkg: github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/publication
+              desc: Use the other context's public application contract.
+            - pkg: github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/actionrequired
               desc: Use the other context's public application contract.
         compute-domain:
           files:
@@ -112,6 +116,8 @@ linters:
               desc: Use the other context's public application contract.
             - pkg: github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/publication
               desc: Use the other context's public application contract.
+            - pkg: github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/actionrequired
+              desc: Use the other context's public application contract.
         publication-domain:
           files:
             - "**/internal/domain/publication/**"
@@ -125,6 +131,24 @@ linters:
             - pkg: github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/lending
               desc: Use the other context's public application contract.
             - pkg: github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/compute
+              desc: Use the other context's public application contract.
+            - pkg: github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/actionrequired
+              desc: Use the other context's public application contract.
+        actionrequired-domain:
+          files:
+            - "**/internal/domain/actionrequired/**"
+            - "**/internal/application/actionrequired/**"
+            - "**/internal/infrastructure/actionrequired/**"
+            - "**/internal/presentation/actionrequired/**"
+          list-mode: lax
+          deny:
+            - pkg: github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/identity
+              desc: Use the other context's public application contract.
+            - pkg: github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/lending
+              desc: Use the other context's public application contract.
+            - pkg: github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/compute
+              desc: Use the other context's public application contract.
+            - pkg: github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/publication
               desc: Use the other context's public application contract.
     exhaustruct_v5:
       ignore-patterns:

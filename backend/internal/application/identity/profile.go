@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/identity"
 )
 
@@ -86,4 +87,26 @@ func (s *Service) GetMe(ctx context.Context, caller Principal) (MeView, error) {
 	}
 
 	return NewMeView(&user, organizations, s.clock.Now()), nil
+}
+
+// RequireOwner checks the caller's current stored role for a lender-only query.
+func (s *Service) RequireOwner(ctx context.Context, caller Principal) error {
+	if caller.UserID == "" {
+		return apperror.Unauthenticated()
+	}
+
+	user, err := s.loadCaller(ctx, caller)
+	if err != nil {
+		return err
+	}
+
+	return requireOwnerRole(user.Role())
+}
+
+func requireOwnerRole(role domain.Role) error {
+	if role != domain.RoleOwner {
+		return apperror.New(apperror.KindForbidden, "auth.owner_required", "owner required")
+	}
+
+	return nil
 }
