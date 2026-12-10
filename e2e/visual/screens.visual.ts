@@ -4,6 +4,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { expect, test as it, type Page } from "@playwright/test";
+import { hasScenarioCoverage } from "./coverage.ts";
 import { mockApi, type Tally } from "./openapi-mock.ts";
 import { type Scenario, scenarios } from "./scenarios.ts";
 
@@ -33,7 +34,9 @@ const isSettled = async (scenario: Scenario, tally: Tally): Promise<boolean> => 
   if (hasHang(scenario)) {
     return tally.pending > 0;
   }
-  return before > 0 && tally.pending === 0 && tally.answered === before;
+  return (
+    (scenario.noApi === true || before > 0) && tally.pending === 0 && tally.answered === before
+  );
 };
 
 /** 時間内に落ち着かなければ false を返す。未実装の画面でも撮影は続け、レポートで知らせる。 */
@@ -58,7 +61,8 @@ const open = async (
   });
   const tally = await mockApi(page, scenario.overrides);
   await page.goto(`/console/${scenario.path}`);
-  const settled = await hasSettled(scenario, tally, Date.now() + idleTimeoutMs);
+  const quiet = await hasSettled(scenario, tally, Date.now() + idleTimeoutMs);
+  const settled = quiet && hasScenarioCoverage(scenario, tally.used);
   return { errors, settled, tally };
 };
 

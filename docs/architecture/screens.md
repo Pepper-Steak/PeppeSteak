@@ -202,7 +202,7 @@ flowchart LR
 
 - 目的: 全体が正常かと、要対応の上位を示し、各画面へ案内する。操作は並べない。
 - 状態: 要対応の件数と、重要な順の上位 3 件。借り手の期限、提供ホストの容量。
-- API: `adminListActionRequired`、`adminListLendings`、`adminListComputeHosts`。
+- API: `adminListActionRequired`、`adminListLendings`、`adminListComputeHosts`、借り手の表示名取得に `adminListUsers` と `adminListOrganizations`。
 
 ### 要対応
 
@@ -220,7 +220,7 @@ flowchart LR
   - 残ったディスクの削除（確認あり）。
   - 発行した招待リンクの確認と取り消し。
 - 状態: `list`（一覧の4状態）。
-- API: `adminListLendings`、`adminGetLending`、`adminUpdateLending`、`adminPauseLending`、`adminResumeLending`、`adminListLendingInstances`、`adminDeleteInstance`。
+- API: `adminListLendings`、`adminGetLending`、`adminListUsers`、`adminListOrganizations`、`listSizes`、`adminUpdateLending`、`adminPauseLending`、`adminResumeLending`、`adminListLendingInstances`、`adminListLendingEndpoints`、`adminDeleteInstance`。
 - API なし: 招待リンクの一覧と取り消し。
 - 未決: 期限の延長の決まり（#26）。残ったディスクを誰が消すかと保持期間（#26）。
 
@@ -247,13 +247,13 @@ flowchart LR
 - 目的: 失われる接続と公開、終了処理の進み具合、残るディスクを示す。
 - 操作: 借り手の名前を入力して確定する。
 - 状態: `view: confirm` / `running`（公開停止 → VM 停止 → 冷却 の進み具合）。
-- API: `adminTerminateLending`、`getOperation`。
+- API: `adminGetLending`、`adminListUsers` または `adminListOrganizations`、`adminListLendingInstances`、`adminListLendingEndpoints`、`adminTerminateLending`、`getOperation`。
 
 ### 処理履歴
 
 - 目的: 貸し手から見た全体の処理の記録。
 - 状態: `list`（一覧の4状態）。日時に相対時間を添える。
-- API: `adminListOperations`、`getOperation`、`retryOperation`。
+- API: `adminListOperations`、`adminListUsers`、`adminListOrganizations`、`adminListLendings`、`adminListLendingInstances`、`adminListLendingEndpoints`、`getOperation`、`retryOperation`。
 
 ### 組織（貸し手）
 

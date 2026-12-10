@@ -2,19 +2,26 @@ import { createBrowserRouter, type DataRouter, type RouteObject } from "react-ro
 import type { ConsoleRole } from "../../application/identity/session.ts";
 import { InstanceCreateContainer } from "../compute/create/InstanceCreateContainer.tsx";
 import { InstanceDetailContainer } from "../compute/detail/InstanceDetailContainer.tsx";
+import { HostsContainer } from "../compute/hosts/HostsContainer.tsx";
 import { InstanceListContainer } from "../compute/instances/InstanceListContainer.tsx";
+import { IntroductionContainer } from "../identity/introduction/IntroductionContainer.tsx";
 import { LenderOrganizationsContainer } from "../identity/lenderOrganizations/LenderOrganizationsContainer.tsx";
 import { OrganizationContainer } from "../identity/organizations/OrganizationContainer.tsx";
 import { SshKeysContainer } from "../identity/sshKeys/SshKeysContainer.tsx";
 import { BorrowerHomeContainer } from "../lending/home/BorrowerHomeContainer.tsx";
+import { LenderBorrowersContainer } from "../lending/lenderBorrowers/LenderBorrowersContainer.tsx";
+import { LendingEndContainer } from "../lending/lendingEnd/LendingEndContainer.tsx";
+import { OperationHistoryContainer } from "../lending/operationHistory/OperationHistoryContainer.tsx";
 import { OperationListContainer } from "../lending/operations/OperationListContainer.tsx";
+import { LenderActionsContainer } from "../lending/overview/LenderActionsContainer.tsx";
+import { LenderHomeContainer } from "../lending/overview/LenderHomeContainer.tsx";
 import { BorrowerStartContainer } from "../lending/start/BorrowerStartContainer.tsx";
 import { ConsoleEntryContainer } from "./ConsoleEntryContainer.tsx";
 import { ConsoleErrorContainer } from "./ConsoleErrorContainer.tsx";
 import { ConsoleLayoutContainer } from "./ConsoleLayoutContainer.tsx";
 import { ConsolePageContainer } from "./ConsolePageContainer.tsx";
-import { LenderHomeContainer } from "./consoleHomes.tsx";
 import { menuPages, roleHome } from "./consoleMenu.ts";
+import { BorrowerGuideContainer, LenderGuideContainer } from "./guideContainers.tsx";
 import { RouteErrorContainer } from "./RouteErrorContainer.tsx";
 
 const trailingSlash = /\/$/u;
@@ -24,26 +31,30 @@ const homeElements: Readonly<Record<ConsoleRole, RouteObject["element"]>> = {
   owner: <LenderHomeContainer />,
 };
 
-const organizationPages: Readonly<Record<ConsoleRole, RouteObject["element"]>> = {
-  borrower: <OrganizationContainer />,
-  owner: <LenderOrganizationsContainer />,
+// TODO(#96): 公開画面のコンテナを API と公開 URL の実行時設定に接続する。
+// TODO(#113): 個人の借り手登録画面をルートと招待・貸出 API に接続する。
+// TODO(#100): 招待受け入れ画面をルートと acceptInvitation に接続する。
+const pageElements: Readonly<
+  Record<ConsoleRole, Readonly<Record<string, RouteObject["element"]>>>
+> = {
+  borrower: {
+    guide: <BorrowerGuideContainer />,
+    keys: <SshKeysContainer />,
+    operations: <OperationListContainer />,
+    organizations: <OrganizationContainer />,
+    vms: <InstanceListContainer />,
+  },
+  owner: {
+    borrowers: <LenderBorrowersContainer />,
+    guide: <LenderGuideContainer />,
+    hosts: <HostsContainer />,
+    operations: <OperationHistoryContainer />,
+    organizations: <LenderOrganizationsContainer />,
+  },
 };
 
-const pageElement = (role: ConsoleRole, path: string, label: string): RouteObject["element"] => {
-  if (role === "borrower" && path === "keys") {
-    return <SshKeysContainer />;
-  }
-  if (role === "borrower" && path === "vms") {
-    return <InstanceListContainer />;
-  }
-  if (role === "borrower" && path === "operations") {
-    return <OperationListContainer />;
-  }
-  if (path === "organizations") {
-    return organizationPages[role];
-  }
-  return <ConsolePageContainer title={label} />;
-};
+const pageElement = (role: ConsoleRole, path: string, label: string): RouteObject["element"] =>
+  pageElements[role][path] ?? <ConsolePageContainer title={label} />;
 
 const roleRoute = (role: ConsoleRole): RouteObject => {
   const pages = menuPages[role].map(({ label, path }) => ({
@@ -52,7 +63,8 @@ const roleRoute = (role: ConsoleRole): RouteObject => {
   }));
   const roleSpecificPages: RouteObject[] = [];
   if (role === "owner") {
-    pages.push({ element: <ConsolePageContainer title="要対応" />, path: "actions" });
+    pages.push({ element: <LenderActionsContainer />, path: "actions" });
+    pages.push({ element: <LendingEndContainer />, path: "borrowers/:lendingId/end" });
   }
   if (role === "borrower") {
     roleSpecificPages.push(
@@ -77,6 +89,7 @@ const roleRoute = (role: ConsoleRole): RouteObject => {
 
 const productRoutes = (): RouteObject[] => [
   { element: <ConsoleEntryContainer />, index: true },
+  { element: <IntroductionContainer />, path: "intro" },
   { element: <ConsoleEntryContainer login={true} />, path: "login" },
   { element: <ConsoleErrorContainer />, path: "error" },
   roleRoute("borrower"),

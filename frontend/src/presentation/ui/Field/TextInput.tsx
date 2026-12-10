@@ -17,6 +17,8 @@ export interface TextInputProps {
   /** 鍵・公開名・コマンドなど、1文字ずつ見分けたい値。 */
   readonly mono?: boolean | undefined;
   readonly inputMode?: "text" | "numeric" | "url" | undefined;
+  readonly type?: "text" | "date" | "number" | undefined;
+  readonly step?: "any" | undefined;
   readonly maxLength?: number | undefined;
   /** 必須であることを読み上げに伝える。ブラウザの検証の吹き出しは使わず、Field の error で出す。 */
   readonly required?: boolean | undefined;
@@ -34,6 +36,8 @@ export const TextInput = ({
   mono = false,
   inputMode = "text",
   maxLength,
+  type = "text",
+  step,
   required = false,
   disabled = false,
 }: TextInputProps): ReactElement => {
@@ -47,7 +51,6 @@ export const TextInput = ({
       autoComplete={autoComplete}
       className="ps-input"
       {...monoAttributes(mono)}
-      // biome-ignore lint/nursery/noDisabledAttribute: 無効時はブラウザ標準の操作・送信の制御を使う。
       disabled={disabled}
       id={control.id}
       inputMode={inputMode}
@@ -57,7 +60,8 @@ export const TextInput = ({
       onChange={handleChange}
       placeholder={placeholder}
       ref={ref}
-      type="text"
+      step={step}
+      type={type}
       value={value}
     />
   );
