@@ -191,6 +191,11 @@ func newAPIServer(
 	adminDeletion := appcompute.NewAdminDeletion(nil, infraidentity.SystemClock{}, audit)
 	operations := appprocessmanager.NewLegacyQueries(borrowerAccess, now, lendings, registrations)
 	operationRetry := appprocessmanager.NewRetrier(nil, borrowerAccess, now)
+	// Issue #10 supplies the template registry store, the Proxmox reader and ID generation.
+	// Until then the owner is authorized and the endpoints answer 501.
+	templateAdmin := appcompute.NewTemplateAdmin(
+		nil, nil, borrowerAccess, nil, infraidentity.SystemClock{}, audit,
+	)
 
 	return httpapi.NewServer(
 		presidentity.NewHandlerWithUserManagement(identity, newManagementService(client, audit)),
@@ -199,7 +204,8 @@ func newAPIServer(
 		prescompute.NewHandler(appcompute.NewCatalog(nil, nil)),
 		// Issue #10 supplies the transactional VM store.
 		prescompute.Handler{Service: appcompute.NewService(nil, now)},
-	).WithVMQueries(prescompute.NewQueryHandler(vmQueries)).
+	).WithTemplateAdmin(prescompute.NewTemplateAdminHandler(templateAdmin)).
+		WithVMQueries(prescompute.NewQueryHandler(vmQueries)).
 		// #10 supplies the host store and Worker observations; until then the API answers 501.
 		WithComputeHosts(preslending.NewHostHandler(hosts)).
 		WithAdminInstances(prescompute.NewAdminHandler(adminQueries, adminDeletion)).

@@ -1448,7 +1448,7 @@ export interface components {
         };
         TemplateSource: {
             computeHostId: string;
-            /** @description その提供ホストでのテンプレートの VMID。 */
+            /** @description その提供ホストでのテンプレートの VMID。Proxmox が VM に割り当てる範囲（100〜999999999）。 */
             vmid: number;
         };
         AdminTemplate: {

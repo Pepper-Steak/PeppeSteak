@@ -40,6 +40,10 @@ type Lease struct {
 }
 
 // Offer contains the registered template and size placement options.
+// Enabled is false for a template the lender disabled (#51); VM creation is then rejected.
+// Hosts must contain only hosts with a registered source for the template, in addition to
+// the usual eligibility (not in maintenance, etc.). A host without a source is never a
+// placement candidate. The real query is implemented in #10.
 type Offer struct {
 	Size    Resources
 	Enabled bool
