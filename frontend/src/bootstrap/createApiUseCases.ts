@@ -13,6 +13,7 @@ import {
   type PollingClock,
 } from "../application/operation/pollOperation.ts";
 import { createPublicationUseCases } from "../application/publication/endpoints.ts";
+import { createPublicationActionUseCases } from "../application/publication/publications.ts";
 import { createApiClient } from "../infrastructure/api/client.ts";
 import { browserCopyText } from "../infrastructure/clipboard/browserCopyText.ts";
 import { createHostAdmin } from "../infrastructure/compute/hostAdminApi.ts";
@@ -43,6 +44,7 @@ import { createGetOperation } from "../infrastructure/operation/operationApi.ts"
 import { createOperationHistoryApi } from "../infrastructure/operation/operationHistoryApi.ts";
 import { createOperationReadsApi } from "../infrastructure/operation/operationReadsApi.ts";
 import { createPublicationApi } from "../infrastructure/publication/endpointsApi.ts";
+import { createPublicationActionApi } from "../infrastructure/publication/publicationApi.ts";
 import type { ApiUseCases } from "../presentation/app/apiUseCasesContext.ts";
 
 export const createApiUseCases = (
@@ -78,6 +80,10 @@ export const createApiUseCases = (
     pollOperation: createOperationPoller(createGetOperation(api), clock),
     operations: createOperationReads(createOperationReadsApi(api), generateKey),
     publication: createPublicationUseCases(createPublicationApi(api)),
+    publicationActions: createPublicationActionUseCases(
+      createPublicationActionApi(api),
+      generateKey,
+    ),
     prepareInstanceStart: createPrepareInstanceStart(createInstancePowerApi(api), generateKey),
     session: createSessionUseCases(createSessionApi(api)),
     sshKeyFileReader: browserSshKeyFileReader,

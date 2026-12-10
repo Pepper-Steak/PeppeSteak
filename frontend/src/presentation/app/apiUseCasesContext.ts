@@ -21,6 +21,7 @@ import type { SubmitOperation } from "../../application/operation/operation.ts";
 import type { OperationReads } from "../../application/operation/operationReads.ts";
 import type { PollOperation } from "../../application/operation/pollOperation.ts";
 import type { PublicationUseCases } from "../../application/publication/endpoints.ts";
+import type { PublicationActionUseCases } from "../../application/publication/publications.ts";
 
 export interface ApiUseCases {
   readonly clipboard: CopyTextPort;
@@ -45,6 +46,7 @@ export interface ApiUseCases {
   readonly pollOperation: PollOperation;
   readonly operations: OperationReads;
   readonly publication: PublicationUseCases;
+  readonly publicationActions: PublicationActionUseCases;
 }
 
 export const ApiUseCasesContext = createContext<ApiUseCases | undefined>(undefined);
