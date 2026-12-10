@@ -1,6 +1,8 @@
 name: CI
 
-# AGENTS.md の「変更後の確認」を実行する。検査の中身はルートの package.json が正本。E2E は e2e.yml。
+# AGENTS.md の「変更後の確認」（pnpm run check）を実行する。検査の中身はルートの package.json が正本。E2E は e2e.yml。
+# 時間を縮めるため、check を check:web と check:go（make -C backend check）に分けて並列に走らせ、
+# check:go はさらに make の target ごとに分ける。
 on:
   pull_request:
     # Biome が Markdown・YAML・JSON も検査するため、資料の変更でも走らせる。
@@ -22,14 +24,15 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  check:
+  # pnpm run check:web。API の型の生成物、Go 以外の lint、型検査、Frontend のテスト。
+  web:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - name: Checkout
         uses: actions/checkout@v7
 
-      # pnpm は package.json の packageManager、Node は .node-version、Go は backend/go.mod の版を使う。
+      # pnpm は package.json の packageManager、Node は .node-version の版を使う。
       - name: Set up pnpm
         uses: pnpm/action-setup@v6
         with:
@@ -38,6 +41,33 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version-file: .node-version
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Check
+        run: pnpm run check:web
+
+  # pnpm run check:go（make -C backend check）を target ごとに分けて走らせる。
+  # target の一覧は backend/makefile の check の依存と揃える。
+  go:
+    name: go (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: lint
+            targets: lint
+            golangci-lint: true
+          - name: generated, test
+            targets: check-generated test
+            golangci-lint: false
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      # Go は backend/go.mod の版を使う。
       - name: Set up Go
         uses: actions/setup-go@v7
         with:
@@ -46,18 +76,18 @@ jobs:
 
       # golangci-lint の版は backend/makefile の GOLANGCI_LINT_VERSION を使う。
       - name: Read golangci-lint version
+        if: matrix.golangci-lint
         id: golangci-lint
         run: |
           version=$(sed -n 's/^GOLANGCI_LINT_VERSION := //p' backend/makefile)
           test -n "$version"
           echo "version=v$version" >> "$GITHUB_OUTPUT"
       - name: Install golangci-lint
+        if: matrix.golangci-lint
         uses: golangci/golangci-lint-action@v9
         with:
           version: ${{ steps.golangci-lint.outputs.version }}
           install-only: true
 
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
       - name: Check
-        run: pnpm run check
+        run: make -C backend ${{ matrix.targets }}

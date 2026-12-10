@@ -16,6 +16,7 @@ help:
 	@echo "build        Build bin/PeppeSteak"
 	@echo "run          Run the composition-root skeleton"
 
+# CI（.github/workflows/ci.yml）は依存を target ごとに分けて並列に走らせる。依存を変えたら CI も揃える。
 check: check-generated lint test
 
 # api/openapi.yaml と Ent の schema から生成するコード。手で編集しない。

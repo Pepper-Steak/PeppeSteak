@@ -37,7 +37,8 @@ dependency-cruiser の SWC parser で解析し、TypeScript 7 の compiler API �
 
 - 開発サーバーは、Backend を `-dev-auth -allowed-origin http://127.0.0.1:5173` で起動してから `pnpm -F frontend dev` で起動し、`http://127.0.0.1:5173/console/` を開く（部品の一覧は `/console/_ui`）。開発ログインの手順は [フロントエンド](architecture/frontend.md#構成)。
 - 画面を埋め込んだ実行用のバイナリは `pnpm run build`（フロントエンド、Backend の順）で作る。
-- Go だけなら `make -C backend check`。
+- `pnpm run check` は `check:web`（Go 以外）と `check:go`（`make -C backend check`）を順に実行する。CI はこれらを別のジョブで並列に走らせる。
+- Go だけなら `pnpm run check:go`（`make -C backend check`）。
 - E2E は `check` に含まれない。実行は `pnpm run test:e2e`（[E2E](../e2e/README.md)）。
 - 画面の状態ごとのスクリーンショットも `check` に含まれない。実行は `pnpm run test:visual`（[E2E](../e2e/README.md) の「画面のスクリーンショット」）。
 
