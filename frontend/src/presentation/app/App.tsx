@@ -4,6 +4,12 @@ import type { DataRouter } from "react-router";
 import { RouterProvider } from "react-router/dom";
 import { StatusAnnouncements } from "../ui/Notice/StatusAnnouncements.tsx";
 import { type ApiUseCases, ApiUseCasesContext } from "./apiUseCasesContext.ts";
+// トークンの font-sans・font-mono が指す書体。CSP が font-src 'self' のため、外部 CDN ではなく自前で配る。
+// 太さはトークンの文字の役割で使うもの（本文 400、強調 500、見出し 700、コード 400）だけを読み込む。
+import "@fontsource/ibm-plex-sans-jp/400.css";
+import "@fontsource/ibm-plex-sans-jp/500.css";
+import "@fontsource/ibm-plex-sans-jp/700.css";
+import "@fontsource/ibm-plex-mono/400.css";
 import "../ui/tokens/tokens.gen.css";
 import "../ui/base/base.css";
 

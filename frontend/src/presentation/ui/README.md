@@ -25,6 +25,7 @@ pnpm run lint:design       # 生成物が最新か、コントラスト、値の
 - **色を変える**: `tokens.json` の役割の値（`{orange-700}` などの参照）か、基本の色の値を直し、`generate:tokens` を実行する。部品の CSS は直さない。
 - **コントラスト**: `tokens.json` の `contrast.pairs` に、文字と地の組と必要な比（本文 4.5、枠線と印 3）を書く。生成のときに計算し、足りなければ失敗する。新しい役割を足したら、組も足す。
 - **テーマを足す**: `color.themes` にテーマを足し、役割の `value` をテーマごとの値（`{ "light": "{neutral-900}", "dark": "{neutral-0}" }`）にする。`<html data-theme="dark">` で切り替わる。今は light だけ。
+- 書体（IBM Plex Sans JP・IBM Plex Mono）は Fontsource のパッケージから `App.tsx` で読み込み、自前で配る（CSP が `font-src 'self'`）。読み込む太さは文字の役割で使う 400・500・700 と、コードの 400 だけ。新しい太さをトークンに足したら、読み込みも足す。woff の予備は `vite.config.ts` で外し、woff2 だけを出力する。
 - 余白は `--space-*`、角丸は `--radius-*`、大きさは `--control-height` などの `size`、文字は `--font-size-<役割>`・`--line-height-<役割>`・`--font-weight-<役割>`（役割は page-title、section-title、body、small、figure、code など）。
 
 ## 部品
@@ -35,10 +36,10 @@ pnpm run lint:design       # 生成物が最新か、コントラスト、値の
 | PageHeader | `PageHeader/` | 画面の見出し。戻り先、持ち主、技術名、主ボタン |
 | Section、Card、CardRow | `Card/` | 見出し付きのまとまり、白いカード、一覧の行 |
 | CodeBlock | `CodeBlock/` | 改行と横スクロールを保つ設定例・コード |
-| Stack、Row | `Stack/` | 縦に積む、横に並べる（折り返す） |
+| Stack、Row、Columns | `Stack/` | 縦に積む、横に並べる（折り返す）、同じ幅の列に並べる（カード・使用量） |
 | Heading、Text | `Text/` | 見出し（技術名を添える）、本文・補足・数字・コード |
 | Button、ButtonLink | `Button/` | 操作。画面の移動は ButtonLink。種類の使い分けは Button.tsx の説明 |
-| StatusPill | `StatusPill/` | 状態（ok・running・warn・error・off）。必ず言葉を出す |
+| StatusPill | `StatusPill/` | 状態（ok・running・warn・error・off）。必ず言葉を出す。表の中は pill、見出しの横や一覧の行の目印は plain（丸と文字だけ） |
 | Stepper | `Stepper/` | 時間のかかる処理の段階 |
 | UsageBar | `UsageBar/` | 上限に対する使用量 |
 | DateTime | `DateTime/` | `2026-10-19 13:52（10 分前）`。一覧の更新時刻だけ `variant="time"` |

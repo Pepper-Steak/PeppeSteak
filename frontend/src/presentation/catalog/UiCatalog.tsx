@@ -16,7 +16,7 @@ import { InfoTip, Term } from "../ui/InfoTip/InfoTip.tsx";
 import { ListState, type ListStatus } from "../ui/ListState/ListState.tsx";
 import { Notice } from "../ui/Notice/Notice.tsx";
 import { PageHeader } from "../ui/PageHeader/PageHeader.tsx";
-import { Row, Stack } from "../ui/Stack/Stack.tsx";
+import { Columns, Row, Stack } from "../ui/Stack/Stack.tsx";
 import { StatusPill } from "../ui/StatusPill/StatusPill.tsx";
 import { Stepper } from "../ui/Stepper/Stepper.tsx";
 import { Switch } from "../ui/Switch/Switch.tsx";
@@ -126,6 +126,12 @@ const Status = (): ReactElement => (
         <StatusPill label="失敗" tone="error" />
         <StatusPill label="止まっています" tone="off" />
       </Row>
+      <Row>
+        <StatusPill label="正常" tone="ok" variant="plain" />
+        <StatusPill label="終了処理中" tone="running" variant="plain" />
+        <StatusPill label="注意" tone="warn" variant="plain" />
+        <StatusPill label="異常" tone="error" variant="plain" />
+      </Row>
       <Stepper
         label="登録の進み具合"
         steps={[
@@ -134,10 +140,11 @@ const Status = (): ReactElement => (
           { label: "公開", state: "later" },
         ]}
       />
-      <Row>
+      <Columns width="compact">
         <UsageBar label="CPU" limit={8} unit="コア" used={6} />
         <UsageBar label="メモリ" limit={16} unit="GB" used={16} />
-      </Row>
+        <UsageBar label="ディスク" limit={400} unit="GiB" used={120} />
+      </Columns>
       <Row>
         <DateTime now={now} value={ago(threeMinutes)} />
         <DateTime kind="deadline" now={now} value={later(2 * day)} />

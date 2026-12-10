@@ -196,16 +196,16 @@ const ScreenBody = (props: Props): ReactElement => {
 };
 
 export const InstanceListPresentational = (props: Props): ReactElement => (
-  <ConsolePagePresentational ownerLabel={props.ownerLabel} title="VM" techName="仮想マシン">
-    <Section
-      actions={
-        <ButtonLink to="/borrower/vms/create" variant="primary">
-          {copy.create}
-        </ButtonLink>
-      }
-      title="VM を管理"
-    >
-      <ScreenBody {...props} />
-    </Section>
+  <ConsolePagePresentational
+    actions={
+      <ButtonLink to="/borrower/vms/create" variant="primary">
+        {copy.create}
+      </ButtonLink>
+    }
+    ownerLabel={props.ownerLabel}
+    title="VM"
+    techName="仮想マシン"
+  >
+    <ScreenBody {...props} />
   </ConsolePagePresentational>
 );

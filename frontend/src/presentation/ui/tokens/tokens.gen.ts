@@ -67,6 +67,7 @@ export const tokenNames = [
   "switch-inset",
   "usage-track",
   "usage-min-width",
+  "columns-min-width",
   "tooltip-min-height",
   "skeleton-line",
   "step-line-min",
