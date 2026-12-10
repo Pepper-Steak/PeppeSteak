@@ -151,6 +151,19 @@ describe("借り手の登録の完了と入力の再試行", () => {
     fireEvent.click(screen.getByRole("button", { name: retryLabel }));
     expect(onRetry).toHaveBeenCalledTimes(1);
   });
+
+  it("欄に結び付かない失敗の理由を出す", () => {
+    const reason = "上限が貸し手の残りの容量を超えています。";
+    render(
+      <BorrowerRegistrationPresentational
+        busy={false}
+        draft={{ kind: "none" }}
+        form={form}
+        state={{ kind: "lending-rejected", link, onRetry: vi.fn(), reason }}
+      />,
+    );
+    expect(screen.getByText(reason)).toBeDefined();
+  });
 });
 
 describe("通信結果が不明な場合", () => {
@@ -164,7 +177,7 @@ describe("通信結果が不明な場合", () => {
       />,
     );
     expect(screen.getByRole("button", { name: "利用者の一覧を確認する" })).toBeDefined();
-    expect(screen.queryByRole("button", { name: "借り手を登録して貸し出す" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "借り手を登録" })).toBeNull();
   });
 
   it("貸出の応答不明時は貸出一覧を案内し、再試行の操作を出さない", () => {

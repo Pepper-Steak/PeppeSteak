@@ -72,3 +72,69 @@ describe("テンプレートの確認", () => {
     expect(onConfirm).toHaveBeenCalledExactlyOnceWith();
   });
 });
+
+const resources = { cpuCores: 8, memoryMiB: 16_384, storageGiB: 200 };
+const used = { cpuCores: 2, memoryMiB: 4096, storageGiB: 50 };
+const hostRow = (
+  id: string,
+  status: "online" | "maintenance" | "unreachable",
+  observedAt: string | null,
+): Parameters<typeof HostsPresentational>[0]["hosts"] & { status: "ready" } => ({
+  items: [{ allocated: used, capacity: resources, id, name: id, observedAt, status }],
+  status: "ready",
+});
+
+describe("提供ホストの表示", () => {
+  it("ホストの状態と使用量を出し、保守中なら解除を出す", () => {
+    render(
+      <HostsPresentational
+        busy={false}
+        hosts={hostRow("host-a", "maintenance", "2026-11-30T23:50:00Z")}
+        now={now}
+        onUpdate={onUpdate}
+        templates={{ status: "empty" }}
+      />,
+    );
+    expect(screen.getByText("保守中")).toBeDefined();
+    expect(screen.getByRole("meter", { name: "CPU" }).getAttribute("aria-valuetext")).toBe(
+      "2 / 8 コア",
+    );
+    expect(screen.getByRole("meter", { name: "メモリ" }).getAttribute("aria-valuetext")).toBe(
+      "4 / 16 GiB",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "host-a：保守を解除" }));
+    expect(onUpdate).toHaveBeenLastCalledWith({ id: "host-a", kind: "maintenance", value: false });
+  });
+
+  it("接続できないホストには最終取得日時を添える", () => {
+    render(
+      <HostsPresentational
+        busy={false}
+        hosts={hostRow("host-b", "unreachable", "2026-11-30T23:50:00Z")}
+        now={now}
+        onUpdate={onUpdate}
+        templates={{ status: "empty" }}
+      />,
+    );
+    expect(screen.getByText("接続できません")).toBeDefined();
+    expect(screen.getByText("最終取得日時:", { exact: false })).toBeDefined();
+  });
+
+  it("無効なテンプレートには「無効」と「有効にする」を出す", () => {
+    render(
+      <HostsPresentational
+        busy={false}
+        hosts={{ status: "empty" }}
+        now={now}
+        onUpdate={onUpdate}
+        templates={{
+          items: [{ enabled: false, id: "tmpl-off", name: "Template off", sources: [] }],
+          status: "ready",
+        }}
+      />,
+    );
+    expect(screen.getByText("無効")).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Template off：有効にする" }));
+    expect(onUpdate).toHaveBeenLastCalledWith({ id: "tmpl-off", kind: "enablement", value: true });
+  });
+});

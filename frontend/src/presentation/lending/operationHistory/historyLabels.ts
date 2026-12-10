@@ -1,5 +1,5 @@
 import type { OperationKind } from "../../../application/operation/history.ts";
-import type { OperationStatus } from "../../../application/operation/operation.ts";
+import type { Operation, OperationStatus } from "../../../application/operation/operation.ts";
 import type { SelectOption } from "../../ui/Field/Select.tsx";
 import type { StatusTone } from "../../ui/StatusPill/StatusPill.tsx";
 
@@ -29,6 +29,16 @@ const kindLabels = new Map<OperationKind, string>([
   ["terminate_lending", "貸出を終了"],
 ]);
 
+type StepStatus = Operation["steps"][number]["status"];
+
+/** 段階の状態の表示名。まだ着手していない段階を、Operation 全体の「受付済み」と区別する。 */
+const stepStatusLabels = new Map<StepStatus, string>([
+  ["failed", "失敗"],
+  ["pending", "未着手"],
+  ["running", "処理中"],
+  ["succeeded", "完了"],
+]);
+
 const all = { label: "すべて", value: "" };
 
 export const statusOptions: readonly SelectOption[] = [
@@ -47,6 +57,9 @@ export const operationStatus = (value: string): OperationStatus | undefined =>
 
 export const statusLabel = (status: OperationStatus): StatusLabel =>
   statusLabels.get(status) ?? { label: "不明", tone: "off" };
+
+export const stepStatusLabel = (status: StepStatus): string =>
+  stepStatusLabels.get(status) ?? "不明";
 
 export const kindLabel = (value: string): string => {
   const kind = operationKind(value);

@@ -19,6 +19,7 @@ const apiInstances = "/admin/lendings/{lendingId}/instances";
 const apiEndpoints = "/admin/lendings/{lendingId}/endpoints";
 const name = "試験借り手";
 const endAction = "貸出を終了する";
+const alreadyEnded = /終了処理中か、すでに終了しています/u;
 const quota = { cpuCores: 2, instanceCount: 2, memoryMiB: 512, publicNameCount: 2, storageGiB: 32 };
 const lending: components["schemas"]["Lending"] = {
   borrower: { id: "user-1", kind: "user" },
@@ -181,4 +182,26 @@ describe("貸出終了の進捗照会", () => {
       server.close();
     }
   });
+});
+
+describe("終了できない貸出", () => {
+  it.each(["terminating", "terminated"] as const)(
+    "%s の貸出では終了の操作を出さず、送信しない",
+    async (status) => {
+      const sent = vi.fn();
+      const server = listenConsole(
+        mockApiJson("get", apiLending, ok, { body: { ...lending, status } }),
+        ...impact(),
+        mockApiJson("post", apiEnd, accepted, { body: pending, inspect: sent }),
+      );
+      try {
+        renderConsole(route);
+        expect(await screen.findByText(alreadyEnded)).toBeDefined();
+        expect(screen.queryByRole("button", { name: endAction })).toBeNull();
+        expect(sent).not.toHaveBeenCalled();
+      } finally {
+        server.close();
+      }
+    },
+  );
 });

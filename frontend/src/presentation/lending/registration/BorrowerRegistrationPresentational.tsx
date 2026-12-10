@@ -8,15 +8,15 @@ import { Notice } from "../../ui/Notice/Notice.tsx";
 import { PageHeader } from "../../ui/PageHeader/PageHeader.tsx";
 import { Stack } from "../../ui/Stack/Stack.tsx";
 import { Text } from "../../ui/Text/Text.tsx";
-
-type FieldName =
-  | "displayName"
-  | "expiresAt"
-  | "cpuCores"
-  | "memoryMiB"
-  | "storageGiB"
-  | "instanceCount"
-  | "publicNameCount";
+import {
+  type FieldName,
+  handOver,
+  hints,
+  labels,
+  oneTime,
+  placeholders,
+  resourceFields,
+} from "./registrationFields.ts";
 
 interface FormControl {
   readonly value: string;
@@ -41,7 +41,13 @@ interface LinkProps {
 type ViewState =
   | { readonly kind: "editing"; readonly onRegister: () => void }
   | { readonly kind: "complete"; readonly link: LinkProps }
-  | { readonly kind: "lending-rejected"; readonly link: LinkProps; readonly onRetry: () => void }
+  | {
+      readonly kind: "lending-rejected";
+      readonly link: LinkProps;
+      readonly onRetry: () => void;
+      /** どの欄にも結び付かない失敗の理由。欄のエラーは各欄に出す。 */
+      readonly reason?: string | undefined;
+    }
   | {
       readonly kind: "verify-lending";
       readonly link: LinkProps;
@@ -68,25 +74,6 @@ interface Props {
   readonly busy: boolean;
   readonly state: ViewState;
 }
-
-const labels: Readonly<Record<FieldName, string>> = {
-  displayName: "誰に渡すかのメモ",
-  expiresAt: "貸出の期限",
-  cpuCores: "CPU コア数",
-  // biome-ignore lint/security/noSecrets: フォームの項目名であり、秘密情報ではない。
-  memoryMiB: "メモリ（GiB）",
-  storageGiB: "ディスク (GiB)",
-  instanceCount: "VM 台数",
-  publicNameCount: "公開名の数",
-};
-
-const resourceFields: readonly FieldName[] = [
-  "cpuCores",
-  "memoryMiB",
-  "storageGiB",
-  "instanceCount",
-  "publicNameCount",
-];
 
 const continueLabel = "入力を続ける";
 const discardLabel = "下書きを捨てて移動";
@@ -177,10 +164,11 @@ const InputField = ({
   readonly control: FormControl;
   readonly disabled: boolean;
 }): ReactElement => (
-  <Field error={control.error} label={labels[field]}>
+  <Field error={control.error} hint={hints[field]} label={labels[field]}>
     <TextInput
       disabled={disabled}
       onChange={control.setValue}
+      placeholder={placeholders[field]}
       required={true}
       step={fieldStep(field)}
       type={fieldType(field)}
@@ -256,12 +244,11 @@ const BorrowerFields = ({
 );
 
 const copyLabel = "リンクをコピー";
-const registerLabel = "借り手を登録して貸し出す";
+const registerLabel = "借り手を登録";
 const retryLabel = "貸出だけやり直す";
 const findUserLabel = "利用者の一覧を確認する";
 const findLendingLabel = "貸出の一覧を確認する";
 const expiration = "失効日時";
-const oneTime = "招待リンクは一度だけ使えます。発行から 72 時間で失効します。";
 
 const InviteLink = ({ invitationUrl, expiresAt, onCopy }: LinkProps): ReactElement => (
   <Section title="招待リンク">
@@ -269,6 +256,7 @@ const InviteLink = ({ invitationUrl, expiresAt, onCopy }: LinkProps): ReactEleme
       <Text variant="code">{invitationUrl}</Text>
       <Text>{`${expiration}: ${expiresAt}`}</Text>
       <Text variant="muted">{oneTime}</Text>
+      <Text variant="muted">{handOver}</Text>
       <Button onClick={onCopy}>{copyLabel}</Button>
     </Stack>
   </Section>
@@ -292,10 +280,9 @@ const RegistrationResult = ({ state, busy }: Pick<Props, "state" | "busy">): Rea
     case "lending-rejected":
       return (
         <Stack>
-          <Notice
-            title="招待は発行済みです。入力を直し、貸出だけやり直してください。"
-            tone="error"
-          />
+          <Notice title="招待は発行済みです。入力を直し、貸出だけやり直してください。" tone="error">
+            {state.reason}
+          </Notice>
           <InviteLink {...state.link} />
           <Button busy={busy} onClick={state.onRetry}>
             {retryLabel}

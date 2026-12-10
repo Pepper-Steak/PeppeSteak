@@ -57,9 +57,18 @@ interface BorrowerRegistration {
   ) => Promise<AfterInvitation>;
 }
 
-const unprocessableEntity = 422;
-const isValidationRejection = (failure: ApiFailure): boolean =>
-  failure.kind === "problem" && failure.status === unprocessableEntity;
+const conflict = 409;
+const clientErrorMin = 400;
+const serverErrorMin = 500;
+/**
+ * 何も作られていないと確定した応答（入力エラー・認証・権限・対象なしなど）。
+ * 通信断・想定外の応答・5xx・競合の 409 は、作られたかどうかが分からないので含めない。
+ */
+const isDefiniteRejection = (failure: ApiFailure): boolean =>
+  failure.kind === "problem" &&
+  failure.status >= clientErrorMin &&
+  failure.status < serverErrorMin &&
+  failure.status !== conflict;
 
 const createBorrowerRegistration = (port: BorrowerRegistrationPort): BorrowerRegistration => {
   const finish = async (
@@ -70,10 +79,10 @@ const createBorrowerRegistration = (port: BorrowerRegistrationPort): BorrowerReg
     if (created.kind === "success") {
       return { invitation, kind: "complete", lendingId: created.data };
     }
-    if (isValidationRejection(created)) {
+    if (isDefiniteRejection(created)) {
       return { failure: created, invitation, kind: "lending-rejected" };
     }
-    // 通信断・競合等では、一覧で確認してから次の操作を選ぶ。自動で再送しない。
+    // 通信断・5xx・競合では、一覧で確認してから次の操作を選ぶ。自動で再送しない。
     return { failure: created, invitation, kind: "verify-lending" };
   };
 
@@ -85,7 +94,7 @@ const createBorrowerRegistration = (port: BorrowerRegistrationPort): BorrowerReg
     if (issued.kind === "success") {
       return finish(issued.data, terms);
     }
-    if (isValidationRejection(issued)) {
+    if (isDefiniteRejection(issued)) {
       return { failure: issued, kind: "invitation-rejected" };
     }
     return { failure: issued, kind: "verify-user" };

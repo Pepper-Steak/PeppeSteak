@@ -179,4 +179,4 @@ const usePublicationOperations = (
 };
 
 export type { PublicationOperations };
-export { usePublicationOperations };
+export { afterRemove, usePublicationOperations };

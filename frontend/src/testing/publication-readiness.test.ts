@@ -15,6 +15,28 @@ describe("publication readiness", () => {
       { name: "apply_route", status: "failed" },
       { name: "await_certificate", status: "pending" },
     ]);
-    expect(steps.map(({ state }) => state)).toStrictEqual(["done", "now", "later"]);
+    expect(steps.map(({ state }) => state)).toStrictEqual(["done", "failed", "later", "later"]);
+  });
+
+  const finished = [
+    { name: "allow_port", status: "succeeded" },
+    { name: "create_dns_record", status: "succeeded" },
+    { name: "apply_route", status: "succeeded" },
+    { name: "await_certificate", status: "succeeded" },
+  ] as const;
+
+  it("shows the available stage only after the endpoint is ready", () => {
+    const available = (endpoint?: "ready" | "pending" | "failed"): string | undefined =>
+      registrationProgress(finished, endpoint).at(-1)?.state;
+    expect(registrationProgress(finished).map(({ label }) => label)).toStrictEqual([
+      "name",
+      "route",
+      "certificate",
+      "available",
+    ]);
+    expect(available()).toBe("now");
+    expect(available("pending")).toBe("now");
+    expect(available("ready")).toBe("done");
+    expect(available("failed")).toBe("failed");
   });
 });

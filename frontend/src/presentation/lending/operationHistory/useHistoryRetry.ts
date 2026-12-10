@@ -17,6 +17,13 @@ interface RetryControls {
   readonly send: (operation: Operation) => void;
 }
 
+/**
+ * 通信失敗の後に同じ冪等キーで送り直すための鍵。Operation が更新された後（再び止まった後）は
+ * 新しいキーで送らないと、前回の受付がそのまま返り再試行が実行されない。
+ */
+const retryKey = (operation: Pick<Operation, "id" | "updatedAt">): string =>
+  `${operation.id}:${operation.updatedAt}`;
+
 export const useHistoryRetry = (
   owner: QueryOwner,
   listKey: readonly unknown[],
@@ -30,7 +37,7 @@ export const useHistoryRetry = (
     mutationFn: async ({ operation, submit }: RetryInput): Promise<Operation> => {
       const result = await submit();
       if (result.kind === "success" || !isRetryableApiFailure(result)) {
-        preparedRef.current.delete(operation.id);
+        preparedRef.current.delete(retryKey(operation));
       }
       return unwrapApiResult(result);
     },
@@ -51,10 +58,10 @@ export const useHistoryRetry = (
     if (inFlightRef.current.active) {
       return;
     }
-    const submit =
-      preparedRef.current.get(operation.id) ?? operationHistory.prepareRetry(operation);
+    const key = retryKey(operation);
+    const submit = preparedRef.current.get(key) ?? operationHistory.prepareRetry(operation);
     if (submit !== undefined) {
-      preparedRef.current.set(operation.id, submit);
+      preparedRef.current.set(key, submit);
       inFlightRef.current.active = true;
       retry.mutate({ operation, submit });
     }

@@ -66,8 +66,17 @@ const createPublicationActionUseCases = (
 
 const inspectReadiness = (endpoint: PublicEndpointDetail): Readiness => readiness(endpoint);
 
-const inspectProgress = (steps: Operation["steps"]): readonly RegistrationProgress[] =>
-  registrationProgress(steps);
+const endpointReadiness = (endpoint: PublicEndpointDetail | undefined): Readiness | undefined => {
+  if (endpoint === undefined) {
+    return undefined;
+  }
+  return readiness(endpoint);
+};
+
+const inspectProgress = (
+  steps: Operation["steps"],
+  endpoint?: PublicEndpointDetail,
+): readonly RegistrationProgress[] => registrationProgress(steps, endpointReadiness(endpoint));
 
 const checkPublicName = (
   value: string,

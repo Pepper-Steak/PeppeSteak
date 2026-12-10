@@ -89,6 +89,6 @@ describe("publication view", () => {
     render(<PublicationsPresentational {...props} list={ready} />);
     expect(screen.getByText("VM :8080")).toBeDefined();
     expect(screen.getByText("利用可能")).toBeDefined();
-    expect(screen.getByRole("button", { name: "test-publication を解除する" })).toBeDefined();
+    expect(screen.getByRole("button", { name: "test-publication を解除" })).toBeDefined();
   });
 });

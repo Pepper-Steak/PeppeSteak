@@ -9,7 +9,13 @@ import { useApiUseCases } from "../../app/apiUseCasesContext.ts";
 import { useMe } from "../../identity/useMe.ts";
 import { itemQueryKey, ownerQueryKey } from "../../query/queryKeys.ts";
 import { useNow } from "../../ui/DateTime/useNow.ts";
-import { kindLabel, kindOptions, statusLabel, statusOptions } from "./historyLabels.ts";
+import {
+  kindLabel,
+  kindOptions,
+  statusLabel,
+  statusOptions,
+  stepStatusLabel,
+} from "./historyLabels.ts";
 import type { HistoryDetail, HistoryList, HistoryRow } from "./historyView.ts";
 import { OperationHistoryPresentational } from "./OperationHistoryPresentational.tsx";
 import { useHistoryFilters } from "./useHistoryFilters.ts";
@@ -54,7 +60,7 @@ const detailView = (
     id: data.id,
     identifiers: identifiers(data),
     status: "ready",
-    steps: data.steps.map(({ name, status }) => `${name}: ${statusLabel(status).label}`),
+    steps: data.steps.map(({ name, status }) => `${name}: ${stepStatusLabel(status)}`),
   };
 };
 

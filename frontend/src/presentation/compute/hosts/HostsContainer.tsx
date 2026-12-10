@@ -76,6 +76,13 @@ const perform = async (api: HostAdmin, update: Update): Promise<ComputeHost | Ad
   }
 };
 
+const hostOrTemplateKey = (update: Update): readonly string[] => {
+  if (update.kind === "capacity" || update.kind === "maintenance") {
+    return hostKey;
+  }
+  return templateKey;
+};
+
 interface HostData {
   readonly hosts: UseQueryResult<readonly ComputeHost[]>;
   readonly templates: UseQueryResult<readonly AdminTemplate[]>;
@@ -98,15 +105,20 @@ const useHostData = (): HostData => {
   const mutation = useMutation({
     mutationFn: async (update: Update): Promise<ComputeHost | AdminTemplate> =>
       perform(hostAdmin, update),
+    onError: async (error: Error, update: Update): Promise<void> => {
+      // 対象が消えていた（404）なら、一覧を読み直して消えた行を外す。
+      if (
+        error instanceof ApiQueryError &&
+        apiErrorRoute(error.failure, "/")?.state.kind === "notfound"
+      ) {
+        await client.invalidateQueries({ queryKey: hostOrTemplateKey(update) });
+      }
+    },
     onSuccess: async (_updated: ComputeHost | AdminTemplate, update: Update): Promise<void> => {
       if (update.kind === "registration") {
         setRegistrationVersion((current) => current + 1);
       }
-      if (update.kind === "capacity" || update.kind === "maintenance") {
-        await client.invalidateQueries({ queryKey: hostKey });
-      } else {
-        await client.invalidateQueries({ queryKey: templateKey });
-      }
+      await client.invalidateQueries({ queryKey: hostOrTemplateKey(update) });
     },
   });
   return { hosts, mutation, registrationVersion, templates };
@@ -138,13 +150,25 @@ const useDisableConfirmation = (apply: (value: Update) => void): DisableInteract
   return { disableConfirmation, onUpdate };
 };
 
+/**
+ * エラー画面へ移すか。操作の対象が消えていた 404 は、画面の中で案内して一覧を読み直す。
+ * 一覧そのものの取得の 404 と、認証・権限の失敗はエラー画面へ移す。
+ */
+const shouldRedirect = (error: ApiQueryError, isMutation: boolean): boolean => {
+  const route = apiErrorRoute(error.failure, "/");
+  if (route === undefined) {
+    return false;
+  }
+  return !(isMutation && route.state.kind === "notfound");
+};
+
 export const HostsContainer = (): ReactElement => {
   const { hosts, mutation, registrationVersion, templates } = useHostData();
   const { disableConfirmation, onUpdate } = useDisableConfirmation(mutation.mutate);
   const now = useNow();
   const redirect = [hosts.error, templates.error, mutation.error].find(
     (error): error is ApiQueryError =>
-      error instanceof ApiQueryError && apiErrorRoute(error.failure, "/") !== undefined,
+      error instanceof ApiQueryError && shouldRedirect(error, error === mutation.error),
   );
   if (redirect !== undefined) {
     return <ApiErrorRedirect failure={redirect.failure} />;

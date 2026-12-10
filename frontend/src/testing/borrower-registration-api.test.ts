@@ -9,6 +9,11 @@ import { mockApiJson, mockApiNetworkError, mockApiOrigin } from "./mockApi.ts";
 
 const created = 201;
 const invalid = 422;
+const unauthorized = 401;
+const forbidden = 403;
+const notFound = 404;
+const conflict = 409;
+const unavailable = 503;
 const userId = "user-demo";
 const displayName = "テスト借り手";
 const terms = {
@@ -101,6 +106,48 @@ describe("借り手の登録 API", () => {
     ["/admin/lendings", "verify-lending"],
   ] as const)("通信が不明な %s は再送しない", async (path, kind) => {
     const server = setupServer(mockApiNetworkError("post", path), issueMock(vi.fn()));
+    server.listen({ onUnhandledFrame: "error" });
+    try {
+      await expect(registration.register(displayName, terms)).resolves.toMatchObject({ kind });
+    } finally {
+      server.close();
+    }
+  });
+});
+
+describe("借り手の登録 API の失敗の分け方", () => {
+  it.each([
+    [unauthorized, "auth.unauthenticated"],
+    [forbidden, "auth.owner_required"],
+  ] as const)("招待の発行が %i なら、確認ではなく失敗として返す", async (status, code) => {
+    const server = setupServer(
+      mockApiJson("post", "/admin/users", status, {
+        body: { code, status, title: "Rejected", type: "about:blank" },
+      }),
+    );
+    server.listen({ onUnhandledFrame: "error" });
+    try {
+      await expect(registration.register(displayName, terms)).resolves.toMatchObject({
+        failure: { status },
+        kind: "invitation-rejected",
+      });
+    } finally {
+      server.close();
+    }
+  });
+
+  it.each([
+    [forbidden, "lending-rejected"],
+    [notFound, "lending-rejected"],
+    [conflict, "verify-lending"],
+    [unavailable, "verify-lending"],
+  ] as const)("貸出の作成が %i なら %s として返す", async (status, kind) => {
+    const server = setupServer(
+      issueMock(vi.fn()),
+      mockApiJson("post", "/admin/lendings", status, {
+        body: { code: "request.rejected", status, title: "Rejected", type: "about:blank" },
+      }),
+    );
     server.listen({ onUnhandledFrame: "error" });
     try {
       await expect(registration.register(displayName, terms)).resolves.toMatchObject({ kind });
