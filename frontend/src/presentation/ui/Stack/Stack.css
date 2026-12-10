@@ -25,7 +25,21 @@
     justify-content: flex-end;
   }
 
+  /* 両端に寄せる行は、横に並ぶ親（一覧の行など）の中でも幅いっぱいに広がる。 */
   .ps-row[data-align="between"] {
+    flex: 1 1 auto;
     justify-content: space-between;
+  }
+
+  .ps-columns {
+    --columns-min: var(--columns-min-width);
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(var(--columns-min), 100%), 1fr));
+    gap: var(--space-12);
+  }
+
+  .ps-columns[data-width="compact"] {
+    --columns-min: var(--usage-min-width);
+    gap: var(--space-12) var(--space-16);
   }
 }

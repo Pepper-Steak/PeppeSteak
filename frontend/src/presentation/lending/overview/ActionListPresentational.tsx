@@ -15,11 +15,30 @@ const empty = {
 
 const ActionTone = ({ isAbnormal }: { readonly isAbnormal: boolean }): ReactElement => {
   if (isAbnormal) {
-    return <StatusPill label="異常" tone="error" />;
+    return <StatusPill label="異常" tone="error" variant="plain" />;
   }
-  return <StatusPill label="注意" tone="warn" />;
+  return <StatusPill label="注意" tone="warn" variant="plain" />;
 };
 
+const Destination = ({ item }: { readonly item: ActionRow }): ReactElement | undefined => {
+  if (item.destination === undefined) {
+    return undefined;
+  }
+  return (
+    <ButtonLink to={item.destination.to} variant="text">
+      {item.destination.label}
+    </ButtonLink>
+  );
+};
+
+const Details = ({ item }: { readonly item: ActionRow }): ReactElement | undefined => {
+  if (item.details === undefined) {
+    return undefined;
+  }
+  return <Text variant="small">{item.details}</Text>;
+};
+
+/** 1件を1行に出す。状態の丸と文字、何が起きたか、対象と検知の日時、対応先の順。 */
 const ActionEntry = ({
   item,
   now,
@@ -29,20 +48,20 @@ const ActionEntry = ({
 }): ReactElement => (
   <CardRow>
     <Row align="between">
-      <Stack gap="small">
-        <Text variant="strong">{item.summary}</Text>
-        <Text variant="muted">{item.target}</Text>
-        <DateTime now={now} value={item.detectedAt} />
-        {item.details !== undefined && <Text>{item.details}</Text>}
-      </Stack>
-      <Stack gap="small">
+      <Row>
         <ActionTone isAbnormal={item.isAbnormal} />
-        {item.destination !== undefined && (
-          <ButtonLink size="compact" to={item.destination.to}>
-            {item.destination.label}
-          </ButtonLink>
-        )}
-      </Stack>
+        <Stack gap="small">
+          <Text variant="strong">{item.summary}</Text>
+          <Row>
+            <Text variant="muted">{item.target}</Text>
+            <Text variant="muted">
+              <DateTime now={now} value={item.detectedAt} />
+            </Text>
+          </Row>
+          <Details item={item} />
+        </Stack>
+      </Row>
+      <Destination item={item} />
     </Row>
   </CardRow>
 );

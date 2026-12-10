@@ -28,3 +28,18 @@ export const Row = ({ children, align = "start" }: RowProps): ReactElement => (
     {children}
   </div>
 );
+
+export type ColumnsWidth = "card" | "compact";
+
+export interface ColumnsProps {
+  readonly children: ReactNode;
+  /** 1列の最小の幅。card はカード、compact は使用量のような小さな値。 */
+  readonly width?: ColumnsWidth | undefined;
+}
+
+/** 同じ幅の列に並べる。入りきらなければ列を減らし、狭い画面では1列になる。 */
+export const Columns = ({ children, width = "card" }: ColumnsProps): ReactElement => (
+  <div className="ps-columns" data-width={width}>
+    {children}
+  </div>
+);

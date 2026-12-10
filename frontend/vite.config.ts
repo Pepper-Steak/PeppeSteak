@@ -1,7 +1,26 @@
 import react from "@vitejs/plugin-react";
+import type { Plugin } from "vite";
 import { defineConfig } from "vitest/config";
 
 const backendOrigin = "http://127.0.0.1:8080";
+
+const fontsourceCss = /\/@fontsource\/[^/]+\/[^/]+\.css$/u;
+const woffFallback = /,\s*url\([^)]+\.woff\)\s*format\('woff'\)/gu;
+
+/**
+ * Fontsource の @font-face から woff の予備を外し、woff2 だけを出力する。
+ * 対応ブラウザはすべて woff2 を読めるため、woff は使われないまま Backend のバイナリを約 8 MB 大きくする。
+ */
+const woff2Only = (): Plugin => ({
+  name: "peppesteak:woff2-only",
+  enforce: "pre",
+  transform: (code: string, id: string): { code: string } | undefined => {
+    if (!fontsourceCss.test(id)) {
+      return undefined;
+    }
+    return { code: code.replaceAll(woffFallback, "") };
+  },
+});
 
 // biome-ignore lint/style/noDefaultExport: Vite は設定ファイルの default export を読む。
 export default defineConfig({
@@ -9,7 +28,7 @@ export default defineConfig({
   // publicDir のファイルはハッシュなしで dist/ にコピーされ、assets/ の長期キャッシュ（immutable）に載ってしまう。
   // 静的ファイルはコードから import し、ハッシュ付きの名前で assets/ に出力させる。
   publicDir: false,
-  plugins: [react()],
+  plugins: [woff2Only(), react()],
   server: {
     // Backend の /dev/ は IP ホストの直接ループバックだけを受けるため、localhost ではなく IP で待ち受ける。
     host: "127.0.0.1",

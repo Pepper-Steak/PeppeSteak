@@ -54,7 +54,11 @@ const VmSection = ({
   }
   return (
     <Section
-      actions={<ButtonLink to="/borrower/vms">{copy.seeAll}</ButtonLink>}
+      actions={
+        <ButtonLink to="/borrower/vms" variant="text">
+          {copy.seeAll}
+        </ButtonLink>
+      }
       title={copy.vmList}
     >
       {content}
@@ -102,7 +106,11 @@ const ActiveOperationsSection = ({
   }
   return (
     <Section
-      actions={<ButtonLink to="/borrower/operations">{copy.history}</ButtonLink>}
+      actions={
+        <ButtonLink to="/borrower/operations" variant="text">
+          {copy.history}
+        </ButtonLink>
+      }
       title="処理中の操作"
     >
       {content}

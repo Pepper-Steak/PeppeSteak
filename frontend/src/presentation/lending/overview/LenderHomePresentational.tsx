@@ -3,9 +3,10 @@ import { ConsolePagePresentational } from "../../app/ConsolePagePresentational.t
 import { hostStatusPresentation } from "../../hostStatus.ts";
 import { ButtonLink } from "../../ui/Button/Button.tsx";
 import { Card, Section } from "../../ui/Card/Card.tsx";
+import { type DataColumn, DataTable } from "../../ui/DataTable/DataTable.tsx";
 import { DateTime } from "../../ui/DateTime/DateTime.tsx";
 import { ListState } from "../../ui/ListState/ListState.tsx";
-import { Row, Stack } from "../../ui/Stack/Stack.tsx";
+import { Columns, Row } from "../../ui/Stack/Stack.tsx";
 import { StatusPill } from "../../ui/StatusPill/StatusPill.tsx";
 import { Text } from "../../ui/Text/Text.tsx";
 import { UsageBar } from "../../ui/UsageBar/UsageBar.tsx";
@@ -21,11 +22,11 @@ import {
 const deadlinesLabel = "借り手を見る";
 const hostsLabel = "提供ホストを見る";
 const actionsLabel = "要対応を見る";
-const deadlineLabels = {
-  active: "貸出中",
-  paused: "一時停止中",
-  terminated: "終了済み",
-  terminating: "終了処理中",
+const deadlineStatus = {
+  active: { label: "貸出中", tone: "ok" },
+  paused: { label: "一時停止中", tone: "off" },
+  terminated: { label: "終了済み", tone: "off" },
+  terminating: { label: "終了処理中", tone: "running" },
 } as const;
 
 interface OverviewListProps<T> {
@@ -55,6 +56,30 @@ const OverviewList = <T,>({ state, label, renderRows }: OverviewListProps<T>): R
   );
 };
 
+const deadlineColumns = (now: Date): readonly DataColumn<DeadlineRow>[] => [
+  {
+    cell: (row: DeadlineRow): ReactNode => <Text variant="strong">{row.borrower}</Text>,
+    header: "借り手",
+    key: "borrower",
+  },
+  {
+    cell: (row: DeadlineRow): ReactNode => (
+      <StatusPill label={deadlineStatus[row.status].label} tone={deadlineStatus[row.status].tone} />
+    ),
+    header: "状態",
+    key: "status",
+  },
+  {
+    cell: (row: DeadlineRow): ReactNode => (
+      <DateTime kind="deadline" now={now} value={row.expiresAt} />
+    ),
+    header: "期限",
+    key: "expiresAt",
+  },
+];
+
+const deadlineKey = (row: DeadlineRow): string => row.id;
+
 const Deadlines = ({
   entries,
   now,
@@ -62,28 +87,23 @@ const Deadlines = ({
   readonly entries: readonly DeadlineRow[];
   readonly now: Date;
 }): ReactElement => (
-  <Stack>
-    {entries.map((item) => (
-      <Card key={item.id}>
-        <Row align="between">
-          <Text variant="strong">{item.borrower}</Text>
-          <Text>{deadlineLabels[item.status]}</Text>
-          <DateTime kind="deadline" now={now} value={item.expiresAt} />
-        </Row>
-      </Card>
-    ))}
-  </Stack>
+  <DataTable
+    caption="借り手の期限"
+    columns={deadlineColumns(now)}
+    rowKey={deadlineKey}
+    rows={entries}
+  />
 );
 
 const Hosts = ({ entries }: { readonly entries: readonly CapacityRow[] }): ReactElement => (
-  <Stack>
+  <Columns>
     {entries.map((item) => (
       <Card key={item.id}>
-        <Stack>
-          <Row align="between">
-            <Text variant="strong">{item.name}</Text>
-            <StatusPill {...hostStatusPresentation[item.status]} />
-          </Row>
+        <Row align="between">
+          <Text variant="strong">{item.name}</Text>
+          <StatusPill {...hostStatusPresentation[item.status]} variant="plain" />
+        </Row>
+        <Columns width="compact">
           <UsageBar
             label="vCPU"
             limit={item.capacity.cpuCores}
@@ -102,10 +122,10 @@ const Hosts = ({ entries }: { readonly entries: readonly CapacityRow[] }): React
             unit="GiB"
             used={item.allocated.storageGiB}
           />
-        </Stack>
+        </Columns>
       </Card>
     ))}
-  </Stack>
+  </Columns>
 );
 
 interface Props {
@@ -129,20 +149,32 @@ const LenderHomePresentational = ({ actions, deadlines, hosts, now }: Props): Re
   return (
     <ConsolePagePresentational title="貸し手のホーム">
       <Section
-        actions={<ButtonLink to="/lender/actions">{actionsLabel}</ButtonLink>}
+        actions={
+          <ButtonLink to="/lender/actions" variant="text">
+            {actionsLabel}
+          </ButtonLink>
+        }
         description={count}
         title="要対応"
       >
         <ActionListPresentational now={now} state={actions} />
       </Section>
       <Section
-        actions={<ButtonLink to="/lender/borrowers">{deadlinesLabel}</ButtonLink>}
+        actions={
+          <ButtonLink to="/lender/borrowers" variant="text">
+            {deadlinesLabel}
+          </ButtonLink>
+        }
         title="借り手の期限"
       >
         <OverviewList label="貸出" renderRows={renderDeadlines} state={deadlines} />
       </Section>
       <Section
-        actions={<ButtonLink to="/lender/hosts">{hostsLabel}</ButtonLink>}
+        actions={
+          <ButtonLink to="/lender/hosts" variant="text">
+            {hostsLabel}
+          </ButtonLink>
+        }
         title="提供ホストの容量"
       >
         <OverviewList label="提供ホスト" renderRows={renderHosts} state={hosts} />

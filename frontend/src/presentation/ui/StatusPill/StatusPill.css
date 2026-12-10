@@ -43,4 +43,16 @@
     border: var(--border-thick) solid var(--ink);
     background: var(--fill);
   }
+
+  .ps-pill[data-variant="plain"] {
+    justify-content: flex-start;
+    gap: var(--space-8);
+    min-inline-size: 0;
+    padding: 0;
+    background: transparent;
+  }
+
+  .ps-pill[data-variant="plain"][data-tone="running"] .ps-pill__dot {
+    background: transparent;
+  }
 }

@@ -92,6 +92,7 @@
     --switch-inset: 3px;
     --usage-track: 6px;
     --usage-min-width: 110px;
+    --columns-min-width: 380px;
     --tooltip-min-height: 68px;
     --skeleton-line: 14px;
     --step-line-min: 16px;

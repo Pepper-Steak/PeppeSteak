@@ -6,17 +6,20 @@ interface Props {
   readonly title: string;
   readonly techName?: string | undefined;
   readonly ownerLabel?: string | undefined;
+  /** 見出しの右に置く画面の主ボタン（メニュー直下の画面だけ）。 */
+  readonly actions?: ReactNode | undefined;
   readonly children: ReactNode;
 }
 
 export const ConsolePagePresentational = ({
+  actions,
   children,
   ownerLabel,
   techName,
   title,
 }: Props): ReactElement => (
   <Stack gap="large">
-    <PageHeader owner={ownerLabel} techName={techName} title={title} />
+    <PageHeader actions={actions} owner={ownerLabel} techName={techName} title={title} />
     {children}
   </Stack>
 );
