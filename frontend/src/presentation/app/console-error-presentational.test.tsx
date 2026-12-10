@@ -12,6 +12,21 @@ describe("エラー画面に渡す理由と戻り先", () => {
     expect(login).toHaveBeenCalledExactlyOnceWith();
   });
 
+  it("貸出404では既定の文ではなく渡された案内を表示する", () => {
+    const detail = "貸出が見つかりません。借り手の一覧から開き直してください。";
+    render(
+      <ConsoleErrorPresentational
+        backLabel="借り手の一覧へ"
+        backTo="/lender/borrowers"
+        detail={detail}
+        kind="notfound"
+      />,
+      { wrapper: MemoryRouter },
+    );
+    expect(screen.getByText(detail)).toBeDefined();
+    expect(screen.queryByText("ホームから開き直すか、URL を確認してください。")).toBeNull();
+  });
+
   it.each([
     ["forbidden", "このページは見られません"],
     ["notfound", "ページが見つかりません"],

@@ -104,6 +104,8 @@ describe("貸出の終了", () => {
   });
 });
 
+const lendingNotFoundDetail = "貸出が見つかりません。借り手の一覧から開き直してください。";
+
 describe("貸出が見つからない場合", () => {
   it("404 の案内で借り手の一覧へ戻れる", async () => {
     const server = listenConsole(...impact());
@@ -120,9 +122,31 @@ describe("貸出が見つからない場合", () => {
     try {
       renderConsole(route);
       const back = await screen.findByRole<HTMLAnchorElement>("link", { name: "借り手の一覧へ" });
+      expect(screen.getByText(lendingNotFoundDetail)).toBeDefined();
       expect(back.getAttribute("href")).toBe("/console/lender/borrowers");
       expect(screen.queryByRole("link", { name: "ホームへ" })).toBeNull();
       expect(screen.queryByRole("button", { name: endAction })).toBeNull();
+    } finally {
+      server.close();
+    }
+  });
+  it("関連取得の別の404は通常どおりホームへ案内する", async () => {
+    const server = listenConsole(...impact());
+    server.use(
+      mockApiJson("get", apiInstances, notFound, {
+        body: {
+          code: "instance.not_found",
+          status: notFound,
+          title: "Not found",
+          type: "about:blank",
+        },
+      }),
+    );
+    try {
+      renderConsole(route);
+      expect(await screen.findByRole("link", { name: "ホームへ" })).toBeDefined();
+      expect(screen.queryByRole("link", { name: "借り手の一覧へ" })).toBeNull();
+      expect(screen.queryByText(lendingNotFoundDetail)).toBeNull();
     } finally {
       server.close();
     }
