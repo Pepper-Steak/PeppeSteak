@@ -65,7 +65,7 @@ func insert(t *testing.T, db *sql.DB, row *fixture) error {
 	}
 
 	if row.createdAt == "" {
-		row.createdAt = "2026-01-01T00:00:00Z"
+		row.createdAt = "2026-01-01T00:00:00.000000000Z"
 	}
 
 	_, err := db.ExecContext(
@@ -93,23 +93,38 @@ func TestListInstancesFiltersBorrowerAndOrders(t *testing.T) {
 	mustInsert(
 		t,
 		db,
-		&fixture{id: "b", kind: "user", borrowerID: "same", createdAt: "2026-01-02T00:00:00Z"},
+		&fixture{
+			id:         "b",
+			kind:       "user",
+			borrowerID: "same",
+			createdAt:  "2026-01-02T00:00:00.000000000Z",
+		},
 	)
 	mustInsert(t, db, &fixture{
-		id: "a", kind: "user", borrowerID: "same", createdAt: "2026-01-01T00:00:00Z",
-		observedAt: "2026-01-03T00:00:00Z",
+		id: "a", kind: "user", borrowerID: "same", createdAt: "2026-01-01T00:00:00.000000000Z",
+		observedAt: "2026-01-03T00:00:00.000000000Z",
 	})
 	mustInsert(
 		t,
 		db,
-		&fixture{id: "c", kind: "user", borrowerID: "same", createdAt: "2026-01-02T00:00:00Z"},
+		&fixture{
+			id:         "c",
+			kind:       "user",
+			borrowerID: "same",
+			createdAt:  "2026-01-02T00:00:00.000000000Z",
+		},
 	)
 	mustInsert(t, db, &fixture{id: "org", kind: "organization", borrowerID: "same"})
 	mustInsert(t, db, &fixture{id: "other", kind: "user", borrowerID: "other"})
 	mustInsert(
 		t,
 		db,
-		&fixture{id: "gone", kind: "user", borrowerID: "same", deletedAt: "2026-01-05T00:00:00Z"},
+		&fixture{
+			id:         "gone",
+			kind:       "user",
+			borrowerID: "same",
+			deletedAt:  "2026-01-05T00:00:00.000000000Z",
+		},
 	)
 
 	reader := compute.NewInstanceReader(db, compute.BastionSettings{})
@@ -155,6 +170,41 @@ func TestListInstancesFiltersBorrowerAndOrders(t *testing.T) {
 	}
 }
 
+func TestListInstancesOrdersBySubSecondTime(t *testing.T) {
+	t.Parallel()
+
+	db := newDB(t)
+
+	for _, row := range []struct{ id, createdAt string }{
+		{"w", "2026-01-01T00:00:00.500000000Z"},
+		{"y", "2026-01-01T00:00:00.100000000Z"},
+		{"z", "2026-01-01T00:00:00.000000000Z"},
+		{"x", "2026-01-01T00:00:00.120000000Z"},
+	} {
+		mustInsert(
+			t, db,
+			&fixture{id: row.id, kind: "user", borrowerID: "same", createdAt: row.createdAt},
+		)
+	}
+
+	views, err := compute.NewInstanceReader(db, compute.BastionSettings{}).ListInstances(
+		context.Background(), identity.BorrowerReference{UserID: "same"},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	ids := make([]string, 0, len(views))
+
+	for index := range views {
+		ids = append(ids, views[index].ID)
+	}
+
+	if len(ids) != 4 || ids[0] != "z" || ids[1] != "y" || ids[2] != "x" || ids[3] != "w" {
+		t.Fatalf("ids = %v, want [z y x w]", ids)
+	}
+}
+
 func TestListInstancesReturnsEmptySlice(t *testing.T) {
 	t.Parallel()
 
@@ -190,7 +240,12 @@ func TestFindInstanceHidesMissingAndDeleted(t *testing.T) {
 	mustInsert(
 		t,
 		db,
-		&fixture{id: "gone", kind: "user", borrowerID: "alice", deletedAt: "2026-01-05T00:00:00Z"},
+		&fixture{
+			id:         "gone",
+			kind:       "user",
+			borrowerID: "alice",
+			deletedAt:  "2026-01-05T00:00:00.000000000Z",
+		},
 	)
 
 	reader := compute.NewInstanceReader(db, compute.BastionSettings{})
@@ -285,5 +340,27 @@ func TestSchemaRejectsInvalidValues(t *testing.T) {
 	err = insert(t, db, &fixture{id: "y", kind: "team", borrowerID: "a"})
 	if err == nil {
 		t.Fatal("invalid borrower kind accepted")
+	}
+
+	for _, form := range []string{"2026-01-01T00:00:00Z", "2026-01-01T00:00:00.5Z"} {
+		err = insert(t, db, &fixture{id: "t1", kind: "user", borrowerID: "a", createdAt: form})
+		if err == nil {
+			t.Fatalf("created_at %q accepted", form)
+		}
+
+		err = insert(t, db, &fixture{id: "t2", kind: "user", borrowerID: "a", observedAt: form})
+		if err == nil {
+			t.Fatalf("observed_at %q accepted", form)
+		}
+
+		err = insert(t, db, &fixture{id: "t3", kind: "user", borrowerID: "a", deletedAt: form})
+		if err == nil {
+			t.Fatalf("deleted_at %q accepted", form)
+		}
+	}
+
+	err = insert(t, db, &fixture{id: "ok", kind: "user", borrowerID: "a"})
+	if err != nil {
+		t.Fatalf("fixed-length times with NULL observed_at/deleted_at rejected: %v", err)
 	}
 }
