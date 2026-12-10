@@ -28,6 +28,16 @@ export const ConsoleErrorContainer = (): ReactElement => {
       const returnTo = "returnTo" in state && state.returnTo;
       return <SessionExpired returnTo={safeConsoleReturn(returnTo)} />;
     }
+    if (state.kind === "notfound" && "back" in state && state.back === "borrowers") {
+      return (
+        <ConsoleErrorPresentational
+          backLabel="借り手の一覧へ"
+          backTo="/lender/borrowers"
+          detail="貸出が見つかりません。借り手の一覧から開き直してください。"
+          kind="notfound"
+        />
+      );
+    }
     if (state.kind === "forbidden") {
       return <ConsoleErrorPresentational backLabel="ホームへ" backTo="/" kind="forbidden" />;
     }

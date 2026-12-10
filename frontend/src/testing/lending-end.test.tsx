@@ -11,6 +11,7 @@ import { renderConsole } from "./renderApiContainer.tsx";
 const accepted = 202;
 const serviceUnavailable = 503;
 const unauthorized = 401;
+const notFound = 404;
 const waitForPollingMs = 4000;
 const route = "/console/lender/borrowers/lending-1/end";
 const apiLending = "/admin/lendings/{lendingId}";
@@ -97,6 +98,31 @@ describe("貸出の終了", () => {
       expect(await screen.findByText("終了の影響範囲を取得できませんでした。")).toBeDefined();
       expect(screen.queryByRole("button", { name: endAction })).toBeNull();
       expect(sent).not.toHaveBeenCalled();
+    } finally {
+      server.close();
+    }
+  });
+});
+
+describe("貸出が見つからない場合", () => {
+  it("404 の案内で借り手の一覧へ戻れる", async () => {
+    const server = listenConsole(...impact());
+    server.use(
+      mockApiJson("get", apiLending, notFound, {
+        body: {
+          code: "lending.not_found",
+          status: notFound,
+          title: "Not found",
+          type: "about:blank",
+        },
+      }),
+    );
+    try {
+      renderConsole(route);
+      const back = await screen.findByRole<HTMLAnchorElement>("link", { name: "借り手の一覧へ" });
+      expect(back.getAttribute("href")).toBe("/console/lender/borrowers");
+      expect(screen.queryByRole("link", { name: "ホームへ" })).toBeNull();
+      expect(screen.queryByRole("button", { name: endAction })).toBeNull();
     } finally {
       server.close();
     }
