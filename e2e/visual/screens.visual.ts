@@ -5,7 +5,8 @@ import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { expect, test as it, type Page } from "@playwright/test";
 import { hasScenarioCoverage } from "./coverage.ts";
-import { mockApi, type Tally } from "./openapi-mock.ts";
+import { mockApi } from "./openapi-mock.ts";
+import type { Tally } from "./openapi-mock-response-types.ts";
 import { type Scenario, scenarios } from "./scenarios.ts";
 
 const outputDir = join(import.meta.dirname, "..", "visual-results");

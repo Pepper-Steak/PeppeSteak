@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import type { Page, Route } from "@playwright/test";
 import { parse } from "yaml";
+import type { MockResponse, Tally } from "./openapi-mock-response-types.ts";
 
 interface Entry {
   readonly method: string;
@@ -84,6 +85,10 @@ const responseRefPrefix = "#/components/responses/";
 const toJson = (value: unknown): Json | undefined => {
   if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
     return value;
+  }
+  if (value === null) {
+    // biome-ignore lint/nursery/noNull: JSON の null を OpenAPI の nullable 応答に使う。
+    return null;
   }
   if (Array.isArray(value)) {
     return value.flatMap((item) => toJson(item) ?? []);
@@ -217,10 +222,7 @@ const responseHeaders = (body: string, status: number): Record<string, string> =
   return { location: `/api/v1/operations/${encodeURIComponent(id)}` };
 };
 
-const responseOf = (
-  entry: Entry,
-  override: Override | undefined,
-): Parameters<Route["fulfill"]>[0] => {
+const responseOf = (entry: Entry, override: Override | undefined): MockResponse => {
   const status = override?.status ?? entry.status;
   const body = bodyText(entry, override, status);
   return {
@@ -258,7 +260,7 @@ const handle = async (route: Route, overrides: Overrides, tally: Tally): Promise
   await answer(route, entry, overrides[entry.operationId], tally);
 };
 
-export type Json = boolean | number | string | Json[] | JsonObject;
+export type Json = null | boolean | number | string | Json[] | JsonObject;
 export interface JsonObject extends Record<string, Json> {}
 
 /** 応答を差し替える。status を省くと契約の成功応答、body を省くとスキーマから作った応答にする。 */
@@ -271,18 +273,10 @@ export interface Override {
 export type Overrides = Readonly<Record<string, Override>>;
 
 /** 1つの画面で起きた API 呼び出しの集計。 */
-export interface Tally {
-  /** 契約に無い要求。画面が使った API の抜けを示す。 */
-  readonly unmatched: string[];
-  readonly used: Set<string>;
-  answered: number;
-  pending: number;
-}
-
 /** 名前付きスキーマから作った例。状態に合わせて一部だけ書き換えるときの土台にする。 */
 export const sample = (name: string): Record<string, Json> => {
   const value = synthesize({ $ref: `${refPrefix}${name}` });
-  if (typeof value === "object" && !Array.isArray(value)) {
+  if (value !== null && typeof value === "object" && !Array.isArray(value)) {
     return value;
   }
   throw new Error(`schema ${name} is not an object`);
@@ -297,3 +291,5 @@ export const mockApi = async (page: Page, overrides: Overrides): Promise<Tally> 
   await page.route(`**${apiPrefix}/**`, (route) => handle(route, overrides, tally));
   return tally;
 };
+
+export { entries, responseOf };
