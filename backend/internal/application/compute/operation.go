@@ -78,7 +78,7 @@ func (s *Service) FindOperation(
 			return readErr
 		}
 
-		scope, readErr := tx.Scope(view.Borrower.ID, s.now())
+		scope, readErr := tx.Scope(view.Borrower.ID, s.clock.Now())
 		if readErr != nil {
 			return readErr
 		}

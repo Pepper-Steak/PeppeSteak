@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
+	appclock "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/clock"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/processmanager"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/compute"
@@ -115,8 +116,8 @@ func newOperationHTTP(
 ) *apiClient {
 	t.Helper()
 
-	queries := app.NewQueries(store, access, now)
-	retrier := app.NewRetrier(retryStore, access, now)
+	queries := app.NewQueries(store, access, appclock.Func(now))
+	retrier := app.NewRetrier(retryStore, access, appclock.Func(now))
 	server := httpapi.NewServer(
 		httpapi.Handlers{
 			Instances:        compute.Handler{},

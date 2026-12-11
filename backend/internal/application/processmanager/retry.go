@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/clock"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/idempotency"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/retry"
@@ -19,12 +20,12 @@ const retryCommand = "retry_operation"
 type Retrier struct {
 	store  RetryStore
 	access Access
-	now    func() time.Time
+	clock  clock.Clock
 }
 
 // NewRetrier wires the retry ports. An unconnected store returns the shared unavailable error.
-func NewRetrier(store RetryStore, access Access, now func() time.Time) *Retrier {
-	return &Retrier{store: store, access: access, now: now}
+func NewRetrier(store RetryStore, access Access, current clock.Clock) *Retrier {
+	return &Retrier{store: store, access: access, clock: current}
 }
 
 // Retry either requeues the same operation or returns the original receipt for the same request.
@@ -62,7 +63,7 @@ func (r *Retrier) retryOnce(
 		return OperationView{}, apperror.NotFound("operation.not_found")
 	}
 
-	now := r.now().UTC()
+	now := r.clock.Now().UTC()
 
 	lender, err := authorizeOperation(ctx, r.access, caller, old.Borrower, now)
 	if err != nil {

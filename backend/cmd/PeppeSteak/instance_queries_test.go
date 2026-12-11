@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
+	appclock "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/clock"
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/compute"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/compute"
@@ -132,7 +133,11 @@ func instanceQueryClient(t *testing.T, now time.Time) *apiClient {
 		},
 		membershipExpires: time.Date(2026, time.January, 2, 0, 0, 0, 0, time.UTC),
 	}
-	queries := app.NewInstanceQueries(fixture, fixture, func() time.Time { return now })
+	queries := app.NewInstanceQueries(
+		fixture,
+		fixture,
+		appclock.Func(func() time.Time { return now }),
+	)
 	server := httpapi.NewServer(
 		httpapi.Handlers{Instances: pres.Handler{}, VMQueries: pres.NewQueryHandler(queries)},
 	)

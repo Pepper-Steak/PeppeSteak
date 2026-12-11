@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/clock"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/idempotency"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/lending"
@@ -40,15 +41,15 @@ type Result struct {
 // Service coordinates VM mutations within a serialized transaction.
 type Service struct {
 	store Store
-	now   func() time.Time
+	clock clock.Clock
 }
 
 // NewService wires the transactional store and clock.
 func NewService(
 	store Store,
-	now func() time.Time,
+	current clock.Clock,
 ) *Service {
-	return &Service{store: store, now: now}
+	return &Service{store: store, clock: current}
 }
 
 func conflict(code string) error {
@@ -79,7 +80,7 @@ func (s *Service) Execute(ctx context.Context, cmd Command) (Result, error) {
 		txErr := s.store.Transact(ctx, func(tx Tx) error {
 			var runErr error
 
-			result, runErr = execute(tx, caller.UserID, cmd, s.now().UTC())
+			result, runErr = execute(tx, caller.UserID, cmd, s.clock.Now().UTC())
 
 			return runErr
 		})

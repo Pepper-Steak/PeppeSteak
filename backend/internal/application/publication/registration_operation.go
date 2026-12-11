@@ -110,7 +110,13 @@ func (s *Registrations) authorizeOperation(
 		return err
 	}
 
-	_, err = s.authorizeStoredBorrower(ctx, caller.UserID, owner, s.now(), "operation.not_found")
+	_, err = s.authorizeStoredBorrower(
+		ctx,
+		caller.UserID,
+		owner,
+		s.clock.Now(),
+		"operation.not_found",
+	)
 
 	return err
 }

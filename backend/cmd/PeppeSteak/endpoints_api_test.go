@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
+	appclock "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/clock"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/publication"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/publication"
@@ -79,7 +80,7 @@ func endpointClient(t *testing.T, now time.Time) *apiClient {
 	fixture.add(t, &team, identity.BorrowerReference{OrganizationID: "team"})
 	fixture.add(t, &pending, identity.BorrowerReference{UserID: "alice"})
 
-	queries := app.NewQueries(nil, fixture, fixture, func() time.Time { return now })
+	queries := app.NewQueries(nil, fixture, fixture, appclock.Func(func() time.Time { return now }))
 
 	return newPublicationClient(t, fixture, queries)
 }
@@ -240,7 +241,7 @@ func TestEndpointHiddenWhenUserIDMatchesOrganizationID(t *testing.T) {
 		t.Fatalf("expected the personal borrower reference, got %+v: %v", borrower, err)
 	}
 
-	queries := app.NewQueries(nil, fixture, fixture, func() time.Time { return now })
+	queries := app.NewQueries(nil, fixture, fixture, appclock.Func(func() time.Time { return now }))
 	api := newPublicationClient(t, fixture, queries)
 	res := api.as(alice, http.MethodGet, "/endpoints/"+string(state.ID), nil)
 	requireProblem(t, res, http.StatusNotFound, "endpoint.not_found")

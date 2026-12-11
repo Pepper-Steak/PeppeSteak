@@ -7,3 +7,11 @@ import "time"
 type Clock interface {
 	Now() time.Time
 }
+
+// Func adapts a function to the shared Clock port.
+type Func func() time.Time
+
+// Now returns the current time from the function.
+func (current Func) Now() time.Time {
+	return current()
+}

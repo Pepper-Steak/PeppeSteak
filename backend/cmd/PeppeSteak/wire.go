@@ -9,9 +9,9 @@ import (
 	"log/slog"
 	"net/http"
 	"net/textproto"
-	"time"
 
 	appactions "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actionrequired"
+	appclock "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/clock"
 	appcompute "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/compute"
 	appidentity "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	applending "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/lending"
@@ -111,7 +111,7 @@ func newHandlerWithLending(
 			lendings,
 			hosts,
 			borrowerAccess,
-			clock.Now,
+			clock,
 			client,
 			auditLogger,
 		),
@@ -170,7 +170,7 @@ func newAPIServer(
 	lendings *applending.Service,
 	hosts *applending.HostService,
 	borrowerAccess *infraidentity.LendingAccess,
-	now func() time.Time,
+	current appclock.Clock,
 	client *ent.Client,
 	audit *appidentity.AuditService,
 ) httpapi.Server {
@@ -182,11 +182,11 @@ func newAPIServer(
 			infracompute.BastionSettings{Host: "", Port: 0, User: "", Fingerprint: ""},
 		),
 		borrowerAccess,
-		now,
+		current,
 	)
 	// Publication storage is supplied by #211; #10 supplies the shared Operation store.
-	publications := apppublication.NewQueries(nil, nil, borrowerAccess, now)
-	registrations := apppublication.NewRegistrations(nil, borrowerAccess, now, nil)
+	publications := apppublication.NewQueries(nil, nil, borrowerAccess, current)
+	registrations := apppublication.NewRegistrations(nil, borrowerAccess, current, nil)
 	// 終了した貸出に残った VM の一覧と削除。台帳と保存先は #10 がつなぐまで 501 を返す。
 	adminQueries := appcompute.NewAdminInstanceQueries(
 		nil,
@@ -195,15 +195,20 @@ func newAPIServer(
 		audit,
 	)
 	adminDeletion := appcompute.NewAdminDeletion(nil, infraidentity.SystemClock{}, audit)
-	operations := appprocessmanager.NewLegacyQueries(borrowerAccess, now, lendings, registrations)
-	operationRetry := appprocessmanager.NewRetrier(nil, borrowerAccess, now)
+	operations := appprocessmanager.NewLegacyQueries(
+		borrowerAccess,
+		current,
+		lendings,
+		registrations,
+	)
+	operationRetry := appprocessmanager.NewRetrier(nil, borrowerAccess, current)
 	// Issue #10 supplies the template registry store, the Proxmox reader and ID generation.
 	// Until then the owner is authorized and the endpoints answer 501.
 	templateAdmin := appcompute.NewTemplateAdmin(
 		nil, nil, borrowerAccess, nil, infraidentity.SystemClock{}, audit,
 	)
 	// Issue #10 connects the sources for the lender's action list.
-	actions := appactions.NewService(nil, identity, now)
+	actions := appactions.NewService(nil, identity, current)
 
 	return httpapi.NewServer(httpapi.Handlers{
 		Identity: presidentity.NewHandler(
@@ -215,7 +220,7 @@ func newAPIServer(
 		// #10 connects the #51 registry; #22 supplies approved fixed size definitions.
 		Compute: prescompute.NewHandler(appcompute.NewCatalog(nil, nil)),
 		// Issue #10 supplies the transactional VM store.
-		Instances: prescompute.Handler{Service: appcompute.NewService(nil, now)},
+		Instances: prescompute.Handler{Service: appcompute.NewService(nil, current)},
 		// #10 supplies the host store and Worker observations; until then the API answers 501.
 		Hosts:                    preslending.NewHostHandler(hosts),
 		TemplateAdmin:            prescompute.NewTemplateAdminHandler(templateAdmin),

@@ -13,6 +13,7 @@ import (
 
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actionrequired"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
+	appclock "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/clock"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	appoperations "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/processmanager"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/actionrequired"
@@ -74,12 +75,12 @@ func newActionClient(
 	t.Helper()
 
 	ownerAccess := identity.NewService(actionUsers{}, nil, nil, nil, nil)
-	service := app.NewService(store, ownerAccess, func() time.Time { return now })
+	service := app.NewService(store, ownerAccess, appclock.Func(func() time.Time { return now }))
 	// The action list links to the shared Operation detail served by the process manager.
 	operationQueries := appoperations.NewQueries(
 		operationInventory{records: operations, err: nil},
 		operationAccess{},
-		func() time.Time { return now },
+		appclock.Func(func() time.Time { return now }),
 	)
 	server := httpapi.NewServer(
 		httpapi.Handlers{

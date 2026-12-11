@@ -41,7 +41,7 @@ func (s *Registrations) Delete(
 	attempt.key, attempt.actor = key, caller.UserID
 
 	return retry.OnConflict(ErrConcurrentUpdate, func() (processmanager.OperationView, error) {
-		attempt.now = s.now().UTC()
+		attempt.now = s.clock.Now().UTC()
 
 		return s.deleteOnce(ctx, &attempt, endpointID)
 	})

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/clock"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/publication"
 )
@@ -39,7 +40,7 @@ type Queries struct {
 	publicNames PublicNameReader
 	endpoints   EndpointReader
 	access      BorrowerAccess
-	now         func() time.Time
+	clock       clock.Clock
 }
 
 // NewQueries wires the readers and the shared identity access policy.
@@ -47,9 +48,9 @@ func NewQueries(
 	publicNames PublicNameReader,
 	endpoints EndpointReader,
 	access BorrowerAccess,
-	now func() time.Time,
+	current clock.Clock,
 ) *Queries {
-	return &Queries{publicNames: publicNames, endpoints: endpoints, access: access, now: now}
+	return &Queries{publicNames: publicNames, endpoints: endpoints, access: access, clock: current}
 }
 
 // ListPublicNames returns only names in use or held for an authorized borrower.
@@ -94,7 +95,7 @@ func (q *Queries) authorizeBorrower(
 		return identity.BorrowerReference{}, apperror.NotFound("borrower.not_found")
 	}
 
-	borrower, err := q.access.ActingBorrower(ctx, caller.UserID, borrowerID, q.now())
+	borrower, err := q.access.ActingBorrower(ctx, caller.UserID, borrowerID, q.clock.Now())
 
 	problem, ok := apperror.As(err)
 	if ok && problem.Kind == apperror.KindNotFound {

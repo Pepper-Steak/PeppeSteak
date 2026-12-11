@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/clock"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/idempotency"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/lending"
@@ -27,7 +28,7 @@ type CreateEndpointCommand struct {
 type Registrations struct {
 	store    RegistrationStore
 	access   RegistrationAccess
-	now      func() time.Time
+	clock    clock.Clock
 	reserved []string
 }
 
@@ -35,10 +36,15 @@ type Registrations struct {
 func NewRegistrations(
 	store RegistrationStore,
 	access RegistrationAccess,
-	now func() time.Time,
+	current clock.Clock,
 	reserved []string,
 ) *Registrations {
-	return &Registrations{store: store, access: access, now: now, reserved: slices.Clone(reserved)}
+	return &Registrations{
+		store:    store,
+		access:   access,
+		clock:    current,
+		reserved: slices.Clone(reserved),
+	}
 }
 
 type registrationAttempt struct {
@@ -64,7 +70,7 @@ func (s *Registrations) Create(
 	}
 
 	return retry.OnConflict(ErrConcurrentUpdate, func() (processmanager.OperationView, error) {
-		now := s.now().UTC()
+		now := s.clock.Now().UTC()
 
 		borrower, err := s.actingBorrower(ctx, caller.UserID, command.BorrowerID, now)
 		if err != nil {

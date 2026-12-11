@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
+	appclock "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/clock"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/lending"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/processmanager"
@@ -300,10 +301,14 @@ func newEndpointRegistrationFixture(t *testing.T) endpointRegistrationFixture {
 	service := app.NewRegistrations(
 		store,
 		access,
-		func() time.Time { return now },
+		appclock.Func(func() time.Time { return now }),
 		[]string{"custom"},
 	)
-	operations := processmanager.NewLegacyQueries(access, func() time.Time { return now }, service)
+	operations := processmanager.NewLegacyQueries(
+		access,
+		appclock.Func(func() time.Time { return now }),
+		service,
+	)
 	server := httpapi.NewServer(
 		httpapi.Handlers{
 			Instances:                prescompute.Handler{},

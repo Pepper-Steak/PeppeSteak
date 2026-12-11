@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/clock"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/publication"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/publication"
@@ -74,7 +75,7 @@ func TestListsRejectInvalidBorrowerReferences(t *testing.T) {
 				inventory,
 				inventory,
 				accessFixture{borrower: borrower},
-				time.Now,
+				clock.Func(time.Now),
 			)
 			ctx := identity.WithPrincipal(t.Context(), identity.Principal{UserID: "alice"})
 			_, namesErr := queries.ListPublicNames(ctx, "alice")
@@ -114,7 +115,7 @@ func TestListAuthorizationErrors(t *testing.T) {
 				inventory,
 				inventory,
 				accessFixture{err: testCase.err},
-				time.Now,
+				clock.Func(time.Now),
 			)
 			ctx := identity.WithPrincipal(t.Context(), identity.Principal{UserID: "alice"})
 

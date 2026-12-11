@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
+	appclock "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/clock"
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/compute"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/lending"
@@ -185,8 +186,8 @@ func newVMAPI() *vmAPI {
 			operations: make(map[string]lending.OperationView),
 		},
 	}
-	instances := app.NewService(store, time.Now)
-	operations := appoperations.NewLegacyQueries(nil, time.Now, nil, instances)
+	instances := app.NewService(store, appclock.Func(time.Now))
+	operations := appoperations.NewLegacyQueries(nil, appclock.Func(time.Now), nil, instances)
 	server := httpapi.NewServer(httpapi.Handlers{
 		Instances:        pres.Handler{Service: instances},
 		OperationQueries: presoperations.NewHandler(operations),

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/clock"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/actionrequired"
 )
@@ -42,12 +43,12 @@ type ItemView struct {
 type Service struct {
 	store  Store
 	access OwnerAccess
-	now    func() time.Time
+	clock  clock.Clock
 }
 
 // NewService wires the snapshot port, identity access and a clock.
-func NewService(store Store, access OwnerAccess, now func() time.Time) *Service {
-	return &Service{store: store, access: access, now: now}
+func NewService(store Store, access OwnerAccess, current clock.Clock) *Service {
+	return &Service{store: store, access: access, clock: current}
 }
 
 // List returns the lender's current action items.
@@ -70,7 +71,7 @@ func (s *Service) List(ctx context.Context) ([]ItemView, error) {
 		return nil, unavailable()
 	}
 
-	now := s.now()
+	now := s.clock.Now()
 
 	snapshot, err := s.store.Load(ctx, now)
 	if err != nil {

@@ -5,9 +5,9 @@ import (
 	"context"
 	"errors"
 	"slices"
-	"time"
 
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/clock"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/processmanager"
 )
@@ -18,13 +18,13 @@ var errInvalidProgress = errors.New("operation has invalid stored progress")
 type Queries struct {
 	store  Store
 	access Access
-	now    func() time.Time
+	clock  clock.Clock
 	legacy []DetailReader
 }
 
 // NewQueries wires the shared read store and identity ports.
-func NewQueries(store Store, access Access, now func() time.Time) *Queries {
-	return &Queries{store: store, access: access, now: now, legacy: nil}
+func NewQueries(store Store, access Access, current clock.Clock) *Queries {
+	return &Queries{store: store, access: access, clock: current, legacy: nil}
 }
 
 // NewLegacyQueries preserves existing Location links until Issue #10 supplies a shared store.
@@ -32,12 +32,12 @@ func NewQueries(store Store, access Access, now func() time.Time) *Queries {
 // that a detail is missing. The list requires the shared store.
 func NewLegacyQueries(
 	access Access,
-	now func() time.Time,
+	current clock.Clock,
 	primary DetailReader,
 	others ...DetailReader,
 ) *Queries {
 	return &Queries{
-		store: nil, access: access, now: now,
+		store: nil, access: access, clock: current,
 		legacy: append(slices.Clone(others), primary),
 	}
 }
@@ -58,7 +58,7 @@ func (q *Queries) List(ctx context.Context, borrowerID string) ([]OperationView,
 		q.access,
 		caller.UserID,
 		borrowerID,
-		q.now(),
+		q.clock.Now(),
 		"borrower.not_found",
 	)
 	if err != nil {
@@ -124,7 +124,7 @@ func (q *Queries) Get(ctx context.Context, id string) (OperationView, error) {
 		return OperationView{}, apperror.NotFound("operation.not_found")
 	}
 
-	err = AuthorizeDetail(ctx, q.access, caller, view.Borrower, q.now())
+	err = AuthorizeDetail(ctx, q.access, caller, view.Borrower, q.clock.Now())
 	if err != nil {
 		return OperationView{}, err
 	}

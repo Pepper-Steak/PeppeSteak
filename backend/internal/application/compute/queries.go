@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/clock"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/compute"
 )
@@ -55,16 +56,16 @@ type BorrowerAccess interface {
 type InstanceQueries struct {
 	reader InstanceReader
 	access BorrowerAccess
-	now    func() time.Time
+	clock  clock.Clock
 }
 
 // NewInstanceQueries wires the inventory, identity access and time source.
 func NewInstanceQueries(
 	reader InstanceReader,
 	access BorrowerAccess,
-	now func() time.Time,
+	current clock.Clock,
 ) *InstanceQueries {
-	return &InstanceQueries{reader: reader, access: access, now: now}
+	return &InstanceQueries{reader: reader, access: access, clock: current}
 }
 
 // List returns all visible instances for the selected borrower.
@@ -154,7 +155,7 @@ func (q *InstanceQueries) authorize(
 		return identity.BorrowerReference{}, err
 	}
 
-	borrower, err := q.access.ActingBorrower(ctx, caller.UserID, borrowerID, q.now())
+	borrower, err := q.access.ActingBorrower(ctx, caller.UserID, borrowerID, q.clock.Now())
 	if isNotFound(err) {
 		return identity.BorrowerReference{}, apperror.NotFound("borrower.not_found")
 	}

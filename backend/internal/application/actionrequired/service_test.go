@@ -8,6 +8,7 @@ import (
 
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actionrequired"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/clock"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/actionrequired"
 )
@@ -35,7 +36,7 @@ func TestListAuthorizesBeforeReading(t *testing.T) {
 
 	store := &snapshotReader{}
 	denied := apperror.New(apperror.KindForbidden, "auth.owner_required", "owner required")
-	service := app.NewService(store, ownerCheck{err: denied}, time.Now)
+	service := app.NewService(store, ownerCheck{err: denied}, clock.Func(time.Now))
 
 	_, err := service.List(t.Context())
 	assertProblem(t, err, "auth.unauthenticated")
@@ -71,7 +72,7 @@ func TestListReturnsFindingsFromDifferentSources(t *testing.T) {
 			},
 		},
 	}}
-	service := app.NewService(reader, ownerCheck{}, func() time.Time { return now })
+	service := app.NewService(reader, ownerCheck{}, clock.Func(func() time.Time { return now }))
 
 	items, err := service.List(ctx)
 	if err != nil || len(items) != 2 {
@@ -97,7 +98,7 @@ func TestListUsesSnapshotAndReportsSourceFailures(t *testing.T) {
 		identity.Principal{UserID: "owner", Role: "borrower"},
 	)
 	reader := &snapshotReader{snapshot: &domain.Snapshot{}}
-	service := app.NewService(reader, ownerCheck{}, func() time.Time { return now })
+	service := app.NewService(reader, ownerCheck{}, clock.Func(func() time.Time { return now }))
 
 	items, err := service.List(ctx)
 	if err != nil || items == nil || len(items) != 0 || reader.calls != 1 || !reader.at.Equal(now) {

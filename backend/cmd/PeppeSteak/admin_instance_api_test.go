@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
+	appclock "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/clock"
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/compute"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/lending"
@@ -185,7 +186,7 @@ func TestAdminDeleteInstanceAcceptsTerminatedLending(t *testing.T) {
 		t.Fatalf("audit = %v", got)
 	}
 
-	view, found, err := app.NewService(api.store, time.Now).FindOperation(
+	view, found, err := app.NewService(api.store, appclock.Func(time.Now)).FindOperation(
 		identity.WithPrincipal(t.Context(), identity.Principal{UserID: "owner", Role: "owner"}),
 		operation.Id,
 	)
