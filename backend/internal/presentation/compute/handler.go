@@ -3,10 +3,10 @@ package compute
 import (
 	"context"
 
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/compute"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/lending"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/openapi"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/payload"
 )
 
 // Handler converts VM requests and responses at the HTTP boundary.
@@ -18,7 +18,7 @@ func (h Handler) CreateInstance(
 	r openapi.CreateInstanceRequestObject,
 ) (openapi.CreateInstanceResponseObject, error) {
 	if r.Body == nil {
-		return nil, apperror.Invalid("body", "request.required_field", "body is required")
+		return nil, payload.BodyRequired()
 	}
 
 	result, err := h.Service.Execute(
@@ -93,7 +93,7 @@ func (h Handler) UpdateInstance(
 	r openapi.UpdateInstanceRequestObject,
 ) (openapi.UpdateInstanceResponseObject, error) {
 	if r.Body == nil {
-		return nil, apperror.Invalid("body", "request.required_field", "body is required")
+		return nil, payload.BodyRequired()
 	}
 
 	result, err := h.Service.Execute(

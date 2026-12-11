@@ -3,9 +3,9 @@ package compute
 import (
 	"context"
 
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/compute"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/openapi"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/payload"
 )
 
 // TemplateAdminHandler はテンプレート管理 API を application へ転送する。
@@ -40,7 +40,7 @@ func (h *TemplateAdminHandler) AdminRegisterTemplate(
 	request openapi.AdminRegisterTemplateRequestObject,
 ) (openapi.AdminRegisterTemplateResponseObject, error) {
 	if request.Body == nil {
-		return nil, apperror.Invalid("body", "request.body_required", "request body is required")
+		return nil, payload.BodyRequired()
 	}
 
 	command := app.RegisterTemplateCommand{
@@ -68,7 +68,7 @@ func (h *TemplateAdminHandler) AdminUpdateTemplate(
 	request openapi.AdminUpdateTemplateRequestObject,
 ) (openapi.AdminUpdateTemplateResponseObject, error) {
 	if request.Body == nil {
-		return nil, apperror.Invalid("body", "request.body_required", "request body is required")
+		return nil, payload.BodyRequired()
 	}
 
 	view, err := h.service.Update(

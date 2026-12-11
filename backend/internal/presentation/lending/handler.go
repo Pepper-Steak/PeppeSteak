@@ -4,10 +4,10 @@ package lending
 import (
 	"context"
 
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/lending"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/openapi"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/payload"
 )
 
 // Handler は貸出 API を application へ転送する。
@@ -88,7 +88,7 @@ func (h *Handler) AdminCreateLending(
 	}
 
 	if request.Body == nil {
-		return nil, apperror.Invalid("body", "request.body_required", "request body is required")
+		return nil, payload.BodyRequired()
 	}
 
 	view, err := h.service.Create(ctx, caller, app.CreateCommand{
@@ -123,7 +123,7 @@ func (h *Handler) AdminUpdateLending(
 	}
 
 	if request.Body == nil {
-		return nil, apperror.Invalid("body", "request.body_required", "request body is required")
+		return nil, payload.BodyRequired()
 	}
 
 	command := app.UpdateCommand{ExpiresAt: request.Body.ExpiresAt, Limits: nil}

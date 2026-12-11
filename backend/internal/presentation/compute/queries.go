@@ -6,6 +6,7 @@ import (
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/compute"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/openapi"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/payload"
 )
 
 // QueryHandler serves read-only VM endpoints.
@@ -78,7 +79,7 @@ func (h QueryHandler) GetInstanceConnection(
 		BastionHostKeyFingerprint:  view.BastionFingerprint,
 		InstanceAddress:            view.InstanceAddress,
 		InstanceUser:               view.InstanceUser,
-		InstanceHostKeyFingerprint: optionalString(&view.InstanceFingerprint),
+		InstanceHostKeyFingerprint: payload.OptionalString(view.InstanceFingerprint),
 		Status:                     openapi.ConnectionStatus(view.Status),
 	}, nil
 }
@@ -96,9 +97,9 @@ func instanceDTO(view *app.InstanceView) openapi.Instance {
 		ObservedState:     openapi.ObservedPowerState(view.ObservedState),
 		ObservedAt:        nil,
 		CreatedAt:         view.CreatedAt,
-		IpAddress:         optionalString(&view.IPAddress),
+		IpAddress:         payload.OptionalString(view.IPAddress),
 		KeyLookupEnabled:  view.KeyLookupEnabled,
-		ActiveOperationId: optionalString(&view.ActiveOperationID),
+		ActiveOperationId: payload.OptionalString(view.ActiveOperationID),
 	}
 	if !view.ObservedAt.IsZero() {
 		dto.ObservedAt = &view.ObservedAt
@@ -116,12 +117,4 @@ func borrowerDTO(borrower identity.BorrowerReference) openapi.BorrowerRef {
 	}
 
 	return openapi.BorrowerRef{Id: borrower.UserID, Kind: openapi.BorrowerKindUser}
-}
-
-func optionalString(value *string) *string {
-	if *value == "" {
-		return nil
-	}
-
-	return value
 }

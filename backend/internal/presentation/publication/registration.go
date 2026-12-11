@@ -3,10 +3,10 @@ package publication
 import (
 	"context"
 
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/publication"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/lending"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/openapi"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/payload"
 )
 
 // RegistrationHandler serves asynchronous publication registration.
@@ -29,7 +29,7 @@ func (h *RegistrationHandler) CreateEndpoint(
 	}
 
 	if request.Body == nil {
-		return nil, apperror.Invalid("body", "request.body_required", "request body is required")
+		return nil, payload.BodyRequired()
 	}
 
 	view, err := h.registrations.Create(

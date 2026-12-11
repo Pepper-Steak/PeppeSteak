@@ -4,9 +4,9 @@ import (
 	"context"
 	"time"
 
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/openapi"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/payload"
 )
 
 // ListOrganizations converts the HTTP contract to its application use case.
@@ -38,7 +38,7 @@ func (h *Handler) ApplyOrganization(
 	}
 
 	if request.Body == nil {
-		return nil, bodyRequired()
+		return nil, payload.BodyRequired()
 	}
 
 	view, err := h.management.ApplyOrganization(ctx, caller, app.ApplyOrganizationInput{
@@ -118,7 +118,7 @@ func (h *Handler) AddOrganizationMember(
 	}
 
 	if request.Body == nil {
-		return nil, bodyRequired()
+		return nil, payload.BodyRequired()
 	}
 
 	view, err := h.management.AddOrganizationMember(
@@ -145,7 +145,7 @@ func (h *Handler) UpdateOrganizationMember(
 	}
 
 	if request.Body == nil {
-		return nil, bodyRequired()
+		return nil, payload.BodyRequired()
 	}
 
 	view, err := h.management.UpdateOrganizationMember(
@@ -196,7 +196,7 @@ func (h *Handler) CreateOrganizationInvitation(
 	}
 
 	if request.Body == nil {
-		return nil, bodyRequired()
+		return nil, payload.BodyRequired()
 	}
 
 	view, err := h.management.CreateOrganizationInvitation(
@@ -239,21 +239,9 @@ func (h *Handler) LookupGitHubUser(
 	return openapi.LookupGitHubUser200JSONResponse{
 		Id:        account.ID,
 		Login:     account.Login,
-		Name:      optionalString(account.Name),
+		Name:      payload.OptionalString(account.Name),
 		AvatarUrl: account.AvatarURL,
 	}, nil
-}
-
-func bodyRequired() error {
-	return apperror.Invalid("body", "request.body_required", "body required")
-}
-
-func optionalString(value string) *string {
-	if value == "" {
-		return nil
-	}
-
-	return &value
 }
 
 func fromGoogleAccounts(policy openapi.GoogleAccountPolicy) app.GoogleAccountsInput {
@@ -294,7 +282,7 @@ func toOrganization(view *app.OrganizationView) openapi.Organization {
 		organization.ApplicantId = &view.ApplicantID
 		organization.GoogleAccounts = &openapi.GoogleAccountPolicy{
 			Mode:   openapi.GoogleAccountPolicyMode(view.GoogleAccountsMode),
-			Domain: optionalString(view.GoogleAccountsDomain),
+			Domain: payload.OptionalString(view.GoogleAccountsDomain),
 		}
 		organization.WorkspaceMembersCanCreateOrganizations = &view.WorkspaceMembersCanCreate
 	}
