@@ -133,8 +133,9 @@ func instanceQueryClient(t *testing.T, now time.Time) *apiClient {
 		membershipExpires: time.Date(2026, time.January, 2, 0, 0, 0, 0, time.UTC),
 	}
 	queries := app.NewInstanceQueries(fixture, fixture, func() time.Time { return now })
-	server := httpapi.NewServer(nil, nil, nil, pres.Handler{}).
-		WithVMQueries(pres.NewQueryHandler(queries))
+	server := httpapi.NewServer(
+		httpapi.Handlers{Instances: pres.Handler{}, VMQueries: pres.NewQueryHandler(queries)},
+	)
 	httpServer := httptest.NewServer(httpapi.NewHandler(httpapi.Config{
 		Server:        server,
 		Authenticator: fixture,

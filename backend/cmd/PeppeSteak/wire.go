@@ -205,22 +205,28 @@ func newAPIServer(
 	// Issue #10 connects the sources for the lender's action list.
 	actions := appactions.NewService(nil, identity, now)
 
-	return httpapi.NewServer(
-		presidentity.NewHandler(identity, newManagementService(client, audit), false),
-		preslending.NewHandler(lendings),
+	return httpapi.NewServer(httpapi.Handlers{
+		Identity: presidentity.NewHandler(
+			identity,
+			newManagementService(client, audit),
+			false,
+		),
+		Lending: preslending.NewHandler(lendings),
 		// #10 connects the #51 registry; #22 supplies approved fixed size definitions.
-		prescompute.NewHandler(appcompute.NewCatalog(nil, nil)),
+		Compute: prescompute.NewHandler(appcompute.NewCatalog(nil, nil)),
 		// Issue #10 supplies the transactional VM store.
-		prescompute.Handler{Service: appcompute.NewService(nil, now)},
-	).WithTemplateAdmin(prescompute.NewTemplateAdminHandler(templateAdmin)).
-		WithVMQueries(prescompute.NewQueryHandler(vmQueries)).
+		Instances: prescompute.Handler{Service: appcompute.NewService(nil, now)},
 		// #10 supplies the host store and Worker observations; until then the API answers 501.
-		WithComputeHosts(preslending.NewHostHandler(hosts)).
-		WithAdminInstances(prescompute.NewAdminHandler(adminQueries, adminDeletion)).
-		WithPublication(prespublication.NewHandler(publications)).
-		WithPublicationRegistrations(prespublication.NewRegistrationHandler(registrations)).
-		WithOperationQueries(presprocessmanager.NewHandler(operations).WithRetry(operationRetry)).
-		WithActionRequired(presactions.NewHandler(actions))
+		Hosts:                    preslending.NewHostHandler(hosts),
+		TemplateAdmin:            prescompute.NewTemplateAdminHandler(templateAdmin),
+		VMQueries:                prescompute.NewQueryHandler(vmQueries),
+		AdminInstances:           prescompute.NewAdminHandler(adminQueries, adminDeletion),
+		Publication:              prespublication.NewHandler(publications),
+		PublicationRegistrations: prespublication.NewRegistrationHandler(registrations),
+		OperationQueries: presprocessmanager.NewHandler(operations).
+			WithRetry(operationRetry),
+		ActionRequired: presactions.NewHandler(actions),
+	})
 }
 
 // newConsoleHandler gives the console the same request ID, source IP and access log as the API,

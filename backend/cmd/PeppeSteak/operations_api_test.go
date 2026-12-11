@@ -117,8 +117,12 @@ func newOperationHTTP(
 
 	queries := app.NewQueries(store, access, now)
 	retrier := app.NewRetrier(retryStore, access, now)
-	server := httpapi.NewServer(nil, nil, nil, compute.Handler{}).
-		WithOperationQueries(pres.NewHandler(queries).WithRetry(retrier))
+	server := httpapi.NewServer(
+		httpapi.Handlers{
+			Instances:        compute.Handler{},
+			OperationQueries: pres.NewHandler(queries).WithRetry(retrier),
+		},
+	)
 	listener := httptest.NewServer(httpapi.NewHandler(httpapi.Config{
 		Server:        server,
 		Authenticator: vmSessions{},

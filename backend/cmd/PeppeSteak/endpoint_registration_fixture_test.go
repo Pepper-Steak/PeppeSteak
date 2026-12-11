@@ -304,9 +304,13 @@ func newEndpointRegistrationFixture(t *testing.T) endpointRegistrationFixture {
 		[]string{"custom"},
 	)
 	operations := processmanager.NewLegacyQueries(access, func() time.Time { return now }, service)
-	server := httpapi.NewServer(nil, nil, nil, prescompute.Handler{}).
-		WithPublicationRegistrations(pres.NewRegistrationHandler(service)).
-		WithOperationQueries(presoperations.NewHandler(operations))
+	server := httpapi.NewServer(
+		httpapi.Handlers{
+			Instances:                prescompute.Handler{},
+			PublicationRegistrations: pres.NewRegistrationHandler(service),
+			OperationQueries:         presoperations.NewHandler(operations),
+		},
+	)
 	listener := httptest.NewServer(httpapi.NewHandler(httpapi.Config{
 		Server:        server,
 		Authenticator: access,

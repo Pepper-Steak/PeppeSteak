@@ -81,9 +81,13 @@ func newActionClient(
 		operationAccess{},
 		func() time.Time { return now },
 	)
-	server := httpapi.NewServer(nil, nil, nil, prescompute.Handler{}).
-		WithActionRequired(pres.NewHandler(service)).
-		WithOperationQueries(presoperations.NewHandler(operationQueries))
+	server := httpapi.NewServer(
+		httpapi.Handlers{
+			Instances:        prescompute.Handler{},
+			ActionRequired:   pres.NewHandler(service),
+			OperationQueries: presoperations.NewHandler(operationQueries),
+		},
+	)
 	listener := httptest.NewServer(httpapi.NewHandler(httpapi.Config{
 		Server:        server,
 		Authenticator: actionSessions{},

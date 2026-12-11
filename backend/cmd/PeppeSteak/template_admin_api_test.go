@@ -144,12 +144,11 @@ func newUnwiredTemplateAPI() *templateAPI {
 }
 
 func newTemplateAPIWith(registry *templateRegistryFake, service *app.TemplateAdmin) *templateAPI {
-	server := httpapi.NewServer(
-		nil,
-		nil,
-		pres.NewHandler(app.NewCatalog(registry, nil)),
-		pres.Handler{},
-	).WithTemplateAdmin(pres.NewTemplateAdminHandler(service))
+	server := httpapi.NewServer(httpapi.Handlers{
+		Compute:       pres.NewHandler(app.NewCatalog(registry, nil)),
+		Instances:     pres.Handler{},
+		TemplateAdmin: pres.NewTemplateAdminHandler(service),
+	})
 
 	return &templateAPI{
 		registry: registry,

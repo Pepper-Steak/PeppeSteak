@@ -120,8 +120,9 @@ func newAdminFixture(lendingStatus string) *adminFixture {
 		app.NewAdminDeletion(api.store, clock, audit),
 	)
 	api.http = httpapi.NewHandler(httpapi.Config{
-		Server: httpapi.NewServer(nil, nil, nil, pres.Handler{}).
-			WithAdminInstances(admin),
+		Server: httpapi.NewServer(
+			httpapi.Handlers{Instances: pres.Handler{}, AdminInstances: admin},
+		),
 		Authenticator: vmSessions{},
 		Logger:        slog.New(slog.DiscardHandler),
 		AllowedOrigin: testOrigin,
@@ -343,11 +344,11 @@ func TestAdminInstancesWithoutStore(t *testing.T) {
 
 	api := newVMAPI()
 	api.http = httpapi.NewHandler(httpapi.Config{
-		Server: httpapi.NewServer(nil, nil, nil, pres.Handler{}).WithAdminInstances(
-			pres.NewAdminHandler(
+		Server: httpapi.NewServer(
+			httpapi.Handlers{Instances: pres.Handler{}, AdminInstances: pres.NewAdminHandler(
 				app.NewAdminInstanceQueries(nil, adminAccess{}, fixedClock{}, nil),
 				app.NewAdminDeletion(nil, fixedClock{}, nil),
-			),
+			)},
 		),
 		Authenticator: vmSessions{},
 		Logger:        slog.New(slog.DiscardHandler),

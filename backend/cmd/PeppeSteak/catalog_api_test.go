@@ -114,12 +114,10 @@ func newCatalogClient(t *testing.T, catalog *app.Catalog) *apiClient {
 	server := httptest.NewServer(
 		httpapi.NewHandler(
 			httpapi.Config{
-				Server: httpapi.NewServer(
-					nil,
-					nil,
-					handler.NewHandler(catalog),
-					handler.Handler{},
-				),
+				Server: httpapi.NewServer(httpapi.Handlers{
+					Compute:   handler.NewHandler(catalog),
+					Instances: handler.Handler{},
+				}),
 				Authenticator: catalogSession{},
 				AllowedOrigin: testOrigin,
 				Logger:        slog.New(slog.DiscardHandler),

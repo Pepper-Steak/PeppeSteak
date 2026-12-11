@@ -187,12 +187,10 @@ func newVMAPI() *vmAPI {
 	}
 	instances := app.NewService(store, time.Now)
 	operations := appoperations.NewLegacyQueries(nil, time.Now, nil, instances)
-	server := httpapi.NewServer(
-		nil,
-		nil,
-		nil,
-		pres.Handler{Service: instances},
-	).WithOperationQueries(presoperations.NewHandler(operations))
+	server := httpapi.NewServer(httpapi.Handlers{
+		Instances:        pres.Handler{Service: instances},
+		OperationQueries: presoperations.NewHandler(operations),
+	})
 
 	return &vmAPI{
 		store: store,
@@ -231,7 +229,7 @@ func TestOperationPollingWithoutStore(t *testing.T) {
 	t.Parallel()
 
 	for _, handler := range []*lendinghandler.Handler{nil, lendinghandler.NewHandler(nil)} {
-		server := httpapi.NewServer(nil, handler, nil, pres.Handler{})
+		server := httpapi.NewServer(httpapi.Handlers{Lending: handler, Instances: pres.Handler{}})
 		api := vmAPI{http: httpapi.NewHandler(httpapi.Config{
 			Server: server, Authenticator: vmSessions{}, Logger: slog.New(slog.DiscardHandler),
 			AllowedOrigin: testOrigin,
