@@ -37,20 +37,34 @@ func (s *ManagementService) transact(
 }
 
 func managementOwner(ctx context.Context, tx ManagementTransaction, caller Principal) error {
-	if caller.UserID == "" {
-		return apperror.Unauthenticated()
-	}
-
-	user, err := tx.FindUser(ctx, domain.UserID(caller.UserID))
-	if errors.Is(err, domain.ErrUserNotFound) {
-		return apperror.Unauthenticated()
-	}
-
+	user, err := findCallerUser(ctx, tx, caller)
 	if err != nil {
 		return err
 	}
 
 	return requireOwnerRole(user.Role())
+}
+
+// findCallerUser は呼び出し元の利用者を読む。ID がないか、利用者が消えていれば 401 にする。
+func findCallerUser(
+	ctx context.Context,
+	tx ManagementTransaction,
+	caller Principal,
+) (domain.User, error) {
+	if caller.UserID == "" {
+		return domain.User{}, apperror.Unauthenticated()
+	}
+
+	user, err := tx.FindUser(ctx, domain.UserID(caller.UserID))
+	if errors.Is(err, domain.ErrUserNotFound) {
+		return domain.User{}, apperror.Unauthenticated()
+	}
+
+	if err != nil {
+		return domain.User{}, err
+	}
+
+	return user, nil
 }
 
 func managementUserView(user domain.User) UserView {

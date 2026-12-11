@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/retry"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/identity"
 )
 
@@ -48,15 +49,7 @@ func loadOrganizationActor(
 	tx ManagementTransaction,
 	caller Principal,
 ) (organizationActor, error) {
-	if caller.UserID == "" {
-		return organizationActor{}, apperror.Unauthenticated()
-	}
-
-	user, err := tx.FindUser(ctx, domain.UserID(caller.UserID))
-	if errors.Is(err, domain.ErrUserNotFound) {
-		return organizationActor{}, apperror.Unauthenticated()
-	}
-
+	user, err := findCallerUser(ctx, tx, caller)
 	if err != nil {
 		return organizationActor{}, err
 	}
@@ -376,13 +369,15 @@ func (s *ManagementService) authorizeOrganization(
 	action, target string,
 	check func(tx ManagementTransaction, actor organizationActor, now time.Time) error,
 ) error {
-	err := s.store.Transact(ctx, func(tx ManagementTransaction) error {
-		actor, err := loadOrganizationActor(ctx, tx, caller)
-		if err != nil {
-			return err
-		}
+	err := retry.Run(domain.ErrVersionConflict, func() error {
+		return s.store.Transact(ctx, func(tx ManagementTransaction) error {
+			actor, err := loadOrganizationActor(ctx, tx, caller)
+			if err != nil {
+				return err
+			}
 
-		return check(tx, actor, s.clock.Now())
+			return check(tx, actor, s.clock.Now())
+		})
 	})
 
 	err = managementError(err)

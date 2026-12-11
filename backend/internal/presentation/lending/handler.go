@@ -97,13 +97,7 @@ func (h *Handler) AdminCreateLending(
 			ID:   request.Body.Borrower.Id,
 		},
 		ExpiresAt: request.Body.ExpiresAt,
-		Limits: app.ResourcesData{
-			CPUCores:        request.Body.Limits.CpuCores,
-			MemoryMiB:       request.Body.Limits.MemoryMiB,
-			StorageGiB:      request.Body.Limits.StorageGiB,
-			InstanceCount:   request.Body.Limits.InstanceCount,
-			PublicNameCount: request.Body.Limits.PublicNameCount,
-		},
+		Limits:    fromQuota(&request.Body.Limits),
 	})
 	if err != nil {
 		return nil, err
@@ -127,14 +121,9 @@ func (h *Handler) AdminUpdateLending(
 	}
 
 	command := app.UpdateCommand{ExpiresAt: request.Body.ExpiresAt, Limits: nil}
-	if limits := request.Body.Limits; limits != nil {
-		command.Limits = &app.ResourcesData{
-			CPUCores:        limits.CpuCores,
-			MemoryMiB:       limits.MemoryMiB,
-			StorageGiB:      limits.StorageGiB,
-			InstanceCount:   limits.InstanceCount,
-			PublicNameCount: limits.PublicNameCount,
-		}
+	if request.Body.Limits != nil {
+		limits := fromQuota(request.Body.Limits)
+		command.Limits = &limits
 	}
 
 	view, err := h.service.Update(ctx, caller, request.LendingId, command)
@@ -231,4 +220,15 @@ func (h *Handler) change(
 	}
 
 	return AcceptedOperation(&view), nil
+}
+
+// fromQuota は API の上限を application の資源量に変換する。
+func fromQuota(quota *openapi.Quota) app.ResourcesData {
+	return app.ResourcesData{
+		CPUCores:        quota.CpuCores,
+		MemoryMiB:       quota.MemoryMiB,
+		StorageGiB:      quota.StorageGiB,
+		InstanceCount:   quota.InstanceCount,
+		PublicNameCount: quota.PublicNameCount,
+	}
 }
