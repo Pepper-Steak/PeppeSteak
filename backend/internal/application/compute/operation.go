@@ -12,40 +12,53 @@ import (
 
 const operationTargetInstance = "instance"
 
-func applyToInstance(
+func applyPowerState(
+	state *domain.Snapshot,
+	target domain.PowerTarget,
+	operationID string,
+) error {
+	instance := domain.Restore(state)
+	err := instance.ChangePowerState(target, operationID)
+	*state = instance.Snapshot()
+
+	return err
+}
+
+func deleteInstance(
 	tx Tx,
 	state *domain.Snapshot,
-	cmd Command,
-	id string,
+	operationID string,
 	now time.Time,
-) (domain.Snapshot, error) {
+) error {
 	instance := domain.Restore(state)
-	if cmd.Action != Delete || (state.Lifecycle != domain.LifecycleCreating &&
+	if (state.Lifecycle != domain.LifecycleCreating &&
 		state.Lifecycle != domain.LifecycleAwaitingFirstBoot) ||
 		state.ActiveOperationID == "" {
-		err := instance.Apply(cmd.Action, id, cmd.LookupEnabled)
+		err := instance.RequestDeletion(operationID)
+		*state = instance.Snapshot()
 
-		return instance.Snapshot(), err
+		return err
 	}
 
 	creation, found, err := tx.Operation(state.ActiveOperationID)
 	if err != nil {
-		return *state, err
+		return err
 	}
 
 	if !found || creation.Kind != Create || creation.TargetType != operationTargetInstance ||
 		creation.TargetID != state.ID {
-		return *state, domain.ErrState
+		return domain.ErrState
 	}
 
-	err = instance.DeleteAfterInterruptedCreation(creation.ID, creation.Status, id)
+	err = instance.DeleteAfterInterruptedCreation(creation.ID, creation.Status, operationID)
 	if err != nil {
-		return *state, err
+		return err
 	}
 
 	err = tx.CancelCreation(creation.ID, now)
+	*state = instance.Snapshot()
 
-	return instance.Snapshot(), err
+	return err
 }
 
 // FindOperation returns authorized VM progress or found=false when the connected store has no such ID.

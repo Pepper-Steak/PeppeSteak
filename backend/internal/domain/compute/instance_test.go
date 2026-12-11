@@ -49,7 +49,21 @@ func TestInstanceTransitions(t *testing.T) {
 		}
 		instance := compute.Restore(&state)
 
-		err := instance.Apply(testCase.action, testCase.operationID, false)
+		var err error
+
+		switch testCase.action {
+		case compute.Start:
+			err = instance.ChangePowerState(compute.PowerTargetRunning, testCase.operationID)
+		case compute.Stop:
+			err = instance.ChangePowerState(compute.PowerTargetStopped, testCase.operationID)
+		case compute.Lookup:
+			err = instance.SetKeyLookupEnabled(false)
+		case compute.Delete:
+			err = instance.RequestDeletion(testCase.operationID)
+		default:
+			t.Fatalf("unknown action %q", testCase.action)
+		}
+
 		if testCase.allowed != (err == nil) {
 			t.Errorf("%+v: %v", testCase, err)
 		}

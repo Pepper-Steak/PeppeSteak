@@ -64,11 +64,6 @@ func (s *AdminDeletion) Delete(
 		return view, apperror.NotImplemented("VM persistence is unavailable")
 	}
 
-	command := Command{
-		Action: AdminDelete, Target: instanceID, Key: key,
-		Name: "", TemplateID: "", SizeID: "", LookupEnabled: false,
-	}
-
 	var accepted bool
 
 	err = retry.Run(ErrConcurrentUpdate, func() error {
@@ -79,7 +74,8 @@ func (s *AdminDeletion) Delete(
 				ctx,
 				tx,
 				caller.UserID,
-				command,
+				instanceID,
+				key,
 				s.clock.Now().UTC(),
 			)
 
@@ -140,7 +136,7 @@ func acceptAdminDelete(
 	ctx context.Context,
 	tx Tx,
 	actor string,
-	command Command,
+	instanceID, key string,
 	now time.Time,
 ) (processmanager.OperationView, bool, error) {
 	var empty processmanager.OperationView
@@ -158,14 +154,16 @@ func acceptAdminDelete(
 		)
 	}
 
-	receipt, found, err := tx.FindReceipt(ctx, actor, command.Key)
+	request := computeRequestIdentity(AdminDelete, instanceID, key, "", "", "", false)
+
+	receipt, found, err := tx.FindReceipt(ctx, actor, key)
 	if err != nil {
 		return empty, false, err
 	}
 
 	if found {
 		err = processmanager.ValidateReplay(
-			&receipt, computeRequestIdentity(command), "key belongs to another request",
+			&receipt, request, "key belongs to another request",
 		)
 		if err != nil {
 			return empty, false, err
@@ -174,7 +172,7 @@ func acceptAdminDelete(
 		return receipt.Operation, false, nil
 	}
 
-	state, err := tx.Instance(command.Target)
+	state, err := tx.Instance(instanceID)
 	if err != nil {
 		return empty, false, err
 	}
@@ -188,14 +186,7 @@ func acceptAdminDelete(
 
 	err = instance.CheckAdminDeletion(lendingProgress(lease.Status))
 	if err == nil {
-		state, err = applyToInstance(
-			tx, &state,
-			Command{
-				Action: Delete, Target: command.Target, Key: "", Name: "",
-				TemplateID: "", SizeID: "", LookupEnabled: false,
-			},
-			tx.NewID("operation"), now,
-		)
+		err = deleteInstance(tx, &state, tx.NewID("operation"), now)
 	}
 
 	err = mapAdminDeleteError(err)
@@ -208,10 +199,10 @@ func acceptAdminDelete(
 		return empty, false, err
 	}
 
-	view := operation(Delete, actor, state.ActiveOperationID, &state, now)
+	view := acceptedOperation(Delete, actor, state.ActiveOperationID, &state, now)
 
 	receipt = processmanager.Receipt{
-		ActorID: actor, Key: command.Key, Request: computeRequestIdentity(command), Operation: view,
+		ActorID: actor, Key: key, Request: request, Operation: view,
 	}
 	err = tx.AddReceipt(ctx, &receipt)
 

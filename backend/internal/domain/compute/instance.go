@@ -27,6 +27,16 @@ const (
 	PowerUnknown               = "unknown"
 )
 
+// PowerTarget selects the desired power state accepted by a VM.
+type PowerTarget uint8
+
+const (
+	// PowerTargetRunning sets the desired power state to running.
+	PowerTargetRunning PowerTarget = iota + 1
+	// PowerTargetStopped sets the desired power state to stopped.
+	PowerTargetStopped
+)
+
 // Errors classify invalid definitions and conflicting VM states.
 var (
 	ErrInvalid = errors.New("invalid instance definition")
@@ -67,42 +77,62 @@ func Restore(state *Snapshot) Instance { return Instance{state: *state} }
 // Snapshot returns a copy suitable for persistence.
 func (i *Instance) Snapshot() Snapshot { return i.state }
 
-// Apply accepts a request without anticipating completion of the external operation.
-func (i *Instance) Apply(action, operationID string, lookup bool) error {
+// SetKeyLookupEnabled changes SSH key lookup when the instance can still be managed.
+func (i *Instance) SetKeyLookupEnabled(enabled bool) error {
 	state := &i.state
 	if state.Lifecycle != LifecycleCreating && state.Lifecycle != LifecycleAwaitingFirstBoot &&
 		state.Lifecycle != LifecycleReady {
 		return ErrState
 	}
 
-	if action == Lookup {
-		state.LookupEnabled = lookup
+	state.LookupEnabled = enabled
 
-		return nil
+	return nil
+}
+
+// ChangePowerState accepts a power operation without anticipating its completion.
+func (i *Instance) ChangePowerState(target PowerTarget, operationID string) error {
+	state := &i.state
+	if state.Lifecycle != LifecycleCreating && state.Lifecycle != LifecycleAwaitingFirstBoot &&
+		state.Lifecycle != LifecycleReady {
+		return ErrState
 	}
 
 	if state.ActiveOperationID != "" || operationID == "" {
 		return ErrState
 	}
 
-	switch action {
-	case Start, Stop:
-		if state.Lifecycle != LifecycleReady {
-			return ErrState
-		}
+	if state.Lifecycle != LifecycleReady {
+		return ErrState
+	}
 
-		target := PowerRunning
-		if action == Stop {
-			target = PowerStopped
-		}
-
-		state.Desired = target
-	case Delete:
-		state.Lifecycle = LifecycleDeleting
+	switch target {
+	case PowerTargetRunning:
+		state.Desired = PowerRunning
+	case PowerTargetStopped:
+		state.Desired = PowerStopped
 	default:
 		return ErrInvalid
 	}
 
+	state.ActiveOperationID = operationID
+
+	return nil
+}
+
+// RequestDeletion marks a manageable VM for asynchronous deletion.
+func (i *Instance) RequestDeletion(operationID string) error {
+	state := &i.state
+	if state.Lifecycle != LifecycleCreating && state.Lifecycle != LifecycleAwaitingFirstBoot &&
+		state.Lifecycle != LifecycleReady {
+		return ErrState
+	}
+
+	if state.ActiveOperationID != "" || operationID == "" {
+		return ErrState
+	}
+
+	state.Lifecycle = LifecycleDeleting
 	state.ActiveOperationID = operationID
 
 	return nil
