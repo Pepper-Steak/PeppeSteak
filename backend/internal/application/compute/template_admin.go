@@ -16,7 +16,6 @@ import (
 )
 
 const (
-	ownerRole          = "owner"
 	maxTemplateRetries = 3
 )
 
@@ -283,28 +282,9 @@ func (s *TemplateAdmin) authorize(ctx context.Context) (appactor.Principal, erro
 		return appactor.Principal{}, unavailable()
 	}
 
-	profile, err := s.access.GetMe(ctx, caller)
+	err = identity.RequireLender(ctx, s.access, s.clock, s.audit, caller, "template")
 	if err != nil {
 		return appactor.Principal{}, err
-	}
-
-	if profile.ID != caller.UserID {
-		return appactor.Principal{}, apperror.Unauthenticated()
-	}
-
-	if profile.Role != ownerRole {
-		appaudit.RecordRequestDecision(ctx, s.audit, s.clock, caller, appaudit.Decision{
-			Action: "authorization.denied",
-			Target: "template",
-			Result: outcome.Denied(),
-			Reason: "auth.owner_required",
-		})
-
-		return appactor.Principal{}, apperror.New(
-			apperror.KindForbidden,
-			"auth.owner_required",
-			"owner role required",
-		)
 	}
 
 	if s.store == nil || s.reader == nil || s.ids == nil {

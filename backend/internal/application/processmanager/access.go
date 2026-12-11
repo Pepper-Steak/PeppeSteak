@@ -6,6 +6,7 @@ import (
 
 	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 )
 
 // AuthorizeDetail checks the current profile and compares both parts of the saved borrower.
@@ -33,16 +34,12 @@ func authorizeOperation(
 		return false, unavailable()
 	}
 
-	profile, err := access.GetMe(ctx, caller)
+	lender, err := identity.IsLender(ctx, access, caller)
 	if err != nil {
 		return false, err
 	}
 
-	if profile.ID != caller.UserID || caller.UserID == "" {
-		return false, apperror.Unauthenticated()
-	}
-
-	if profile.Role == "owner" {
+	if lender {
 		return true, nil
 	}
 

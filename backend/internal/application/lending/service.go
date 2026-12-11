@@ -8,7 +8,6 @@ import (
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
 	appaudit "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/audit"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/outcome"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/retry"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/lending"
 )
@@ -221,6 +220,10 @@ func authorizeCaller(
 		return apperror.Unauthenticated()
 	}
 
+	if requiredRole == "owner" {
+		return identity.RequireLender(ctx, auth.access, auth.clock, auth.audit, caller, auth.target)
+	}
+
 	profile, err := auth.access.GetMe(ctx, caller)
 	if err != nil {
 		return err
@@ -228,17 +231,6 @@ func authorizeCaller(
 
 	if profile.ID != caller.UserID {
 		return apperror.Unauthenticated()
-	}
-
-	if requiredRole != "" && profile.Role != requiredRole {
-		appaudit.RecordRequestDecision(ctx, auth.audit, auth.clock, caller, appaudit.Decision{
-			Action: "authorization.denied",
-			Target: auth.target,
-			Result: outcome.Denied(),
-			Reason: "auth.owner_required",
-		})
-
-		return apperror.New(apperror.KindForbidden, "auth.owner_required", "owner role required")
 	}
 
 	return nil

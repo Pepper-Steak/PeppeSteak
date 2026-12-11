@@ -57,7 +57,7 @@ func loadOrganizationActor(
 	return organizationActor{user: user, lender: user.Role() == domain.RoleOwner}, nil
 }
 
-func requireLender(actor organizationActor) error {
+func requireOrganizationLender(actor organizationActor) error {
 	if !actor.lender {
 		return apperror.New(apperror.KindForbidden, "auth.owner_required", "owner required")
 	}

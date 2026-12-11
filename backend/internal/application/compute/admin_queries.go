@@ -7,10 +7,7 @@ import (
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
 	appaudit "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/audit"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/outcome"
 )
-
-const roleOwner = "owner"
 
 // LendingInstanceReader は貸出ごとの VM の台帳を読む。
 // 終了した貸出に残った VM も返す（削除が確認されるまで台帳に残る。D-46）。
@@ -56,28 +53,9 @@ func (q *AdminInstanceQueries) ListByLending(
 		return nil, inventoryUnavailable()
 	}
 
-	profile, err := q.access.GetMe(ctx, caller)
+	err = identity.RequireLender(ctx, q.access, q.clock, q.audit, caller, "instance")
 	if err != nil {
 		return nil, err
-	}
-
-	if profile.ID != caller.UserID {
-		return nil, apperror.Unauthenticated()
-	}
-
-	if profile.Role != roleOwner {
-		appaudit.RecordRequestDecision(ctx, q.audit, q.clock, caller, appaudit.Decision{
-			Action: "authorization.denied",
-			Target: "instance",
-			Result: outcome.Denied(),
-			Reason: "auth.owner_required",
-		})
-
-		return nil, apperror.New(
-			apperror.KindForbidden,
-			"auth.owner_required",
-			"owner role required",
-		)
 	}
 
 	views, err := q.reader.ListLendingInstances(ctx, lendingID)

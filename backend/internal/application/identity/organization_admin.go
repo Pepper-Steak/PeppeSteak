@@ -21,7 +21,7 @@ func (s *ManagementService) AdminListOrganizations(
 	views := make([]OrganizationView, 0)
 	err := s.organizationTransact(ctx, caller, "organization.admin.list", "organizations",
 		func(tx ManagementTransaction, actor organizationActor, now time.Time) error {
-			err := requireLender(actor)
+			err := requireOrganizationLender(actor)
 			if err != nil {
 				return err
 			}
@@ -102,7 +102,7 @@ func (s *ManagementService) AdminRejectOrganization(
 ) error {
 	return s.organizationTransact(ctx, caller, "organization.reject", id,
 		func(tx ManagementTransaction, actor organizationActor, _ time.Time) error {
-			err := requireLender(actor)
+			err := requireOrganizationLender(actor)
 			if err != nil {
 				return err
 			}
@@ -179,7 +179,7 @@ func (s *ManagementService) AdminCreateGitHubOrganization(
 
 	err = s.organizationTransact(ctx, caller, action, githubOrgID,
 		func(tx ManagementTransaction, actor organizationActor, now time.Time) error {
-			createErr := requireLender(actor)
+			createErr := requireOrganizationLender(actor)
 			if createErr != nil {
 				return createErr
 			}
@@ -216,7 +216,7 @@ func (s *ManagementService) AdminPreviewGitHubConversion(
 
 	err := s.organizationTransact(ctx, caller, "organization.github.preview", id,
 		func(tx ManagementTransaction, actor organizationActor, now time.Time) error {
-			err := requireLender(actor)
+			err := requireOrganizationLender(actor)
 			if err != nil {
 				return err
 			}
@@ -316,7 +316,7 @@ func (s *ManagementService) updateOrganizationAsLender(
 
 	err := s.organizationTransact(ctx, caller, action, id,
 		func(tx ManagementTransaction, actor organizationActor, now time.Time) error {
-			err := requireLender(actor)
+			err := requireOrganizationLender(actor)
 			if err != nil {
 				return err
 			}
@@ -347,7 +347,7 @@ func (s *ManagementService) lenderInstallations(
 ) ([]GitHubOrgRef, error) {
 	err := s.authorizeOrganization(ctx, caller, action, target,
 		func(_ ManagementTransaction, actor organizationActor, _ time.Time) error {
-			return requireLender(actor)
+			return requireOrganizationLender(actor)
 		})
 	if err != nil {
 		return nil, err

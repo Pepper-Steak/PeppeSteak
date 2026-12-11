@@ -244,7 +244,7 @@ func (*endpointRegistrationAccess) GetMe(
 		role = "owner"
 	}
 
-	return identity.MeView{Role: role}, nil
+	return identity.MeView{ID: caller.UserID, Role: role}, nil
 }
 
 func (*endpointRegistrationAccess) Authenticate(
