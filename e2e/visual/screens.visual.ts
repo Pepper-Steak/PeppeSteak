@@ -3,10 +3,10 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
+import type { Tally } from "@peppesteak/openapi-mock";
 import { expect, test as it, type Page } from "@playwright/test";
 import { hasScenarioCoverage } from "./coverage.ts";
 import { mockApi } from "./openapi-mock.ts";
-import type { Tally } from "./openapi-mock-response-types.ts";
 import { type Scenario, scenarios } from "./scenarios.ts";
 
 const outputDir = join(import.meta.dirname, "..", "visual-results");

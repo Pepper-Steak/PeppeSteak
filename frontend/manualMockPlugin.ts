@@ -1,9 +1,9 @@
 import type { ServerResponse } from "node:http";
+import type { Json, Overrides } from "@peppesteak/openapi-mock";
 import type { Connect, Plugin, ViteDevServer } from "vite";
-import type { Json, Overrides } from "../e2e/visual/openapi-mock.ts";
 
-type SchemaSample = typeof import("../e2e/visual/openapi-mock.ts").sample;
-type MockResponseFor = typeof import("../e2e/visual/openapi-mock-response.ts").mockResponseFor;
+type SchemaSample = typeof import("@peppesteak/openapi-mock").sample;
+type MockResponseFor = typeof import("@peppesteak/openapi-mock").mockResponseFor;
 
 const badRequestStatus = 400;
 const noContentStatus = 204;
@@ -111,10 +111,7 @@ const mockMiddleware =
 export const createManualMockPlugin = (): Plugin => ({
   name: "peppesteak:manual-api-mock",
   configureServer: async (server: ViteDevServer): Promise<void> => {
-    const [{ sample }, { mockResponseFor }] = await Promise.all([
-      import("../e2e/visual/openapi-mock.ts"),
-      import("../e2e/visual/openapi-mock-response.ts"),
-    ]);
+    const { sample, mockResponseFor } = await import("@peppesteak/openapi-mock");
     server.middlewares.use(mockMiddleware(sample, mockResponseFor));
   },
 });

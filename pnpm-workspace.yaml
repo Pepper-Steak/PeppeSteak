@@ -3,6 +3,7 @@ packages:
   - frontend
   - e2e
   - tools/api
+  - tools/openapi-mock
   - .github/scripts
 
 sharedWorkspaceLockfile: true
