@@ -3,10 +3,10 @@ package compute
 import (
 	"context"
 
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/compute"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/lending"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/openapi"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/payload"
 )
 
 // Handler converts VM requests and responses at the HTTP boundary.
@@ -18,7 +18,7 @@ func (h Handler) CreateInstance(
 	r openapi.CreateInstanceRequestObject,
 ) (openapi.CreateInstanceResponseObject, error) {
 	if r.Body == nil {
-		return nil, apperror.Invalid("body", "request.required_field", "body is required")
+		return nil, payload.BodyRequired()
 	}
 
 	result, err := h.Service.Execute(
@@ -93,7 +93,7 @@ func (h Handler) UpdateInstance(
 	r openapi.UpdateInstanceRequestObject,
 ) (openapi.UpdateInstanceResponseObject, error) {
 	if r.Body == nil {
-		return nil, apperror.Invalid("body", "request.required_field", "body is required")
+		return nil, payload.BodyRequired()
 	}
 
 	result, err := h.Service.Execute(
@@ -108,38 +108,7 @@ func (h Handler) UpdateInstance(
 		return nil, err
 	}
 
-	state := result.Instance
-
-	view := openapi.Instance{
-		IpAddress: nil, ActiveOperationId: nil, ObservedAt: nil,
-		Id:   state.ID,
-		Name: state.Name,
-		Borrower: openapi.BorrowerRef{
-			Kind: openapi.BorrowerKind(state.BorrowerKind),
-			Id:   state.BorrowerID,
-		},
-		LendingId:        state.LendingID,
-		SizeId:           state.SizeID,
-		TemplateId:       state.TemplateID,
-		CreatedAt:        state.CreatedAt,
-		DesiredState:     openapi.DesiredPowerState(state.Desired),
-		ObservedState:    openapi.ObservedPowerState(state.Observed),
-		Lifecycle:        openapi.InstanceLifecycle(state.Lifecycle),
-		KeyLookupEnabled: state.LookupEnabled,
-	}
-	if state.IPAddress != "" {
-		view.IpAddress = &state.IPAddress
-	}
-
-	if state.ActiveOperationID != "" {
-		view.ActiveOperationId = &state.ActiveOperationID
-	}
-
-	if !state.ObservedAt.IsZero() {
-		view.ObservedAt = &state.ObservedAt
-	}
-
-	return openapi.UpdateInstance200JSONResponse(view), nil
+	return openapi.UpdateInstance200JSONResponse(instanceDTO(&result.Instance)), nil
 }
 
 func (h Handler) change(

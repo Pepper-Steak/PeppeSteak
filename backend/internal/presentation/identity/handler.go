@@ -5,9 +5,9 @@ package identity
 import (
 	"context"
 
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
 	appidentity "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/openapi"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/payload"
 )
 
 // Handler serves the identity operations of the OpenAPI contract.
@@ -90,7 +90,7 @@ func (h *Handler) RegisterSSHKey(
 	}
 
 	if request.Body == nil {
-		return nil, apperror.Invalid("body", "request.body_required", "request body is required")
+		return nil, payload.BodyRequired()
 	}
 
 	view, err := h.service.RegisterSSHKey(ctx, caller, request.Body.Name, request.Body.PublicKey)

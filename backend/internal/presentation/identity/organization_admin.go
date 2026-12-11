@@ -5,6 +5,7 @@ import (
 
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/openapi"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/payload"
 )
 
 // AdminListOrganizations converts the HTTP contract to its application use case.
@@ -36,7 +37,7 @@ func (h *Handler) AdminApproveOrganization(
 	}
 
 	if request.Body == nil {
-		return nil, bodyRequired()
+		return nil, payload.BodyRequired()
 	}
 
 	view, err := h.management.AdminApproveOrganization(
@@ -64,7 +65,7 @@ func (h *Handler) AdminUpdateOrganization(
 	}
 
 	if request.Body == nil {
-		return nil, bodyRequired()
+		return nil, payload.BodyRequired()
 	}
 
 	input := app.UpdateOrganizationInput{
@@ -121,7 +122,7 @@ func (h *Handler) AdminListGitHubInstallations(
 	for _, view := range views {
 		items = append(items, openapi.GitHubInstallation{
 			GithubOrg:      openapi.GitHubOrgRef{Id: view.Org.ID, Name: view.Org.Name},
-			OrganizationId: optionalString(view.OrganizationID),
+			OrganizationId: payload.OptionalString(view.OrganizationID),
 		})
 	}
 
@@ -139,7 +140,7 @@ func (h *Handler) AdminCreateGitHubOrganization(
 	}
 
 	if request.Body == nil {
-		return nil, bodyRequired()
+		return nil, payload.BodyRequired()
 	}
 
 	view, err := h.management.AdminCreateGitHubOrganization(
@@ -188,7 +189,7 @@ func (h *Handler) AdminConvertOrganizationToGitHub(
 	}
 
 	if request.Body == nil {
-		return nil, bodyRequired()
+		return nil, payload.BodyRequired()
 	}
 
 	view, err := h.management.AdminConvertOrganizationToGitHub(

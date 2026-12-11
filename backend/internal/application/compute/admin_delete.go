@@ -6,10 +6,12 @@ import (
 	"time"
 
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/idempotency"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/lending"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/outcome"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/processmanager"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/retry"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/compute"
 )
 
@@ -55,17 +57,13 @@ func (s *AdminDeletion) Delete(
 		return view, err
 	}
 
-	err = lending.ValidateIdempotencyKey(key)
+	err = idempotency.ValidateKey(key)
 	if err != nil {
 		return view, err
 	}
 
 	if s == nil || s.store == nil {
-		return view, apperror.New(
-			apperror.KindUnavailable,
-			"api.not_implemented",
-			"VM persistence is unavailable",
-		)
+		return view, apperror.NotImplemented("VM persistence is unavailable")
 	}
 
 	command := Command{
@@ -75,10 +73,8 @@ func (s *AdminDeletion) Delete(
 
 	var accepted bool
 
-	const maxAttempts = 3
-
-	for range maxAttempts {
-		err = s.store.Transact(ctx, func(tx Tx) error {
+	err = retry.Run(ErrConcurrentUpdate, func() error {
+		return s.store.Transact(ctx, func(tx Tx) error {
 			var runErr error
 
 			view, accepted, runErr = acceptAdminDelete(
@@ -90,13 +86,9 @@ func (s *AdminDeletion) Delete(
 
 			return runErr
 		})
-		if !errors.Is(err, ErrConcurrentUpdate) {
-			break
-		}
-	}
-
-	if errors.Is(err, ErrConcurrentUpdate) {
-		return processmanager.OperationView{}, conflict("request.concurrent_update")
+	})
+	if apperror.IsConcurrentUpdate(err) {
+		return processmanager.OperationView{}, err
 	}
 
 	if err != nil {

@@ -40,9 +40,7 @@ func (s *Service) FindOperation(
 	}
 
 	if s == nil || s.store == nil {
-		return OperationView{}, false, apperror.New(
-			apperror.KindUnavailable,
-			"api.not_implemented",
+		return OperationView{}, false, apperror.NotImplemented(
 			"lending operation store is unavailable",
 		)
 	}
@@ -93,9 +91,7 @@ func (s *Service) readAuthorizedOperation(
 
 	// The legacy lending table records acceptance but has no saved step progress.
 	if result.Status != operationPending {
-		return OperationView{}, true, apperror.New(
-			apperror.KindUnavailable,
-			"api.not_implemented",
+		return OperationView{}, true, apperror.NotImplemented(
 			"lending operation progress is unavailable",
 		)
 	}

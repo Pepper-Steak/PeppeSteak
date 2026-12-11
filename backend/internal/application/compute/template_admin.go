@@ -313,11 +313,7 @@ func (s *TemplateAdmin) authorize(ctx context.Context) (identity.Principal, erro
 }
 
 func unavailable() error {
-	return apperror.New(
-		apperror.KindUnavailable,
-		"api.not_implemented",
-		"template registry is unavailable",
-	)
+	return apperror.NotImplemented("template registry is unavailable")
 }
 
 func (s *TemplateAdmin) transact(ctx context.Context, apply func(TemplateTx) error) error {
@@ -413,11 +409,7 @@ func templateError(err error) error {
 			"a template is already registered at the host and VMID",
 		)
 	case errors.Is(err, ErrConcurrentUpdate):
-		return apperror.New(
-			apperror.KindConflict,
-			"request.concurrent_update",
-			"the data changed while saving; try again",
-		)
+		return apperror.ConcurrentUpdate()
 	default:
 		return err
 	}

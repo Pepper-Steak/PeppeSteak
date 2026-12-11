@@ -6,6 +6,7 @@ import (
 
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/outcome"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/retry"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/identity"
 )
 
@@ -16,9 +17,8 @@ func (s *ManagementService) transact(
 	requiredRole string,
 	fn func(ManagementTransaction) error,
 ) error {
-	var err error
-	for range maxSaveAttempts {
-		err = s.store.Transact(ctx, func(tx ManagementTransaction) error {
+	err := retry.Run(domain.ErrVersionConflict, func() error {
+		return s.store.Transact(ctx, func(tx ManagementTransaction) error {
 			if requiredRole != "" {
 				authErr := managementOwner(ctx, tx, caller)
 				if authErr != nil {
@@ -28,10 +28,7 @@ func (s *ManagementService) transact(
 
 			return fn(tx)
 		})
-		if !errors.Is(err, domain.ErrVersionConflict) {
-			break
-		}
-	}
+	})
 
 	err = managementError(err)
 	s.recordManagement(ctx, caller, action, target, err)
@@ -40,20 +37,34 @@ func (s *ManagementService) transact(
 }
 
 func managementOwner(ctx context.Context, tx ManagementTransaction, caller Principal) error {
-	if caller.UserID == "" {
-		return apperror.Unauthenticated()
-	}
-
-	user, err := tx.FindUser(ctx, domain.UserID(caller.UserID))
-	if errors.Is(err, domain.ErrUserNotFound) {
-		return apperror.Unauthenticated()
-	}
-
+	user, err := findCallerUser(ctx, tx, caller)
 	if err != nil {
 		return err
 	}
 
 	return requireOwnerRole(user.Role())
+}
+
+// findCallerUser は呼び出し元の利用者を読む。ID がないか、利用者が消えていれば 401 にする。
+func findCallerUser(
+	ctx context.Context,
+	tx ManagementTransaction,
+	caller Principal,
+) (domain.User, error) {
+	if caller.UserID == "" {
+		return domain.User{}, apperror.Unauthenticated()
+	}
+
+	user, err := tx.FindUser(ctx, domain.UserID(caller.UserID))
+	if errors.Is(err, domain.ErrUserNotFound) {
+		return domain.User{}, apperror.Unauthenticated()
+	}
+
+	if err != nil {
+		return domain.User{}, err
+	}
+
+	return user, nil
 }
 
 func managementUserView(user domain.User) UserView {
@@ -95,7 +106,7 @@ func managementError(err error) error {
 			"identity already linked",
 		)
 	case errors.Is(err, domain.ErrVersionConflict):
-		return apperror.New(apperror.KindConflict, "request.concurrent_update", "try again")
+		return apperror.ConcurrentUpdate()
 	case errors.Is(err, domain.ErrInvalidUser):
 		return apperror.Invalid(
 			"displayName",

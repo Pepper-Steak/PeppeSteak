@@ -547,3 +547,83 @@ func TestPendingApplicationWithoutMembershipStillCounts(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// conflictingStore は最初の conflicts 回の transaction を版の競合で失敗させる。
+type conflictingStore struct {
+	app.ManagementStore
+
+	conflicts int
+	calls     int
+}
+
+func (s *conflictingStore) Transact(
+	ctx context.Context,
+	fn func(app.ManagementTransaction) error,
+) error {
+	s.calls++
+	if s.calls <= s.conflicts {
+		return domain.ErrVersionConflict
+	}
+
+	return s.ManagementStore.Transact(ctx, fn)
+}
+
+type auditEvents struct{ events []app.AuditEvent }
+
+func (a *auditEvents) Record(_ context.Context, event *app.AuditEvent) {
+	a.events = append(a.events, *event)
+}
+
+func TestOrganizationAuthorizationRetriesConflicts(t *testing.T) {
+	t.Parallel()
+
+	for _, test := range []struct {
+		name      string
+		conflicts int
+		wantCalls int
+		wantCode  string
+	}{
+		{name: "recovers", conflicts: 2, wantCalls: 3, wantCode: ""},
+		{name: "exhausted", conflicts: 3, wantCalls: 3, wantCode: "request.concurrent_update"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			fixture := newOrganizationFixture(t)
+			store := &conflictingStore{
+				ManagementStore: fixture.store,
+				conflicts:       test.conflicts,
+				calls:           0,
+			}
+			audit := &auditEvents{events: nil}
+			deps := &identitytest.Dependencies{}
+			service := app.NewManagementService(store, deps, deps, audit).
+				WithGitHub(fixture.github, fixture.github)
+
+			account, err := service.LookupGitHubUser(
+				t.Context(),
+				fixture.alice,
+				fixture.orgID,
+				"octocat",
+			)
+			if store.calls != test.wantCalls {
+				t.Fatalf("transactions = %d, want %d", store.calls, test.wantCalls)
+			}
+
+			if test.wantCode == "" {
+				if err != nil || account.ID != "583231" {
+					t.Fatalf("lookup = %+v %v", account, err)
+				}
+
+				return
+			}
+
+			requireCode(t, err, test.wantCode)
+
+			if fixture.github.calls != 0 || len(audit.events) != 1 ||
+				audit.events[0].Reason != test.wantCode {
+				t.Fatalf("github calls = %d, audit = %+v", fixture.github.calls, audit.events)
+			}
+		})
+	}
+}

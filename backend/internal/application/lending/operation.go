@@ -18,11 +18,6 @@ const (
 	Terminate Action = "terminate_lending"
 )
 
-const (
-	minIdempotencyKeyLength = 8
-	maxIdempotencyKeyLength = 128
-)
-
 // Operation の対象の種類と、受付直後の状態。API と同じ表記を使う。
 const (
 	targetLending    = "lending"

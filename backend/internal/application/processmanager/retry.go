@@ -5,10 +5,11 @@ import (
 	"errors"
 	"slices"
 	"time"
-	"unicode/utf8"
 
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/idempotency"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/retry"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/processmanager"
 )
 
@@ -33,28 +34,18 @@ func (r *Retrier) Retry(ctx context.Context, id, key string) (OperationView, err
 		return OperationView{}, err
 	}
 
-	length := utf8.RuneCountInString(key)
-	if length < 8 || length > 128 {
-		return OperationView{}, apperror.Invalid(
-			"Idempotency-Key", "request.invalid_idempotency_key", "key must be 8 to 128 characters",
-		)
+	err = idempotency.ValidateKey(key)
+	if err != nil {
+		return OperationView{}, err
 	}
 
 	if r == nil || r.store == nil || r.access == nil {
 		return OperationView{}, unavailable()
 	}
 
-	const maxSaveAttempts = 3
-	for range maxSaveAttempts {
-		view, attemptErr := r.retryOnce(ctx, caller, id, key)
-		if !errors.Is(attemptErr, ErrRetryConflict) {
-			return view, attemptErr
-		}
-	}
-
-	return OperationView{}, apperror.New(
-		apperror.KindConflict, "request.concurrent_update", "operation changed concurrently",
-	)
+	return retry.OnConflict(ErrRetryConflict, func() (OperationView, error) {
+		return r.retryOnce(ctx, caller, id, key)
+	})
 }
 
 func (r *Retrier) retryOnce(

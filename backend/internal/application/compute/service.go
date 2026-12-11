@@ -5,12 +5,13 @@ import (
 	"errors"
 	"slices"
 	"time"
-	"unicode/utf8"
 
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/idempotency"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/lending"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/processmanager"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/retry"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/compute"
 )
 
@@ -32,7 +33,7 @@ type Command struct {
 // Result contains Instance only for Lookup and Operation only for asynchronous commands,
 // including replays of the original receipt.
 type Result struct {
-	Instance  domain.Snapshot
+	Instance  InstanceView
 	Operation lending.OperationView
 }
 
@@ -62,47 +63,32 @@ func (s *Service) Execute(ctx context.Context, cmd Command) (Result, error) {
 	}
 
 	if cmd.Action != Lookup {
-		length := utf8.RuneCountInString(cmd.Key)
-		if length < 8 || length > 128 {
-			return Result{}, apperror.Invalid(
-				"Idempotency-Key",
-				"request.invalid_idempotency_key",
-				"key must be 8 to 128 characters",
-			)
+		err = idempotency.ValidateKey(cmd.Key)
+		if err != nil {
+			return Result{}, err
 		}
 	}
 
 	if s == nil || s.store == nil {
-		return Result{}, apperror.New(
-			apperror.KindUnavailable,
-			"api.not_implemented",
-			"VM persistence is unavailable",
-		)
+		return Result{}, apperror.NotImplemented("VM persistence is unavailable")
 	}
 
-	const maxSaveAttempts = 3
-	for range maxSaveAttempts {
+	return retry.OnConflict(ErrConcurrentUpdate, func() (Result, error) {
 		var result Result
 
-		err = s.store.Transact(ctx, func(tx Tx) error {
+		txErr := s.store.Transact(ctx, func(tx Tx) error {
 			var runErr error
 
 			result, runErr = execute(tx, caller.UserID, cmd, s.now().UTC())
 
 			return runErr
 		})
-		if errors.Is(err, ErrConcurrentUpdate) {
-			continue
-		}
-
-		if err != nil {
-			return Result{}, err
+		if txErr != nil {
+			return Result{}, txErr
 		}
 
 		return result, nil
-	}
-
-	return Result{}, conflict("request.concurrent_update")
+	})
 }
 
 func authorize(tx Tx, cmd Command, actor string, now time.Time) (domain.Snapshot, Scope, error) {
@@ -210,7 +196,7 @@ func execute(tx Tx, actor string, cmd Command, now time.Time) (Result, error) {
 	if cmd.Action == Lookup {
 		var result Result
 
-		result.Instance = state
+		result.Instance = instanceView(&state)
 
 		return result, nil
 	}
@@ -390,4 +376,29 @@ func replayReceipt(
 func (lease *Lease) available(originalID string, now time.Time) bool {
 	return lending.IsActiveStatus(lease.Status) && now.Before(lease.ExpiresAt) &&
 		(originalID == "" || originalID == lease.ID)
+}
+
+// instanceView は保存した VM の状態を presentation に渡す DTO に変換する。
+func instanceView(state *domain.Snapshot) InstanceView {
+	borrower := identity.BorrowerReference{UserID: state.BorrowerID, OrganizationID: ""}
+	if state.BorrowerKind == identity.BorrowerKindOrganization {
+		borrower = identity.BorrowerReference{UserID: "", OrganizationID: state.BorrowerID}
+	}
+
+	return InstanceView{
+		ID:                state.ID,
+		Name:              state.Name,
+		LendingID:         state.LendingID,
+		TemplateID:        state.TemplateID,
+		SizeID:            state.SizeID,
+		Borrower:          borrower,
+		Lifecycle:         state.Lifecycle,
+		DesiredState:      state.Desired,
+		ObservedState:     state.Observed,
+		IPAddress:         state.IPAddress,
+		ActiveOperationID: state.ActiveOperationID,
+		KeyLookupEnabled:  state.LookupEnabled,
+		CreatedAt:         state.CreatedAt,
+		ObservedAt:        state.ObservedAt,
+	}
 }

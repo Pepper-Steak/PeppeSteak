@@ -5,8 +5,11 @@ import (
 	"errors"
 
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/idempotency"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/lending"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/processmanager"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/retry"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/publication"
 )
 
@@ -16,44 +19,39 @@ const endpointNotFound = "endpoint.not_found"
 func (s *Registrations) Delete(
 	ctx context.Context,
 	key, endpointID string,
-) (lending.OperationView, error) {
+) (processmanager.OperationView, error) {
 	caller, err := identity.PrincipalFromContext(ctx)
 	if err != nil {
-		return lending.OperationView{}, err
+		return processmanager.OperationView{}, err
 	}
 
-	err = lending.ValidateIdempotencyKey(key)
+	err = idempotency.ValidateKey(key)
 	if err != nil {
-		return lending.OperationView{}, err
+		return processmanager.OperationView{}, err
 	}
 
 	if s.store == nil {
-		return lending.OperationView{}, unavailable(
-			"api.not_implemented",
+		return processmanager.OperationView{}, apperror.NotImplemented(
 			"publication persistence is unavailable",
 		)
 	}
 
 	var attempt registrationAttempt
 
-	attempt.key, attempt.actor, attempt.now = key, caller.UserID, s.now().UTC()
-	for range maxPublicationAttempts {
-		accepted, err := s.deleteOnce(ctx, &attempt, endpointID)
-		if !errors.Is(err, ErrConcurrentUpdate) {
-			return accepted, err
-		}
+	attempt.key, attempt.actor = key, caller.UserID
 
+	return retry.OnConflict(ErrConcurrentUpdate, func() (processmanager.OperationView, error) {
 		attempt.now = s.now().UTC()
-	}
 
-	return lending.OperationView{}, concurrentUpdate()
+		return s.deleteOnce(ctx, &attempt, endpointID)
+	})
 }
 
 func (s *Registrations) deleteOnce(
 	ctx context.Context,
 	attempt *registrationAttempt,
 	endpointID string,
-) (lending.OperationView, error) {
+) (processmanager.OperationView, error) {
 	var owner lending.BorrowerData
 
 	err := s.store.Transact(ctx, func(tx RegistrationTx) error {
@@ -63,7 +61,7 @@ func (s *Registrations) deleteOnce(
 		return readErr
 	})
 	if err != nil {
-		return lending.OperationView{}, err
+		return processmanager.OperationView{}, err
 	}
 
 	// Identity may use the same database. Check membership outside the write transaction.
@@ -75,10 +73,10 @@ func (s *Registrations) deleteOnce(
 		endpointNotFound,
 	)
 	if err != nil {
-		return lending.OperationView{}, err
+		return processmanager.OperationView{}, err
 	}
 
-	var accepted lending.OperationView
+	var accepted processmanager.OperationView
 
 	err = s.store.Transact(ctx, func(tx RegistrationTx) error {
 		var acceptErr error
@@ -94,7 +92,7 @@ func (s *Registrations) deleteOnce(
 type removalTarget struct {
 	owner    lending.BorrowerData
 	endpoint *RemovalEndpoint
-	replay   *lending.OperationView
+	replay   *processmanager.OperationView
 }
 
 func findRemovalTarget(
@@ -138,14 +136,14 @@ func acceptRemoval(
 	tx RegistrationTx,
 	attempt *registrationAttempt,
 	endpointID string,
-) (lending.OperationView, error) {
+) (processmanager.OperationView, error) {
 	target, err := findRemovalTarget(ctx, tx, attempt, endpointID)
 	if err != nil {
-		return lending.OperationView{}, err
+		return processmanager.OperationView{}, err
 	}
 
 	if target.owner != borrowerView(attempt.borrower) {
-		return lending.OperationView{}, apperror.NotFound(endpointNotFound)
+		return processmanager.OperationView{}, apperror.NotFound(endpointNotFound)
 	}
 
 	if target.replay != nil {
@@ -154,20 +152,20 @@ func acceptRemoval(
 
 	record := target.endpoint
 	if record.Borrower != attempt.borrower {
-		return lending.OperationView{}, apperror.NotFound(endpointNotFound)
+		return processmanager.OperationView{}, apperror.NotFound(endpointNotFound)
 	}
 
 	lease, err := tx.LendingByID(ctx, record.LendingID)
 	if err != nil {
-		return lending.OperationView{}, err
+		return processmanager.OperationView{}, err
 	}
 
 	if lease.ID != record.LendingID || lease.Borrower != record.Borrower {
-		return lending.OperationView{}, apperror.NotFound("lending.not_found")
+		return processmanager.OperationView{}, apperror.NotFound("lending.not_found")
 	}
 
 	if !lending.CanAcceptWork(lease.Status, lease.ExpiresAt, attempt.now) {
-		return lending.OperationView{}, conflict(
+		return processmanager.OperationView{}, conflict(
 			"lending.inactive",
 			"lending must be active and within its deadline",
 		)
@@ -182,29 +180,29 @@ func scheduleRemoval(
 	attempt *registrationAttempt,
 	record *RemovalEndpoint,
 	endpointID string,
-) (lending.OperationView, error) {
+) (processmanager.OperationView, error) {
 	claim, err := tx.Name(ctx, record.Endpoint.Snapshot().PublicName)
 	if err != nil {
-		return lending.OperationView{}, err
+		return processmanager.OperationView{}, err
 	}
 
 	err = claim.CheckRemoval(record.LendingID)
 	if err != nil {
-		return lending.OperationView{}, registrationError(err)
+		return processmanager.OperationView{}, registrationError(err)
 	}
 
 	operationID := tx.NewID("operation")
 
 	err = record.Endpoint.RequestRemoval(operationID)
 	if errors.Is(err, domain.ErrEndpointBusy) {
-		return lending.OperationView{}, conflict(
+		return processmanager.OperationView{}, conflict(
 			"endpoint.state_conflict",
 			"endpoint already has an active operation",
 		)
 	}
 
 	if err != nil {
-		return lending.OperationView{}, err
+		return processmanager.OperationView{}, err
 	}
 
 	operation := pendingEndpointOperation(

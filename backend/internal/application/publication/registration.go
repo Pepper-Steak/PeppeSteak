@@ -7,8 +7,11 @@ import (
 	"time"
 
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/idempotency"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/lending"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/processmanager"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/retry"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/publication"
 )
 
@@ -44,42 +47,39 @@ type registrationAttempt struct {
 	now        time.Time
 }
 
-const maxPublicationAttempts = 3
-
 // Create authorizes the borrower and accepts a publication atomically.
 func (s *Registrations) Create(
 	ctx context.Context,
 	key string,
 	command CreateEndpointCommand,
-) (lending.OperationView, error) {
+) (processmanager.OperationView, error) {
 	caller, err := identity.PrincipalFromContext(ctx)
 	if err != nil {
-		return lending.OperationView{}, err
+		return processmanager.OperationView{}, err
 	}
 
-	err = lending.ValidateIdempotencyKey(key)
+	err = idempotency.ValidateKey(key)
 	if err != nil {
-		return lending.OperationView{}, err
+		return processmanager.OperationView{}, err
 	}
 
-	for range maxPublicationAttempts {
+	return retry.OnConflict(ErrConcurrentUpdate, func() (processmanager.OperationView, error) {
 		now := s.now().UTC()
 
 		borrower, err := s.actingBorrower(ctx, caller.UserID, command.BorrowerID, now)
 		if err != nil {
-			return lending.OperationView{}, err
+			return processmanager.OperationView{}, err
 		}
 
 		if s.store == nil {
-			return lending.OperationView{}, unavailable(
-				"api.not_implemented",
+			return processmanager.OperationView{}, apperror.NotImplemented(
 				"publication persistence is unavailable",
 			)
 		}
 
 		attempt := registrationAttempt{key: key, actor: caller.UserID, borrower: borrower, now: now}
 
-		var accepted lending.OperationView
+		var accepted processmanager.OperationView
 
 		err = s.store.Transact(ctx, func(tx RegistrationTx) error {
 			var acceptErr error
@@ -88,18 +88,12 @@ func (s *Registrations) Create(
 
 			return acceptErr
 		})
-		if errors.Is(err, ErrConcurrentUpdate) {
-			continue
-		}
-
 		if err != nil {
-			return lending.OperationView{}, err
+			return processmanager.OperationView{}, err
 		}
 
 		return accepted, nil
-	}
-
-	return lending.OperationView{}, concurrentUpdate()
+	})
 }
 
 func (s *Registrations) accept(
@@ -107,10 +101,10 @@ func (s *Registrations) accept(
 	tx RegistrationTx,
 	attempt *registrationAttempt,
 	command CreateEndpointCommand,
-) (lending.OperationView, error) {
+) (processmanager.OperationView, error) {
 	receipt, found, err := tx.FindReceipt(ctx, attempt.actor, attempt.key)
 	if err != nil {
-		return lending.OperationView{}, err
+		return processmanager.OperationView{}, err
 	}
 
 	if found {
@@ -119,36 +113,36 @@ func (s *Registrations) accept(
 
 	name, err := domain.NewPublicName(command.PublicName, s.reserved)
 	if err != nil {
-		return lending.OperationView{}, registrationError(err)
+		return processmanager.OperationView{}, registrationError(err)
 	}
 
 	target := domain.EndpointTarget{InstanceID: command.InstanceID, Port: command.Port}
 
 	err = target.Validate()
 	if err != nil {
-		return lending.OperationView{}, registrationError(err)
+		return processmanager.OperationView{}, registrationError(err)
 	}
 
 	lease, err := eligibleLending(ctx, tx, attempt, command.InstanceID)
 	if err != nil {
-		return lending.OperationView{}, err
+		return processmanager.OperationView{}, err
 	}
 
 	claim, err := tx.Name(ctx, name.Name())
 	if err != nil {
-		return lending.OperationView{}, err
+		return processmanager.OperationView{}, err
 	}
 
 	reserve, err := claim.CheckRegistration(lease.ID, lease.Quota, attempt.now)
 	if err != nil {
-		return lending.OperationView{}, registrationError(err)
+		return processmanager.OperationView{}, registrationError(err)
 	}
 
 	endpointID, operationID := tx.NewID("endpoint"), tx.NewID("operation")
 
 	endpoint, err := domain.NewEndpoint(domain.EndpointID(endpointID), name, target, operationID)
 	if err != nil {
-		return lending.OperationView{}, err
+		return processmanager.OperationView{}, err
 	}
 
 	operation := registrationOperation(attempt, lease.ID, endpointID, operationID)
@@ -225,12 +219,4 @@ func registrationError(err error) error {
 
 func conflict(code, message string) error {
 	return apperror.New(apperror.KindConflict, code, message)
-}
-
-func concurrentUpdate() error {
-	return conflict("request.concurrent_update", "the data changed while saving; try again")
-}
-
-func unavailable(code, message string) error {
-	return apperror.New(apperror.KindUnavailable, code, message)
 }

@@ -3,10 +3,10 @@ package lending
 import (
 	"context"
 
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/lending"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/openapi"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/payload"
 )
 
 // HostHandler は提供ホスト API を application へ転送する。
@@ -51,7 +51,7 @@ func (h *HostHandler) AdminUpdateComputeHost(
 	}
 
 	if request.Body == nil {
-		return nil, apperror.Invalid("body", "request.body_required", "request body is required")
+		return nil, payload.BodyRequired()
 	}
 
 	command := app.UpdateHostCommand{Capacity: nil, Maintenance: request.Body.Maintenance}

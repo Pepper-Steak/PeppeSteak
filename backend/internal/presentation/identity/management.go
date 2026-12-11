@@ -8,6 +8,7 @@ import (
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/openapi"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/payload"
 )
 
 // NewHandlerWithManagement connects the optional management ports at the composition root.
@@ -57,7 +58,7 @@ func (h *Handler) AdminCreateUserInvitation(
 	}
 
 	if request.Body == nil {
-		return nil, apperror.Invalid("body", "request.body_required", "body required")
+		return nil, payload.BodyRequired()
 	}
 
 	user, invitation, err := h.management.CreateUser(ctx, caller, request.Body.DisplayName)
@@ -130,7 +131,7 @@ func (h *Handler) AcceptInvitation(
 	}
 
 	if request.Body == nil {
-		return nil, apperror.Invalid("body", "request.body_required", "body required")
+		return nil, payload.BodyRequired()
 	}
 
 	err = h.management.AcceptInvitation(ctx, request.Body.Token)

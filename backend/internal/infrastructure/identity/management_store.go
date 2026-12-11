@@ -9,14 +9,13 @@ import (
 
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/identity"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/database"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/identity/ent"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/identity/ent/externalidentity"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/identity/ent/invitation"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/identity/ent/organization"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/identity/ent/sshkey"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/identity/ent/user"
-	"modernc.org/sqlite"
-	sqlite3 "modernc.org/sqlite/lib"
 )
 
 var errManagementUnavailable = errors.New(
@@ -56,10 +55,9 @@ func (s *ManagementStore) Transact(
 	return nil
 }
 
+// managementConflict は別の書き込みと重なった SQLite のエラーを版の競合として扱い、再試行させる。
 func managementConflict(err error) error {
-	var sqliteErr *sqlite.Error
-	if errors.As(err, &sqliteErr) &&
-		(sqliteErr.Code()&0xff == sqlite3.SQLITE_BUSY || sqliteErr.Code()&0xff == sqlite3.SQLITE_LOCKED) {
+	if database.IsBusy(err) {
 		return domain.ErrVersionConflict
 	}
 

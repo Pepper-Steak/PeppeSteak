@@ -55,9 +55,7 @@ func (s *Service) FindOperation(
 ) (processmanager.OperationView, bool, error) {
 	var view processmanager.OperationView
 	if s == nil || s.store == nil {
-		return view, false, apperror.New(
-			apperror.KindUnavailable, "api.not_implemented", "VM operation store is unavailable",
-		)
+		return view, false, apperror.NotImplemented("VM operation store is unavailable")
 	}
 
 	caller, err := identity.PrincipalFromContext(ctx)

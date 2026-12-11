@@ -118,9 +118,5 @@ func endpointView(endpoint *domain.Endpoint) EndpointView {
 }
 
 func endpointInventoryUnavailable() error {
-	return apperror.New(
-		apperror.KindUnavailable,
-		"api.not_implemented",
-		"endpoint inventory is unavailable",
-	)
+	return apperror.NotImplemented("endpoint inventory is unavailable")
 }
