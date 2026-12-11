@@ -104,9 +104,5 @@ func (s *Service) List(ctx context.Context) ([]ItemView, error) {
 }
 
 func unavailable() error {
-	return apperror.New(
-		apperror.KindUnavailable,
-		"api.not_implemented",
-		"action required data is unavailable",
-	)
+	return apperror.NotImplemented("action required data is unavailable")
 }

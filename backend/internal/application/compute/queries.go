@@ -185,9 +185,5 @@ func isNotFound(err error) bool {
 }
 
 func inventoryUnavailable() error {
-	return apperror.New(
-		apperror.KindUnavailable,
-		"api.not_implemented",
-		"VM inventory is unavailable",
-	)
+	return apperror.NotImplemented("VM inventory is unavailable")
 }

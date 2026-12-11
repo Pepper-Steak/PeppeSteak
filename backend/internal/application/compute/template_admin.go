@@ -313,11 +313,7 @@ func (s *TemplateAdmin) authorize(ctx context.Context) (identity.Principal, erro
 }
 
 func unavailable() error {
-	return apperror.New(
-		apperror.KindUnavailable,
-		"api.not_implemented",
-		"template registry is unavailable",
-	)
+	return apperror.NotImplemented("template registry is unavailable")
 }
 
 func (s *TemplateAdmin) transact(ctx context.Context, apply func(TemplateTx) error) error {

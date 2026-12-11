@@ -184,9 +184,5 @@ func prepareView(view *OperationView) error {
 }
 
 func unavailable() error {
-	return apperror.New(
-		apperror.KindUnavailable,
-		"api.not_implemented",
-		"operation store is unavailable",
-	)
+	return apperror.NotImplemented("operation store is unavailable")
 }

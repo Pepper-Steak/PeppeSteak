@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/idempotency"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/lending"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/outcome"
@@ -56,17 +57,13 @@ func (s *AdminDeletion) Delete(
 		return view, err
 	}
 
-	err = lending.ValidateIdempotencyKey(key)
+	err = idempotency.ValidateKey(key)
 	if err != nil {
 		return view, err
 	}
 
 	if s == nil || s.store == nil {
-		return view, apperror.New(
-			apperror.KindUnavailable,
-			"api.not_implemented",
-			"VM persistence is unavailable",
-		)
+		return view, apperror.NotImplemented("VM persistence is unavailable")
 	}
 
 	command := Command{

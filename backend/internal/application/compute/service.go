@@ -5,9 +5,9 @@ import (
 	"errors"
 	"slices"
 	"time"
-	"unicode/utf8"
 
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/idempotency"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/lending"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/processmanager"
@@ -63,22 +63,14 @@ func (s *Service) Execute(ctx context.Context, cmd Command) (Result, error) {
 	}
 
 	if cmd.Action != Lookup {
-		length := utf8.RuneCountInString(cmd.Key)
-		if length < 8 || length > 128 {
-			return Result{}, apperror.Invalid(
-				"Idempotency-Key",
-				"request.invalid_idempotency_key",
-				"key must be 8 to 128 characters",
-			)
+		err = idempotency.ValidateKey(cmd.Key)
+		if err != nil {
+			return Result{}, err
 		}
 	}
 
 	if s == nil || s.store == nil {
-		return Result{}, apperror.New(
-			apperror.KindUnavailable,
-			"api.not_implemented",
-			"VM persistence is unavailable",
-		)
+		return Result{}, apperror.NotImplemented("VM persistence is unavailable")
 	}
 
 	return retry.OnConflict(ErrConcurrentUpdate, func() (Result, error) {

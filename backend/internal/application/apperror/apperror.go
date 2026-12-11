@@ -61,6 +61,11 @@ func Unauthenticated() *Error {
 	return New(KindUnauthenticated, "auth.unauthenticated", "login required")
 }
 
+// NotImplemented はユースケースに必要な保存先などがまだ接続されていない場合に返す（HTTP 501）。
+func NotImplemented(message string) *Error {
+	return New(KindUnavailable, "api.not_implemented", message)
+}
+
 // codeConcurrentUpdate は保存の競合を再試行し尽くしたことを示す code。
 const codeConcurrentUpdate = "request.concurrent_update"
 

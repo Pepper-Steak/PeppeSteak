@@ -19,7 +19,7 @@ const (
 func registrationOperation(
 	attempt *registrationAttempt,
 	lendingID, endpointID, operationID string,
-) lending.OperationView {
+) processmanager.OperationView {
 	return pendingEndpointOperation(
 		attempt, lendingID, endpointID, operationID, createEndpointKind,
 		"allow_port", "create_dns_record", "apply_route", "await_certificate",
@@ -30,13 +30,13 @@ func pendingEndpointOperation(
 	attempt *registrationAttempt,
 	lendingID, endpointID, operationID, kind string,
 	names ...string,
-) lending.OperationView {
+) processmanager.OperationView {
 	steps := make([]lending.OperationStepView, 0, len(names))
 	for _, name := range names {
 		steps = append(steps, lending.OperationStepView{Name: name, Status: operationPending})
 	}
 
-	return lending.OperationView{
+	return processmanager.OperationView{
 		ID: operationID, Kind: kind, TargetType: "endpoint", TargetID: endpointID,
 		Borrower: borrowerView(attempt.borrower), LendingID: lendingID, RequestedBy: attempt.actor,
 		Status: operationPending, Steps: steps, Failure: nil,
@@ -48,13 +48,13 @@ func replay(
 	receipt *RegistrationReceipt,
 	borrower identity.BorrowerReference,
 	command CreateEndpointCommand,
-) (lending.OperationView, error) {
+) (processmanager.OperationView, error) {
 	if receipt.Operation.Kind != createEndpointKind || receipt.Command != command {
-		return lending.OperationView{}, idempotencyMismatch()
+		return processmanager.OperationView{}, idempotencyMismatch()
 	}
 
 	if receipt.Operation.Borrower != borrowerView(borrower) {
-		return lending.OperationView{}, apperror.NotFound("operation.not_found")
+		return processmanager.OperationView{}, apperror.NotFound("operation.not_found")
 	}
 
 	return receipt.Operation, nil

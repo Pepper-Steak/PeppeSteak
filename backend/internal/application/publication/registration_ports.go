@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/lending"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/processmanager"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/publication"
 )
 
@@ -43,7 +43,7 @@ type RegistrationTx interface {
 	// FindReceipt uses the global actor/key scope across mutation kinds. The operation view is immutable.
 	FindReceipt(ctx context.Context, actor, key string) (RegistrationReceipt, bool, error)
 	// FindOperation reads the current publication operation, or found=false outside publication.
-	FindOperation(ctx context.Context, id string) (lending.OperationView, bool, error)
+	FindOperation(ctx context.Context, id string) (processmanager.OperationView, bool, error)
 	NewID(kind string) string
 	// Register persists the name as in use, reserves quota if needed, and writes the endpoint,
 	// pending Operation and receipt. Name, quota and global receipt conflicts must either be
@@ -81,7 +81,7 @@ type RemovalEndpoint struct {
 // has no body and uses the operation's target ID to identify the original request.
 type RegistrationReceipt struct {
 	Command   CreateEndpointCommand
-	Operation lending.OperationView
+	Operation processmanager.OperationView
 }
 
 // Registration contains the changes that must be committed together.
