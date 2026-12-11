@@ -23,7 +23,7 @@ func (h *Handler) GetBorrowerLending(
 	ctx context.Context,
 	request openapi.GetBorrowerLendingRequestObject,
 ) (openapi.GetBorrowerLendingResponseObject, error) {
-	caller, err := h.caller(ctx)
+	caller, err := identity.PrincipalFromContext(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -41,7 +41,7 @@ func (h *Handler) AdminListLendings(
 	ctx context.Context,
 	_ openapi.AdminListLendingsRequestObject,
 ) (openapi.AdminListLendingsResponseObject, error) {
-	caller, err := h.caller(ctx)
+	caller, err := identity.PrincipalFromContext(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -64,7 +64,7 @@ func (h *Handler) AdminGetLending(
 	ctx context.Context,
 	request openapi.AdminGetLendingRequestObject,
 ) (openapi.AdminGetLendingResponseObject, error) {
-	caller, err := h.caller(ctx)
+	caller, err := identity.PrincipalFromContext(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -82,7 +82,7 @@ func (h *Handler) AdminCreateLending(
 	ctx context.Context,
 	request openapi.AdminCreateLendingRequestObject,
 ) (openapi.AdminCreateLendingResponseObject, error) {
-	caller, err := h.caller(ctx)
+	caller, err := identity.PrincipalFromContext(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -111,7 +111,7 @@ func (h *Handler) AdminUpdateLending(
 	ctx context.Context,
 	request openapi.AdminUpdateLendingRequestObject,
 ) (openapi.AdminUpdateLendingResponseObject, error) {
-	caller, err := h.caller(ctx)
+	caller, err := identity.PrincipalFromContext(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -178,7 +178,7 @@ func (h *Handler) GetOperation(
 	ctx context.Context,
 	request openapi.GetOperationRequestObject,
 ) (openapi.GetOperationResponseObject, error) {
-	caller, err := h.caller(ctx)
+	caller, err := identity.PrincipalFromContext(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -191,16 +191,12 @@ func (h *Handler) GetOperation(
 	return openapi.GetOperation200JSONResponse(OperationDTO(&view)), nil
 }
 
-func (*Handler) caller(ctx context.Context) (identity.Principal, error) {
-	return identity.PrincipalFromContext(ctx)
-}
-
 func (h *Handler) change(
 	ctx context.Context,
 	id, key string,
 	action app.Action,
 ) (openapi.AcceptedJSONResponse, error) {
-	caller, err := h.caller(ctx)
+	caller, err := identity.PrincipalFromContext(ctx)
 	if err != nil {
 		return openapi.AcceptedJSONResponse{}, err
 	}

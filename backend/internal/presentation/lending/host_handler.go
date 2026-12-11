@@ -22,7 +22,7 @@ func (h *HostHandler) AdminListComputeHosts(
 	ctx context.Context,
 	_ openapi.AdminListComputeHostsRequestObject,
 ) (openapi.AdminListComputeHostsResponseObject, error) {
-	caller, err := h.caller(ctx)
+	caller, err := identity.PrincipalFromContext(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -45,7 +45,7 @@ func (h *HostHandler) AdminUpdateComputeHost(
 	ctx context.Context,
 	request openapi.AdminUpdateComputeHostRequestObject,
 ) (openapi.AdminUpdateComputeHostResponseObject, error) {
-	caller, err := h.caller(ctx)
+	caller, err := identity.PrincipalFromContext(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -69,10 +69,6 @@ func (h *HostHandler) AdminUpdateComputeHost(
 	}
 
 	return openapi.AdminUpdateComputeHost200JSONResponse(toComputeHost(&view)), nil
-}
-
-func (*HostHandler) caller(ctx context.Context) (identity.Principal, error) {
-	return identity.PrincipalFromContext(ctx)
 }
 
 func toComputeHost(view *app.HostView) openapi.ComputeHost {
