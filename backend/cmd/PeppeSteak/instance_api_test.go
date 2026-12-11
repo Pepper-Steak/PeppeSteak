@@ -522,11 +522,22 @@ func TestInstanceHTTPFlow(t *testing.T) {
 
 	path := "/api/v1/instances/" + operation.Target.Id
 	expectVMStatus(t, api.call(t, "bob", http.MethodPatch, path, "", "{}"), 422)
-	expectVMStatus(
-		t,
-		api.call(t, "bob", http.MethodPatch, path, "", `{"keyLookupEnabled":false}`),
-		200,
-	)
+	patched := api.call(t, "bob", http.MethodPatch, path, "", `{"keyLookupEnabled":false}`)
+	expectVMStatus(t, patched, 200)
+
+	var instance openapi.Instance
+
+	err = json.Unmarshal(patched.Body.Bytes(), &instance)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if instance.Id != operation.Target.Id || instance.KeyLookupEnabled ||
+		instance.Borrower != (openapi.BorrowerRef{Kind: openapi.BorrowerKindOrganization, Id: "team"}) ||
+		instance.ActiveOperationId == nil || *instance.ActiveOperationId != operation.Id ||
+		instance.ObservedAt != nil {
+		t.Fatalf("PATCH response: %+v", instance)
+	}
 
 	if api.store.data.vm.LookupEnabled || api.store.data.vm.Lifecycle != domain.LifecycleCreating ||
 		api.store.data.vm.ActiveOperationID != operation.Id || len(api.store.data.receipts) != 1 {

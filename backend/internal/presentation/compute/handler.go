@@ -108,38 +108,7 @@ func (h Handler) UpdateInstance(
 		return nil, err
 	}
 
-	state := result.Instance
-
-	view := openapi.Instance{
-		IpAddress: nil, ActiveOperationId: nil, ObservedAt: nil,
-		Id:   state.ID,
-		Name: state.Name,
-		Borrower: openapi.BorrowerRef{
-			Kind: openapi.BorrowerKind(state.BorrowerKind),
-			Id:   state.BorrowerID,
-		},
-		LendingId:        state.LendingID,
-		SizeId:           state.SizeID,
-		TemplateId:       state.TemplateID,
-		CreatedAt:        state.CreatedAt,
-		DesiredState:     openapi.DesiredPowerState(state.Desired),
-		ObservedState:    openapi.ObservedPowerState(state.Observed),
-		Lifecycle:        openapi.InstanceLifecycle(state.Lifecycle),
-		KeyLookupEnabled: state.LookupEnabled,
-	}
-	if state.IPAddress != "" {
-		view.IpAddress = &state.IPAddress
-	}
-
-	if state.ActiveOperationID != "" {
-		view.ActiveOperationId = &state.ActiveOperationID
-	}
-
-	if !state.ObservedAt.IsZero() {
-		view.ObservedAt = &state.ObservedAt
-	}
-
-	return openapi.UpdateInstance200JSONResponse(view), nil
+	return openapi.UpdateInstance200JSONResponse(instanceDTO(&result.Instance)), nil
 }
 
 func (h Handler) change(

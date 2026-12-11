@@ -33,7 +33,7 @@ type Command struct {
 // Result contains Instance only for Lookup and Operation only for asynchronous commands,
 // including replays of the original receipt.
 type Result struct {
-	Instance  domain.Snapshot
+	Instance  InstanceView
 	Operation lending.OperationView
 }
 
@@ -196,7 +196,7 @@ func execute(tx Tx, actor string, cmd Command, now time.Time) (Result, error) {
 	if cmd.Action == Lookup {
 		var result Result
 
-		result.Instance = state
+		result.Instance = instanceView(&state)
 
 		return result, nil
 	}
@@ -376,4 +376,29 @@ func replayReceipt(
 func (lease *Lease) available(originalID string, now time.Time) bool {
 	return lending.IsActiveStatus(lease.Status) && now.Before(lease.ExpiresAt) &&
 		(originalID == "" || originalID == lease.ID)
+}
+
+// instanceView は保存した VM の状態を presentation に渡す DTO に変換する。
+func instanceView(state *domain.Snapshot) InstanceView {
+	borrower := identity.BorrowerReference{UserID: state.BorrowerID, OrganizationID: ""}
+	if state.BorrowerKind == identity.BorrowerKindOrganization {
+		borrower = identity.BorrowerReference{UserID: "", OrganizationID: state.BorrowerID}
+	}
+
+	return InstanceView{
+		ID:                state.ID,
+		Name:              state.Name,
+		LendingID:         state.LendingID,
+		TemplateID:        state.TemplateID,
+		SizeID:            state.SizeID,
+		Borrower:          borrower,
+		Lifecycle:         state.Lifecycle,
+		DesiredState:      state.Desired,
+		ObservedState:     state.Observed,
+		IPAddress:         state.IPAddress,
+		ActiveOperationID: state.ActiveOperationID,
+		KeyLookupEnabled:  state.LookupEnabled,
+		CreatedAt:         state.CreatedAt,
+		ObservedAt:        state.ObservedAt,
+	}
 }
