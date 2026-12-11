@@ -42,12 +42,10 @@ func NewAdminInstanceQueries(
 // ListByLending は貸出の VM をすべて返す。貸し手以外は 403、貸出がなければ 404。
 func (q *AdminInstanceQueries) ListByLending(
 	ctx context.Context,
+	caller appactor.Principal,
 	lendingID string,
 ) ([]InstanceView, error) {
-	caller, err := appactor.PrincipalFromContext(ctx)
-	if err != nil {
-		return nil, err
-	}
+	var err error
 
 	if q.reader == nil {
 		return nil, inventoryUnavailable()

@@ -78,9 +78,10 @@ func TestListsRejectInvalidBorrowerReferences(t *testing.T) {
 				clock.Func(time.Now),
 			)
 			ctx := appactor.WithPrincipal(t.Context(), appactor.Principal{UserID: "alice"})
-			_, namesErr := queries.ListPublicNames(ctx, "alice")
+			caller := appactor.Principal{UserID: "alice"}
+			_, namesErr := queries.ListPublicNames(ctx, caller, "alice")
 
-			_, endpointsErr := queries.ListEndpoints(ctx, "alice")
+			_, endpointsErr := queries.ListEndpoints(ctx, caller, "alice")
 			for _, err := range []error{namesErr, endpointsErr} {
 				problem, ok := apperror.As(err)
 				if !ok || problem.Kind != apperror.KindNotFound ||
@@ -119,7 +120,7 @@ func TestListAuthorizationErrors(t *testing.T) {
 			)
 			ctx := appactor.WithPrincipal(t.Context(), appactor.Principal{UserID: "alice"})
 
-			_, err := queries.ListPublicNames(ctx, "alice")
+			_, err := queries.ListPublicNames(ctx, appactor.Principal{UserID: "alice"}, "alice")
 			if testCase.wantCode == "" {
 				if !errors.Is(err, errIdentityUnavailable) {
 					t.Fatalf("expected internal error, got %v", err)

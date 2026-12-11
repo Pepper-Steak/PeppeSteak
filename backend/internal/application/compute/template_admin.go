@@ -111,8 +111,11 @@ func NewTemplateAdmin(
 }
 
 // List は無効にしたものを含む全テンプレートを登録順に返す。
-func (s *TemplateAdmin) List(ctx context.Context) ([]AdminTemplateView, error) {
-	_, err := s.authorize(ctx)
+func (s *TemplateAdmin) List(
+	ctx context.Context,
+	caller appactor.Principal,
+) ([]AdminTemplateView, error) {
+	err := s.authorize(ctx, caller)
 	if err != nil {
 		return nil, err
 	}
@@ -145,9 +148,10 @@ func (s *TemplateAdmin) List(ctx context.Context) ([]AdminTemplateView, error) {
 // Proxmox の読み取りは DB のトランザクションの外で行い、保存だけをトランザクションに入れる。
 func (s *TemplateAdmin) Register(
 	ctx context.Context,
+	caller appactor.Principal,
 	command *RegisterTemplateCommand,
 ) (AdminTemplateView, error) {
-	caller, err := s.authorize(ctx)
+	err := s.authorize(ctx, caller)
 	if err != nil {
 		return AdminTemplateView{}, err
 	}
@@ -205,10 +209,11 @@ func (s *TemplateAdmin) Register(
 // Update は表示名と有効・無効を変更する。削除はしない。
 func (s *TemplateAdmin) Update(
 	ctx context.Context,
+	caller appactor.Principal,
 	id string,
 	command UpdateTemplateCommand,
 ) (AdminTemplateView, error) {
-	caller, err := s.authorize(ctx)
+	err := s.authorize(ctx, caller)
 	if err != nil {
 		return AdminTemplateView{}, err
 	}
@@ -272,26 +277,25 @@ func applyTemplateUpdate(
 }
 
 // authorize は未認証を 401、貸し手でない利用者を 403 にし、配線前なら 501 にする。
-func (s *TemplateAdmin) authorize(ctx context.Context) (appactor.Principal, error) {
-	caller, err := appactor.PrincipalFromContext(ctx)
-	if err != nil {
-		return appactor.Principal{}, err
+func (s *TemplateAdmin) authorize(ctx context.Context, caller appactor.Principal) error {
+	if caller.UserID == "" {
+		return apperror.Unauthenticated()
 	}
 
 	if s == nil || s.access == nil {
-		return appactor.Principal{}, unavailable()
+		return unavailable()
 	}
 
-	err = identity.RequireLender(ctx, s.access, s.clock, s.audit, caller, "template")
+	err := identity.RequireLender(ctx, s.access, s.clock, s.audit, caller, "template")
 	if err != nil {
-		return appactor.Principal{}, err
+		return err
 	}
 
 	if s.store == nil || s.reader == nil || s.ids == nil {
-		return appactor.Principal{}, unavailable()
+		return unavailable()
 	}
 
-	return caller, nil
+	return nil
 }
 
 func unavailable() error {

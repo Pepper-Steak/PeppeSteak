@@ -71,6 +71,7 @@ func idempotencyMismatch() error {
 // the shared lookup to try a different context's reader.
 func (s *Registrations) FindOperation(
 	ctx context.Context,
+	caller appactor.Principal,
 	id string,
 ) (processmanager.OperationView, bool, error) {
 	var view processmanager.OperationView
@@ -78,12 +79,9 @@ func (s *Registrations) FindOperation(
 		return view, false, nil
 	}
 
-	caller, err := appactor.PrincipalFromContext(ctx)
-	if err != nil {
-		return view, false, err
-	}
-
 	var found bool
+
+	var err error
 
 	err = s.store.Transact(ctx, func(tx RegistrationTx) error {
 		var readErr error

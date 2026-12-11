@@ -29,13 +29,12 @@ func NewRetrier(store RetryStore, access Access, current clock.Clock) *Retrier {
 }
 
 // Retry either requeues the same operation or returns the original receipt for the same request.
-func (r *Retrier) Retry(ctx context.Context, id, key string) (OperationView, error) {
-	caller, err := appactor.PrincipalFromContext(ctx)
-	if err != nil {
-		return OperationView{}, err
-	}
-
-	err = idempotency.ValidateKey(key)
+func (r *Retrier) Retry(
+	ctx context.Context,
+	caller appactor.Principal,
+	id, key string,
+) (OperationView, error) {
+	err := idempotency.ValidateKey(key)
 	if err != nil {
 		return OperationView{}, err
 	}
@@ -54,7 +53,7 @@ func (r *Retrier) retryOnce(
 	caller appactor.Principal,
 	id, key string,
 ) (OperationView, error) {
-	old, found, err := r.store.FindOperation(ctx, id)
+	old, found, err := r.store.FindOperation(ctx, caller, id)
 	if err != nil {
 		return OperationView{}, err
 	}

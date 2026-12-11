@@ -46,13 +46,17 @@ type OperationView struct {
 
 // DetailReader returns a snapshot and reports false only when the ID is missing.
 type DetailReader interface {
-	FindOperation(ctx context.Context, id string) (OperationView, bool, error)
+	FindOperation(
+		ctx context.Context,
+		caller appactor.Principal,
+		id string,
+	) (OperationView, bool, error)
 }
 
 // Store returns current progress independently of the immutable acceptance receipt.
 // Each returned step has its persisted status and contractual execution order.
 type Store interface {
-	DetailReader
+	FindOperationRecord(ctx context.Context, id string) (OperationView, bool, error)
 	ListOperations(ctx context.Context, borrower BorrowerData) ([]OperationView, error)
 }
 

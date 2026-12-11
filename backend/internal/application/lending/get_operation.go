@@ -32,13 +32,9 @@ func (s *Service) GetOperation(
 // FindOperation reads and authorizes a lending Operation for the compatibility lookup.
 func (s *Service) FindOperation(
 	ctx context.Context,
+	caller appactor.Principal,
 	id string,
 ) (processmanager.OperationView, bool, error) {
-	caller, err := appactor.PrincipalFromContext(ctx)
-	if err != nil {
-		return OperationView{}, false, err
-	}
-
 	if s == nil || s.store == nil {
 		return OperationView{}, false, apperror.NotImplemented(
 			"lending operation store is unavailable",

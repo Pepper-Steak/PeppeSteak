@@ -3,6 +3,7 @@ package compute
 import (
 	"context"
 
+	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/compute"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/openapi"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/payload"
@@ -21,7 +22,12 @@ func (h *TemplateAdminHandler) AdminListTemplates(
 	ctx context.Context,
 	_ openapi.AdminListTemplatesRequestObject,
 ) (openapi.AdminListTemplatesResponseObject, error) {
-	views, err := h.service.List(ctx)
+	caller, err := appactor.PrincipalFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	views, err := h.service.List(ctx, caller)
 	if err != nil {
 		return nil, err
 	}
@@ -43,6 +49,11 @@ func (h *TemplateAdminHandler) AdminRegisterTemplate(
 		return nil, payload.BodyRequired()
 	}
 
+	caller, err := appactor.PrincipalFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+
 	command := app.RegisterTemplateCommand{
 		Name:    request.Body.Name,
 		Sources: make([]app.TemplateSourceData, 0, len(request.Body.Sources)),
@@ -54,7 +65,7 @@ func (h *TemplateAdminHandler) AdminRegisterTemplate(
 		)
 	}
 
-	view, err := h.service.Register(ctx, &command)
+	view, err := h.service.Register(ctx, caller, &command)
 	if err != nil {
 		return nil, err
 	}
@@ -71,8 +82,14 @@ func (h *TemplateAdminHandler) AdminUpdateTemplate(
 		return nil, payload.BodyRequired()
 	}
 
+	caller, err := appactor.PrincipalFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+
 	view, err := h.service.Update(
 		ctx,
+		caller,
 		request.TemplateId,
 		app.UpdateTemplateCommand{Name: request.Body.Name, Enabled: request.Body.Enabled},
 	)

@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"time"
 
+	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/openapi"
@@ -147,10 +148,10 @@ func (h *Handler) Logout(
 	return logoutResponse{}, nil
 }
 
-func (h *Handler) managementCaller(ctx context.Context) (app.Principal, error) {
-	caller, err := app.PrincipalFromContext(ctx)
+func (h *Handler) managementCaller(ctx context.Context) (appactor.Principal, error) {
+	caller, err := appactor.PrincipalFromContext(ctx)
 	if err != nil {
-		return app.Principal{}, err
+		return appactor.Principal{}, err
 	}
 
 	return caller, h.requireManagement()

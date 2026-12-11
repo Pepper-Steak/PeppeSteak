@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/processmanager"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/processmanager"
 )
@@ -61,6 +62,14 @@ func newRetryStore(record *app.OperationView, now time.Time) *retryStore {
 }
 
 func (store *retryStore) FindOperation(
+	ctx context.Context,
+	_ appactor.Principal,
+	id string,
+) (app.OperationView, bool, error) {
+	return store.FindOperationRecord(ctx, id)
+}
+
+func (store *retryStore) FindOperationRecord(
 	_ context.Context,
 	id string,
 ) (app.OperationView, bool, error) {

@@ -51,6 +51,7 @@ func applyToInstance(
 // FindOperation returns authorized VM progress or found=false when the connected store has no such ID.
 func (s *Service) FindOperation(
 	ctx context.Context,
+	caller appactor.Principal,
 	id string,
 ) (processmanager.OperationView, bool, error) {
 	var view processmanager.OperationView
@@ -58,14 +59,9 @@ func (s *Service) FindOperation(
 		return view, false, apperror.NotImplemented("VM operation store is unavailable")
 	}
 
-	caller, err := appactor.PrincipalFromContext(ctx)
-	if err != nil {
-		return view, false, err
-	}
-
 	var found bool
 
-	err = s.store.Transact(ctx, func(tx Tx) error {
+	err := s.store.Transact(ctx, func(tx Tx) error {
 		var readErr error
 
 		view, found, readErr = tx.Operation(id)

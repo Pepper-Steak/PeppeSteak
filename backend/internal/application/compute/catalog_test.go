@@ -32,12 +32,12 @@ func TestCatalogRequiresPrincipal(t *testing.T) {
 
 	catalog := compute.NewCatalog(source, nil)
 
-	_, err := catalog.ListTemplates(t.Context())
+	_, err := catalog.ListTemplates(t.Context(), appactor.Principal{})
 	if err == nil || source.calls != 0 {
 		t.Fatalf("templates: err = %v, reads = %d", err, source.calls)
 	}
 
-	_, err = catalog.ListSizes(t.Context())
+	_, err = catalog.ListSizes(t.Context(), appactor.Principal{})
 	if err == nil {
 		t.Fatal("sizes accepted anonymous caller")
 	}
@@ -60,7 +60,9 @@ func TestCatalogReadsCurrentTemplates(t *testing.T) {
 	catalog := compute.NewCatalog(source, nil)
 	ctx := appactor.WithPrincipal(t.Context(), appactor.Principal{UserID: "user", Role: "borrower"})
 
-	listed, err := catalog.ListTemplates(ctx)
+	caller := appactor.Principal{UserID: "user", Role: "borrower"}
+
+	listed, err := catalog.ListTemplates(ctx, caller)
 	if err != nil ||
 		!slices.Equal(listed, []compute.TemplateView{{ID: item.ID(), Name: item.Name()}}) {
 		t.Fatalf("listed = %v, err = %v", listed, err)
@@ -68,14 +70,14 @@ func TestCatalogReadsCurrentTemplates(t *testing.T) {
 
 	source.items = []domain.Template{disabled}
 
-	listed, err = catalog.ListTemplates(ctx)
+	listed, err = catalog.ListTemplates(ctx, caller)
 	if err != nil || len(listed) != 0 {
 		t.Fatalf("after disable: %v, err = %v", listed, err)
 	}
 
 	source.err = errRegistryUnavailable
 
-	_, err = catalog.ListTemplates(ctx)
+	_, err = catalog.ListTemplates(ctx, caller)
 	if !errors.Is(err, source.err) {
 		t.Fatalf("registry failure = %v", err)
 	}
@@ -112,7 +114,7 @@ func TestFixedSizeCatalog(t *testing.T) {
 	for _, role := range []string{"borrower", "owner"} {
 		ctx := appactor.WithPrincipal(t.Context(), appactor.Principal{UserID: "user", Role: role})
 
-		listed, err := catalog.ListSizes(ctx)
+		listed, err := catalog.ListSizes(ctx, appactor.Principal{UserID: "user", Role: role})
 		if err != nil || !slices.Equal(listed, want) {
 			t.Fatalf("role %s: sizes = %v, err = %v", role, listed, err)
 		}

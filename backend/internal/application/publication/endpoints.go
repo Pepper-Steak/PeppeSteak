@@ -36,8 +36,12 @@ type EndpointView struct {
 }
 
 // ListEndpoints returns the endpoints of an authorized borrower.
-func (q *Queries) ListEndpoints(ctx context.Context, borrowerID string) ([]EndpointView, error) {
-	borrower, err := q.authorizeBorrower(ctx, borrowerID)
+func (q *Queries) ListEndpoints(
+	ctx context.Context,
+	caller appactor.Principal,
+	borrowerID string,
+) ([]EndpointView, error) {
+	borrower, err := q.authorizeBorrower(ctx, caller, borrowerID)
 	if err != nil {
 		return nil, err
 	}
@@ -60,12 +64,11 @@ func (q *Queries) ListEndpoints(ctx context.Context, borrowerID string) ([]Endpo
 }
 
 // GetEndpoint verifies access using the borrower recorded with the endpoint.
-func (q *Queries) GetEndpoint(ctx context.Context, id string) (EndpointView, error) {
-	_, err := appactor.PrincipalFromContext(ctx)
-	if err != nil {
-		return EndpointView{}, err
-	}
-
+func (q *Queries) GetEndpoint(
+	ctx context.Context,
+	caller appactor.Principal,
+	id string,
+) (EndpointView, error) {
 	if q.endpoints == nil {
 		return EndpointView{}, endpointInventoryUnavailable()
 	}
@@ -80,7 +83,7 @@ func (q *Queries) GetEndpoint(ctx context.Context, id string) (EndpointView, err
 		borrowerID = record.Borrower.OrganizationID
 	}
 
-	borrower, err := q.authorizeBorrower(ctx, borrowerID)
+	borrower, err := q.authorizeBorrower(ctx, caller, borrowerID)
 	if err != nil {
 		return EndpointView{}, hideEndpointNotFound(err)
 	}

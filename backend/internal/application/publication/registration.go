@@ -56,15 +56,11 @@ type registrationAttempt struct {
 // Create authorizes the borrower and accepts a publication atomically.
 func (s *Registrations) Create(
 	ctx context.Context,
+	caller appactor.Principal,
 	key string,
 	command CreateEndpointCommand,
 ) (processmanager.OperationView, error) {
-	caller, err := appactor.PrincipalFromContext(ctx)
-	if err != nil {
-		return processmanager.OperationView{}, err
-	}
-
-	err = idempotency.ValidateKey(key)
+	err := idempotency.ValidateKey(key)
 	if err != nil {
 		return processmanager.OperationView{}, err
 	}

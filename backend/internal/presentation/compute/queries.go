@@ -24,7 +24,12 @@ func (h QueryHandler) ListInstances(
 	ctx context.Context,
 	request openapi.ListInstancesRequestObject,
 ) (openapi.ListInstancesResponseObject, error) {
-	views, err := h.queries.List(ctx, request.BorrowerId)
+	caller, err := appactor.PrincipalFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	views, err := h.queries.List(ctx, caller, request.BorrowerId)
 	if err != nil {
 		return nil, err
 	}
@@ -42,7 +47,12 @@ func (h QueryHandler) GetInstance(
 	ctx context.Context,
 	request openapi.GetInstanceRequestObject,
 ) (openapi.GetInstanceResponseObject, error) {
-	view, err := h.queries.Get(ctx, request.InstanceId)
+	caller, err := appactor.PrincipalFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	view, err := h.queries.Get(ctx, caller, request.InstanceId)
 	if err != nil {
 		return nil, err
 	}
@@ -55,7 +65,12 @@ func (h QueryHandler) GetInstanceConnection(
 	ctx context.Context,
 	request openapi.GetInstanceConnectionRequestObject,
 ) (openapi.GetInstanceConnectionResponseObject, error) {
-	view, err := h.queries.Connection(ctx, request.InstanceId)
+	caller, err := appactor.PrincipalFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	view, err := h.queries.Connection(ctx, caller, request.InstanceId)
 	if err != nil {
 		return nil, err
 	}

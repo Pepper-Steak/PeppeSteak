@@ -69,8 +69,12 @@ func NewInstanceQueries(
 }
 
 // List returns all visible instances for the selected borrower.
-func (q *InstanceQueries) List(ctx context.Context, borrowerID string) ([]InstanceView, error) {
-	borrower, err := q.authorize(ctx, borrowerID)
+func (q *InstanceQueries) List(
+	ctx context.Context,
+	caller appactor.Principal,
+	borrowerID string,
+) ([]InstanceView, error) {
+	borrower, err := q.authorize(ctx, caller, borrowerID)
 	if err != nil {
 		return nil, err
 	}
@@ -83,12 +87,11 @@ func (q *InstanceQueries) List(ctx context.Context, borrowerID string) ([]Instan
 }
 
 // Get returns a visible instance by ID.
-func (q *InstanceQueries) Get(ctx context.Context, id string) (InstanceView, error) {
-	_, err := appactor.PrincipalFromContext(ctx)
-	if err != nil {
-		return InstanceView{}, err
-	}
-
+func (q *InstanceQueries) Get(
+	ctx context.Context,
+	caller appactor.Principal,
+	id string,
+) (InstanceView, error) {
 	if q.reader == nil {
 		return InstanceView{}, inventoryUnavailable()
 	}
@@ -102,7 +105,7 @@ func (q *InstanceQueries) Get(ctx context.Context, id string) (InstanceView, err
 		return InstanceView{}, err
 	}
 
-	borrower, err := q.authorize(ctx, borrowerIDOf(view.Borrower))
+	borrower, err := q.authorize(ctx, caller, borrowerIDOf(view.Borrower))
 	if isNotFound(err) {
 		return InstanceView{}, apperror.NotFound("instance.not_found")
 	}
@@ -119,8 +122,12 @@ func (q *InstanceQueries) Get(ctx context.Context, id string) (InstanceView, err
 }
 
 // Connection authorizes the VM before reading its SSH connection information.
-func (q *InstanceQueries) Connection(ctx context.Context, id string) (ConnectionView, error) {
-	_, err := q.Get(ctx, id)
+func (q *InstanceQueries) Connection(
+	ctx context.Context,
+	caller appactor.Principal,
+	id string,
+) (ConnectionView, error) {
+	_, err := q.Get(ctx, caller, id)
 	if err != nil {
 		return ConnectionView{}, err
 	}
@@ -148,13 +155,9 @@ func (q *InstanceQueries) Connection(ctx context.Context, id string) (Connection
 
 func (q *InstanceQueries) authorize(
 	ctx context.Context,
+	caller appactor.Principal,
 	borrowerID string,
 ) (appactor.BorrowerReference, error) {
-	caller, err := appactor.PrincipalFromContext(ctx)
-	if err != nil {
-		return appactor.BorrowerReference{}, err
-	}
-
 	borrower, err := q.access.ActingBorrower(ctx, caller.UserID, borrowerID, q.clock.Now())
 	if isNotFound(err) {
 		return appactor.BorrowerReference{}, apperror.NotFound("borrower.not_found")

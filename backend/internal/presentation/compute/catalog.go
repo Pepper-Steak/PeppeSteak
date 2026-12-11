@@ -4,6 +4,7 @@ package compute
 import (
 	"context"
 
+	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/compute"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/openapi"
 )
@@ -19,7 +20,12 @@ func (h *CatalogHandler) ListTemplates(
 	ctx context.Context,
 	_ openapi.ListTemplatesRequestObject,
 ) (openapi.ListTemplatesResponseObject, error) {
-	views, err := h.catalog.ListTemplates(ctx)
+	caller, err := appactor.PrincipalFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	views, err := h.catalog.ListTemplates(ctx, caller)
 	if err != nil {
 		return nil, err
 	}
@@ -37,7 +43,12 @@ func (h *CatalogHandler) ListSizes(
 	ctx context.Context,
 	_ openapi.ListSizesRequestObject,
 ) (openapi.ListSizesResponseObject, error) {
-	views, err := h.catalog.ListSizes(ctx)
+	caller, err := appactor.PrincipalFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	views, err := h.catalog.ListSizes(ctx, caller)
 	if err != nil {
 		return nil, err
 	}

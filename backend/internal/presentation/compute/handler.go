@@ -3,6 +3,7 @@ package compute
 import (
 	"context"
 
+	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/compute"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/lending"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/openapi"
@@ -21,8 +22,14 @@ func (h Handler) CreateInstance(
 		return nil, payload.BodyRequired()
 	}
 
+	caller, err := appactor.PrincipalFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+
 	result, err := h.Service.Execute(
 		ctx,
+		caller,
 		app.Command{
 			Action:        app.Create,
 			Target:        r.BorrowerId,
@@ -96,8 +103,14 @@ func (h Handler) UpdateInstance(
 		return nil, payload.BodyRequired()
 	}
 
+	caller, err := appactor.PrincipalFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+
 	result, err := h.Service.Execute(
 		ctx,
+		caller,
 		app.Command{
 			Action: app.Lookup, Key: "", Name: "", TemplateID: "", SizeID: "",
 			Target:        r.InstanceId,
@@ -115,6 +128,11 @@ func (h Handler) change(
 	ctx context.Context,
 	id, key, action string,
 ) (openapi.AcceptedJSONResponse, error) {
+	caller, err := appactor.PrincipalFromContext(ctx)
+	if err != nil {
+		return openapi.AcceptedJSONResponse{}, err
+	}
+
 	command := app.Command{
 		Action:        action,
 		Target:        id,
@@ -125,7 +143,7 @@ func (h Handler) change(
 		LookupEnabled: false,
 	}
 
-	result, err := h.Service.Execute(ctx, command)
+	result, err := h.Service.Execute(ctx, caller, command)
 	if err != nil {
 		return openapi.AcceptedJSONResponse{}, err
 	}

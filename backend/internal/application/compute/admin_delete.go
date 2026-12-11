@@ -50,16 +50,12 @@ func NewAdminDeletion(
 // 同じ鍵と同じ依頼の再送には、最初に受け付けた Operation を返し、新しく作らない。
 func (s *AdminDeletion) Delete(
 	ctx context.Context,
+	caller appactor.Principal,
 	instanceID, key string,
 ) (processmanager.OperationView, error) {
 	var view processmanager.OperationView
 
-	caller, err := appactor.PrincipalFromContext(ctx)
-	if err != nil {
-		return view, err
-	}
-
-	err = idempotency.ValidateKey(key)
+	err := idempotency.ValidateKey(key)
 	if err != nil {
 		return view, err
 	}

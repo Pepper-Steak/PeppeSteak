@@ -43,11 +43,12 @@ func NewLegacyQueries(
 }
 
 // List returns only operations of the borrower the caller currently represents.
-func (q *Queries) List(ctx context.Context, borrowerID string) ([]OperationView, error) {
-	caller, err := appactor.PrincipalFromContext(ctx)
-	if err != nil {
-		return nil, err
-	}
+func (q *Queries) List(
+	ctx context.Context,
+	caller appactor.Principal,
+	borrowerID string,
+) ([]OperationView, error) {
+	var err error
 
 	if q == nil || q.access == nil {
 		return nil, unavailable()
@@ -101,21 +102,22 @@ func (q *Queries) List(ctx context.Context, borrowerID string) ([]OperationView,
 }
 
 // Get authorizes the saved borrower, or the current lender, before returning progress.
-func (q *Queries) Get(ctx context.Context, id string) (OperationView, error) {
-	caller, err := appactor.PrincipalFromContext(ctx)
-	if err != nil {
-		return OperationView{}, err
-	}
+func (q *Queries) Get(
+	ctx context.Context,
+	caller appactor.Principal,
+	id string,
+) (OperationView, error) {
+	var err error
 
 	if q == nil {
 		return OperationView{}, unavailable()
 	}
 
 	if q.store == nil {
-		return q.getLegacy(ctx, id)
+		return q.getLegacy(ctx, caller, id)
 	}
 
-	view, found, err := q.store.FindOperation(ctx, id)
+	view, found, err := q.store.FindOperationRecord(ctx, id)
 	if err != nil {
 		return OperationView{}, err
 	}
@@ -134,13 +136,17 @@ func (q *Queries) Get(ctx context.Context, id string) (OperationView, error) {
 	return view, err
 }
 
-func (q *Queries) getLegacy(ctx context.Context, id string) (OperationView, error) {
+func (q *Queries) getLegacy(
+	ctx context.Context,
+	caller appactor.Principal,
+	id string,
+) (OperationView, error) {
 	for _, reader := range q.legacy {
 		if reader == nil {
 			return OperationView{}, unavailable()
 		}
 
-		view, found, err := reader.FindOperation(ctx, id)
+		view, found, err := reader.FindOperation(ctx, caller, id)
 		if err != nil {
 			return OperationView{}, err
 		}

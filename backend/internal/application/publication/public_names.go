@@ -56,9 +56,10 @@ func NewQueries(
 // ListPublicNames returns only names in use or held for an authorized borrower.
 func (q *Queries) ListPublicNames(
 	ctx context.Context,
+	caller appactor.Principal,
 	borrowerID string,
 ) ([]PublicNameView, error) {
-	borrower, err := q.authorizeBorrower(ctx, borrowerID)
+	borrower, err := q.authorizeBorrower(ctx, caller, borrowerID)
 	if err != nil {
 		return nil, err
 	}
@@ -84,13 +85,9 @@ func (q *Queries) ListPublicNames(
 
 func (q *Queries) authorizeBorrower(
 	ctx context.Context,
+	caller appactor.Principal,
 	borrowerID string,
 ) (appactor.BorrowerReference, error) {
-	caller, err := appactor.PrincipalFromContext(ctx)
-	if err != nil {
-		return appactor.BorrowerReference{}, err
-	}
-
 	if borrowerID == "" {
 		return appactor.BorrowerReference{}, apperror.NotFound("borrower.not_found")
 	}

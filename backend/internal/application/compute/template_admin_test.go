@@ -168,6 +168,12 @@ func validRegistration() *compute.RegisterTemplateCommand {
 	}
 }
 
+func callerFrom(ctx context.Context) appactor.Principal {
+	caller, _ := appactor.PrincipalFromContext(ctx)
+
+	return caller
+}
+
 func requireCode(t *testing.T, err error, kind apperror.Kind, code string) {
 	t.Helper()
 
@@ -182,18 +188,23 @@ func TestTemplateAdminAuthorization(t *testing.T) {
 
 	calls := map[string]func(*compute.TemplateAdmin, context.Context) error{
 		"list": func(s *compute.TemplateAdmin, ctx context.Context) error {
-			_, err := s.List(ctx)
+			_, err := s.List(ctx, callerFrom(ctx))
 
 			return err
 		},
 		"register": func(s *compute.TemplateAdmin, ctx context.Context) error {
-			_, err := s.Register(ctx, validRegistration())
+			_, err := s.Register(ctx, callerFrom(ctx), validRegistration())
 
 			return err
 		},
 		"update": func(s *compute.TemplateAdmin, ctx context.Context) error {
 			enabled := false
-			_, err := s.Update(ctx, "x", compute.UpdateTemplateCommand{Enabled: &enabled})
+			_, err := s.Update(
+				ctx,
+				callerFrom(ctx),
+				"x",
+				compute.UpdateTemplateCommand{Enabled: &enabled},
+			)
 
 			return err
 		},
@@ -230,23 +241,23 @@ func TestTemplateAdminUnwired(t *testing.T) {
 
 	var unwired *compute.TemplateAdmin
 
-	_, err := unwired.List(asUser("owner"))
+	_, err := unwired.List(asUser("owner"), callerFrom(asUser("owner")))
 	requireCode(t, err, apperror.KindUnavailable, "api.not_implemented")
 
-	_, err = unwired.List(context.Background())
+	_, err = unwired.List(context.Background(), callerFrom(context.Background()))
 	requireCode(t, err, apperror.KindUnauthenticated, "auth.unauthenticated")
 
 	noStore := compute.NewTemplateAdmin(nil, nil, fixture, nil, fixture, nil)
 
-	_, err = noStore.Register(asUser("owner"), validRegistration())
+	_, err = noStore.Register(asUser("owner"), callerFrom(asUser("owner")), validRegistration())
 	requireCode(t, err, apperror.KindUnavailable, "api.not_implemented")
 
-	_, err = noStore.List(asUser("alice"))
+	_, err = noStore.List(asUser("alice"), callerFrom(asUser("alice")))
 	requireCode(t, err, apperror.KindForbidden, "auth.owner_required")
 
 	noIDs := compute.NewTemplateAdmin(fixture, fixture, fixture, nil, fixture, fixture)
 
-	_, err = noIDs.Register(asUser("owner"), validRegistration())
+	_, err = noIDs.Register(asUser("owner"), callerFrom(asUser("owner")), validRegistration())
 	requireCode(t, err, apperror.KindUnavailable, "api.not_implemented")
 }
 
@@ -257,7 +268,7 @@ func TestRegisterTemplateRejectsRegisteredSource(t *testing.T) {
 	fixture := newTemplateFixture()
 	fixture.existing["a/101"] = true
 
-	first, err := fixture.service().Register(ctx, &compute.RegisterTemplateCommand{
+	first, err := fixture.service().Register(ctx, callerFrom(ctx), &compute.RegisterTemplateCommand{
 		Name:    "first",
 		Sources: []compute.TemplateSourceData{{ComputeHostID: "a", VMID: 100}},
 	})
@@ -270,7 +281,7 @@ func TestRegisterTemplateRejectsRegisteredSource(t *testing.T) {
 		Sources: []compute.TemplateSourceData{{ComputeHostID: "a", VMID: 100}},
 	}
 
-	_, err = fixture.service().Register(ctx, same)
+	_, err = fixture.service().Register(ctx, callerFrom(ctx), same)
 	requireCode(t, err, apperror.KindConflict, "template.source_registered")
 
 	if len(fixture.items) != 1 {
@@ -278,7 +289,7 @@ func TestRegisterTemplateRejectsRegisteredSource(t *testing.T) {
 	}
 
 	// 同じホストでも VMID が違えば登録できる。
-	_, err = fixture.service().Register(ctx, &compute.RegisterTemplateCommand{
+	_, err = fixture.service().Register(ctx, callerFrom(ctx), &compute.RegisterTemplateCommand{
 		Name:    "other vmid",
 		Sources: []compute.TemplateSourceData{{ComputeHostID: "a", VMID: 101}},
 	})
@@ -290,12 +301,12 @@ func TestRegisterTemplateRejectsRegisteredSource(t *testing.T) {
 	disabled := false
 
 	_, err = fixture.service().
-		Update(ctx, first.ID, compute.UpdateTemplateCommand{Enabled: &disabled})
+		Update(ctx, callerFrom(ctx), first.ID, compute.UpdateTemplateCommand{Enabled: &disabled})
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	_, err = fixture.service().Register(ctx, same)
+	_, err = fixture.service().Register(ctx, callerFrom(ctx), same)
 	requireCode(t, err, apperror.KindConflict, "template.source_registered")
 
 	if len(fixture.items) != 2 {
@@ -308,7 +319,8 @@ func TestRegisterTemplate(t *testing.T) {
 
 	fixture := newTemplateFixture()
 
-	view, err := fixture.service().Register(asUser("owner"), validRegistration())
+	view, err := fixture.service().
+		Register(asUser("owner"), callerFrom(asUser("owner")), validRegistration())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -401,7 +413,8 @@ func TestRegisterTemplateRejections(t *testing.T) {
 
 			fixture := newTemplateFixture()
 
-			_, err := fixture.service().Register(asUser("owner"), test.command)
+			_, err := fixture.service().
+				Register(asUser("owner"), callerFrom(asUser("owner")), test.command)
 			requireCode(t, err, apperror.KindInvalid, test.code)
 
 			if len(fixture.items) != 0 || slices.Contains(fixture.events, "transact") ||
@@ -419,6 +432,7 @@ func TestRegisterTemplateValidatesBeforeReadingProxmox(t *testing.T) {
 
 	_, err := fixture.service().Register(
 		asUser("owner"),
+		callerFrom(asUser("owner")),
 		&compute.RegisterTemplateCommand{Name: "x", Sources: nil},
 	)
 	if err == nil || slices.Contains(fixture.events, "read") {
@@ -432,7 +446,8 @@ func TestRegisterTemplateReadFailure(t *testing.T) {
 	fixture := newTemplateFixture()
 	fixture.readErr = errProxmoxDown
 
-	_, err := fixture.service().Register(asUser("owner"), validRegistration())
+	_, err := fixture.service().
+		Register(asUser("owner"), callerFrom(asUser("owner")), validRegistration())
 	if !errors.Is(err, errProxmoxDown) || len(fixture.items) != 0 ||
 		slices.Contains(fixture.events, "transact") {
 		t.Fatalf("err = %v, events = %v", err, fixture.events)
@@ -445,7 +460,7 @@ func TestUpdateTemplate(t *testing.T) {
 	fixture := newTemplateFixture()
 	service := fixture.service()
 
-	view, err := service.Register(asUser("owner"), validRegistration())
+	view, err := service.Register(asUser("owner"), callerFrom(asUser("owner")), validRegistration())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -456,6 +471,7 @@ func TestUpdateTemplate(t *testing.T) {
 
 	updated, err := service.Update(
 		asUser("owner"),
+		callerFrom(asUser("owner")),
 		view.ID,
 		compute.UpdateTemplateCommand{Name: &name, Enabled: &enabled},
 	)
@@ -470,14 +486,14 @@ func TestUpdateTemplate(t *testing.T) {
 	}
 
 	// Disabled templates stay in the admin list but are hidden from the catalog.
-	listed, err := service.List(asUser("owner"))
+	listed, err := service.List(asUser("owner"), callerFrom(asUser("owner")))
 	if err != nil || len(listed) != 1 || listed[0].Enabled {
 		t.Fatalf("listed = %+v, err = %v", listed, err)
 	}
 
 	catalog := compute.NewCatalog(catalogOf{fixture}, nil)
 
-	visible, err := catalog.ListTemplates(asUser("alice"))
+	visible, err := catalog.ListTemplates(asUser("alice"), callerFrom(asUser("alice")))
 	if err != nil || len(visible) != 0 {
 		t.Fatalf("catalog = %+v, err = %v", visible, err)
 	}
@@ -505,7 +521,7 @@ func TestUpdateTemplateRejections(t *testing.T) {
 	fixture := newTemplateFixture()
 	service := fixture.service()
 
-	view, err := service.Register(asUser("owner"), validRegistration())
+	view, err := service.Register(asUser("owner"), callerFrom(asUser("owner")), validRegistration())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -515,15 +531,26 @@ func TestUpdateTemplateRejections(t *testing.T) {
 
 	_, err = service.Update(
 		asUser("owner"),
+		callerFrom(asUser("owner")),
 		"missing",
 		compute.UpdateTemplateCommand{Enabled: &enabled},
 	)
 	requireCode(t, err, apperror.KindNotFound, "template.not_found")
 
-	_, err = service.Update(asUser("owner"), view.ID, compute.UpdateTemplateCommand{})
+	_, err = service.Update(
+		asUser("owner"),
+		callerFrom(asUser("owner")),
+		view.ID,
+		compute.UpdateTemplateCommand{},
+	)
 	requireCode(t, err, apperror.KindInvalid, "template.no_changes")
 
-	_, err = service.Update(asUser("owner"), view.ID, compute.UpdateTemplateCommand{Name: &blank})
+	_, err = service.Update(
+		asUser("owner"),
+		callerFrom(asUser("owner")),
+		view.ID,
+		compute.UpdateTemplateCommand{Name: &blank},
+	)
 	requireCode(t, err, apperror.KindInvalid, "template.invalid_name")
 
 	if len(fixture.audits) != 0 || fixture.items[view.ID].Name() != "Ubuntu" {
@@ -537,7 +564,8 @@ func TestTemplateStoreConflictIsRetried(t *testing.T) {
 	fixture := newTemplateFixture()
 	fixture.conflicts = 2
 
-	_, err := fixture.service().Register(asUser("owner"), validRegistration())
+	_, err := fixture.service().
+		Register(asUser("owner"), callerFrom(asUser("owner")), validRegistration())
 	if err != nil || len(fixture.audits) != 1 {
 		t.Fatalf("err = %v, audits = %d", err, len(fixture.audits))
 	}
@@ -545,10 +573,11 @@ func TestTemplateStoreConflictIsRetried(t *testing.T) {
 	fixture.conflicts = 3
 	fixture.existing["a/101"] = true
 
-	_, err = fixture.service().Register(asUser("owner"), &compute.RegisterTemplateCommand{
-		Name:    "Debian",
-		Sources: []compute.TemplateSourceData{{ComputeHostID: "a", VMID: 101}},
-	})
+	_, err = fixture.service().
+		Register(asUser("owner"), callerFrom(asUser("owner")), &compute.RegisterTemplateCommand{
+			Name:    "Debian",
+			Sources: []compute.TemplateSourceData{{ComputeHostID: "a", VMID: 101}},
+		})
 	requireCode(t, err, apperror.KindConflict, "request.concurrent_update")
 }
 
@@ -561,16 +590,20 @@ func TestListTemplatesIsOrderedByRegistration(t *testing.T) {
 	for _, vmid := range []int{101, 102, 103} {
 		fixture.existing["a/"+itoa(vmid)] = true
 
-		_, err := service.Register(asUser("owner"), &compute.RegisterTemplateCommand{
-			Name:    "Ubuntu",
-			Sources: []compute.TemplateSourceData{{ComputeHostID: "a", VMID: vmid}},
-		})
+		_, err := service.Register(
+			asUser("owner"),
+			callerFrom(asUser("owner")),
+			&compute.RegisterTemplateCommand{
+				Name:    "Ubuntu",
+				Sources: []compute.TemplateSourceData{{ComputeHostID: "a", VMID: vmid}},
+			},
+		)
 		if err != nil {
 			t.Fatal(err)
 		}
 	}
 
-	listed, err := service.List(asUser("owner"))
+	listed, err := service.List(asUser("owner"), callerFrom(asUser("owner")))
 	if err != nil || len(listed) != 3 || listed[0].ID != "tpl-1" || listed[2].ID != "tpl-3" {
 		t.Fatalf("listed = %+v, err = %v", listed, err)
 	}

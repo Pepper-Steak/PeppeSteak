@@ -5,6 +5,7 @@ import (
 	"context"
 
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actionrequired"
+	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/openapi"
 )
 
@@ -20,7 +21,12 @@ func NewHandler(service *app.Service) Handler {
 
 // List returns the action list as a JSON array within the response object.
 func (h Handler) List(ctx context.Context) (openapi.AdminListActionRequiredResponseObject, error) {
-	views, err := h.service.List(ctx)
+	caller, err := appactor.PrincipalFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	views, err := h.service.List(ctx, caller)
 	if err != nil {
 		return nil, err
 	}

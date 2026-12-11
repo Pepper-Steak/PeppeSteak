@@ -29,7 +29,7 @@ type operationInventory struct {
 	err     error
 }
 
-func (inventory operationInventory) FindOperation(
+func (inventory operationInventory) FindOperationRecord(
 	_ context.Context,
 	id string,
 ) (app.OperationView, bool, error) {

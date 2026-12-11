@@ -3,6 +3,7 @@ package compute
 import (
 	"context"
 
+	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/compute"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/lending"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/openapi"
@@ -24,7 +25,12 @@ func (h AdminHandler) AdminListLendingInstances(
 	ctx context.Context,
 	request openapi.AdminListLendingInstancesRequestObject,
 ) (openapi.AdminListLendingInstancesResponseObject, error) {
-	views, err := h.queries.ListByLending(ctx, request.LendingId)
+	caller, err := appactor.PrincipalFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	views, err := h.queries.ListByLending(ctx, caller, request.LendingId)
 	if err != nil {
 		return nil, err
 	}
@@ -42,7 +48,12 @@ func (h AdminHandler) AdminDeleteInstance(
 	ctx context.Context,
 	request openapi.AdminDeleteInstanceRequestObject,
 ) (openapi.AdminDeleteInstanceResponseObject, error) {
-	view, err := h.deletion.Delete(ctx, request.InstanceId, request.Params.IdempotencyKey)
+	caller, err := appactor.PrincipalFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	view, err := h.deletion.Delete(ctx, caller, request.InstanceId, request.Params.IdempotencyKey)
 	if err != nil {
 		return nil, err
 	}

@@ -18,14 +18,10 @@ const endpointNotFound = "endpoint.not_found"
 // Delete accepts removal of one of the caller's published services.
 func (s *Registrations) Delete(
 	ctx context.Context,
+	caller appactor.Principal,
 	key, endpointID string,
 ) (processmanager.OperationView, error) {
-	caller, err := appactor.PrincipalFromContext(ctx)
-	if err != nil {
-		return processmanager.OperationView{}, err
-	}
-
-	err = idempotency.ValidateKey(key)
+	err := idempotency.ValidateKey(key)
 	if err != nil {
 		return processmanager.OperationView{}, err
 	}

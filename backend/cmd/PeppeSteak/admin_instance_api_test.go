@@ -190,6 +190,7 @@ func TestAdminDeleteInstanceAcceptsTerminatedLending(t *testing.T) {
 
 	view, found, err := app.NewService(api.store, appclock.Func(time.Now)).FindOperation(
 		appactor.WithPrincipal(t.Context(), appactor.Principal{UserID: "owner", Role: "owner"}),
+		appactor.Principal{UserID: "owner", Role: "owner"},
 		operation.Id,
 	)
 	if err != nil || !found || view.RequestedBy != "owner" {

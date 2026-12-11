@@ -4,6 +4,7 @@ package publication
 import (
 	"context"
 
+	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/publication"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/openapi"
 )
@@ -23,7 +24,12 @@ func (h *Handler) ListPublicNames(
 	ctx context.Context,
 	request openapi.ListPublicNamesRequestObject,
 ) (openapi.ListPublicNamesResponseObject, error) {
-	views, err := h.queries.ListPublicNames(ctx, request.BorrowerId)
+	caller, err := appactor.PrincipalFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	views, err := h.queries.ListPublicNames(ctx, caller, request.BorrowerId)
 	if err != nil {
 		return nil, err
 	}

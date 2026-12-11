@@ -57,12 +57,12 @@ func conflict(code string) error {
 }
 
 // Execute authorizes the actor and commits the mutation and any receipt together.
-func (s *Service) Execute(ctx context.Context, cmd Command) (Result, error) {
-	caller, err := appactor.PrincipalFromContext(ctx)
-	if err != nil {
-		return Result{}, err
-	}
-
+func (s *Service) Execute(
+	ctx context.Context,
+	caller appactor.Principal,
+	cmd Command,
+) (Result, error) {
+	var err error
 	if cmd.Action != Lookup {
 		err = idempotency.ValidateKey(cmd.Key)
 		if err != nil {

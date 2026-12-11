@@ -52,11 +52,12 @@ func NewService(store Store, access OwnerAccess, current clock.Clock) *Service {
 }
 
 // List returns the lender's current action items.
-func (s *Service) List(ctx context.Context) ([]ItemView, error) {
-	caller, err := appactor.PrincipalFromContext(ctx)
-	if err != nil {
-		return nil, err
+func (s *Service) List(ctx context.Context, caller appactor.Principal) ([]ItemView, error) {
+	if caller.UserID == "" {
+		return nil, apperror.Unauthenticated()
 	}
+
+	var err error
 
 	if s == nil || s.access == nil {
 		return nil, unavailable()
