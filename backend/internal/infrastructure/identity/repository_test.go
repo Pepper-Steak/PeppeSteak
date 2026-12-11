@@ -41,7 +41,11 @@ func openDatabase(t *testing.T, path string) *sql.DB {
 		t.Fatal(err)
 	}
 
-	err = database.Migrate(ctx, db, infra.MigrationScope, migrations)
+	err = database.MigrateAll(
+		ctx,
+		db,
+		database.Migration{Scope: infra.MigrationScope, Files: migrations},
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -308,7 +312,11 @@ func TestAuditRetentionMigrationNormalizesLegacyTimeStrings(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	err = database.Migrate(ctx, db, infra.MigrationScope, migrations)
+	err = database.MigrateAll(
+		ctx,
+		db,
+		database.Migration{Scope: infra.MigrationScope, Files: migrations},
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -369,11 +377,10 @@ func openDatabaseBeforeRetentionMigration(t *testing.T) *sql.DB {
 		legacyMigrations[name] = &fstest.MapFile{Data: contents}
 	}
 
-	err = database.Migrate(
+	err = database.MigrateAll(
 		context.Background(),
 		db,
-		infra.MigrationScope,
-		legacyMigrations,
+		database.Migration{Scope: infra.MigrationScope, Files: legacyMigrations},
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -752,7 +759,11 @@ func TestIdentityMigrationPreservesExistingSSHKeys(t *testing.T) {
 
 	initial := fstest.MapFS{"0001_init.sql": &fstest.MapFile{Data: initialSQL}}
 
-	err = database.Migrate(ctx, db, infra.MigrationScope, initial)
+	err = database.MigrateAll(
+		ctx,
+		db,
+		database.Migration{Scope: infra.MigrationScope, Files: initial},
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -788,7 +799,11 @@ func TestIdentityMigrationPreservesExistingSSHKeys(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	err = database.Migrate(ctx, db, infra.MigrationScope, migrations)
+	err = database.MigrateAll(
+		ctx,
+		db,
+		database.Migration{Scope: infra.MigrationScope, Files: migrations},
+	)
 	if err != nil {
 		t.Fatal(err)
 	}

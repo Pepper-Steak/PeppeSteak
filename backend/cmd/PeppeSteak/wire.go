@@ -202,7 +202,7 @@ func newAPIServer(
 	actions := appactions.NewService(nil, identity, now)
 
 	return httpapi.NewServer(
-		presidentity.NewHandlerWithUserManagement(identity, newManagementService(client, audit)),
+		presidentity.NewHandler(identity, newManagementService(client, audit), false),
 		preslending.NewHandler(lendings),
 		// #10 connects the #51 registry; #22 supplies approved fixed size definitions.
 		prescompute.NewHandler(appcompute.NewCatalog(nil, nil)),

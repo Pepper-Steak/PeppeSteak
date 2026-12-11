@@ -17,9 +17,13 @@ type Handler struct {
 	sessionManagement bool
 }
 
-// NewHandler creates the handler.
-func NewHandler(service *appidentity.Service) *Handler {
-	return &Handler{service: service, management: nil, sessionManagement: false}
+// NewHandler creates the handler and connects the selected management capabilities.
+func NewHandler(
+	service *appidentity.Service,
+	management *appidentity.ManagementService,
+	sessionManagement bool,
+) *Handler {
+	return &Handler{service: service, management: management, sessionManagement: sessionManagement}
 }
 
 // GetMe returns the logged-in user.

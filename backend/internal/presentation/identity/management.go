@@ -11,19 +11,6 @@ import (
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/payload"
 )
 
-// NewHandlerWithManagement connects the optional management ports at the composition root.
-func NewHandlerWithManagement(service *app.Service, management *app.ManagementService) *Handler {
-	return &Handler{service: service, management: management, sessionManagement: true}
-}
-
-// NewHandlerWithUserManagement connects user administration without session operations.
-func NewHandlerWithUserManagement(
-	service *app.Service,
-	management *app.ManagementService,
-) *Handler {
-	return &Handler{service: service, management: management, sessionManagement: false}
-}
-
 // AdminListUsers converts the HTTP contract to its application use case.
 func (h *Handler) AdminListUsers(
 	ctx context.Context,
