@@ -9,6 +9,7 @@ Frontend と Backend の契約。対象は管理 UI から使う API だけで�
 | --- | --- | --- |
 | パス | `/api/v1/...`。貸し手だけが行う操作は `/api/v1/admin/...` に置き、貸し手でない利用者には 403 `auth.owner_required` を返す。貸し手と、借り手や組織の管理者の両方が行う操作（Operation の照会と再試行、組織のメンバーの管理）は共有のパスに置き、application が対象ごとに判定する | 管理 UI と同じオリジンに置き、セッション cookie をそのまま使う。貸し手だけの操作をまとめると、検査を1か所にできる。拒否は対象によらないので、403 でも資源の有無は漏れない。同じ操作を `/admin` にも置くと、パスと実装が2組になる（[Operation](../adr/2026-11-20-operation-contract.md)、[組織](../adr/2026-11-20-organization-api.md)） |
 | JSON | フィールドは camelCase。ID は中身を解釈しない文字列。時刻は RFC 3339 | Frontend が ID の形式に依存しないようにする |
+| JSON 本文の構造 | 貸出・提供ホスト・招待受け入れ・VM 設定で行う必須/null の事前検証は `api/openapi.yaml` の schema から読む。違反は 422 `request.required_field` とし、`errors[].field` に本文の field path を返す。招待トークンの `minLength` 違反は 422 `invitation.invalid_token`。業務上の値の判定は application / domain が担う | 構造と業務ルールの契約を API 定義と実装で揃える |
 | 認証 | `__Host-session` cookie（D-17）。全操作でログインが必要。存在しないパスも未ログインなら 401 | 未ログインの相手に、どのパスがあるかを教えない |
 | CSRF | GET・HEAD・OPTIONS 以外は `Origin` が管理 UI と完全一致し、`Sec-Fetch-Site` が `same-origin` であること。違えば 403 `request.cross_origin` | 借り手のアプリは同じサイトになるので `same-site` は拒否する（D-17）。middleware で一括して検査し、handler ごとの書き忘れをなくす |
 | 呼び出し元 | 対象の利用者は cookie のセッションから決め、リクエストの本文や URL の利用者 ID を信用しない | 他人になりすます入口を作らない |

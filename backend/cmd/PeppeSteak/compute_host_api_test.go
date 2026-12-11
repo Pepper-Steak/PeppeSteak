@@ -192,43 +192,51 @@ func TestComputeHostAPIErrors(t *testing.T) {
 		body   string
 		status int
 		code   string
+		field  string
 	}{
-		{"unknown host", "/host-9", hostCapacityMin, http.StatusNotFound, "compute_host.not_found"},
+		{"unknown host", "/host-9", hostCapacityMin, http.StatusNotFound, "compute_host.not_found", ""},
 		{
 			"below cpu", "/host-1", `{"capacity":{"cpuCores":3,"memoryMiB":8192,"storageGiB":100}}`,
-			http.StatusConflict, "compute_host.capacity_below_allocated",
+			http.StatusConflict, "compute_host.capacity_below_allocated", "",
 		},
 		{
 			"below memory", "/host-1", `{"capacity":{"cpuCores":4,"memoryMiB":8191,"storageGiB":100}}`,
-			http.StatusConflict, "compute_host.capacity_below_allocated",
+			http.StatusConflict, "compute_host.capacity_below_allocated", "",
 		},
 		{
 			"below storage", "/host-1", `{"capacity":{"cpuCores":4,"memoryMiB":8192,"storageGiB":99}}`,
-			http.StatusConflict, "compute_host.capacity_below_allocated",
+			http.StatusConflict, "compute_host.capacity_below_allocated", "",
 		},
 		{
 			"negative", "/host-1", `{"capacity":{"cpuCores":-1,"memoryMiB":8192,"storageGiB":100}}`,
-			http.StatusUnprocessableEntity, "compute_host.invalid_capacity",
+			http.StatusUnprocessableEntity, "compute_host.invalid_capacity", "",
 		},
 		{
 			"empty body", "/host-1", `{}`,
-			http.StatusUnprocessableEntity, "compute_host.no_changes",
+			http.StatusUnprocessableEntity, "compute_host.no_changes", "",
 		},
 		{
 			"capacity without storage", "/host-1", `{"capacity":{"cpuCores":4,"memoryMiB":8192}}`,
 			http.StatusUnprocessableEntity, "request.required_field",
+			"capacity.storageGiB",
 		},
 		{
 			"null capacity", "/host-1", `{"capacity":null}`,
 			http.StatusUnprocessableEntity, "request.required_field",
+			"capacity.cpuCores",
 		},
 		{
 			"null maintenance", "/host-1", `{"maintenance":null}`,
 			http.StatusUnprocessableEntity, "request.required_field",
+			"maintenance",
 		},
 	} {
 		res := api.request(api.owner, http.MethodPatch, hostPath+test.path, test.body, "")
-		requireProblem(t, res, test.status, test.code)
+
+		problem := requireProblem(t, res, test.status, test.code)
+		if test.field != "" && (len(problem.Errors) != 1 || problem.Errors[0].Field != test.field) {
+			t.Fatalf("problem fields = %+v, want only %q", problem.Errors, test.field)
+		}
 	}
 
 	stored := api.hosts.Hosts["host-1"]

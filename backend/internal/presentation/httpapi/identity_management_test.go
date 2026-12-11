@@ -376,4 +376,27 @@ func TestManagementHTTPInvalidRequests(t *testing.T) {
 			t.Fatalf("wrong code for %s %s: %s", test.method, test.path, response.Body)
 		}
 	}
+
+	for _, body := range []string{`{}`, `{"token":""}`} {
+		response := managementRequest(
+			t,
+			handler,
+			http.MethodPost,
+			"/invitations/accept",
+			body,
+			"owner",
+		)
+
+		var problem openapi.Problem
+
+		err := json.Unmarshal(response.Body.Bytes(), &problem)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if problem.Errors == nil || len(*problem.Errors) != 1 ||
+			(*problem.Errors)[0].Field != "token" {
+			t.Fatalf("problem fields = %+v, want token", problem.Errors)
+		}
+	}
 }

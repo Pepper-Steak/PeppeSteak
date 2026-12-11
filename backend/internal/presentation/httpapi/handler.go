@@ -27,6 +27,22 @@ type Config struct {
 
 // NewHandler returns the handler for everything under /api/v1/.
 func NewHandler(cfg Config) http.Handler {
+	validator, err := newRequestBodyValidator()
+	if err != nil {
+		cfg.Logger.Error("load OpenAPI request validator", slog.Any("error", err))
+
+		return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			writeProblem(
+				w,
+				cfg.Logger,
+				http.StatusInternalServerError,
+				"internal",
+				"internal error",
+				nil,
+			)
+		})
+	}
+
 	strict := openapi.NewStrictHandlerWithOptions(cfg.Server, nil, openapi.StrictHTTPServerOptions{
 		RequestErrorHandlerFunc:  handleRequestError(cfg.Logger),
 		ResponseErrorHandlerFunc: handleResponseError(cfg.Logger),
@@ -51,7 +67,7 @@ func NewHandler(cfg Config) http.Handler {
 		authenticate(cfg.Authenticator, cfg.Logger),
 		httprequest.LogAccess(cfg.Logger),
 		requireSameOrigin(cfg.AllowedOrigin, cfg.AuditLogger, cfg.Logger),
-		limitAndValidateJSONBody(cfg.Logger),
+		limitAndValidateJSONBody(validator, cfg.Logger),
 	)
 
 	root := http.NewServeMux()

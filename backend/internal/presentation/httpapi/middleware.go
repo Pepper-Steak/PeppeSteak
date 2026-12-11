@@ -59,7 +59,7 @@ func chain(handler http.Handler, middlewares ...middleware) http.Handler {
 	return handler
 }
 
-func limitAndValidateJSONBody(logger *slog.Logger) middleware {
+func limitAndValidateJSONBody(validator *requestBodyValidator, logger *slog.Logger) middleware {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			body := http.MaxBytesReader(w, r.Body, maxBodyBytes)
@@ -79,9 +79,16 @@ func limitAndValidateJSONBody(logger *slog.Logger) middleware {
 				return
 			}
 
-			validationErr := validateRequestJSON(r, contents)
+			validationErr := validateSingleJSONValue(contents)
 			if validationErr != nil {
 				writeJSONValidationError(w, r, logger, validationErr)
+
+				return
+			}
+
+			requestValidationErr := validator.validate(r, contents)
+			if requestValidationErr != nil {
+				writeJSONValidationError(w, r, logger, requestValidationErr)
 
 				return
 			}
