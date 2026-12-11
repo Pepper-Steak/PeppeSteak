@@ -3,8 +3,8 @@ package lending
 
 import (
 	"context"
-	"time"
 
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/clock"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/processmanager"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/lending"
 )
@@ -38,9 +38,7 @@ type Transaction interface {
 }
 
 // Clock は現在時刻を提供する。
-type Clock interface {
-	Now() time.Time
-}
+type Clock = clock.Clock
 
 // IDGenerator は貸出と Operation の ID を生成する。
 type IDGenerator interface {
