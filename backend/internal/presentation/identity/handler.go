@@ -14,14 +14,22 @@ import (
 // Handler serves the identity operations of the OpenAPI contract.
 type Handler struct {
 	service           *appidentity.Service
-	management        *appidentity.ManagementService
+	management        ManagementServices
 	sessionManagement bool
+}
+
+// ManagementServices holds the application services used by each identity API group.
+type ManagementServices struct {
+	Users             *appidentity.ManagementService
+	Organizations     *appidentity.OrganizationService
+	Members           *appidentity.OrganizationMemberService
+	OrganizationAdmin *appidentity.OrganizationAdminService
 }
 
 // NewHandler creates the handler and connects the selected management capabilities.
 func NewHandler(
 	service *appidentity.Service,
-	management *appidentity.ManagementService,
+	management ManagementServices,
 	sessionManagement bool,
 ) *Handler {
 	return &Handler{service: service, management: management, sessionManagement: sessionManagement}

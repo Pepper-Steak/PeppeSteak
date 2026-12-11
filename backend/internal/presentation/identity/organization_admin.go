@@ -13,12 +13,12 @@ func (h *Handler) AdminListOrganizations(
 	ctx context.Context,
 	_ openapi.AdminListOrganizationsRequestObject,
 ) (openapi.AdminListOrganizationsResponseObject, error) {
-	caller, err := h.managementCaller(ctx)
+	caller, err := managementCaller(ctx, h.management.OrganizationAdmin)
 	if err != nil {
 		return nil, err
 	}
 
-	views, err := h.management.AdminListOrganizations(ctx, caller)
+	views, err := h.management.OrganizationAdmin.AdminListOrganizations(ctx, caller)
 	if err != nil {
 		return nil, err
 	}
@@ -31,7 +31,7 @@ func (h *Handler) AdminApproveOrganization(
 	ctx context.Context,
 	request openapi.AdminApproveOrganizationRequestObject,
 ) (openapi.AdminApproveOrganizationResponseObject, error) {
-	caller, err := h.managementCaller(ctx)
+	caller, err := managementCaller(ctx, h.management.OrganizationAdmin)
 	if err != nil {
 		return nil, err
 	}
@@ -40,7 +40,7 @@ func (h *Handler) AdminApproveOrganization(
 		return nil, payload.BodyRequired()
 	}
 
-	view, err := h.management.AdminApproveOrganization(
+	view, err := h.management.OrganizationAdmin.AdminApproveOrganization(
 		ctx,
 		caller,
 		request.OrganizationId,
@@ -59,7 +59,7 @@ func (h *Handler) AdminUpdateOrganization(
 	ctx context.Context,
 	request openapi.AdminUpdateOrganizationRequestObject,
 ) (openapi.AdminUpdateOrganizationResponseObject, error) {
-	caller, err := h.managementCaller(ctx)
+	caller, err := managementCaller(ctx, h.management.OrganizationAdmin)
 	if err != nil {
 		return nil, err
 	}
@@ -77,7 +77,12 @@ func (h *Handler) AdminUpdateOrganization(
 		input.GoogleAccounts = &google
 	}
 
-	view, err := h.management.AdminUpdateOrganization(ctx, caller, request.OrganizationId, input)
+	view, err := h.management.OrganizationAdmin.AdminUpdateOrganization(
+		ctx,
+		caller,
+		request.OrganizationId,
+		input,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -90,12 +95,16 @@ func (h *Handler) AdminRejectOrganization(
 	ctx context.Context,
 	request openapi.AdminRejectOrganizationRequestObject,
 ) (openapi.AdminRejectOrganizationResponseObject, error) {
-	caller, err := h.managementCaller(ctx)
+	caller, err := managementCaller(ctx, h.management.OrganizationAdmin)
 	if err != nil {
 		return nil, err
 	}
 
-	err = h.management.AdminRejectOrganization(ctx, caller, request.OrganizationId)
+	err = h.management.OrganizationAdmin.AdminRejectOrganization(
+		ctx,
+		caller,
+		request.OrganizationId,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -108,12 +117,12 @@ func (h *Handler) AdminListGitHubInstallations(
 	ctx context.Context,
 	_ openapi.AdminListGitHubInstallationsRequestObject,
 ) (openapi.AdminListGitHubInstallationsResponseObject, error) {
-	caller, err := h.managementCaller(ctx)
+	caller, err := managementCaller(ctx, h.management.OrganizationAdmin)
 	if err != nil {
 		return nil, err
 	}
 
-	views, err := h.management.AdminListGitHubInstallations(ctx, caller)
+	views, err := h.management.OrganizationAdmin.AdminListGitHubInstallations(ctx, caller)
 	if err != nil {
 		return nil, err
 	}
@@ -134,7 +143,7 @@ func (h *Handler) AdminCreateGitHubOrganization(
 	ctx context.Context,
 	request openapi.AdminCreateGitHubOrganizationRequestObject,
 ) (openapi.AdminCreateGitHubOrganizationResponseObject, error) {
-	caller, err := h.managementCaller(ctx)
+	caller, err := managementCaller(ctx, h.management.OrganizationAdmin)
 	if err != nil {
 		return nil, err
 	}
@@ -143,7 +152,7 @@ func (h *Handler) AdminCreateGitHubOrganization(
 		return nil, payload.BodyRequired()
 	}
 
-	view, err := h.management.AdminCreateGitHubOrganization(
+	view, err := h.management.OrganizationAdmin.AdminCreateGitHubOrganization(
 		ctx,
 		caller,
 		request.Body.GithubOrgId,
@@ -160,12 +169,16 @@ func (h *Handler) AdminPreviewGitHubConversion(
 	ctx context.Context,
 	request openapi.AdminPreviewGitHubConversionRequestObject,
 ) (openapi.AdminPreviewGitHubConversionResponseObject, error) {
-	caller, err := h.managementCaller(ctx)
+	caller, err := managementCaller(ctx, h.management.OrganizationAdmin)
 	if err != nil {
 		return nil, err
 	}
 
-	view, err := h.management.AdminPreviewGitHubConversion(ctx, caller, request.OrganizationId)
+	view, err := h.management.OrganizationAdmin.AdminPreviewGitHubConversion(
+		ctx,
+		caller,
+		request.OrganizationId,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -183,7 +196,7 @@ func (h *Handler) AdminConvertOrganizationToGitHub(
 	ctx context.Context,
 	request openapi.AdminConvertOrganizationToGitHubRequestObject,
 ) (openapi.AdminConvertOrganizationToGitHubResponseObject, error) {
-	caller, err := h.managementCaller(ctx)
+	caller, err := managementCaller(ctx, h.management.OrganizationAdmin)
 	if err != nil {
 		return nil, err
 	}
@@ -192,7 +205,7 @@ func (h *Handler) AdminConvertOrganizationToGitHub(
 		return nil, payload.BodyRequired()
 	}
 
-	view, err := h.management.AdminConvertOrganizationToGitHub(
+	view, err := h.management.OrganizationAdmin.AdminConvertOrganizationToGitHub(
 		ctx,
 		caller,
 		request.OrganizationId,

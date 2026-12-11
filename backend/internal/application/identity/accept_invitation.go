@@ -29,7 +29,7 @@ func (s *ManagementService) AcceptInvitation(ctx context.Context, token string) 
 		"invitation",
 		"",
 		func(tx ManagementTransaction) error {
-			invitation, err := tx.FindInvitation(ctx, s.secrets.Digest(token))
+			invitation, err := tx.FindInvitation(ctx, s.invitations.secrets.Digest(token))
 			if err != nil {
 				return err
 			}
@@ -67,8 +67,13 @@ func (s *ManagementService) linkInvitedUser(
 		return err
 	}
 
-	link, err := domain.NewExternalIdentity(domain.ExternalIdentityID(s.secrets.NewID()),
-		session.Issuer, session.Subject, session.DisplayName, s.clock.Now())
+	link, err := domain.NewExternalIdentity(
+		domain.ExternalIdentityID(s.invitations.secrets.NewID()),
+		session.Issuer,
+		session.Subject,
+		session.DisplayName,
+		s.clock.Now(),
+	)
 	if err != nil {
 		return err
 	}

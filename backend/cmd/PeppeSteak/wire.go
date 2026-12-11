@@ -214,7 +214,7 @@ func newAPIServer(
 	return httpapi.NewServer(httpapi.Handlers{
 		Identity: presidentity.NewHandler(
 			identity,
-			newManagementService(client, audit),
+			newManagementServices(client, audit),
 			false,
 		),
 		Lending: preslending.NewHandler(lendings),
@@ -313,15 +313,37 @@ func requireDirectLoopback(next http.Handler) http.Handler {
 	})
 }
 
-func newManagementService(
+func newManagementServices(
 	client *ent.Client,
 	audit *appaudit.Service,
-) *appidentity.ManagementService {
+) presidentity.ManagementServices {
 	// GitHub App のインストール先は App の秘密鍵が要る（#59、#173）。つなぐまで 501 を返す。
-	return appidentity.NewManagementService(
-		infraidentity.NewManagementStore(client),
-		infraidentity.SystemClock{},
-		infraidentity.InvitationSecrets{},
-		audit,
-	).WithGitHub(infraidentity.NewGitHubUsers(http.DefaultClient, "https://api.github.com"), nil)
+	store := infraidentity.NewManagementStore(client)
+	clock := infraidentity.SystemClock{}
+	secrets := infraidentity.InvitationSecrets{}
+	githubUsers := infraidentity.NewGitHubUsers(http.DefaultClient, "https://api.github.com")
+
+	return presidentity.ManagementServices{
+		Users: appidentity.NewManagementService(store, clock, secrets, audit),
+		Organizations: appidentity.NewOrganizationService(
+			store,
+			clock,
+			secrets,
+			audit,
+		),
+		Members: appidentity.NewOrganizationMemberService(
+			store,
+			clock,
+			secrets,
+			audit,
+			githubUsers,
+		),
+		OrganizationAdmin: appidentity.NewOrganizationAdminService(
+			store,
+			clock,
+			secrets,
+			audit,
+			nil,
+		),
+	}
 }

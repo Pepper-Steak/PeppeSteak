@@ -10,7 +10,7 @@ import (
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/identity"
 )
 
-func (s *ManagementService) transact(
+func (s *managementCore) transact(
 	ctx context.Context,
 	caller Principal,
 	action, target string,
@@ -118,7 +118,7 @@ func managementError(err error) error {
 	}
 }
 
-func (s *ManagementService) recordManagement(
+func (s *managementCore) recordManagement(
 	ctx context.Context,
 	caller Principal,
 	action, target string,

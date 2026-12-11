@@ -16,19 +16,8 @@ type organizationActor struct {
 	lender bool
 }
 
-// WithGitHub は GitHub の port をつなぐ。つながない場合、GitHub を読む操作は 501 になる。
-func (s *ManagementService) WithGitHub(
-	users GitHubUsers,
-	installations GitHubInstallations,
-) *ManagementService {
-	s.githubUsers = users
-	s.githubInstallations = installations
-
-	return s
-}
-
 // organizationTransact は呼び出し元を読み直してから fn を実行し、結果を監査に残す。
-func (s *ManagementService) organizationTransact(
+func (s *organizationSupport) organizationTransact(
 	ctx context.Context,
 	caller Principal,
 	action, target string,
@@ -128,7 +117,7 @@ func managedOrganization(
 }
 
 // ListOrganizations は所属が有効な組織と、自分が申請して承認を待っている組織を返す。
-func (s *ManagementService) ListOrganizations(
+func (s *OrganizationService) ListOrganizations(
 	ctx context.Context,
 	caller Principal,
 ) ([]OrganizationView, error) {
@@ -153,7 +142,7 @@ func (s *ManagementService) ListOrganizations(
 }
 
 // ApplyOrganization は招待制の組織を申請する。申請は1人1つまで（D-79）。
-func (s *ManagementService) ApplyOrganization(
+func (s *OrganizationService) ApplyOrganization(
 	ctx context.Context,
 	caller Principal,
 	input ApplyOrganizationInput,
@@ -194,7 +183,7 @@ func (s *ManagementService) ApplyOrganization(
 			}
 
 			organization, err := domain.ApplyOrganization(
-				domain.OrganizationID(s.secrets.NewOrganizationID()),
+				domain.OrganizationID(s.invitations.secrets.NewOrganizationID()),
 				input.Name, input.Purpose, google, actor.user.ID(), now,
 			)
 			if err != nil {
@@ -210,7 +199,7 @@ func (s *ManagementService) ApplyOrganization(
 }
 
 // GetOrganization は所属が有効なメンバー、申請した本人、貸し手に組織を返す。
-func (s *ManagementService) GetOrganization(
+func (s *OrganizationService) GetOrganization(
 	ctx context.Context,
 	caller Principal,
 	id string,
@@ -233,7 +222,7 @@ func (s *ManagementService) GetOrganization(
 }
 
 // WithdrawOrganizationApplication は申請した本人が承認の前に取り下げる。組織は残さない（D-79）。
-func (s *ManagementService) WithdrawOrganizationApplication(
+func (s *OrganizationService) WithdrawOrganizationApplication(
 	ctx context.Context,
 	caller Principal,
 	id string,
@@ -255,7 +244,7 @@ func (s *ManagementService) WithdrawOrganizationApplication(
 }
 
 // ListOrganizationMembers は所属が有効なメンバーと貸し手に、メンバーと所属の経路を返す。
-func (s *ManagementService) ListOrganizationMembers(
+func (s *OrganizationMemberService) ListOrganizationMembers(
 	ctx context.Context,
 	caller Principal,
 	id string,
@@ -277,7 +266,7 @@ func (s *ManagementService) ListOrganizationMembers(
 }
 
 // CreateOrganizationInvitation は招待先の利用者を登録し、組織への招待リンクを発行する（D-58、D-82）。
-func (s *ManagementService) CreateOrganizationInvitation(
+func (s *OrganizationMemberService) CreateOrganizationInvitation(
 	ctx context.Context,
 	caller Principal,
 	id, displayName string,
@@ -302,7 +291,7 @@ func (s *ManagementService) CreateOrganizationInvitation(
 			}
 
 			user, err := domain.NewUser(
-				domain.UserID(s.secrets.NewID()),
+				domain.UserID(s.invitations.secrets.NewID()),
 				displayName,
 				domain.RoleBorrower,
 			)
@@ -315,7 +304,7 @@ func (s *ManagementService) CreateOrganizationInvitation(
 				return err
 			}
 
-			invite, err := s.issueInvitation(ctx, tx, user.ID(), organization.ID())
+			invite, err := s.invitations.issueInvitation(ctx, tx, now, user.ID(), organization.ID())
 			view = OrganizationInvitationView{
 				UserID:      string(user.ID()),
 				DisplayName: user.DisplayName(),
@@ -333,7 +322,7 @@ func (s *ManagementService) CreateOrganizationInvitation(
 
 // LookupGitHubUser は組織の管理者と貸し手に、加える相手の GitHub のアカウントを返す。
 // 権限を確かめてから、トランザクションの外で GitHub を読む。
-func (s *ManagementService) LookupGitHubUser(
+func (s *OrganizationMemberService) LookupGitHubUser(
 	ctx context.Context,
 	caller Principal,
 	id, login string,
@@ -363,7 +352,7 @@ func (s *ManagementService) LookupGitHubUser(
 }
 
 // authorizeOrganization は外部の読み取りの前に権限だけを確かめる。失敗したときだけ監査に残す。
-func (s *ManagementService) authorizeOrganization(
+func (s *organizationSupport) authorizeOrganization(
 	ctx context.Context,
 	caller Principal,
 	action, target string,
@@ -388,7 +377,7 @@ func (s *ManagementService) authorizeOrganization(
 	return err
 }
 
-func (s *ManagementService) findGitHubUser(
+func (s *OrganizationMemberService) findGitHubUser(
 	find func(GitHubUsers) (GitHubAccount, error),
 ) (GitHubAccount, error) {
 	if s.githubUsers == nil {
@@ -409,7 +398,7 @@ func (s *ManagementService) findGitHubUser(
 
 // AddOrganizationMember は確かめた GitHub のアカウントを数値の ID で外部 ID として登録し、
 // 招待の経路で組織に加える（D-58）。既に紐付いた利用者がいれば、その利用者を加える。
-func (s *ManagementService) AddOrganizationMember(
+func (s *OrganizationMemberService) AddOrganizationMember(
 	ctx context.Context,
 	caller Principal,
 	id, githubUserID string,
@@ -475,7 +464,7 @@ func (s *ManagementService) AddOrganizationMember(
 	return view, err
 }
 
-func (s *ManagementService) githubMemberUser(
+func (s *OrganizationMemberService) githubMemberUser(
 	ctx context.Context,
 	tx ManagementTransaction,
 	account GitHubAccount,
@@ -487,7 +476,7 @@ func (s *ManagementService) githubMemberUser(
 	}
 
 	name := account.Name
-	userID := domain.UserID(s.secrets.NewID())
+	userID := domain.UserID(s.invitations.secrets.NewID())
 
 	user, err = domain.NewUser(userID, name, domain.RoleBorrower)
 	if errors.Is(err, domain.ErrInvalidUser) {
@@ -500,7 +489,7 @@ func (s *ManagementService) githubMemberUser(
 	}
 
 	link, err := domain.NewExternalIdentity(
-		domain.ExternalIdentityID(s.secrets.NewID()),
+		domain.ExternalIdentityID(s.invitations.secrets.NewID()),
 		GitHubIssuer,
 		account.ID,
 		name,
@@ -519,7 +508,7 @@ func (s *ManagementService) githubMemberUser(
 }
 
 // UpdateOrganizationMember は組織の管理者を指名・解除する。指名できるのは組織を作れる立場の人（D-82）。
-func (s *ManagementService) UpdateOrganizationMember(
+func (s *OrganizationMemberService) UpdateOrganizationMember(
 	ctx context.Context,
 	caller Principal,
 	id, userID string,
@@ -558,7 +547,7 @@ func (s *ManagementService) UpdateOrganizationMember(
 }
 
 // RemoveOrganizationMember は組織の管理者と貸し手がメンバーを外す。本人は自分を外して抜けられる。
-func (s *ManagementService) RemoveOrganizationMember(
+func (s *OrganizationMemberService) RemoveOrganizationMember(
 	ctx context.Context,
 	caller Principal,
 	id, userID string,

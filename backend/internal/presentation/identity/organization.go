@@ -14,12 +14,12 @@ func (h *Handler) ListOrganizations(
 	ctx context.Context,
 	_ openapi.ListOrganizationsRequestObject,
 ) (openapi.ListOrganizationsResponseObject, error) {
-	caller, err := h.managementCaller(ctx)
+	caller, err := managementCaller(ctx, h.management.Organizations)
 	if err != nil {
 		return nil, err
 	}
 
-	views, err := h.management.ListOrganizations(ctx, caller)
+	views, err := h.management.Organizations.ListOrganizations(ctx, caller)
 	if err != nil {
 		return nil, err
 	}
@@ -32,7 +32,7 @@ func (h *Handler) ApplyOrganization(
 	ctx context.Context,
 	request openapi.ApplyOrganizationRequestObject,
 ) (openapi.ApplyOrganizationResponseObject, error) {
-	caller, err := h.managementCaller(ctx)
+	caller, err := managementCaller(ctx, h.management.Organizations)
 	if err != nil {
 		return nil, err
 	}
@@ -41,11 +41,15 @@ func (h *Handler) ApplyOrganization(
 		return nil, payload.BodyRequired()
 	}
 
-	view, err := h.management.ApplyOrganization(ctx, caller, app.ApplyOrganizationInput{
-		Name:           request.Body.Name,
-		Purpose:        request.Body.Purpose,
-		GoogleAccounts: fromGoogleAccounts(request.Body.GoogleAccounts),
-	})
+	view, err := h.management.Organizations.ApplyOrganization(
+		ctx,
+		caller,
+		app.ApplyOrganizationInput{
+			Name:           request.Body.Name,
+			Purpose:        request.Body.Purpose,
+			GoogleAccounts: fromGoogleAccounts(request.Body.GoogleAccounts),
+		},
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -58,12 +62,12 @@ func (h *Handler) GetOrganization(
 	ctx context.Context,
 	request openapi.GetOrganizationRequestObject,
 ) (openapi.GetOrganizationResponseObject, error) {
-	caller, err := h.managementCaller(ctx)
+	caller, err := managementCaller(ctx, h.management.Organizations)
 	if err != nil {
 		return nil, err
 	}
 
-	view, err := h.management.GetOrganization(ctx, caller, request.OrganizationId)
+	view, err := h.management.Organizations.GetOrganization(ctx, caller, request.OrganizationId)
 	if err != nil {
 		return nil, err
 	}
@@ -76,12 +80,16 @@ func (h *Handler) WithdrawOrganizationApplication(
 	ctx context.Context,
 	request openapi.WithdrawOrganizationApplicationRequestObject,
 ) (openapi.WithdrawOrganizationApplicationResponseObject, error) {
-	caller, err := h.managementCaller(ctx)
+	caller, err := managementCaller(ctx, h.management.Organizations)
 	if err != nil {
 		return nil, err
 	}
 
-	err = h.management.WithdrawOrganizationApplication(ctx, caller, request.OrganizationId)
+	err = h.management.Organizations.WithdrawOrganizationApplication(
+		ctx,
+		caller,
+		request.OrganizationId,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -94,12 +102,12 @@ func (h *Handler) ListOrganizationMembers(
 	ctx context.Context,
 	request openapi.ListOrganizationMembersRequestObject,
 ) (openapi.ListOrganizationMembersResponseObject, error) {
-	caller, err := h.managementCaller(ctx)
+	caller, err := managementCaller(ctx, h.management.Members)
 	if err != nil {
 		return nil, err
 	}
 
-	views, err := h.management.ListOrganizationMembers(ctx, caller, request.OrganizationId)
+	views, err := h.management.Members.ListOrganizationMembers(ctx, caller, request.OrganizationId)
 	if err != nil {
 		return nil, err
 	}
@@ -112,7 +120,7 @@ func (h *Handler) AddOrganizationMember(
 	ctx context.Context,
 	request openapi.AddOrganizationMemberRequestObject,
 ) (openapi.AddOrganizationMemberResponseObject, error) {
-	caller, err := h.managementCaller(ctx)
+	caller, err := managementCaller(ctx, h.management.Members)
 	if err != nil {
 		return nil, err
 	}
@@ -121,7 +129,7 @@ func (h *Handler) AddOrganizationMember(
 		return nil, payload.BodyRequired()
 	}
 
-	view, err := h.management.AddOrganizationMember(
+	view, err := h.management.Members.AddOrganizationMember(
 		ctx,
 		caller,
 		request.OrganizationId,
@@ -139,7 +147,7 @@ func (h *Handler) UpdateOrganizationMember(
 	ctx context.Context,
 	request openapi.UpdateOrganizationMemberRequestObject,
 ) (openapi.UpdateOrganizationMemberResponseObject, error) {
-	caller, err := h.managementCaller(ctx)
+	caller, err := managementCaller(ctx, h.management.Members)
 	if err != nil {
 		return nil, err
 	}
@@ -148,7 +156,7 @@ func (h *Handler) UpdateOrganizationMember(
 		return nil, payload.BodyRequired()
 	}
 
-	view, err := h.management.UpdateOrganizationMember(
+	view, err := h.management.Members.UpdateOrganizationMember(
 		ctx,
 		caller,
 		request.OrganizationId,
@@ -167,12 +175,12 @@ func (h *Handler) RemoveOrganizationMember(
 	ctx context.Context,
 	request openapi.RemoveOrganizationMemberRequestObject,
 ) (openapi.RemoveOrganizationMemberResponseObject, error) {
-	caller, err := h.managementCaller(ctx)
+	caller, err := managementCaller(ctx, h.management.Members)
 	if err != nil {
 		return nil, err
 	}
 
-	err = h.management.RemoveOrganizationMember(
+	err = h.management.Members.RemoveOrganizationMember(
 		ctx,
 		caller,
 		request.OrganizationId,
@@ -190,7 +198,7 @@ func (h *Handler) CreateOrganizationInvitation(
 	ctx context.Context,
 	request openapi.CreateOrganizationInvitationRequestObject,
 ) (openapi.CreateOrganizationInvitationResponseObject, error) {
-	caller, err := h.managementCaller(ctx)
+	caller, err := managementCaller(ctx, h.management.Members)
 	if err != nil {
 		return nil, err
 	}
@@ -199,7 +207,7 @@ func (h *Handler) CreateOrganizationInvitation(
 		return nil, payload.BodyRequired()
 	}
 
-	view, err := h.management.CreateOrganizationInvitation(
+	view, err := h.management.Members.CreateOrganizationInvitation(
 		ctx,
 		caller,
 		request.OrganizationId,
@@ -221,12 +229,12 @@ func (h *Handler) LookupGitHubUser(
 	ctx context.Context,
 	request openapi.LookupGitHubUserRequestObject,
 ) (openapi.LookupGitHubUserResponseObject, error) {
-	caller, err := h.managementCaller(ctx)
+	caller, err := managementCaller(ctx, h.management.Members)
 	if err != nil {
 		return nil, err
 	}
 
-	account, err := h.management.LookupGitHubUser(
+	account, err := h.management.Members.LookupGitHubUser(
 		ctx,
 		caller,
 		request.OrganizationId,

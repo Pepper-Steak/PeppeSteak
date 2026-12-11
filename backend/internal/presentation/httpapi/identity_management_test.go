@@ -56,7 +56,9 @@ func managementHTTP() (http.Handler, *identitytest.Store) {
 	return httpapi.NewHandler(
 		httpapi.Config{
 			Server: httpapi.NewServer(httpapi.Handlers{
-				Identity:                 presentation.NewHandler(nil, service, true),
+				Identity: presentation.NewHandler(nil, presentation.ManagementServices{
+					Users: service,
+				}, true),
 				Lending:                  nil,
 				Compute:                  nil,
 				Instances:                prescompute.Handler{},

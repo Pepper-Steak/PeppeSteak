@@ -17,12 +17,12 @@ func (h *Handler) AdminListUsers(
 	ctx context.Context,
 	_ openapi.AdminListUsersRequestObject,
 ) (openapi.AdminListUsersResponseObject, error) {
-	caller, err := h.managementCaller(ctx)
+	caller, err := managementCaller(ctx, h.management.Users)
 	if err != nil {
 		return nil, err
 	}
 
-	views, err := h.management.ListUsers(ctx, caller)
+	views, err := h.management.Users.ListUsers(ctx, caller)
 	if err != nil {
 		return nil, err
 	}
@@ -40,7 +40,7 @@ func (h *Handler) AdminCreateUserInvitation(
 	ctx context.Context,
 	request openapi.AdminCreateUserInvitationRequestObject,
 ) (openapi.AdminCreateUserInvitationResponseObject, error) {
-	caller, err := h.managementCaller(ctx)
+	caller, err := managementCaller(ctx, h.management.Users)
 	if err != nil {
 		return nil, err
 	}
@@ -49,7 +49,7 @@ func (h *Handler) AdminCreateUserInvitation(
 		return nil, payload.BodyRequired()
 	}
 
-	user, invitation, err := h.management.CreateUser(ctx, caller, request.Body.DisplayName)
+	user, invitation, err := h.management.Users.CreateUser(ctx, caller, request.Body.DisplayName)
 	if err != nil {
 		return nil, err
 	}
@@ -65,12 +65,12 @@ func (h *Handler) AdminCreateUserInvitationForExistingUser(
 	ctx context.Context,
 	request openapi.AdminCreateUserInvitationForExistingUserRequestObject,
 ) (openapi.AdminCreateUserInvitationForExistingUserResponseObject, error) {
-	caller, err := h.managementCaller(ctx)
+	caller, err := managementCaller(ctx, h.management.Users)
 	if err != nil {
 		return nil, err
 	}
 
-	invitation, err := h.management.InviteUser(ctx, caller, request.UserId)
+	invitation, err := h.management.Users.InviteUser(ctx, caller, request.UserId)
 	if err != nil {
 		return nil, err
 	}
@@ -85,7 +85,7 @@ func (h *Handler) AdminUnlinkExternalIdentity(
 	ctx context.Context,
 	request openapi.AdminUnlinkExternalIdentityRequestObject,
 ) (openapi.AdminUnlinkExternalIdentityResponseObject, error) {
-	caller, err := h.managementCaller(ctx)
+	caller, err := managementCaller(ctx, h.management.Users)
 	if err != nil {
 		return nil, err
 	}
@@ -95,7 +95,7 @@ func (h *Handler) AdminUnlinkExternalIdentity(
 		return nil, err
 	}
 
-	err = h.management.UnlinkExternalIdentity(
+	err = h.management.Users.UnlinkExternalIdentity(
 		ctx,
 		caller,
 		request.UserId,
@@ -122,7 +122,7 @@ func (h *Handler) AcceptInvitation(
 		return nil, payload.BodyRequired()
 	}
 
-	err = h.management.AcceptInvitation(ctx, request.Body.Token)
+	err = h.management.Users.AcceptInvitation(ctx, request.Body.Token)
 	if err != nil {
 		return nil, err
 	}
@@ -140,7 +140,7 @@ func (h *Handler) Logout(
 		return nil, err
 	}
 
-	err = h.management.Logout(ctx)
+	err = h.management.Users.Logout(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -148,36 +148,43 @@ func (h *Handler) Logout(
 	return logoutResponse{}, nil
 }
 
-func (h *Handler) managementCaller(ctx context.Context) (appactor.Principal, error) {
+func managementCaller[T any](
+	ctx context.Context,
+	service *T,
+) (appactor.Principal, error) {
 	caller, err := appactor.PrincipalFromContext(ctx)
 	if err != nil {
 		return appactor.Principal{}, err
 	}
 
-	return caller, h.requireManagement()
+	if service == nil {
+		return appactor.Principal{}, managementUnavailable()
+	}
+
+	return caller, nil
 }
 
-func (h *Handler) requireManagement() error {
-	if h.management == nil {
+func (h *Handler) requireSessionManagement() error {
+	if !h.sessionManagement {
 		return apperror.New(
 			apperror.KindUnavailable,
 			"identity.not_connected",
-			"identity management ports are not connected",
+			"identity session management ports are not connected",
 		)
+	}
+
+	if h.management.Users == nil {
+		return managementUnavailable()
 	}
 
 	return nil
 }
 
-func (h *Handler) requireSessionManagement() error {
-	if h.sessionManagement {
-		return h.requireManagement()
-	}
-
+func managementUnavailable() error {
 	return apperror.New(
 		apperror.KindUnavailable,
 		"identity.not_connected",
-		"identity session management ports are not connected",
+		"identity management ports are not connected",
 	)
 }
 

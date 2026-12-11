@@ -14,7 +14,7 @@ import (
 )
 
 // AdminListOrganizations は貸し手に、承認を待つ申請を含むすべての組織を返す。
-func (s *ManagementService) AdminListOrganizations(
+func (s *OrganizationAdminService) AdminListOrganizations(
 	ctx context.Context,
 	caller Principal,
 ) ([]OrganizationView, error) {
@@ -42,7 +42,7 @@ func (s *ManagementService) AdminListOrganizations(
 }
 
 // AdminApproveOrganization は申請を承認し、Google のアカウントの扱いを決める。貸出は作らない。
-func (s *ManagementService) AdminApproveOrganization(
+func (s *OrganizationAdminService) AdminApproveOrganization(
 	ctx context.Context,
 	caller Principal,
 	id string,
@@ -66,7 +66,7 @@ func (s *ManagementService) AdminApproveOrganization(
 }
 
 // AdminUpdateOrganization は招待制の組織の Google のアカウントの扱いを変える（D-78）。
-func (s *ManagementService) AdminUpdateOrganization(
+func (s *OrganizationAdminService) AdminUpdateOrganization(
 	ctx context.Context,
 	caller Principal,
 	id string,
@@ -95,7 +95,7 @@ func (s *ManagementService) AdminUpdateOrganization(
 }
 
 // AdminRejectOrganization は申請を却下する。組織は残さず、監査の記録に残す（D-79）。
-func (s *ManagementService) AdminRejectOrganization(
+func (s *OrganizationAdminService) AdminRejectOrganization(
 	ctx context.Context,
 	caller Principal,
 	id string,
@@ -122,7 +122,7 @@ func (s *ManagementService) AdminRejectOrganization(
 }
 
 // AdminListGitHubInstallations は GitHub App のインストール先と、連携している組織を返す（D-80）。
-func (s *ManagementService) AdminListGitHubInstallations(
+func (s *OrganizationAdminService) AdminListGitHubInstallations(
 	ctx context.Context,
 	caller Principal,
 ) ([]GitHubInstallationView, error) {
@@ -163,7 +163,7 @@ func (s *ManagementService) AdminListGitHubInstallations(
 }
 
 // AdminCreateGitHubOrganization はインストール先の Org から組織を作る。貸出は付けない（D-80）。
-func (s *ManagementService) AdminCreateGitHubOrganization(
+func (s *OrganizationAdminService) AdminCreateGitHubOrganization(
 	ctx context.Context,
 	caller Principal,
 	githubOrgID string,
@@ -190,7 +190,7 @@ func (s *ManagementService) AdminCreateGitHubOrganization(
 			}
 
 			organization, createErr := domain.NewGitHubOrganization(
-				domain.OrganizationID(s.secrets.NewOrganizationID()),
+				domain.OrganizationID(s.invitations.secrets.NewOrganizationID()),
 				org,
 				now,
 			)
@@ -207,7 +207,7 @@ func (s *ManagementService) AdminCreateGitHubOrganization(
 }
 
 // AdminPreviewGitHubConversion は何も変えずに、GitHub の Org 連携に変えたときに失われるものを返す。
-func (s *ManagementService) AdminPreviewGitHubConversion(
+func (s *OrganizationAdminService) AdminPreviewGitHubConversion(
 	ctx context.Context,
 	caller Principal,
 	id string,
@@ -265,7 +265,7 @@ func conversionConfirmation(organization *domain.Organization, unused []string) 
 }
 
 // AdminConvertOrganizationToGitHub は招待制の組織を GitHub の Org 連携の組織に変える（D-80）。
-func (s *ManagementService) AdminConvertOrganizationToGitHub(
+func (s *OrganizationAdminService) AdminConvertOrganizationToGitHub(
 	ctx context.Context,
 	caller Principal,
 	id, githubOrgID, confirmation string,
@@ -306,7 +306,7 @@ func (s *ManagementService) AdminConvertOrganizationToGitHub(
 		})
 }
 
-func (s *ManagementService) updateOrganizationAsLender(
+func (s *OrganizationAdminService) updateOrganizationAsLender(
 	ctx context.Context,
 	caller Principal,
 	action, id string,
@@ -340,7 +340,7 @@ func (s *ManagementService) updateOrganizationAsLender(
 }
 
 // lenderInstallations は貸し手であることを確かめてから、トランザクションの外で GitHub を読む。
-func (s *ManagementService) lenderInstallations(
+func (s *OrganizationAdminService) lenderInstallations(
 	ctx context.Context,
 	caller Principal,
 	action, target string,
@@ -370,7 +370,7 @@ func (s *ManagementService) lenderInstallations(
 	return installations, nil
 }
 
-func (s *ManagementService) installedOrg(
+func (s *OrganizationAdminService) installedOrg(
 	ctx context.Context,
 	caller Principal,
 	action, githubOrgID string,
