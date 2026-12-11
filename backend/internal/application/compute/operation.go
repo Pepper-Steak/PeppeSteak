@@ -4,8 +4,8 @@ import (
 	"context"
 	"time"
 
+	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/processmanager"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/compute"
 )
@@ -58,7 +58,7 @@ func (s *Service) FindOperation(
 		return view, false, apperror.NotImplemented("VM operation store is unavailable")
 	}
 
-	caller, err := identity.PrincipalFromContext(ctx)
+	caller, err := appactor.PrincipalFromContext(ctx)
 	if err != nil {
 		return view, false, err
 	}

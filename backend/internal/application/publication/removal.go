@@ -4,9 +4,9 @@ import (
 	"context"
 	"errors"
 
+	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/idempotency"
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/lending"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/processmanager"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/retry"
@@ -20,7 +20,7 @@ func (s *Registrations) Delete(
 	ctx context.Context,
 	key, endpointID string,
 ) (processmanager.OperationView, error) {
-	caller, err := identity.PrincipalFromContext(ctx)
+	caller, err := appactor.PrincipalFromContext(ctx)
 	if err != nil {
 		return processmanager.OperationView{}, err
 	}

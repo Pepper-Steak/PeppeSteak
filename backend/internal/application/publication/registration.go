@@ -6,10 +6,10 @@ import (
 	"slices"
 	"time"
 
+	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/clock"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/idempotency"
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/lending"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/processmanager"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/retry"
@@ -49,7 +49,7 @@ func NewRegistrations(
 
 type registrationAttempt struct {
 	key, actor string
-	borrower   identity.BorrowerReference
+	borrower   appactor.BorrowerReference
 	now        time.Time
 }
 
@@ -59,7 +59,7 @@ func (s *Registrations) Create(
 	key string,
 	command CreateEndpointCommand,
 ) (processmanager.OperationView, error) {
-	caller, err := identity.PrincipalFromContext(ctx)
+	caller, err := appactor.PrincipalFromContext(ctx)
 	if err != nil {
 		return processmanager.OperationView{}, err
 	}

@@ -6,9 +6,9 @@ import (
 	"errors"
 	"time"
 
+	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/clock"
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/actionrequired"
 )
 
@@ -24,7 +24,7 @@ type Store interface {
 
 // OwnerAccess is the current role check exposed by the identity application.
 type OwnerAccess interface {
-	RequireOwner(ctx context.Context, caller identity.Principal) error
+	RequireOwner(ctx context.Context, caller appactor.Principal) error
 }
 
 // ItemView contains only the fields needed to display a finding.
@@ -53,7 +53,7 @@ func NewService(store Store, access OwnerAccess, current clock.Clock) *Service {
 
 // List returns the lender's current action items.
 func (s *Service) List(ctx context.Context) ([]ItemView, error) {
-	caller, err := identity.PrincipalFromContext(ctx)
+	caller, err := appactor.PrincipalFromContext(ctx)
 	if err != nil {
 		return nil, err
 	}

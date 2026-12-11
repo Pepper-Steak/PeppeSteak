@@ -15,10 +15,10 @@ import (
 	"testing"
 	"time"
 
+	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
 	appclock "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/clock"
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/compute"
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/lending"
 	appoperations "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/processmanager"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/compute"
@@ -148,8 +148,8 @@ func (s *vmTx) NewID(kind string) string {
 
 type vmSessions struct{}
 
-func (vmSessions) Authenticate(_ context.Context, token string) (identity.Principal, error) {
-	return identity.Principal{UserID: token, Role: "borrower"}, nil
+func (vmSessions) Authenticate(_ context.Context, token string) (appactor.Principal, error) {
+	return appactor.Principal{UserID: token, Role: "borrower"}, nil
 }
 
 const (

@@ -3,7 +3,7 @@ package lending
 import (
 	"context"
 
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
+	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/lending"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/openapi"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/payload"
@@ -22,7 +22,7 @@ func (h *HostHandler) AdminListComputeHosts(
 	ctx context.Context,
 	_ openapi.AdminListComputeHostsRequestObject,
 ) (openapi.AdminListComputeHostsResponseObject, error) {
-	caller, err := identity.PrincipalFromContext(ctx)
+	caller, err := appactor.PrincipalFromContext(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -45,7 +45,7 @@ func (h *HostHandler) AdminUpdateComputeHost(
 	ctx context.Context,
 	request openapi.AdminUpdateComputeHostRequestObject,
 ) (openapi.AdminUpdateComputeHostResponseObject, error) {
-	caller, err := identity.PrincipalFromContext(ctx)
+	caller, err := appactor.PrincipalFromContext(ctx)
 	if err != nil {
 		return nil, err
 	}

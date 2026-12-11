@@ -5,6 +5,7 @@ package identity
 import (
 	"context"
 
+	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	appidentity "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/openapi"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/payload"
@@ -31,7 +32,7 @@ func (h *Handler) GetMe(
 	ctx context.Context,
 	_ openapi.GetMeRequestObject,
 ) (openapi.GetMeResponseObject, error) {
-	caller, err := appidentity.PrincipalFromContext(ctx)
+	caller, err := appactor.PrincipalFromContext(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -65,7 +66,7 @@ func (h *Handler) ListSSHKeys(
 	ctx context.Context,
 	_ openapi.ListSSHKeysRequestObject,
 ) (openapi.ListSSHKeysResponseObject, error) {
-	caller, err := appidentity.PrincipalFromContext(ctx)
+	caller, err := appactor.PrincipalFromContext(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -88,7 +89,7 @@ func (h *Handler) RegisterSSHKey(
 	ctx context.Context,
 	request openapi.RegisterSSHKeyRequestObject,
 ) (openapi.RegisterSSHKeyResponseObject, error) {
-	caller, err := appidentity.PrincipalFromContext(ctx)
+	caller, err := appactor.PrincipalFromContext(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -110,7 +111,7 @@ func (h *Handler) DeleteSSHKey(
 	ctx context.Context,
 	request openapi.DeleteSSHKeyRequestObject,
 ) (openapi.DeleteSSHKeyResponseObject, error) {
-	caller, err := appidentity.PrincipalFromContext(ctx)
+	caller, err := appactor.PrincipalFromContext(ctx)
 	if err != nil {
 		return nil, err
 	}

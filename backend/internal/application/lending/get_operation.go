@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 
+	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/processmanager"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/lending"
 )
@@ -14,7 +14,7 @@ import (
 // それ以外には、存在しない場合と同じ NotFound を返す。
 func (s *Service) GetOperation(
 	ctx context.Context,
-	caller identity.Principal,
+	caller appactor.Principal,
 	id string,
 ) (OperationView, error) {
 	view, found, err := s.readAuthorizedOperation(ctx, caller, id)
@@ -34,7 +34,7 @@ func (s *Service) FindOperation(
 	ctx context.Context,
 	id string,
 ) (processmanager.OperationView, bool, error) {
-	caller, err := identity.PrincipalFromContext(ctx)
+	caller, err := appactor.PrincipalFromContext(ctx)
 	if err != nil {
 		return OperationView{}, false, err
 	}
@@ -50,7 +50,7 @@ func (s *Service) FindOperation(
 
 func (s *Service) readAuthorizedOperation(
 	ctx context.Context,
-	caller identity.Principal,
+	caller appactor.Principal,
 	id string,
 ) (processmanager.OperationView, bool, error) {
 	var (

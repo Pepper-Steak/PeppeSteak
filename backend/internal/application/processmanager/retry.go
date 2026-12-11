@@ -6,10 +6,10 @@ import (
 	"slices"
 	"time"
 
+	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/clock"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/idempotency"
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/retry"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/processmanager"
 )
@@ -30,7 +30,7 @@ func NewRetrier(store RetryStore, access Access, current clock.Clock) *Retrier {
 
 // Retry either requeues the same operation or returns the original receipt for the same request.
 func (r *Retrier) Retry(ctx context.Context, id, key string) (OperationView, error) {
-	caller, err := identity.PrincipalFromContext(ctx)
+	caller, err := appactor.PrincipalFromContext(ctx)
 	if err != nil {
 		return OperationView{}, err
 	}
@@ -51,7 +51,7 @@ func (r *Retrier) Retry(ctx context.Context, id, key string) (OperationView, err
 
 func (r *Retrier) retryOnce(
 	ctx context.Context,
-	caller identity.Principal,
+	caller appactor.Principal,
 	id, key string,
 ) (OperationView, error) {
 	old, found, err := r.store.FindOperation(ctx, id)

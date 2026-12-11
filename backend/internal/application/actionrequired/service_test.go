@@ -7,15 +7,15 @@ import (
 	"time"
 
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actionrequired"
+	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/clock"
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/actionrequired"
 )
 
 type ownerCheck struct{ err error }
 
-func (check ownerCheck) RequireOwner(context.Context, identity.Principal) error { return check.err }
+func (check ownerCheck) RequireOwner(context.Context, appactor.Principal) error { return check.err }
 
 type snapshotReader struct {
 	snapshot *domain.Snapshot
@@ -41,7 +41,7 @@ func TestListAuthorizesBeforeReading(t *testing.T) {
 	_, err := service.List(t.Context())
 	assertProblem(t, err, "auth.unauthenticated")
 
-	ctx := identity.WithPrincipal(t.Context(), identity.Principal{UserID: "member", Role: "owner"})
+	ctx := appactor.WithPrincipal(t.Context(), appactor.Principal{UserID: "member", Role: "owner"})
 
 	_, err = service.List(ctx)
 	assertProblem(t, err, "auth.owner_required")
@@ -58,7 +58,7 @@ func TestListReturnsFindingsFromDifferentSources(t *testing.T) {
 
 	now := time.Unix(1000, 0).UTC()
 	detectedAt := now.Add(-time.Minute)
-	ctx := identity.WithPrincipal(t.Context(), identity.Principal{UserID: "owner"})
+	ctx := appactor.WithPrincipal(t.Context(), appactor.Principal{UserID: "owner"})
 	reader := &snapshotReader{snapshot: &domain.Snapshot{
 		Operations: []domain.Operation{{ID: "op", Status: "failed", StoppedAt: detectedAt}},
 		Storage: []domain.StorageUsage{
@@ -93,9 +93,9 @@ func TestListUsesSnapshotAndReportsSourceFailures(t *testing.T) {
 	t.Parallel()
 
 	now := time.Unix(1000, 0).UTC()
-	ctx := identity.WithPrincipal(
+	ctx := appactor.WithPrincipal(
 		t.Context(),
-		identity.Principal{UserID: "owner", Role: "borrower"},
+		appactor.Principal{UserID: "owner", Role: "borrower"},
 	)
 	reader := &snapshotReader{snapshot: &domain.Snapshot{}}
 	service := app.NewService(reader, ownerCheck{}, clock.Func(func() time.Time { return now }))

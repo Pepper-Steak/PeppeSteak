@@ -11,6 +11,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/lending"
@@ -223,13 +224,13 @@ type Membership struct {
 // Access は認証後のプロフィールと借り手・所属照会の fake。
 type Access struct {
 	Profiles    map[string]identity.MeView
-	Borrowers   map[string]identity.BorrowerReference
+	Borrowers   map[string]appactor.BorrowerReference
 	Memberships map[string][]Membership
 	Failure     error
 }
 
 // GetMe はリクエストで渡した Role を信用せず保存済みプロフィールを使う。
-func (a *Access) GetMe(_ context.Context, caller identity.Principal) (identity.MeView, error) {
+func (a *Access) GetMe(_ context.Context, caller appactor.Principal) (identity.MeView, error) {
 	profile, found := a.Profiles[caller.UserID]
 	if !found {
 		return identity.MeView{}, apperror.Unauthenticated()
@@ -239,7 +240,7 @@ func (a *Access) GetMe(_ context.Context, caller identity.Principal) (identity.M
 }
 
 // VerifyBorrower は登録された個人・承認済み組織だけを受け入れる。
-func (a *Access) VerifyBorrower(_ context.Context, borrower identity.BorrowerReference) error {
+func (a *Access) VerifyBorrower(_ context.Context, borrower appactor.BorrowerReference) error {
 	registered, found := a.Borrowers[borrower.UserID+borrower.OrganizationID]
 	if !found || registered != borrower {
 		return apperror.NotFound("borrower.not_found")
@@ -253,18 +254,18 @@ func (a *Access) ActingBorrower(
 	_ context.Context,
 	userID, borrowerID string,
 	now time.Time,
-) (identity.BorrowerReference, error) {
+) (appactor.BorrowerReference, error) {
 	if userID != "" && borrowerID == userID {
-		return identity.BorrowerReference{UserID: userID, OrganizationID: ""}, a.Failure
+		return appactor.BorrowerReference{UserID: userID, OrganizationID: ""}, a.Failure
 	}
 
 	for _, membership := range a.Memberships[userID] {
 		if membership.OrganizationID == borrowerID && now.Before(membership.ValidUntil) {
-			return identity.BorrowerReference{UserID: "", OrganizationID: borrowerID}, a.Failure
+			return appactor.BorrowerReference{UserID: "", OrganizationID: borrowerID}, a.Failure
 		}
 	}
 
-	return identity.BorrowerReference{}, apperror.NotFound("borrower.not_found")
+	return appactor.BorrowerReference{}, apperror.NotFound("borrower.not_found")
 }
 
 // Clock はテストで指定した現在時刻を返す。

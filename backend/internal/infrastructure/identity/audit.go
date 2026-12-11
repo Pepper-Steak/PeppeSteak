@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	appidentity "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
+	appaudit "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/audit"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/identity/ent"
 )
 
@@ -19,7 +19,7 @@ func NewAuditRecorder(client *ent.Client) *AuditRecorder {
 }
 
 // Record appends one audit record. There are deliberately no update or delete methods.
-func (r *AuditRecorder) Record(ctx context.Context, event *appidentity.AuditEvent) error {
+func (r *AuditRecorder) Record(ctx context.Context, event *appaudit.Event) error {
 	_, err := r.client.AuditRecord.Create().
 		SetOccurredAt(event.OccurredAt).
 		SetRequestID(event.RequestID).

@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
 	appclock "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/clock"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
@@ -32,7 +33,7 @@ type endpointRegistrationStore struct {
 }
 
 type endpointRegistrationTx struct {
-	lendings   map[identity.BorrowerReference]app.RegistrationLending
+	lendings   map[appactor.BorrowerReference]app.RegistrationLending
 	instances  map[string]app.RegistrationInstance
 	names      map[string]domain.NameClaim
 	receipts   map[[2]string]app.RegistrationReceipt
@@ -76,7 +77,7 @@ func (s *endpointRegistrationStore) Transact(
 
 func (tx *endpointRegistrationTx) Lending(
 	_ context.Context,
-	borrower identity.BorrowerReference,
+	borrower appactor.BorrowerReference,
 ) (app.RegistrationLending, error) {
 	lease, found := tx.lendings[borrower]
 	if !found {
@@ -222,21 +223,21 @@ func (a *endpointRegistrationAccess) ActingBorrower(
 	_ context.Context,
 	userID, borrowerID string,
 	now time.Time,
-) (identity.BorrowerReference, error) {
+) (appactor.BorrowerReference, error) {
 	if userID == borrowerID {
-		return identity.BorrowerReference{UserID: userID}, nil
+		return appactor.BorrowerReference{UserID: userID}, nil
 	}
 
 	if userID == "alice" && borrowerID == "team" && now.Before(a.memberUntil) {
-		return identity.BorrowerReference{OrganizationID: borrowerID}, nil
+		return appactor.BorrowerReference{OrganizationID: borrowerID}, nil
 	}
 
-	return identity.BorrowerReference{}, apperror.NotFound("borrower.not_found")
+	return appactor.BorrowerReference{}, apperror.NotFound("borrower.not_found")
 }
 
 func (*endpointRegistrationAccess) GetMe(
 	_ context.Context,
-	caller identity.Principal,
+	caller appactor.Principal,
 ) (identity.MeView, error) {
 	role := "borrower"
 	if caller.UserID == "owner" {
@@ -249,8 +250,8 @@ func (*endpointRegistrationAccess) GetMe(
 func (*endpointRegistrationAccess) Authenticate(
 	_ context.Context,
 	token string,
-) (identity.Principal, error) {
-	return identity.Principal{UserID: token, Role: "borrower"}, nil
+) (appactor.Principal, error) {
+	return appactor.Principal{UserID: token, Role: "borrower"}, nil
 }
 
 type endpointRegistrationFixture struct {
@@ -264,10 +265,10 @@ func newEndpointRegistrationFixture(t *testing.T) endpointRegistrationFixture {
 	t.Helper()
 
 	now := time.Date(2026, time.December, 8, 1, 0, 0, 0, time.UTC)
-	alice := identity.BorrowerReference{UserID: "alice"}
-	team := identity.BorrowerReference{OrganizationID: "team"}
+	alice := appactor.BorrowerReference{UserID: "alice"}
+	team := appactor.BorrowerReference{OrganizationID: "team"}
 	store := &endpointRegistrationStore{data: endpointRegistrationTx{
-		lendings: map[identity.BorrowerReference]app.RegistrationLending{
+		lendings: map[appactor.BorrowerReference]app.RegistrationLending{
 			alice: {
 				ID:        "alice-lease",
 				Borrower:  alice,
@@ -288,7 +289,7 @@ func newEndpointRegistrationFixture(t *testing.T) endpointRegistrationFixture {
 			"team-vm":  {Borrower: team, LendingID: "team-lease"},
 			"old-vm":   {Borrower: alice, LendingID: "old-lease"},
 			"bob-vm": {
-				Borrower:  identity.BorrowerReference{UserID: "bob"},
+				Borrower:  appactor.BorrowerReference{UserID: "bob"},
 				LendingID: "alice-lease",
 			},
 		},

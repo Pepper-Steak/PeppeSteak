@@ -5,7 +5,7 @@ import (
 	"context"
 	"slices"
 
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
+	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/compute"
 )
 
@@ -42,7 +42,7 @@ type SizeView struct {
 
 // ListTemplates allows every authenticated user to inspect enabled templates.
 func (c *Catalog) ListTemplates(ctx context.Context) ([]TemplateView, error) {
-	_, err := identity.PrincipalFromContext(ctx)
+	_, err := appactor.PrincipalFromContext(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -68,7 +68,7 @@ func (c *Catalog) ListTemplates(ctx context.Context) ([]TemplateView, error) {
 
 // ListSizes lists the fixed sizes to any authenticated user.
 func (c *Catalog) ListSizes(ctx context.Context) ([]SizeView, error) {
-	_, err := identity.PrincipalFromContext(ctx)
+	_, err := appactor.PrincipalFromContext(ctx)
 	if err != nil {
 		return nil, err
 	}

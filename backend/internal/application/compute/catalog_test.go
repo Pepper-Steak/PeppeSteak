@@ -6,8 +6,8 @@ import (
 	"slices"
 	"testing"
 
+	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/compute"
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/compute"
 )
 
@@ -58,7 +58,7 @@ func TestCatalogReadsCurrentTemplates(t *testing.T) {
 
 	source := &registry{items: []domain.Template{item}}
 	catalog := compute.NewCatalog(source, nil)
-	ctx := identity.WithPrincipal(t.Context(), identity.Principal{UserID: "user", Role: "borrower"})
+	ctx := appactor.WithPrincipal(t.Context(), appactor.Principal{UserID: "user", Role: "borrower"})
 
 	listed, err := catalog.ListTemplates(ctx)
 	if err != nil ||
@@ -110,7 +110,7 @@ func TestFixedSizeCatalog(t *testing.T) {
 	}
 
 	for _, role := range []string{"borrower", "owner"} {
-		ctx := identity.WithPrincipal(t.Context(), identity.Principal{UserID: "user", Role: role})
+		ctx := appactor.WithPrincipal(t.Context(), appactor.Principal{UserID: "user", Role: role})
 
 		listed, err := catalog.ListSizes(ctx)
 		if err != nil || !slices.Equal(listed, want) {

@@ -4,8 +4,8 @@ import (
 	"context"
 	"time"
 
+	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/publication"
 )
 
@@ -14,7 +14,7 @@ type EndpointReader interface {
 	// ListEndpoints returns only records belonging to the specified borrower.
 	ListEndpoints(
 		ctx context.Context,
-		borrower identity.BorrowerReference,
+		borrower appactor.BorrowerReference,
 	) ([]domain.Endpoint, error)
 	// FindEndpoint reads the endpoint and its owner together, or returns NotFound.
 	FindEndpoint(ctx context.Context, id domain.EndpointID) (OwnedEndpoint, error)
@@ -23,7 +23,7 @@ type EndpointReader interface {
 // OwnedEndpoint associates the read model with the owner resolved from storage.
 type OwnedEndpoint struct {
 	Endpoint domain.Endpoint
-	Borrower identity.BorrowerReference
+	Borrower appactor.BorrowerReference
 }
 
 // EndpointView contains only the data exposed to the API.
@@ -61,7 +61,7 @@ func (q *Queries) ListEndpoints(ctx context.Context, borrowerID string) ([]Endpo
 
 // GetEndpoint verifies access using the borrower recorded with the endpoint.
 func (q *Queries) GetEndpoint(ctx context.Context, id string) (EndpointView, error) {
-	_, err := identity.PrincipalFromContext(ctx)
+	_, err := appactor.PrincipalFromContext(ctx)
 	if err != nil {
 		return EndpointView{}, err
 	}

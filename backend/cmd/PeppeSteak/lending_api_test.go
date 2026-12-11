@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/lending"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/lending/lendingtest"
@@ -51,7 +52,7 @@ func newLendingAPI(t *testing.T) lendingAPI {
 			"dev-alice": {ID: "dev-alice", Role: "borrower"},
 			"dev-bob":   {ID: "dev-bob", Role: "borrower"},
 		},
-		Borrowers: map[string]identity.BorrowerReference{
+		Borrowers: map[string]appactor.BorrowerReference{
 			"dev-alice": {
 				UserID: "dev-alice",
 			},

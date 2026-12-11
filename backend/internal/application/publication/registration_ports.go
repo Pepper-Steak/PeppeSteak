@@ -5,6 +5,7 @@ import (
 	"errors"
 	"time"
 
+	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/processmanager"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/publication"
@@ -20,8 +21,8 @@ type RegistrationAccess interface {
 		ctx context.Context,
 		userID, borrowerID string,
 		now time.Time,
-	) (identity.BorrowerReference, error)
-	GetMe(ctx context.Context, caller identity.Principal) (identity.MeView, error)
+	) (appactor.BorrowerReference, error)
+	GetMe(ctx context.Context, caller appactor.Principal) (identity.MeView, error)
 }
 
 // RegistrationStore serializes conflicting reservations and atomically rolls back on error.
@@ -32,7 +33,7 @@ type RegistrationStore interface {
 // RegistrationTx reads a transactional snapshot and accepts publication mutations.
 // Missing lendings and instances return NotFound with no ownership information.
 type RegistrationTx interface {
-	Lending(ctx context.Context, borrower identity.BorrowerReference) (RegistrationLending, error)
+	Lending(ctx context.Context, borrower appactor.BorrowerReference) (RegistrationLending, error)
 	// LendingByID reads the original lending even when the borrower has a newer one.
 	LendingByID(ctx context.Context, id string) (RegistrationLending, error)
 	Instance(ctx context.Context, id string) (RegistrationInstance, error)
@@ -58,7 +59,7 @@ type RegistrationTx interface {
 // RegistrationLending is the relevant lending state. A nil quota means no limit is configured.
 type RegistrationLending struct {
 	ID        string
-	Borrower  identity.BorrowerReference
+	Borrower  appactor.BorrowerReference
 	Status    string
 	ExpiresAt time.Time
 	Quota     *domain.NameQuota
@@ -66,14 +67,14 @@ type RegistrationLending struct {
 
 // RegistrationInstance identifies a VM's saved owner and original lending.
 type RegistrationInstance struct {
-	Borrower  identity.BorrowerReference
+	Borrower  appactor.BorrowerReference
 	LendingID string
 }
 
 // RemovalEndpoint identifies the owning borrower and original lending of a stored endpoint.
 type RemovalEndpoint struct {
 	Endpoint  domain.Endpoint
-	Borrower  identity.BorrowerReference
+	Borrower  appactor.BorrowerReference
 	LendingID string
 }
 

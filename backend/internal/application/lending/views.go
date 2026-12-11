@@ -3,7 +3,7 @@ package lending
 import (
 	"time"
 
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
+	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/processmanager"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/lending"
 )
@@ -29,7 +29,7 @@ type ResourcesData struct {
 }
 
 // BorrowerData は貸出の入力と出力で使う借り手への参照。
-// Kind は identity.BorrowerKindUser か identity.BorrowerKindOrganization。
+// Kind は appactor.BorrowerKindUser か appactor.BorrowerKindOrganization。
 type BorrowerData = processmanager.BorrowerData
 
 // View は貸出と使用量の読み取り結果。
@@ -66,9 +66,9 @@ func resourcesData(resources domain.Resources) ResourcesData {
 }
 
 func borrowerData(borrower domain.Borrower) BorrowerData {
-	kind := identity.BorrowerKindUser
+	kind := appactor.BorrowerKindUser
 	if borrower.OrganizationID() != "" {
-		kind = identity.BorrowerKindOrganization
+		kind = appactor.BorrowerKindOrganization
 	}
 
 	return BorrowerData{

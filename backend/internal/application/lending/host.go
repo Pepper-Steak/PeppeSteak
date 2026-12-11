@@ -5,7 +5,9 @@ import (
 	"errors"
 	"time"
 
+	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
+	appaudit "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/audit"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/outcome"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/retry"
@@ -42,7 +44,7 @@ type HostService struct {
 	store  HostStore
 	access identity.LendingAccess
 	clock  Clock
-	audit  identity.AuditLogger
+	audit  appaudit.Logger
 }
 
 // NewHostService は保存・認可の port を受け取り、提供ホストの Service を作る。
@@ -50,13 +52,13 @@ func NewHostService(
 	store HostStore,
 	access identity.LendingAccess,
 	clock Clock,
-	audit identity.AuditLogger,
+	audit appaudit.Logger,
 ) *HostService {
 	return &HostService{store: store, access: access, clock: clock, audit: audit}
 }
 
 // List は貸し手へ提供ホストの容量・割当・状態を返す。
-func (s *HostService) List(ctx context.Context, caller identity.Principal) ([]HostView, error) {
+func (s *HostService) List(ctx context.Context, caller appactor.Principal) ([]HostView, error) {
 	var result []HostView
 
 	err := s.transact(ctx, caller, func(tx HostTransaction) error {
@@ -89,7 +91,7 @@ func (s *HostService) List(ctx context.Context, caller identity.Principal) ([]Ho
 // 変更の成功は貸し手の操作として監査へ記録する。
 func (s *HostService) Update(
 	ctx context.Context,
-	caller identity.Principal,
+	caller appactor.Principal,
 	id string,
 	command UpdateHostCommand,
 ) (HostView, error) {
@@ -106,7 +108,7 @@ func (s *HostService) Update(
 		return HostView{}, err
 	}
 
-	identity.RecordRequestDecision(ctx, s.audit, s.clock, caller, identity.AuditDecision{
+	appaudit.RecordRequestDecision(ctx, s.audit, s.clock, caller, appaudit.Decision{
 		Action: "compute_host.update",
 		Target: id,
 		Result: outcome.Success(),
@@ -220,7 +222,7 @@ func hostResourcesData(resources domain.HostResources) HostResourcesData {
 // transact は各試行で認可を終えてから transaction を開始する。版の競合は読み直して再試行する。
 func (s *HostService) transact(
 	ctx context.Context,
-	caller identity.Principal,
+	caller appactor.Principal,
 	fn func(HostTransaction) error,
 ) error {
 	return retry.Run(domain.ErrVersionConflict, func() error {

@@ -4,9 +4,10 @@ import (
 	"context"
 	"time"
 
+	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
+	appaudit "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/audit"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/idempotency"
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/outcome"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/lending"
 )
@@ -14,7 +15,7 @@ import (
 // RequestStateChange は同一依頼の再送を照合し、貸出と Operation を原子的に保存する。
 func (s *Service) RequestStateChange(
 	ctx context.Context,
-	caller identity.Principal,
+	caller appactor.Principal,
 	lendingID, idempotencyKey string,
 	action Action,
 ) (OperationView, error) {
@@ -51,7 +52,7 @@ func (s *Service) RequestStateChange(
 	}
 
 	if created {
-		identity.RecordRequestDecision(ctx, s.audit, s.clock, caller, identity.AuditDecision{
+		appaudit.RecordRequestDecision(ctx, s.audit, s.clock, caller, appaudit.Decision{
 			Action: string(action),
 			Target: lendingID,
 			Result: outcome.Success(),
@@ -89,7 +90,7 @@ func replayAcceptedOperation(
 func (s *Service) acceptStateChange(
 	ctx context.Context,
 	tx Transaction,
-	caller identity.Principal,
+	caller appactor.Principal,
 	lendingID, idempotencyKey string,
 	action Action,
 ) (OperationView, error) {

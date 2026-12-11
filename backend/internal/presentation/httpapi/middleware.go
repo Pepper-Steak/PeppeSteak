@@ -10,7 +10,9 @@ import (
 	"slices"
 	"time"
 
+	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
+	appaudit "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/audit"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/outcome"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/httprequest"
@@ -39,7 +41,7 @@ func secureResponseHeaders(next http.Handler) http.Handler {
 // It must run after httprequest.WithRequestID and httprequest.WithSourceIP.
 func withAuditMetadata(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		ctx := identity.WithAuditMetadata(r.Context(), identity.AuditMetadata{
+		ctx := appaudit.WithMetadata(r.Context(), appaudit.Metadata{
 			RequestID: httprequest.RequestID(r.Context()),
 			SourceIP:  httprequest.SourceIP(r.Context()),
 			Method:    r.Method,
@@ -120,7 +122,7 @@ func validateSingleJSONValue(contents []byte) error {
 // same-site is refused because tenant apps on sibling subdomains are same-site.
 func requireSameOrigin(
 	allowedOrigin string,
-	auditLogger identity.AuditLogger,
+	auditLogger appaudit.Logger,
 	logger *slog.Logger,
 ) middleware {
 	return func(next http.Handler) http.Handler {
@@ -208,7 +210,7 @@ func logAuthenticationFailure(r *http.Request, logger *slog.Logger, err error) {
 		slog.String("user_id", ""),
 		slog.String("source_ip", httprequest.SourceIP(r.Context())),
 		slog.String("method", r.Method),
-		slog.String("path", identity.TruncateAuditTarget(r.URL.Path)),
+		slog.String("path", appaudit.TruncateTarget(r.URL.Path)),
 		result.Attr(),
 		slog.String("reason", reason),
 	)
@@ -223,18 +225,18 @@ type securityDecision struct {
 
 func recordSecurityDecision(
 	r *http.Request,
-	auditLogger identity.AuditLogger,
+	auditLogger appaudit.Logger,
 	decision securityDecision,
 ) {
-	principal, _ := identity.PrincipalFromContext(r.Context())
-	event := identity.AuditEvent{
+	principal, _ := appactor.PrincipalFromContext(r.Context())
+	event := appaudit.Event{
 		OccurredAt: time.Now().UTC(),
 		RequestID:  httprequest.RequestID(r.Context()),
 		ActorID:    principal.UserID,
 		SourceIP:   httprequest.SourceIP(r.Context()),
 		Method:     r.Method,
 		Action:     decision.action,
-		Target:     identity.TruncateAuditTarget(r.URL.Path),
+		Target:     appaudit.TruncateTarget(r.URL.Path),
 		Result:     decision.result,
 		Reason:     decision.reason,
 	}

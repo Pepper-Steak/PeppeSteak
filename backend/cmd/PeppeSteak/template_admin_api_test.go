@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/compute"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/compute"
@@ -91,7 +92,7 @@ func (*templateRegistryFake) Now() time.Time {
 
 func (*templateRegistryFake) GetMe(
 	_ context.Context,
-	caller identity.Principal,
+	caller appactor.Principal,
 ) (identity.MeView, error) {
 	return identity.MeView{ID: caller.UserID, Role: caller.Role}, nil
 }
@@ -114,13 +115,13 @@ func (f *templateRegistryFake) ListTemplates(context.Context) ([]domain.Template
 // templateSessions は Cookie の値を利用者 ID とし、"owner" だけを貸し手にする。
 type templateSessions struct{}
 
-func (templateSessions) Authenticate(_ context.Context, token string) (identity.Principal, error) {
+func (templateSessions) Authenticate(_ context.Context, token string) (appactor.Principal, error) {
 	role := "borrower"
 	if token == "owner" {
 		role = "owner"
 	}
 
-	return identity.Principal{UserID: token, Role: role}, nil
+	return appactor.Principal{UserID: token, Role: role}, nil
 }
 
 type templateAPI struct {

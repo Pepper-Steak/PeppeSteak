@@ -4,16 +4,16 @@ import (
 	"context"
 	"time"
 
+	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/clock"
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/compute"
 )
 
 // InstanceView is the read projection of the same VM state used by mutations.
 type InstanceView struct {
 	ID, Name, LendingID, TemplateID, SizeID string
-	Borrower                                identity.BorrowerReference
+	Borrower                                appactor.BorrowerReference
 	Lifecycle, DesiredState, ObservedState  string
 	IPAddress, ActiveOperationID            string
 	KeyLookupEnabled                        bool
@@ -35,7 +35,7 @@ type ConnectionView struct {
 // InstanceReader reads the inventory shared with VM mutations.
 // Confirmed deletions are omitted from the inventory. A missing ID returns a NotFound error.
 type InstanceReader interface {
-	ListInstances(ctx context.Context, borrower identity.BorrowerReference) ([]InstanceView, error)
+	ListInstances(ctx context.Context, borrower appactor.BorrowerReference) ([]InstanceView, error)
 	FindInstance(ctx context.Context, id string) (InstanceView, error)
 	// ReadConnection returns the known connection details for the specified VM. The address
 	// remains empty while connection information is being prepared. A reserved IP alone is
@@ -49,7 +49,7 @@ type BorrowerAccess interface {
 		ctx context.Context,
 		userID, borrowerID string,
 		now time.Time,
-	) (identity.BorrowerReference, error)
+	) (appactor.BorrowerReference, error)
 }
 
 // InstanceQueries serves read-only requests for the logged-in borrower.
@@ -84,7 +84,7 @@ func (q *InstanceQueries) List(ctx context.Context, borrowerID string) ([]Instan
 
 // Get returns a visible instance by ID.
 func (q *InstanceQueries) Get(ctx context.Context, id string) (InstanceView, error) {
-	_, err := identity.PrincipalFromContext(ctx)
+	_, err := appactor.PrincipalFromContext(ctx)
 	if err != nil {
 		return InstanceView{}, err
 	}
@@ -149,29 +149,29 @@ func (q *InstanceQueries) Connection(ctx context.Context, id string) (Connection
 func (q *InstanceQueries) authorize(
 	ctx context.Context,
 	borrowerID string,
-) (identity.BorrowerReference, error) {
-	caller, err := identity.PrincipalFromContext(ctx)
+) (appactor.BorrowerReference, error) {
+	caller, err := appactor.PrincipalFromContext(ctx)
 	if err != nil {
-		return identity.BorrowerReference{}, err
+		return appactor.BorrowerReference{}, err
 	}
 
 	borrower, err := q.access.ActingBorrower(ctx, caller.UserID, borrowerID, q.clock.Now())
 	if isNotFound(err) {
-		return identity.BorrowerReference{}, apperror.NotFound("borrower.not_found")
+		return appactor.BorrowerReference{}, apperror.NotFound("borrower.not_found")
 	}
 
 	if err != nil {
-		return identity.BorrowerReference{}, err
+		return appactor.BorrowerReference{}, err
 	}
 
 	if borrowerID == "" || borrowerIDOf(borrower) != borrowerID {
-		return identity.BorrowerReference{}, apperror.NotFound("borrower.not_found")
+		return appactor.BorrowerReference{}, apperror.NotFound("borrower.not_found")
 	}
 
 	return borrower, nil
 }
 
-func borrowerIDOf(borrower identity.BorrowerReference) string {
+func borrowerIDOf(borrower appactor.BorrowerReference) string {
 	if borrower.OrganizationID != "" {
 		return borrower.OrganizationID
 	}

@@ -16,7 +16,7 @@ import (
 	"testing/fstest"
 	"time"
 
-	appidentity "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
+	appaudit "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/audit"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/outcome"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/identity"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/database"
@@ -163,7 +163,7 @@ func TestAuditRecorderPersistsRecordsAndEnforcesRetention(t *testing.T) {
 	client := infra.NewClient(db)
 	recorder := infra.NewAuditRecorder(client)
 	occurredAt := time.Now().UTC()
-	event := appidentity.AuditEvent{
+	event := appaudit.Event{
 		OccurredAt: occurredAt,
 		RequestID:  "request-123",
 		ActorID:    "alice",

@@ -7,15 +7,15 @@ import (
 	"testing"
 	"time"
 
+	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/clock"
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/publication"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/publication"
 )
 
 type accessFixture struct {
-	borrower identity.BorrowerReference
+	borrower appactor.BorrowerReference
 	err      error
 }
 
@@ -26,7 +26,7 @@ func (f accessFixture) ActingBorrower(
 	string,
 	string,
 	time.Time,
-) (identity.BorrowerReference, error) {
+) (appactor.BorrowerReference, error) {
 	return f.borrower, f.err
 }
 
@@ -34,7 +34,7 @@ type inventoryFixture struct{ reads int }
 
 func (f *inventoryFixture) ListPublicNames(
 	context.Context,
-	identity.BorrowerReference,
+	appactor.BorrowerReference,
 ) ([]domain.PublicName, error) {
 	f.reads++
 
@@ -43,7 +43,7 @@ func (f *inventoryFixture) ListPublicNames(
 
 func (f *inventoryFixture) ListEndpoints(
 	context.Context,
-	identity.BorrowerReference,
+	appactor.BorrowerReference,
 ) ([]domain.Endpoint, error) {
 	f.reads++
 
@@ -60,7 +60,7 @@ func (*inventoryFixture) FindEndpoint(
 func TestListsRejectInvalidBorrowerReferences(t *testing.T) {
 	t.Parallel()
 
-	for _, borrower := range []identity.BorrowerReference{
+	for _, borrower := range []appactor.BorrowerReference{
 		{},
 		{UserID: "other"},
 		{OrganizationID: "other"},
@@ -77,7 +77,7 @@ func TestListsRejectInvalidBorrowerReferences(t *testing.T) {
 				accessFixture{borrower: borrower},
 				clock.Func(time.Now),
 			)
-			ctx := identity.WithPrincipal(t.Context(), identity.Principal{UserID: "alice"})
+			ctx := appactor.WithPrincipal(t.Context(), appactor.Principal{UserID: "alice"})
 			_, namesErr := queries.ListPublicNames(ctx, "alice")
 
 			_, endpointsErr := queries.ListEndpoints(ctx, "alice")
@@ -117,7 +117,7 @@ func TestListAuthorizationErrors(t *testing.T) {
 				accessFixture{err: testCase.err},
 				clock.Func(time.Now),
 			)
-			ctx := identity.WithPrincipal(t.Context(), identity.Principal{UserID: "alice"})
+			ctx := appactor.WithPrincipal(t.Context(), appactor.Principal{UserID: "alice"})
 
 			_, err := queries.ListPublicNames(ctx, "alice")
 			if testCase.wantCode == "" {

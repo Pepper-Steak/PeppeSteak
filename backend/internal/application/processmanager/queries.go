@@ -6,9 +6,9 @@ import (
 	"errors"
 	"slices"
 
+	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/clock"
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/processmanager"
 )
 
@@ -44,7 +44,7 @@ func NewLegacyQueries(
 
 // List returns only operations of the borrower the caller currently represents.
 func (q *Queries) List(ctx context.Context, borrowerID string) ([]OperationView, error) {
-	caller, err := identity.PrincipalFromContext(ctx)
+	caller, err := appactor.PrincipalFromContext(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -102,7 +102,7 @@ func (q *Queries) List(ctx context.Context, borrowerID string) ([]OperationView,
 
 // Get authorizes the saved borrower, or the current lender, before returning progress.
 func (q *Queries) Get(ctx context.Context, id string) (OperationView, error) {
-	caller, err := identity.PrincipalFromContext(ctx)
+	caller, err := appactor.PrincipalFromContext(ctx)
 	if err != nil {
 		return OperationView{}, err
 	}

@@ -7,7 +7,9 @@ import (
 	"strings"
 	"time"
 
+	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
+	appaudit "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/audit"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/outcome"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/compute"
@@ -87,7 +89,7 @@ type TemplateAdmin struct {
 	access LenderAccess
 	ids    TemplateIDGenerator
 	clock  identity.Clock
-	audit  identity.AuditLogger
+	audit  appaudit.Logger
 }
 
 // NewTemplateAdmin は port を受け取る。store・reader・ids のどれかが nil の間は 501 を返す。
@@ -97,7 +99,7 @@ func NewTemplateAdmin(
 	access LenderAccess,
 	ids TemplateIDGenerator,
 	clock identity.Clock,
-	audit identity.AuditLogger,
+	audit appaudit.Logger,
 ) *TemplateAdmin {
 	return &TemplateAdmin{
 		store:  store,
@@ -271,34 +273,34 @@ func applyTemplateUpdate(
 }
 
 // authorize は未認証を 401、貸し手でない利用者を 403 にし、配線前なら 501 にする。
-func (s *TemplateAdmin) authorize(ctx context.Context) (identity.Principal, error) {
-	caller, err := identity.PrincipalFromContext(ctx)
+func (s *TemplateAdmin) authorize(ctx context.Context) (appactor.Principal, error) {
+	caller, err := appactor.PrincipalFromContext(ctx)
 	if err != nil {
-		return identity.Principal{}, err
+		return appactor.Principal{}, err
 	}
 
 	if s == nil || s.access == nil {
-		return identity.Principal{}, unavailable()
+		return appactor.Principal{}, unavailable()
 	}
 
 	profile, err := s.access.GetMe(ctx, caller)
 	if err != nil {
-		return identity.Principal{}, err
+		return appactor.Principal{}, err
 	}
 
 	if profile.ID != caller.UserID {
-		return identity.Principal{}, apperror.Unauthenticated()
+		return appactor.Principal{}, apperror.Unauthenticated()
 	}
 
 	if profile.Role != ownerRole {
-		identity.RecordRequestDecision(ctx, s.audit, s.clock, caller, identity.AuditDecision{
+		appaudit.RecordRequestDecision(ctx, s.audit, s.clock, caller, appaudit.Decision{
 			Action: "authorization.denied",
 			Target: "template",
 			Result: outcome.Denied(),
 			Reason: "auth.owner_required",
 		})
 
-		return identity.Principal{}, apperror.New(
+		return appactor.Principal{}, apperror.New(
 			apperror.KindForbidden,
 			"auth.owner_required",
 			"owner role required",
@@ -306,7 +308,7 @@ func (s *TemplateAdmin) authorize(ctx context.Context) (identity.Principal, erro
 	}
 
 	if s.store == nil || s.reader == nil || s.ids == nil {
-		return identity.Principal{}, unavailable()
+		return appactor.Principal{}, unavailable()
 	}
 
 	return caller, nil
@@ -331,10 +333,10 @@ func (s *TemplateAdmin) transact(ctx context.Context, apply func(TemplateTx) err
 
 func (s *TemplateAdmin) record(
 	ctx context.Context,
-	caller identity.Principal,
+	caller appactor.Principal,
 	action, target string,
 ) {
-	identity.RecordRequestDecision(ctx, s.audit, s.clock, caller, identity.AuditDecision{
+	appaudit.RecordRequestDecision(ctx, s.audit, s.clock, caller, appaudit.Decision{
 		Action: action,
 		Target: target,
 		Result: outcome.Success(),

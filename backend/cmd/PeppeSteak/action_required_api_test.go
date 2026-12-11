@@ -12,6 +12,7 @@ import (
 	"time"
 
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actionrequired"
+	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
 	appclock "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/clock"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
@@ -57,13 +58,13 @@ func (actionUsers) FindByID(
 
 type actionSessions struct{}
 
-func (actionSessions) Authenticate(_ context.Context, token string) (identity.Principal, error) {
+func (actionSessions) Authenticate(_ context.Context, token string) (appactor.Principal, error) {
 	role := "borrower"
 	if token == "org-admin" {
 		role = "organization_admin"
 	}
 
-	return identity.Principal{UserID: token, Role: role}, nil
+	return appactor.Principal{UserID: token, Role: role}, nil
 }
 
 func newActionClient(

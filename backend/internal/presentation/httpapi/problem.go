@@ -9,8 +9,8 @@ import (
 	"regexp"
 	"strings"
 
+	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/outcome"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/httprequest"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/openapi"
@@ -136,7 +136,7 @@ func logHTTPError(
 	result outcome.Result,
 	err error,
 ) {
-	principal, _ := identity.PrincipalFromContext(r.Context())
+	principal, _ := appactor.PrincipalFromContext(r.Context())
 
 	attributes := []slog.Attr{
 		slog.String("request_id", httprequest.RequestID(r.Context())),

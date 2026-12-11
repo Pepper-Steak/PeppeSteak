@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
 	appclock "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/clock"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
@@ -22,7 +23,7 @@ import (
 )
 
 type publicNamesFixture struct {
-	inventory         map[identity.BorrowerReference][]domain.PublicName
+	inventory         map[appactor.BorrowerReference][]domain.PublicName
 	membershipExpires time.Time
 }
 
@@ -30,7 +31,7 @@ var errUnexpectedPublicNameRead = errors.New("unexpected public name inventory r
 
 func (f *publicNamesFixture) ListPublicNames(
 	_ context.Context,
-	borrower identity.BorrowerReference,
+	borrower appactor.BorrowerReference,
 ) ([]domain.PublicName, error) {
 	names, found := f.inventory[borrower]
 	if !found {
@@ -44,30 +45,30 @@ func (f *publicNamesFixture) ActingBorrower(
 	_ context.Context,
 	userID, borrowerID string,
 	now time.Time,
-) (identity.BorrowerReference, error) {
+) (appactor.BorrowerReference, error) {
 	if (userID == "alice" || userID == "empty") && userID == borrowerID {
-		return identity.BorrowerReference{UserID: userID}, nil
+		return appactor.BorrowerReference{UserID: userID}, nil
 	}
 
 	if userID == "alice" && borrowerID == "team" && now.Before(f.membershipExpires) {
-		return identity.BorrowerReference{OrganizationID: borrowerID}, nil
+		return appactor.BorrowerReference{OrganizationID: borrowerID}, nil
 	}
 
-	return identity.BorrowerReference{}, apperror.NotFound("borrower.not_found")
+	return appactor.BorrowerReference{}, apperror.NotFound("borrower.not_found")
 }
 
 func (*publicNamesFixture) Authenticate(
 	_ context.Context,
 	token string,
-) (identity.Principal, error) {
-	return identity.Principal{UserID: token, Role: "borrower"}, nil
+) (appactor.Principal, error) {
+	return appactor.Principal{UserID: token, Role: "borrower"}, nil
 }
 
 func newPublicNamesClient(t *testing.T, now time.Time) *apiClient {
 	t.Helper()
 
 	fixture := &publicNamesFixture{
-		inventory: map[identity.BorrowerReference][]domain.PublicName{
+		inventory: map[appactor.BorrowerReference][]domain.PublicName{
 			{UserID: "alice"}: {
 				testPublicName(t, "personal", domain.InUse),
 				testPublicName(t, "cooling", domain.Cooling),

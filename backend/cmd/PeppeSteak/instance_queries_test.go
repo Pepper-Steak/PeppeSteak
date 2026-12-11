@@ -9,10 +9,10 @@ import (
 	"testing"
 	"time"
 
+	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
 	appclock "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/clock"
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/compute"
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/compute"
 	pres "github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/compute"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/httpapi"
@@ -27,7 +27,7 @@ type queryFixture struct {
 
 func (f *queryFixture) ListInstances(
 	_ context.Context,
-	borrower identity.BorrowerReference,
+	borrower appactor.BorrowerReference,
 ) ([]app.InstanceView, error) {
 	var items []app.InstanceView
 
@@ -68,20 +68,20 @@ func (f *queryFixture) ActingBorrower(
 	_ context.Context,
 	userID, borrowerID string,
 	now time.Time,
-) (identity.BorrowerReference, error) {
+) (appactor.BorrowerReference, error) {
 	if userID == borrowerID {
-		return identity.BorrowerReference{UserID: userID}, nil
+		return appactor.BorrowerReference{UserID: userID}, nil
 	}
 
 	if borrowerID == "team" && userID == "alice" && now.Before(f.membershipExpires) {
-		return identity.BorrowerReference{OrganizationID: borrowerID}, nil
+		return appactor.BorrowerReference{OrganizationID: borrowerID}, nil
 	}
 
-	return identity.BorrowerReference{}, apperror.NotFound("borrower.not_found")
+	return appactor.BorrowerReference{}, apperror.NotFound("borrower.not_found")
 }
 
-func (*queryFixture) Authenticate(_ context.Context, token string) (identity.Principal, error) {
-	return identity.Principal{UserID: token, Role: "borrower"}, nil
+func (*queryFixture) Authenticate(_ context.Context, token string) (appactor.Principal, error) {
+	return appactor.Principal{UserID: token, Role: "borrower"}, nil
 }
 
 func instanceQueryClient(t *testing.T, now time.Time) *apiClient {
@@ -102,7 +102,7 @@ func instanceQueryClient(t *testing.T, now time.Time) *apiClient {
 		instances: []app.InstanceView{
 			{
 				ID:                "personal",
-				Borrower:          identity.BorrowerReference{UserID: "alice"},
+				Borrower:          appactor.BorrowerReference{UserID: "alice"},
 				Lifecycle:         "creating",
 				DesiredState:      "running",
 				ObservedState:     "unknown",
@@ -110,7 +110,7 @@ func instanceQueryClient(t *testing.T, now time.Time) *apiClient {
 			},
 			{
 				ID:            "team-vm",
-				Borrower:      identity.BorrowerReference{OrganizationID: "team"},
+				Borrower:      appactor.BorrowerReference{OrganizationID: "team"},
 				Lifecycle:     "ready",
 				DesiredState:  "running",
 				ObservedState: "stopped",
@@ -119,12 +119,12 @@ func instanceQueryClient(t *testing.T, now time.Time) *apiClient {
 			},
 			{
 				ID:            "pending-key",
-				Borrower:      identity.BorrowerReference{OrganizationID: "team"},
+				Borrower:      appactor.BorrowerReference{OrganizationID: "team"},
 				Lifecycle:     "awaiting_first_boot",
 				DesiredState:  "running",
 				ObservedState: "running",
 			},
-			{ID: "other", Borrower: identity.BorrowerReference{UserID: "bob"}},
+			{ID: "other", Borrower: appactor.BorrowerReference{UserID: "bob"}},
 		},
 		connections: map[string]domain.ConnectionDetails{
 			"personal":    {},

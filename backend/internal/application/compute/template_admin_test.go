@@ -8,7 +8,9 @@ import (
 	"testing"
 	"time"
 
+	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
+	appaudit "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/audit"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/compute"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/compute"
@@ -23,7 +25,7 @@ type templateFixture struct {
 	existing  map[string]bool // "host/vmid" -> テンプレートとして存在する
 	readErr   error
 	conflicts int
-	audits    []identity.AuditEvent
+	audits    []appaudit.Event
 	inTx      bool
 	readInTx  bool
 	nextID    int
@@ -129,7 +131,7 @@ func (f *templateFixture) Now() time.Time {
 
 func (f *templateFixture) GetMe(
 	_ context.Context,
-	caller identity.Principal,
+	caller appactor.Principal,
 ) (identity.MeView, error) {
 	profile, found := f.profiles[caller.UserID]
 	if !found {
@@ -139,7 +141,7 @@ func (f *templateFixture) GetMe(
 	return profile, nil
 }
 
-func (f *templateFixture) Record(_ context.Context, event *identity.AuditEvent) {
+func (f *templateFixture) Record(_ context.Context, event *appaudit.Event) {
 	f.events = append(f.events, "audit")
 	f.audits = append(f.audits, *event)
 }
@@ -150,9 +152,9 @@ func (f *templateFixture) service() *compute.TemplateAdmin {
 
 func asUser(user string) context.Context {
 	// Role は信用されないことを確かめるため、常に owner と申告する。
-	return identity.WithPrincipal(
+	return appactor.WithPrincipal(
 		context.Background(),
-		identity.Principal{UserID: user, Role: "owner"},
+		appactor.Principal{UserID: user, Role: "owner"},
 	)
 }
 

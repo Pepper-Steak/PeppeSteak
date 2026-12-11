@@ -3,8 +3,8 @@ package compute
 import (
 	"context"
 
+	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/compute"
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/openapi"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/payload"
 )
@@ -96,7 +96,7 @@ func instanceDTO(view *app.InstanceView) openapi.Instance {
 	return dto
 }
 
-func borrowerDTO(borrower identity.BorrowerReference) openapi.BorrowerRef {
+func borrowerDTO(borrower appactor.BorrowerReference) openapi.BorrowerRef {
 	if borrower.OrganizationID != "" {
 		return openapi.BorrowerRef{
 			Id:   borrower.OrganizationID,

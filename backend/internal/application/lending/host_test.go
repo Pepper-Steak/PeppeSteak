@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/lending"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/lending/lendingtest"
@@ -16,8 +17,8 @@ type hostFixture struct {
 	service *app.HostService
 	store   *lendingtest.HostStore
 	events  *auditCollector
-	owner   identity.Principal
-	alice   identity.Principal
+	owner   appactor.Principal
+	alice   appactor.Principal
 }
 
 func hostResources(t *testing.T, cpu, memory, storage int) domain.HostResources {
@@ -49,7 +50,7 @@ func newHostFixture(t *testing.T) hostFixture {
 			"owner": {ID: "owner", Role: "owner"},
 			"alice": {ID: "alice", Role: "borrower"},
 		},
-		Borrowers:   map[string]identity.BorrowerReference{},
+		Borrowers:   map[string]appactor.BorrowerReference{},
 		Memberships: map[string][]lendingtest.Membership{},
 	}
 	clock := &lendingtest.Clock{Time: time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC)}
@@ -59,8 +60,8 @@ func newHostFixture(t *testing.T) hostFixture {
 		service: app.NewHostService(store, access, clock, events),
 		store:   store,
 		events:  events,
-		owner:   identity.Principal{UserID: "owner", Role: "owner"},
-		alice:   identity.Principal{UserID: "alice", Role: "borrower"},
+		owner:   appactor.Principal{UserID: "owner", Role: "owner"},
+		alice:   appactor.Principal{UserID: "alice", Role: "borrower"},
 	}
 }
 
@@ -120,12 +121,12 @@ func TestHostAuthorization(t *testing.T) {
 
 	tests := []struct {
 		name   string
-		caller identity.Principal
+		caller appactor.Principal
 		code   string
 	}{
-		{"unauthenticated", identity.Principal{}, "auth.unauthenticated"},
+		{"unauthenticated", appactor.Principal{}, "auth.unauthenticated"},
 		{"borrower", env.alice, "auth.owner_required"},
-		{"unknown user", identity.Principal{UserID: "ghost"}, "auth.unauthenticated"},
+		{"unknown user", appactor.Principal{UserID: "ghost"}, "auth.unauthenticated"},
 	}
 
 	for _, test := range tests {

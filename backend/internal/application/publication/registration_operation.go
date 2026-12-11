@@ -4,8 +4,8 @@ import (
 	"context"
 	"time"
 
+	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/lending"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/processmanager"
 )
@@ -46,7 +46,7 @@ func pendingEndpointOperation(
 
 func replay(
 	receipt *RegistrationReceipt,
-	borrower identity.BorrowerReference,
+	borrower appactor.BorrowerReference,
 	command CreateEndpointCommand,
 ) (processmanager.OperationView, error) {
 	if receipt.Operation.Kind != createEndpointKind || receipt.Command != command {
@@ -77,7 +77,7 @@ func (s *Registrations) FindOperation(
 		return view, false, nil
 	}
 
-	caller, err := identity.PrincipalFromContext(ctx)
+	caller, err := appactor.PrincipalFromContext(ctx)
 	if err != nil {
 		return view, false, err
 	}
@@ -102,7 +102,7 @@ func (s *Registrations) FindOperation(
 
 func (s *Registrations) authorizeOperation(
 	ctx context.Context,
-	caller identity.Principal,
+	caller appactor.Principal,
 	owner lending.BorrowerData,
 ) error {
 	profile, err := s.access.GetMe(ctx, caller)
@@ -127,20 +127,20 @@ func (s *Registrations) authorizeStoredBorrower(
 	owner lending.BorrowerData,
 	now time.Time,
 	notFoundCode string,
-) (identity.BorrowerReference, error) {
+) (appactor.BorrowerReference, error) {
 	borrower, err := s.actingBorrower(ctx, userID, owner.ID, now)
 
 	problem, notFound := apperror.As(err)
 	if notFound && problem.Kind == apperror.KindNotFound {
-		return identity.BorrowerReference{}, apperror.NotFound(notFoundCode)
+		return appactor.BorrowerReference{}, apperror.NotFound(notFoundCode)
 	}
 
 	if err != nil {
-		return identity.BorrowerReference{}, err
+		return appactor.BorrowerReference{}, err
 	}
 
 	if borrowerView(borrower) != owner {
-		return identity.BorrowerReference{}, apperror.NotFound(notFoundCode)
+		return appactor.BorrowerReference{}, apperror.NotFound(notFoundCode)
 	}
 
 	return borrower, nil
@@ -150,14 +150,14 @@ func (s *Registrations) actingBorrower(
 	ctx context.Context,
 	userID, borrowerID string,
 	now time.Time,
-) (identity.BorrowerReference, error) {
+) (appactor.BorrowerReference, error) {
 	if borrowerID == "" {
-		return identity.BorrowerReference{}, apperror.NotFound("borrower.not_found")
+		return appactor.BorrowerReference{}, apperror.NotFound("borrower.not_found")
 	}
 
 	borrower, err := s.access.ActingBorrower(ctx, userID, borrowerID, now)
 	if err != nil {
-		return identity.BorrowerReference{}, err
+		return appactor.BorrowerReference{}, err
 	}
 
 	if (borrower.UserID == borrowerID && borrower.OrganizationID == "") ||
@@ -165,16 +165,16 @@ func (s *Registrations) actingBorrower(
 		return borrower, nil
 	}
 
-	return identity.BorrowerReference{}, apperror.NotFound("borrower.not_found")
+	return appactor.BorrowerReference{}, apperror.NotFound("borrower.not_found")
 }
 
-func borrowerView(borrower identity.BorrowerReference) lending.BorrowerData {
+func borrowerView(borrower appactor.BorrowerReference) lending.BorrowerData {
 	if borrower.OrganizationID != "" {
 		return lending.BorrowerData{
-			Kind: identity.BorrowerKindOrganization,
+			Kind: appactor.BorrowerKindOrganization,
 			ID:   borrower.OrganizationID,
 		}
 	}
 
-	return lending.BorrowerData{Kind: identity.BorrowerKindUser, ID: borrower.UserID}
+	return lending.BorrowerData{Kind: appactor.BorrowerKindUser, ID: borrower.UserID}
 }

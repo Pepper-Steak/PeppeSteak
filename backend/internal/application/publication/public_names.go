@@ -5,9 +5,9 @@ import (
 	"context"
 	"time"
 
+	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/clock"
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/publication"
 )
 
@@ -16,7 +16,7 @@ import (
 type PublicNameReader interface {
 	ListPublicNames(
 		ctx context.Context,
-		borrower identity.BorrowerReference,
+		borrower appactor.BorrowerReference,
 	) ([]domain.PublicName, error)
 }
 
@@ -26,7 +26,7 @@ type BorrowerAccess interface {
 		ctx context.Context,
 		userID, borrowerID string,
 		now time.Time,
-	) (identity.BorrowerReference, error)
+	) (appactor.BorrowerReference, error)
 }
 
 // PublicNameView contains the fields exposed in a borrower's list.
@@ -85,30 +85,30 @@ func (q *Queries) ListPublicNames(
 func (q *Queries) authorizeBorrower(
 	ctx context.Context,
 	borrowerID string,
-) (identity.BorrowerReference, error) {
-	caller, err := identity.PrincipalFromContext(ctx)
+) (appactor.BorrowerReference, error) {
+	caller, err := appactor.PrincipalFromContext(ctx)
 	if err != nil {
-		return identity.BorrowerReference{}, err
+		return appactor.BorrowerReference{}, err
 	}
 
 	if borrowerID == "" {
-		return identity.BorrowerReference{}, apperror.NotFound("borrower.not_found")
+		return appactor.BorrowerReference{}, apperror.NotFound("borrower.not_found")
 	}
 
 	borrower, err := q.access.ActingBorrower(ctx, caller.UserID, borrowerID, q.clock.Now())
 
 	problem, ok := apperror.As(err)
 	if ok && problem.Kind == apperror.KindNotFound {
-		return identity.BorrowerReference{}, apperror.NotFound("borrower.not_found")
+		return appactor.BorrowerReference{}, apperror.NotFound("borrower.not_found")
 	}
 
 	if err != nil {
-		return identity.BorrowerReference{}, err
+		return appactor.BorrowerReference{}, err
 	}
 
 	if (borrower.UserID != borrowerID || borrower.OrganizationID != "") &&
 		(borrower.OrganizationID != borrowerID || borrower.UserID != "") {
-		return identity.BorrowerReference{}, apperror.NotFound("borrower.not_found")
+		return appactor.BorrowerReference{}, apperror.NotFound("borrower.not_found")
 	}
 
 	return borrower, nil

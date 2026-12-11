@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 
+	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 )
@@ -20,7 +21,7 @@ func authenticateSession(
 			return nil, err
 		}
 
-		return identity.WithPrincipal(ctx, principal), nil
+		return appactor.WithPrincipal(ctx, principal), nil
 	}
 
 	session, err := verifier.VerifySession(ctx, token)
@@ -39,5 +40,5 @@ func authenticateSession(
 
 	ctx = identity.WithAuthenticatedSession(ctx, session)
 
-	return identity.WithPrincipal(ctx, identity.Principal{UserID: session.UserID, Role: ""}), nil
+	return appactor.WithPrincipal(ctx, appactor.Principal{UserID: session.UserID, Role: ""}), nil
 }

@@ -11,6 +11,7 @@ import (
 	"net/textproto"
 
 	appactions "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actionrequired"
+	appaudit "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/audit"
 	appclock "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/clock"
 	appcompute "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/compute"
 	appidentity "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
@@ -41,7 +42,7 @@ func newHandler(
 	cfg config,
 	db *sql.DB,
 	logger *slog.Logger,
-) (http.Handler, *appidentity.AuditService, error) {
+) (http.Handler, *appaudit.Service, error) {
 	consoleFiles, err := console.Files()
 	if err != nil {
 		return nil, nil, err
@@ -67,7 +68,7 @@ func newHandlerWithLending(
 	lendings *applending.Service,
 	hosts *applending.HostService,
 	consoleFiles fs.FS,
-) (http.Handler, *appidentity.AuditService, error) {
+) (http.Handler, *appaudit.Service, error) {
 	err := migrateDatabase(ctx, db)
 	if err != nil {
 		return nil, nil, err
@@ -77,7 +78,7 @@ func newHandlerWithLending(
 	users := infraidentity.NewRepository(client)
 	borrowerAccess := infraidentity.NewLendingAccess(users, users, infraidentity.SystemClock{})
 	auditRecorder := infraidentity.NewAuditRecorder(client)
-	auditLogger := appidentity.NewAuditService(auditRecorder, logger)
+	auditLogger := appaudit.NewService(auditRecorder, logger)
 	clock := infraidentity.SystemClock{}
 
 	if hosts == nil {
@@ -172,7 +173,7 @@ func newAPIServer(
 	borrowerAccess *infraidentity.LendingAccess,
 	current appclock.Clock,
 	client *ent.Client,
-	audit *appidentity.AuditService,
+	audit *appaudit.Service,
 ) httpapi.Server {
 	// Bastion settings come from the infrastructure values decided in #169 and #212. They stay
 	// empty until then, so the connection status remains "preparing".
@@ -314,7 +315,7 @@ func requireDirectLoopback(next http.Handler) http.Handler {
 
 func newManagementService(
 	client *ent.Client,
-	audit *appidentity.AuditService,
+	audit *appaudit.Service,
 ) *appidentity.ManagementService {
 	// GitHub App のインストール先は App の秘密鍵が要る（#59、#173）。つなぐまで 501 を返す。
 	return appidentity.NewManagementService(

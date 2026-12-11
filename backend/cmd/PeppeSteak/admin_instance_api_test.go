@@ -10,7 +10,9 @@ import (
 	"testing"
 	"time"
 
+	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
+	appaudit "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/audit"
 	appclock "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/clock"
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/compute"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
@@ -29,10 +31,10 @@ const (
 
 type adminAudit struct {
 	mu     sync.Mutex
-	events []identity.AuditEvent
+	events []appaudit.Event
 }
 
-func (a *adminAudit) Record(_ context.Context, event *identity.AuditEvent) {
+func (a *adminAudit) Record(_ context.Context, event *appaudit.Event) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 
@@ -66,7 +68,7 @@ func (r adminReader) ListLendingInstances(
 
 type adminAccess struct{}
 
-func (adminAccess) GetMe(_ context.Context, caller identity.Principal) (identity.MeView, error) {
+func (adminAccess) GetMe(_ context.Context, caller appactor.Principal) (identity.MeView, error) {
 	role := "borrower"
 	if caller.UserID == "owner" {
 		role = "owner"
@@ -110,7 +112,7 @@ func newAdminFixture(lendingStatus string) *adminFixture {
 
 	views := []app.InstanceView{{
 		ID: "vm-1", Name: "demo", LendingID: "lease", TemplateID: "linux", SizeID: "size",
-		Borrower:  identity.BorrowerReference{OrganizationID: "team"},
+		Borrower:  appactor.BorrowerReference{OrganizationID: "team"},
 		Lifecycle: domain.LifecycleReady, DesiredState: domain.PowerRunning,
 		ObservedState: domain.PowerRunning, IPAddress: "192.0.2.10", KeyLookupEnabled: true,
 		CreatedAt: time.Unix(1_700_000_000, 0).UTC(),
@@ -187,7 +189,7 @@ func TestAdminDeleteInstanceAcceptsTerminatedLending(t *testing.T) {
 	}
 
 	view, found, err := app.NewService(api.store, appclock.Func(time.Now)).FindOperation(
-		identity.WithPrincipal(t.Context(), identity.Principal{UserID: "owner", Role: "owner"}),
+		appactor.WithPrincipal(t.Context(), appactor.Principal{UserID: "owner", Role: "owner"}),
 		operation.Id,
 	)
 	if err != nil || !found || view.RequestedBy != "owner" {

@@ -6,10 +6,10 @@ import (
 	"slices"
 	"time"
 
+	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/clock"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/idempotency"
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/lending"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/processmanager"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/retry"
@@ -58,7 +58,7 @@ func conflict(code string) error {
 
 // Execute authorizes the actor and commits the mutation and any receipt together.
 func (s *Service) Execute(ctx context.Context, cmd Command) (Result, error) {
-	caller, err := identity.PrincipalFromContext(ctx)
+	caller, err := appactor.PrincipalFromContext(ctx)
 	if err != nil {
 		return Result{}, err
 	}
@@ -126,9 +126,9 @@ func authorize(tx Tx, cmd Command, actor string, now time.Time) (domain.Snapshot
 
 func (scope Scope) permits(actor string) bool {
 	switch scope.Borrower.Kind {
-	case identity.BorrowerKindUser:
+	case appactor.BorrowerKindUser:
 		return actor == scope.Borrower.ID
-	case identity.BorrowerKindOrganization:
+	case appactor.BorrowerKindOrganization:
 		return slices.Contains(scope.Members, actor)
 	default:
 		return false
@@ -272,7 +272,7 @@ func createVM(
 	state.HostID, state.IPAddress = reservation.HostID, reservation.IPAddress
 
 	users := scope.Members
-	if scope.Borrower.Kind == identity.BorrowerKindUser {
+	if scope.Borrower.Kind == appactor.BorrowerKindUser {
 		users = []string{scope.Borrower.ID}
 	}
 
@@ -381,9 +381,9 @@ func (lease *Lease) available(originalID string, now time.Time) bool {
 
 // instanceView は保存した VM の状態を presentation に渡す DTO に変換する。
 func instanceView(state *domain.Snapshot) InstanceView {
-	borrower := identity.BorrowerReference{UserID: state.BorrowerID, OrganizationID: ""}
-	if state.BorrowerKind == identity.BorrowerKindOrganization {
-		borrower = identity.BorrowerReference{UserID: "", OrganizationID: state.BorrowerID}
+	borrower := appactor.BorrowerReference{UserID: state.BorrowerID, OrganizationID: ""}
+	if state.BorrowerKind == appactor.BorrowerKindOrganization {
+		borrower = appactor.BorrowerReference{UserID: "", OrganizationID: state.BorrowerID}
 	}
 
 	return InstanceView{

@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/lending"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/lending/lendingtest"
@@ -60,7 +61,7 @@ func newComputeHostAPI(t *testing.T) computeHostAPI {
 			"dev-owner": {ID: "dev-owner", Role: "owner"},
 			"dev-alice": {ID: "dev-alice", Role: "borrower"},
 		},
-		Borrowers:   map[string]identity.BorrowerReference{},
+		Borrowers:   map[string]appactor.BorrowerReference{},
 		Memberships: map[string][]lendingtest.Membership{},
 	}
 	clock := &lendingtest.Clock{Time: time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC)}

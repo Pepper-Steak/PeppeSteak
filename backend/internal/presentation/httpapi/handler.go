@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/netip"
 
+	appaudit "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/audit"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/httprequest"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/openapi"
@@ -16,7 +17,7 @@ import (
 type Config struct {
 	Server        openapi.StrictServerInterface
 	Authenticator identity.SessionAuthenticator
-	AuditLogger   identity.AuditLogger
+	AuditLogger   appaudit.Logger
 	// TrustedProxies identifies reverse proxies allowed to set X-Forwarded-For.
 	TrustedProxies []netip.Prefix
 	// AllowedOrigin is the exact Origin of the management UI, e.g. https://iaas.tukushityann.net.

@@ -5,6 +5,7 @@ import (
 	"context"
 	"time"
 
+	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 )
 
@@ -57,12 +58,12 @@ type Store interface {
 
 // Access reads current identity and membership information outside Operation transactions.
 type Access interface {
-	GetMe(ctx context.Context, caller identity.Principal) (identity.MeView, error)
+	GetMe(ctx context.Context, caller appactor.Principal) (identity.MeView, error)
 	ActingBorrower(
 		ctx context.Context,
 		userID, borrowerID string,
 		now time.Time,
-	) (identity.BorrowerReference, error)
+	) (appactor.BorrowerReference, error)
 }
 
 // AcceptanceRecord is the initial lending Operation stored by the existing adapter.
