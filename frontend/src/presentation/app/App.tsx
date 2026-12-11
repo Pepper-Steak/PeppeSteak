@@ -10,7 +10,6 @@ import "@fontsource/ibm-plex-sans-jp/400.css";
 import "@fontsource/ibm-plex-sans-jp/500.css";
 import "@fontsource/ibm-plex-sans-jp/700.css";
 import "@fontsource/ibm-plex-mono/400.css";
-import "../ui/tokens/tokens.gen.css";
 import "../ui/base/base.css";
 
 export interface AppProps {

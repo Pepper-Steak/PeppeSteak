@@ -1,4 +1,5 @@
 /** Browser composition root. */
+import "./src/presentation/ui/tokens/tokens.gen.css";
 import React from "react";
 import { createRoot } from "react-dom/client";
 import { createApiUseCases } from "./src/bootstrap/createApiUseCases.ts";
