@@ -16,14 +16,14 @@ func (s *Service) GetOperation(
 	ctx context.Context,
 	caller appactor.Principal,
 	id string,
-) (OperationView, error) {
+) (processmanager.OperationView, error) {
 	view, found, err := s.readAuthorizedOperation(ctx, caller, id)
 	if err != nil {
-		return OperationView{}, err
+		return processmanager.OperationView{}, err
 	}
 
 	if !found {
-		return OperationView{}, toError(ErrOperationNotFound)
+		return processmanager.OperationView{}, toError(ErrOperationNotFound)
 	}
 
 	return view, nil
@@ -36,7 +36,7 @@ func (s *Service) FindOperation(
 	id string,
 ) (processmanager.OperationView, bool, error) {
 	if s == nil || s.store == nil {
-		return OperationView{}, false, apperror.NotImplemented(
+		return processmanager.OperationView{}, false, apperror.NotImplemented(
 			"lending operation store is unavailable",
 		)
 	}
@@ -50,7 +50,7 @@ func (s *Service) readAuthorizedOperation(
 	id string,
 ) (processmanager.OperationView, bool, error) {
 	var (
-		result OperationView
+		result processmanager.OperationView
 		found  bool
 	)
 
@@ -71,23 +71,23 @@ func (s *Service) readAuthorizedOperation(
 			return err
 		}
 
-		result = operationView(record, lending)
+		result = operationView(&record, lending)
 		found = true
 
 		return nil
 	})
 	if err != nil || !found {
-		return OperationView{}, false, err
+		return processmanager.OperationView{}, false, err
 	}
 
 	err = processmanager.AuthorizeDetail(ctx, s.access, caller, result.Borrower, s.clock.Now())
 	if err != nil {
-		return OperationView{}, true, err
+		return processmanager.OperationView{}, true, err
 	}
 
 	// The legacy lending table records acceptance but has no saved step progress.
 	if result.Status != operationPending {
-		return OperationView{}, true, apperror.NotImplemented(
+		return processmanager.OperationView{}, true, apperror.NotImplemented(
 			"lending operation progress is unavailable",
 		)
 	}

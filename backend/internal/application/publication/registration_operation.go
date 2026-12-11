@@ -7,7 +7,6 @@ import (
 	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/lending"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/processmanager"
 )
 
@@ -32,9 +31,12 @@ func pendingEndpointOperation(
 	lendingID, endpointID, operationID, kind string,
 	names ...string,
 ) processmanager.OperationView {
-	steps := make([]lending.OperationStepView, 0, len(names))
+	steps := make([]processmanager.OperationStepView, 0, len(names))
 	for _, name := range names {
-		steps = append(steps, lending.OperationStepView{Name: name, Status: operationPending})
+		steps = append(
+			steps,
+			processmanager.OperationStepView{Name: name, Status: operationPending},
+		)
 	}
 
 	return processmanager.OperationView{
@@ -46,12 +48,17 @@ func pendingEndpointOperation(
 }
 
 func replay(
-	receipt *RegistrationReceipt,
+	receipt *processmanager.Receipt,
 	borrower appactor.BorrowerReference,
-	command CreateEndpointCommand,
+	request processmanager.RequestIdentity,
 ) (processmanager.OperationView, error) {
-	if receipt.Operation.Kind != createEndpointKind || receipt.Command != command {
-		return processmanager.OperationView{}, idempotencyMismatch()
+	err := processmanager.ValidateReplay(
+		receipt,
+		request,
+		"key was used for a different request",
+	)
+	if err != nil {
+		return processmanager.OperationView{}, err
 	}
 
 	if receipt.Operation.Borrower != borrowerView(borrower) {
@@ -59,12 +66,6 @@ func replay(
 	}
 
 	return receipt.Operation, nil
-}
-
-func idempotencyMismatch() error {
-	return apperror.Invalid(
-		"Idempotency-Key", "request.idempotency_mismatch", "key was used for a different request",
-	)
 }
 
 // FindOperation returns an authorized publication operation. A missing operation allows
@@ -102,7 +103,7 @@ func (s *Registrations) FindOperation(
 func (s *Registrations) authorizeOperation(
 	ctx context.Context,
 	caller appactor.Principal,
-	owner lending.BorrowerData,
+	owner processmanager.BorrowerData,
 ) error {
 	lender, err := identity.IsLender(ctx, s.access, caller)
 	if err != nil || lender {
@@ -123,7 +124,7 @@ func (s *Registrations) authorizeOperation(
 func (s *Registrations) authorizeStoredBorrower(
 	ctx context.Context,
 	userID string,
-	owner lending.BorrowerData,
+	owner processmanager.BorrowerData,
 	now time.Time,
 	notFoundCode string,
 ) (appactor.BorrowerReference, error) {
@@ -167,13 +168,13 @@ func (s *Registrations) actingBorrower(
 	return appactor.BorrowerReference{}, apperror.NotFound("borrower.not_found")
 }
 
-func borrowerView(borrower appactor.BorrowerReference) lending.BorrowerData {
+func borrowerView(borrower appactor.BorrowerReference) processmanager.BorrowerData {
 	if borrower.OrganizationID != "" {
-		return lending.BorrowerData{
+		return processmanager.BorrowerData{
 			Kind: appactor.BorrowerKindOrganization,
 			ID:   borrower.OrganizationID,
 		}
 	}
 
-	return lending.BorrowerData{Kind: appactor.BorrowerKindUser, ID: borrower.UserID}
+	return processmanager.BorrowerData{Kind: appactor.BorrowerKindUser, ID: borrower.UserID}
 }

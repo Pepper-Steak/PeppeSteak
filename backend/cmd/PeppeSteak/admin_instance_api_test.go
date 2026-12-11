@@ -16,7 +16,7 @@ import (
 	appclock "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/clock"
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/compute"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/lending"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/processmanager"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/compute"
 	pres "github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/compute"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/httpapi"
@@ -81,10 +81,10 @@ type fixedClock struct{}
 
 func (fixedClock) Now() time.Time { return time.Unix(1_800_000_000, 0).UTC() }
 
-func operationView(id, status string) lending.OperationView {
-	return lending.OperationView{
+func operationView(id, status string) processmanager.OperationView {
+	return processmanager.OperationView{
 		ID: id, Kind: app.Create, TargetType: "instance", TargetID: "vm-1",
-		Borrower:  lending.BorrowerData{ID: "team", Kind: "organization"},
+		Borrower:  processmanager.BorrowerData{ID: "team", Kind: "organization"},
 		LendingID: "lease", RequestedBy: "alice", Status: status,
 	}
 }

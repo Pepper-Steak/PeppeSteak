@@ -76,6 +76,7 @@ func (s *AdminDeletion) Delete(
 			var runErr error
 
 			view, accepted, runErr = acceptAdminDelete(
+				ctx,
 				tx,
 				caller.UserID,
 				command,
@@ -136,6 +137,7 @@ func (s *AdminDeletion) recordFailure(
 }
 
 func acceptAdminDelete(
+	ctx context.Context,
 	tx Tx,
 	actor string,
 	command Command,
@@ -156,18 +158,17 @@ func acceptAdminDelete(
 		)
 	}
 
-	receipt, found, err := tx.Receipt(actor, command.Key)
+	receipt, found, err := tx.FindReceipt(ctx, actor, command.Key)
 	if err != nil {
 		return empty, false, err
 	}
 
 	if found {
-		if receipt.Request != command {
-			return empty, false, apperror.Invalid(
-				"Idempotency-Key",
-				"request.idempotency_mismatch",
-				"key belongs to another request",
-			)
+		err = processmanager.ValidateReplay(
+			&receipt, computeRequestIdentity(command), "key belongs to another request",
+		)
+		if err != nil {
+			return empty, false, err
 		}
 
 		return receipt.Operation, false, nil
@@ -209,7 +210,10 @@ func acceptAdminDelete(
 
 	view := operation(Delete, actor, state.ActiveOperationID, &state, now)
 
-	err = tx.Accept(&Receipt{Request: command, Operation: view}, nil)
+	receipt = processmanager.Receipt{
+		ActorID: actor, Key: command.Key, Request: computeRequestIdentity(command), Operation: view,
+	}
+	err = tx.AddReceipt(ctx, &receipt)
 
 	return view, err == nil, err
 }

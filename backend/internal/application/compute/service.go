@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strconv"
 	"time"
 
 	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
@@ -35,7 +36,7 @@ type Command struct {
 // including replays of the original receipt.
 type Result struct {
 	Instance  InstanceView
-	Operation lending.OperationView
+	Operation processmanager.OperationView
 }
 
 // Service coordinates VM mutations within a serialized transaction.
@@ -80,7 +81,7 @@ func (s *Service) Execute(
 		txErr := s.store.Transact(ctx, func(tx Tx) error {
 			var runErr error
 
-			result, runErr = execute(tx, caller.UserID, cmd, s.clock.Now().UTC())
+			result, runErr = execute(ctx, tx, caller.UserID, cmd, s.clock.Now().UTC())
 
 			return runErr
 		})
@@ -135,8 +136,8 @@ func (scope Scope) permits(actor string) bool {
 	}
 }
 
-func execute(tx Tx, actor string, cmd Command, now time.Time) (Result, error) {
-	replay, found, err := replayReceipt(tx, actor, cmd, now)
+func execute(ctx context.Context, tx Tx, actor string, cmd Command, now time.Time) (Result, error) {
+	replay, found, err := replayReceipt(ctx, tx, actor, cmd, now)
 	if err != nil || found {
 		var result Result
 
@@ -205,9 +206,32 @@ func execute(tx Tx, actor string, cmd Command, now time.Time) (Result, error) {
 	var result Result
 
 	result.Operation = operation(cmd.Action, actor, operationID, &state, now)
-	err = tx.Accept(&Receipt{Request: cmd, Operation: result.Operation}, keys)
+	err = recordOperation(ctx, tx, actor, cmd, &result.Operation, keys)
 
 	return result, err
+}
+
+func recordOperation(
+	ctx context.Context,
+	tx Tx,
+	actor string,
+	cmd Command,
+	operation *processmanager.OperationView,
+	keys []string,
+) error {
+	receipt := processmanager.Receipt{
+		ActorID:   actor,
+		Key:       cmd.Key,
+		Request:   computeRequestIdentity(cmd),
+		Operation: *operation,
+	}
+
+	err := tx.AddReceipt(ctx, &receipt)
+	if err != nil {
+		return err
+	}
+
+	return tx.SaveOperationKeys(operation.ID, keys)
 }
 
 func createVM(
@@ -296,7 +320,7 @@ func operation(
 	action, actor, id string,
 	state *domain.Snapshot,
 	now time.Time,
-) lending.OperationView {
+) processmanager.OperationView {
 	var names []string
 
 	switch action {
@@ -317,17 +341,17 @@ func operation(
 		names = nil
 	}
 
-	steps := make([]lending.OperationStepView, 0, len(names))
+	steps := make([]processmanager.OperationStepView, 0, len(names))
 	for _, name := range names {
-		steps = append(steps, lending.OperationStepView{Name: name, Status: "pending"})
+		steps = append(steps, processmanager.OperationStepView{Name: name, Status: "pending"})
 	}
 
-	return lending.OperationView{
+	return processmanager.OperationView{
 		ID:          id,
 		Kind:        action,
 		TargetType:  operationTargetInstance,
 		TargetID:    state.ID,
-		Borrower:    lending.BorrowerData{ID: state.BorrowerID, Kind: state.BorrowerKind},
+		Borrower:    processmanager.BorrowerData{ID: state.BorrowerID, Kind: state.BorrowerKind},
 		LendingID:   state.LendingID,
 		RequestedBy: actor,
 		Status:      "pending",
@@ -339,27 +363,29 @@ func operation(
 }
 
 func replayReceipt(
+	ctx context.Context,
 	tx Tx,
 	actor string,
 	cmd Command,
 	now time.Time,
 ) (processmanager.OperationView, bool, error) {
-	var empty lending.OperationView
+	var empty processmanager.OperationView
 	if cmd.Action == Lookup {
 		return empty, false, nil
 	}
 
-	receipt, found, err := tx.Receipt(actor, cmd.Key)
+	receipt, found, err := tx.FindReceipt(ctx, actor, cmd.Key)
 	if err != nil || !found {
 		return empty, false, err
 	}
 
-	if receipt.Request != cmd {
-		return empty, false, apperror.Invalid(
-			"Idempotency-Key",
-			"request.idempotency_mismatch",
-			"key belongs to another request",
-		)
+	err = processmanager.ValidateReplay(
+		&receipt,
+		computeRequestIdentity(cmd),
+		"key belongs to another request",
+	)
+	if err != nil {
+		return empty, false, err
 	}
 
 	scope, err := tx.Scope(receipt.Operation.Borrower.ID, now)
@@ -372,6 +398,13 @@ func replayReceipt(
 	}
 
 	return receipt.Operation, true, nil
+}
+
+func computeRequestIdentity(command Command) processmanager.RequestIdentity {
+	return processmanager.NewRequestIdentity(
+		"compute", command.Action, command.Target, command.Key, command.Name,
+		command.TemplateID, command.SizeID, strconv.FormatBool(command.LookupEnabled),
+	)
 }
 
 func (lease *Lease) available(originalID string, now time.Time) bool {

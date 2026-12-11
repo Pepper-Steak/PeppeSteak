@@ -17,6 +17,7 @@ import (
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/lending"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/lending/lendingtest"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/outcome"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/processmanager"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/lending"
 )
 
@@ -451,10 +452,10 @@ func TestOperationReplayAndConflict(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	want := app.OperationView{
+	want := processmanager.OperationView{
 		ID: first.ID, Kind: "pause_lending", TargetType: "lending", TargetID: view.ID,
 		Borrower: individual("alice"), LendingID: view.ID, RequestedBy: "owner", Status: "pending",
-		Steps: []app.OperationStepView{
+		Steps: []processmanager.OperationStepView{
 			{Name: "remove_routes", Status: "pending"},
 			{Name: "block_bastion", Status: "pending"},
 			{Name: "power_off_instances", Status: "pending"},
@@ -841,7 +842,7 @@ func TestConcurrentCreateAndReplay(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	operations := make(chan app.OperationView, count)
+	operations := make(chan processmanager.OperationView, count)
 	for range count {
 		group.Go(func() {
 			operation, changeErr := env.service.RequestStateChange(
@@ -862,7 +863,7 @@ func TestConcurrentCreateAndReplay(t *testing.T) {
 	group.Wait()
 	close(operations)
 
-	var first app.OperationView
+	var first processmanager.OperationView
 	for operation := range operations {
 		if first.ID == "" {
 			first = operation

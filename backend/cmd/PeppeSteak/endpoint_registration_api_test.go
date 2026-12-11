@@ -8,8 +8,7 @@ import (
 	"time"
 
 	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/lending"
-	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/publication"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/processmanager"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/publication"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/openapi"
 )
@@ -349,8 +348,13 @@ func TestPublicationRegistrationKeyUsedByAnotherOperation(t *testing.T) {
 	t.Parallel()
 
 	fixture := newEndpointRegistrationFixture(t)
-	fixture.store.data.receipts[[2]string{"alice", "endpoint-key"}] = app.RegistrationReceipt{
-		Operation: lending.OperationView{Kind: "create_instance"},
+	fixture.store.data.receipts[[2]string{"alice", "endpoint-key"}] = processmanager.Receipt{
+		ActorID: "alice",
+		Key:     "endpoint-key",
+		Request: processmanager.NewRequestIdentity("compute", "create_instance"),
+		Operation: processmanager.OperationView{
+			Kind: "create_instance",
+		},
 	}
 
 	res := fixture.post("alice", "alice", "endpoint-key", endpointRequest)

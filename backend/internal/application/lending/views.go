@@ -8,13 +8,13 @@ import (
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/lending"
 )
 
-// IsActiveStatus reports whether a lending status from an application read model is active.
+// IsActiveStatus is a lending application contract for other contexts that need the status meaning.
 func IsActiveStatus(status string) bool { return status == domain.Active.String() }
 
-// IsTerminatedStatus reports whether a lending status from an application read model is terminated.
+// IsTerminatedStatus is a lending application contract for other contexts that need the status meaning.
 func IsTerminatedStatus(status string) bool { return status == domain.Terminated.String() }
 
-// CanAcceptWork checks the lending state and deadline of a transaction's lending projection.
+// CanAcceptWork is a lending application contract for other contexts that need to check a lending projection.
 func CanAcceptWork(status string, expiresAt, now time.Time) bool {
 	return IsActiveStatus(status) && now.Before(expiresAt)
 }

@@ -14,8 +14,6 @@ import (
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/processmanager"
 )
 
-const retryCommand = "retry_operation"
-
 // Retrier authorizes and accepts a retry of a saved operation.
 type Retrier struct {
 	store  RetryStore
@@ -106,18 +104,17 @@ func retryInTransaction(
 	record *RetryRecord,
 	now time.Time,
 ) (OperationView, error) {
-	receipt, found, err := tx.FindRetryReceipt(ctx, actorID, key)
+	request := NewRequestIdentity("retry_operation", record.View.ID)
+
+	receipt, found, err := tx.FindReceipt(ctx, actorID, key)
 	if err != nil {
 		return OperationView{}, err
 	}
 
 	if found {
-		if receipt.Command != retryCommand || receipt.Operation.ID != record.View.ID {
-			return OperationView{}, apperror.Invalid(
-				"Idempotency-Key",
-				"request.idempotency_mismatch",
-				"key used for a different request",
-			)
+		err = ValidateReplay(&receipt, request, "key used for a different request")
+		if err != nil {
+			return OperationView{}, err
 		}
 
 		return receipt.Operation, nil
@@ -156,12 +153,10 @@ func retryInTransaction(
 	next.Failure = nil
 	next.UpdatedAt = transition.UpdatedAt
 
-	err = tx.AddRetryReceipt(
-		ctx,
-		actorID,
-		key,
-		&RetryReceipt{Command: retryCommand, Operation: next},
-	)
+	receipt = Receipt{
+		ActorID: actorID, Key: key, Request: request, Operation: next,
+	}
+	err = tx.AddReceipt(ctx, &receipt)
 
 	return next, err
 }

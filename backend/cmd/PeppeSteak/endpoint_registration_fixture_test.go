@@ -16,7 +16,6 @@ import (
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
 	appclock "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/clock"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/lending"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/processmanager"
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/publication"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/publication"
@@ -36,8 +35,8 @@ type endpointRegistrationTx struct {
 	lendings   map[appactor.BorrowerReference]app.RegistrationLending
 	instances  map[string]app.RegistrationInstance
 	names      map[string]domain.NameClaim
-	receipts   map[[2]string]app.RegistrationReceipt
-	operations map[string]lending.OperationView
+	receipts   map[[2]string]processmanager.Receipt
+	operations map[string]processmanager.OperationView
 	endpoints  map[domain.EndpointID]app.RemovalEndpoint
 	sequence   int
 	failWrite  bool
@@ -131,7 +130,7 @@ func (tx *endpointRegistrationTx) Name(_ context.Context, label string) (domain.
 func (tx *endpointRegistrationTx) FindReceipt(
 	_ context.Context,
 	actor, key string,
-) (app.RegistrationReceipt, bool, error) {
+) (processmanager.Receipt, bool, error) {
 	receipt, found := tx.receipts[[2]string{actor, key}]
 
 	return receipt, found, nil
@@ -152,26 +151,27 @@ func (tx *endpointRegistrationTx) NewID(kind string) string {
 	return fmt.Sprintf("%s-%d", kind, tx.sequence)
 }
 
-func (tx *endpointRegistrationTx) Register(_ context.Context, acceptance *app.Registration) error {
-	operation := acceptance.Receipt.Operation
+func (tx *endpointRegistrationTx) Register(
+	_ context.Context,
+	registration *app.Registration,
+) error {
+	endpoint := registration.Endpoint.Snapshot()
+	lendingID := tx.instances[endpoint.InstanceID].LendingID
 
-	claim, err := domain.RestoreNameClaim(acceptance.Name, operation.LendingID, time.Time{})
+	claim, err := domain.RestoreNameClaim(registration.Name, lendingID, time.Time{})
 	if err != nil {
 		return err
 	}
 
-	tx.names[acceptance.Name.Name()] = claim
-	endpoint := acceptance.Endpoint.Snapshot()
+	tx.names[registration.Name.Name()] = claim
 	tx.endpoints[endpoint.ID] = app.RemovalEndpoint{
-		Endpoint:  acceptance.Endpoint,
+		Endpoint:  registration.Endpoint,
 		Borrower:  tx.instances[endpoint.InstanceID].Borrower,
-		LendingID: operation.LendingID,
+		LendingID: lendingID,
 	}
-	tx.operations[operation.ID] = operation
-	tx.receipts[[2]string{operation.RequestedBy, acceptance.Key}] = acceptance.Receipt
 
-	if acceptance.ReserveQuota {
-		tx.reserveName(operation.LendingID)
+	if registration.ReserveQuota {
+		tx.reserveName(lendingID)
 	}
 
 	if tx.failWrite {
@@ -183,19 +183,26 @@ func (tx *endpointRegistrationTx) Register(_ context.Context, acceptance *app.Re
 
 func (tx *endpointRegistrationTx) ScheduleRemoval(
 	_ context.Context,
-	acceptance *app.EndpointRemoval,
+	removal *app.EndpointRemoval,
 ) error {
-	id := acceptance.Endpoint.Snapshot().ID
+	id := removal.Endpoint.Snapshot().ID
 	record := tx.endpoints[id]
-	record.Endpoint = acceptance.Endpoint
+	record.Endpoint = removal.Endpoint
 	tx.endpoints[id] = record
-	operation := acceptance.Receipt.Operation
-	tx.operations[operation.ID] = operation
-	tx.receipts[[2]string{operation.RequestedBy, acceptance.Key}] = acceptance.Receipt
 
 	if tx.failWrite {
 		return errPublicationWrite
 	}
+
+	return nil
+}
+
+func (tx *endpointRegistrationTx) AddReceipt(
+	_ context.Context,
+	receipt *processmanager.Receipt,
+) error {
+	tx.operations[receipt.Operation.ID] = receipt.Operation
+	tx.receipts[[2]string{receipt.ActorID, receipt.Key}] = *receipt
 
 	return nil
 }
@@ -294,8 +301,8 @@ func newEndpointRegistrationFixture(t *testing.T) endpointRegistrationFixture {
 			},
 		},
 		names:      make(map[string]domain.NameClaim),
-		receipts:   make(map[[2]string]app.RegistrationReceipt),
-		operations: make(map[string]lending.OperationView),
+		receipts:   make(map[[2]string]processmanager.Receipt),
+		operations: make(map[string]processmanager.OperationView),
 		endpoints:  make(map[domain.EndpointID]app.RemovalEndpoint),
 	}}
 	access := &endpointRegistrationAccess{memberUntil: now.Add(time.Hour)}

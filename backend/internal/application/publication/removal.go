@@ -48,7 +48,7 @@ func (s *Registrations) deleteOnce(
 	attempt *registrationAttempt,
 	endpointID string,
 ) (processmanager.OperationView, error) {
-	var owner lending.BorrowerData
+	var owner processmanager.BorrowerData
 
 	err := s.store.Transact(ctx, func(tx RegistrationTx) error {
 		target, readErr := findRemovalTarget(ctx, tx, attempt, endpointID)
@@ -86,7 +86,7 @@ func (s *Registrations) deleteOnce(
 }
 
 type removalTarget struct {
-	owner    lending.BorrowerData
+	owner    processmanager.BorrowerData
 	endpoint *RemovalEndpoint
 	replay   *processmanager.OperationView
 }
@@ -103,9 +103,13 @@ func findRemovalTarget(
 	}
 
 	if found {
-		if receipt.Operation.Kind != deleteEndpointKind ||
-			receipt.Operation.TargetID != endpointID {
-			return removalTarget{}, idempotencyMismatch()
+		err = processmanager.ValidateReplay(
+			&receipt,
+			removalRequestIdentity(endpointID),
+			"key was used for a different request",
+		)
+		if err != nil {
+			return removalTarget{}, err
 		}
 
 		return removalTarget{
@@ -206,13 +210,20 @@ func scheduleRemoval(
 		"remove_route", "delete_dns_record", "revoke_port",
 	)
 
-	var noBody CreateEndpointCommand
+	err = tx.ScheduleRemoval(ctx, &EndpointRemoval{Endpoint: record.Endpoint})
+	if err != nil {
+		return processmanager.OperationView{}, err
+	}
 
-	err = tx.ScheduleRemoval(ctx, &EndpointRemoval{
-		Key:      attempt.key,
-		Receipt:  RegistrationReceipt{Command: noBody, Operation: operation},
-		Endpoint: record.Endpoint,
-	})
+	receipt := processmanager.Receipt{
+		ActorID: attempt.actor, Key: attempt.key,
+		Request: removalRequestIdentity(endpointID), Operation: operation,
+	}
+	err = tx.AddReceipt(ctx, &receipt)
 
 	return operation, err
+}
+
+func removalRequestIdentity(endpointID string) processmanager.RequestIdentity {
+	return processmanager.NewRequestIdentity("publication", deleteEndpointKind, endpointID)
 }

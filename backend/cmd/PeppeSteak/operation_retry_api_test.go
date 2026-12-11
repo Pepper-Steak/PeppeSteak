@@ -226,8 +226,10 @@ func TestRetryReceiptReauthorizesAndPreservesSnapshot(t *testing.T) {
 	record := retryHistory(now)[3]
 	record.Borrower = app.BorrowerData{Kind: appactor.BorrowerKindOrganization, ID: "team"}
 	store := newRetryStore(&record, now)
-	store.receipts[retryKey{actor: "alice", key: "existing-01"}] = app.RetryReceipt{
-		Command: "stop_instance",
+	store.receipts[retryKey{actor: "alice", key: "existing-01"}] = app.Receipt{
+		ActorID: "alice",
+		Key:     "existing-01",
+		Request: app.NewRequestIdentity("stop_instance", record.ID),
 	}
 	access := operationAccess{membershipUntil: now.Add(time.Minute)}
 

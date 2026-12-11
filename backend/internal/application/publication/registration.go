@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strconv"
 	"time"
 
 	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
@@ -110,7 +111,7 @@ func (s *Registrations) accept(
 	}
 
 	if found {
-		return replay(&receipt, attempt.borrower, command)
+		return replay(&receipt, attempt.borrower, registrationRequestIdentity(command))
 	}
 
 	name, err := domain.NewPublicName(command.PublicName, s.reserved)
@@ -148,12 +149,28 @@ func (s *Registrations) accept(
 	}
 
 	operation := registrationOperation(attempt, lease.ID, endpointID, operationID)
+
 	err = tx.Register(ctx, &Registration{
-		Key: attempt.key, Receipt: RegistrationReceipt{Command: command, Operation: operation},
 		Name: name, Endpoint: endpoint, ReserveQuota: reserve,
 	})
+	if err != nil {
+		return processmanager.OperationView{}, err
+	}
+
+	receipt = processmanager.Receipt{
+		ActorID: attempt.actor, Key: attempt.key,
+		Request: registrationRequestIdentity(command), Operation: operation,
+	}
+	err = tx.AddReceipt(ctx, &receipt)
 
 	return operation, err
+}
+
+func registrationRequestIdentity(command CreateEndpointCommand) processmanager.RequestIdentity {
+	return processmanager.NewRequestIdentity(
+		"publication", createEndpointKind, command.BorrowerID, command.PublicName,
+		command.InstanceID, strconv.Itoa(command.Port),
+	)
 }
 
 func eligibleLending(
