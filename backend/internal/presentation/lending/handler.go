@@ -191,17 +191,8 @@ func (h *Handler) GetOperation(
 	return openapi.GetOperation200JSONResponse(OperationDTO(&view)), nil
 }
 
-func (h *Handler) caller(ctx context.Context) (identity.Principal, error) {
-	caller, err := identity.PrincipalFromContext(ctx)
-	if err != nil {
-		return identity.Principal{}, err
-	}
-
-	if h == nil || h.service == nil {
-		return identity.Principal{}, openapi.ErrNotImplemented
-	}
-
-	return caller, nil
+func (*Handler) caller(ctx context.Context) (identity.Principal, error) {
+	return identity.PrincipalFromContext(ctx)
 }
 
 func (h *Handler) change(

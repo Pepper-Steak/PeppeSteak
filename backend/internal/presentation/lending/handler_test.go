@@ -2,19 +2,18 @@ package lending_test
 
 import (
 	"context"
-	"errors"
 	"testing"
 
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
+	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/lending"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/lending"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/openapi"
 )
 
-func TestHandlerRequiresPrincipalAndConnectedService(t *testing.T) {
+func TestHandlerRequiresPrincipal(t *testing.T) {
 	t.Parallel()
 
-	handler := lending.NewHandler(nil)
+	handler := lending.NewHandler(app.NewService(nil, nil, nil, nil, nil))
 
 	for _, call := range []func(context.Context) error{
 		func(ctx context.Context) error {
@@ -63,16 +62,6 @@ func TestHandlerRequiresPrincipalAndConnectedService(t *testing.T) {
 		appErr, ok := apperror.As(err)
 		if !ok || appErr.Kind != apperror.KindUnauthenticated {
 			t.Fatalf("authentication = %v", err)
-		}
-
-		ctx := identity.WithPrincipal(
-			t.Context(),
-			identity.Principal{UserID: "owner", Role: "owner"},
-		)
-
-		err = call(ctx)
-		if !errors.Is(err, openapi.ErrNotImplemented) {
-			t.Fatalf("unconnected handler = %v", err)
 		}
 	}
 }

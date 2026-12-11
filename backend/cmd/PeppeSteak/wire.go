@@ -80,6 +80,10 @@ func newHandlerWithLending(
 	auditLogger := appidentity.NewAuditService(auditRecorder, logger)
 	clock := infraidentity.SystemClock{}
 
+	if hosts == nil {
+		hosts = applending.NewHostService(nil, borrowerAccess, clock, auditLogger)
+	}
+
 	identityService := appidentity.NewService(
 		users,
 		infraidentity.SSHKeyParser{},

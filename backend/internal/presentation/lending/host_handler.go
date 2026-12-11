@@ -71,17 +71,8 @@ func (h *HostHandler) AdminUpdateComputeHost(
 	return openapi.AdminUpdateComputeHost200JSONResponse(toComputeHost(&view)), nil
 }
 
-func (h *HostHandler) caller(ctx context.Context) (identity.Principal, error) {
-	caller, err := identity.PrincipalFromContext(ctx)
-	if err != nil {
-		return identity.Principal{}, err
-	}
-
-	if h == nil || h.service == nil {
-		return identity.Principal{}, openapi.ErrNotImplemented
-	}
-
-	return caller, nil
+func (*HostHandler) caller(ctx context.Context) (identity.Principal, error) {
+	return identity.PrincipalFromContext(ctx)
 }
 
 func toComputeHost(view *app.HostView) openapi.ComputeHost {

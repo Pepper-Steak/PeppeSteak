@@ -12,10 +12,6 @@ func (h *Handler) ListEndpoints(
 	ctx context.Context,
 	request openapi.ListEndpointsRequestObject,
 ) (openapi.ListEndpointsResponseObject, error) {
-	if h == nil {
-		return nil, openapi.ErrNotImplemented
-	}
-
 	views, err := h.queries.ListEndpoints(ctx, request.BorrowerId)
 	if err != nil {
 		return nil, err
@@ -34,10 +30,6 @@ func (h *Handler) GetEndpoint(
 	ctx context.Context,
 	request openapi.GetEndpointRequestObject,
 ) (openapi.GetEndpointResponseObject, error) {
-	if h == nil {
-		return nil, openapi.ErrNotImplemented
-	}
-
 	view, err := h.queries.GetEndpoint(ctx, request.EndpointId)
 	if err != nil {
 		return nil, err

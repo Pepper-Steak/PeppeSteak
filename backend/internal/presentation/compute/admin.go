@@ -24,10 +24,6 @@ func (h AdminHandler) AdminListLendingInstances(
 	ctx context.Context,
 	request openapi.AdminListLendingInstancesRequestObject,
 ) (openapi.AdminListLendingInstancesResponseObject, error) {
-	if h.queries == nil {
-		return nil, openapi.ErrNotImplemented
-	}
-
 	views, err := h.queries.ListByLending(ctx, request.LendingId)
 	if err != nil {
 		return nil, err
@@ -46,10 +42,6 @@ func (h AdminHandler) AdminDeleteInstance(
 	ctx context.Context,
 	request openapi.AdminDeleteInstanceRequestObject,
 ) (openapi.AdminDeleteInstanceResponseObject, error) {
-	if h.deletion == nil {
-		return nil, openapi.ErrNotImplemented
-	}
-
 	view, err := h.deletion.Delete(ctx, request.InstanceId, request.Params.IdempotencyKey)
 	if err != nil {
 		return nil, err

@@ -24,10 +24,6 @@ func (h *RegistrationHandler) CreateEndpoint(
 	ctx context.Context,
 	request openapi.CreateEndpointRequestObject,
 ) (openapi.CreateEndpointResponseObject, error) {
-	if h == nil || h.registrations == nil {
-		return nil, openapi.ErrNotImplemented
-	}
-
 	if request.Body == nil {
 		return nil, payload.BodyRequired()
 	}
@@ -56,10 +52,6 @@ func (h *RegistrationHandler) DeleteEndpoint(
 	ctx context.Context,
 	request openapi.DeleteEndpointRequestObject,
 ) (openapi.DeleteEndpointResponseObject, error) {
-	if h == nil || h.registrations == nil {
-		return nil, openapi.ErrNotImplemented
-	}
-
 	view, err := h.registrations.Delete(ctx, request.Params.IdempotencyKey, request.EndpointId)
 	if err != nil {
 		return nil, err
@@ -75,12 +67,6 @@ func (h *RegistrationHandler) FindOperation(
 	ctx context.Context,
 	id string,
 ) (openapi.Operation, bool, error) {
-	if h == nil {
-		var empty openapi.Operation
-
-		return empty, false, nil
-	}
-
 	view, found, err := h.registrations.FindOperation(ctx, id)
 	if err != nil || !found {
 		return openapi.Operation{}, found, err

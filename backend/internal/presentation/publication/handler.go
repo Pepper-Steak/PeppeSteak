@@ -23,10 +23,6 @@ func (h *Handler) ListPublicNames(
 	ctx context.Context,
 	request openapi.ListPublicNamesRequestObject,
 ) (openapi.ListPublicNamesResponseObject, error) {
-	if h == nil {
-		return nil, openapi.ErrNotImplemented
-	}
-
 	views, err := h.queries.ListPublicNames(ctx, request.BorrowerId)
 	if err != nil {
 		return nil, err
