@@ -8,6 +8,7 @@ import (
 
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/lending"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/lending"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/database"
 	"modernc.org/sqlite"
 	sqlite3 "modernc.org/sqlite/lib"
 )
@@ -25,35 +26,11 @@ func NewStore(db *sql.DB) *Store { return &Store{db: db} }
 
 // Transact runs a callback in one SQLite transaction and rolls it back on failure.
 func (s *Store) Transact(ctx context.Context, fn func(app.Transaction) error) error {
-	tx, err := s.db.BeginTx(ctx, nil)
+	err := database.Transact(ctx, s.db, func(tx *sql.Tx) error {
+		return fn(&transaction{tx: tx})
+	})
 	if err != nil {
-		return mapBusyError(fmt.Errorf("begin lending transaction: %w", err))
-	}
-
-	err = fn(&transaction{tx: tx})
-	if err != nil {
-		rollbackErr := tx.Rollback()
-		if rollbackErr != nil && !errors.Is(rollbackErr, sql.ErrTxDone) {
-			return errors.Join(
-				mapBusyError(err),
-				fmt.Errorf("rollback lending transaction: %w", rollbackErr),
-			)
-		}
-
-		return mapBusyError(err)
-	}
-
-	err = tx.Commit()
-	if err != nil {
-		rollbackErr := tx.Rollback()
-		if rollbackErr != nil && !errors.Is(rollbackErr, sql.ErrTxDone) {
-			err = errors.Join(
-				err,
-				fmt.Errorf("rollback lending transaction after commit failure: %w", rollbackErr),
-			)
-		}
-
-		return mapBusyError(fmt.Errorf("commit lending transaction: %w", err))
+		return mapBusyError(fmt.Errorf("lending transaction: %w", err))
 	}
 
 	return nil
@@ -192,18 +169,13 @@ func isConstraintError(err error) bool {
 	return sqliteError.Code()&0xff == sqlite3.SQLITE_CONSTRAINT
 }
 
+// mapBusyError は別の書き込みと重なった SQLite のエラーを版の競合として扱い、再試行させる。
 func mapBusyError(err error) error {
-	var sqliteError *sqlite.Error
-	if !errors.As(err, &sqliteError) {
-		return err
+	if database.IsBusy(err) {
+		return domain.ErrVersionConflict
 	}
 
-	switch sqliteError.Code() & 0xff {
-	case sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED:
-		return domain.ErrVersionConflict
-	default:
-		return err
-	}
+	return err
 }
 
 func (t *transaction) mapAddConstraintError(
