@@ -1,5 +1,6 @@
 import { type QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import type { ReactElement } from "react";
+// biome-ignore lint/correctness/noUnresolvedImports: React 19 exports Suspense at runtime; its CommonJS entrypoint is opaque to static resolution.
+import { lazy, type ReactElement, Suspense } from "react";
 import type { DataRouter } from "react-router";
 import { RouterProvider } from "react-router/dom";
 import { StatusAnnouncements } from "../ui/Notice/StatusAnnouncements.tsx";
@@ -11,6 +12,15 @@ import "@fontsource/ibm-plex-sans-jp/500.css";
 import "@fontsource/ibm-plex-sans-jp/700.css";
 import "@fontsource/ibm-plex-mono/400.css";
 import "../ui/base/base.css";
+
+let ManualMockControls: ReturnType<typeof lazy> | undefined;
+if (import.meta.env.MODE === "mock") {
+  ManualMockControls = lazy(() =>
+    import("./ManualMockControls.tsx").then(({ ManualMockControls: component }) => ({
+      default: component,
+    })),
+  );
+}
 
 export interface AppProps {
   readonly apiUseCases: ApiUseCases;
@@ -25,6 +35,11 @@ export const App = ({ apiUseCases, queryClient, router }: AppProps): ReactElemen
     <ApiUseCasesContext value={apiUseCases}>
       <StatusAnnouncements>
         <RouterProvider router={router} />
+        {ManualMockControls !== undefined && (
+          <Suspense fallback={undefined}>
+            <ManualMockControls />
+          </Suspense>
+        )}
       </StatusAnnouncements>
     </ApiUseCasesContext>
   </QueryClientProvider>

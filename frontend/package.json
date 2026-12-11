@@ -9,6 +9,7 @@
   },
   "scripts": {
     "dev": "vite",
+    "dev:mock": "vite --mode mock",
     "build": "vite build",
     "preview": "vite preview",
     "test": "vitest run",
@@ -27,6 +28,7 @@
     "react-router": "8.5.3"
   },
   "devDependencies": {
+    "@peppesteak/openapi-mock": "workspace:*",
     "@testing-library/react": "16.3.3",
     "@testing-library/user-event": "14.6.13",
     "@types/react": "19.3.3",

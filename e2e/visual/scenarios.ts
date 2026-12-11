@@ -1,6 +1,6 @@
 // biome-ignore-all lint/security/noSecrets: 画面名・状態名の日本語の文字列で、秘密情報ではない。
 
-import { type Json, type Overrides, sample } from "./openapi-mock.ts";
+import { type Json, type Overrides, sample } from "@peppesteak/openapi-mock";
 
 type Role = "borrower" | "owner" | "anonymous";
 type States = Readonly<Record<string, string>>;

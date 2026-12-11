@@ -48,6 +48,7 @@ UI は React と Vite で作る（[ADR](../adr/2026-11-20-frontend-react-vite.md
   - `X-Robots-Tag: noindex, nofollow`: 検索エンジンに載せない。
   - `Strict-Transport-Security` は Backend では付けない。HTTPS を終端する Caddy で付けるか、`max-age` と `includeSubDomains` の扱いは #138 で決める（Caddy は既定では付けない）。
 - 開発の手順: `backend/` で `go run ./cmd/PeppeSteak -dev-auth -allowed-origin http://127.0.0.1:5173` を起動し、`pnpm -F frontend dev` を起動して `http://127.0.0.1:5173/console/` を開き、開発者ツールのコンソールで `await fetch("/dev/login/dev-alice", { method: "POST" })` を実行してログインする。Backend の `/dev/` は IP ホストの直接の要求だけを受けるため、`localhost` ではなく `127.0.0.1` を使う。
+- インフラや Backend を使わず画面を手で確認するときは、ルートで `pnpm -F frontend dev:mock` を実行して `http://127.0.0.1:5173/console/` を開く。右下の「借り手」「貸し手」で役割を切り替え、API は `api/openapi.yaml` の応答例で動く。モックでは送信後の表示確認までできるが、実データは保存されず VM などの実処理も行わない。モック API はこのコマンドでだけ有効で、通常の `pnpm -F frontend dev` は従来どおり Backend に API を転送する。本番ビルドにはモック API のミドルウェアを登録しない。
 - フォームのライブラリ、CSS フレームワーク（Tailwind など）、UI 部品集（MUI など）は入れない。部品はデザインシステムから作る。
 
 ### 層とコンテキスト

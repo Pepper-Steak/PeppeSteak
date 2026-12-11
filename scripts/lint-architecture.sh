@@ -12,4 +12,4 @@ export SWC_NATIVE_BINDING_CACHE
 # dependency-cruiser は SWC を読み込めないと、エラーにせず別の parser で解析する。
 # 先に読み込み、読み込みの失敗を検査の失敗にする。
 exec node --import @swc/core node_modules/dependency-cruiser/bin/dependency-cruiser.mjs \
-	frontend/main.ts frontend/src e2e --output-type err-long
+	frontend/main.ts frontend/vite.config.ts frontend/manualMockPlugin.ts frontend/src e2e --output-type err-long
