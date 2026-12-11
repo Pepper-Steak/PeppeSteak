@@ -9,6 +9,7 @@ import (
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/lending"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/retry"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/publication"
 )
 
@@ -44,8 +45,6 @@ type registrationAttempt struct {
 	now        time.Time
 }
 
-const maxPublicationAttempts = 3
-
 // Create authorizes the borrower and accepts a publication atomically.
 func (s *Registrations) Create(
 	ctx context.Context,
@@ -62,7 +61,7 @@ func (s *Registrations) Create(
 		return lending.OperationView{}, err
 	}
 
-	for range maxPublicationAttempts {
+	return retry.OnConflict(ErrConcurrentUpdate, func() (lending.OperationView, error) {
 		now := s.now().UTC()
 
 		borrower, err := s.actingBorrower(ctx, caller.UserID, command.BorrowerID, now)
@@ -88,18 +87,12 @@ func (s *Registrations) Create(
 
 			return acceptErr
 		})
-		if errors.Is(err, ErrConcurrentUpdate) {
-			continue
-		}
-
 		if err != nil {
 			return lending.OperationView{}, err
 		}
 
 		return accepted, nil
-	}
-
-	return lending.OperationView{}, concurrentUpdate()
+	})
 }
 
 func (s *Registrations) accept(
@@ -225,10 +218,6 @@ func registrationError(err error) error {
 
 func conflict(code, message string) error {
 	return apperror.New(apperror.KindConflict, code, message)
-}
-
-func concurrentUpdate() error {
-	return conflict("request.concurrent_update", "the data changed while saving; try again")
 }
 
 func unavailable(code, message string) error {

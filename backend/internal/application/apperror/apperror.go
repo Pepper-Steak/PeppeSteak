@@ -61,6 +61,21 @@ func Unauthenticated() *Error {
 	return New(KindUnauthenticated, "auth.unauthenticated", "login required")
 }
 
+// codeConcurrentUpdate は保存の競合を再試行し尽くしたことを示す code。
+const codeConcurrentUpdate = "request.concurrent_update"
+
+// ConcurrentUpdate は保存の競合を再試行し尽くした場合に返す。
+func ConcurrentUpdate() *Error {
+	return New(KindConflict, codeConcurrentUpdate, "the data changed while saving; try again")
+}
+
+// IsConcurrentUpdate は err が ConcurrentUpdate のエラーかどうかを返す。
+func IsConcurrentUpdate(err error) bool {
+	problem, ok := As(err)
+
+	return ok && problem.Code == codeConcurrentUpdate
+}
+
 // As は err が *Error ならその値を返す。
 func As(err error) (*Error, bool) {
 	var target *Error

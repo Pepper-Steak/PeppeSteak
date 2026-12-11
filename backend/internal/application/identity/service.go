@@ -8,12 +8,9 @@ import (
 
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/outcome"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/retry"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/identity"
 )
-
-// maxSaveAttempts はバージョン競合後の再読込と再試行の回数を制限する（D-36）。
-// SQLite の書き込みは同時に1つだけなので、競合はまれに起こる。
-const maxSaveAttempts = 3
 
 // Service は identity のユースケースを実装する。
 type Service struct {
@@ -168,7 +165,7 @@ func (s *Service) updateCaller(
 	caller Principal,
 	change func(*domain.User) error,
 ) error {
-	for range maxSaveAttempts {
+	return retry.Run(domain.ErrVersionConflict, func() error {
 		user, err := s.loadCaller(ctx, caller)
 		if err != nil {
 			return err
@@ -179,23 +176,8 @@ func (s *Service) updateCaller(
 			return toKeyError(err)
 		}
 
-		err = s.users.Save(ctx, user)
-		if errors.Is(err, domain.ErrVersionConflict) {
-			continue
-		}
-
-		if err != nil {
-			return toKeyError(err)
-		}
-
-		return nil
-	}
-
-	return apperror.New(
-		apperror.KindConflict,
-		"request.concurrent_update",
-		"the data changed while saving; try again",
-	)
+		return toKeyError(s.users.Save(ctx, user))
+	})
 }
 
 func sshKeyView(key domain.SSHKey) SSHKeyView {

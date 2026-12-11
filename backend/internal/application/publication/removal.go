@@ -7,6 +7,7 @@ import (
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/lending"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/retry"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/publication"
 )
 
@@ -36,17 +37,13 @@ func (s *Registrations) Delete(
 
 	var attempt registrationAttempt
 
-	attempt.key, attempt.actor, attempt.now = key, caller.UserID, s.now().UTC()
-	for range maxPublicationAttempts {
-		accepted, err := s.deleteOnce(ctx, &attempt, endpointID)
-		if !errors.Is(err, ErrConcurrentUpdate) {
-			return accepted, err
-		}
+	attempt.key, attempt.actor = key, caller.UserID
 
+	return retry.OnConflict(ErrConcurrentUpdate, func() (lending.OperationView, error) {
 		attempt.now = s.now().UTC()
-	}
 
-	return lending.OperationView{}, concurrentUpdate()
+		return s.deleteOnce(ctx, &attempt, endpointID)
+	})
 }
 
 func (s *Registrations) deleteOnce(

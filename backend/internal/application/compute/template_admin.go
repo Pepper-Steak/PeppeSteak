@@ -413,11 +413,7 @@ func templateError(err error) error {
 			"a template is already registered at the host and VMID",
 		)
 	case errors.Is(err, ErrConcurrentUpdate):
-		return apperror.New(
-			apperror.KindConflict,
-			"request.concurrent_update",
-			"the data changed while saving; try again",
-		)
+		return apperror.ConcurrentUpdate()
 	default:
 		return err
 	}

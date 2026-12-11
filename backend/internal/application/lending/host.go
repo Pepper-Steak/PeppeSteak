@@ -8,6 +8,7 @@ import (
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/outcome"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/retry"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/lending"
 )
 
@@ -222,7 +223,7 @@ func (s *HostService) transact(
 	caller identity.Principal,
 	fn func(HostTransaction) error,
 ) error {
-	for range maxSaveAttempts {
+	return retry.Run(domain.ErrVersionConflict, func() error {
 		err := authorizeCaller(ctx, authorizer{
 			access: s.access, clock: s.clock, audit: s.audit, target: "compute_host",
 		}, caller, "owner")
@@ -232,13 +233,11 @@ func (s *HostService) transact(
 
 		err = s.store.Transact(ctx, fn)
 		if errors.Is(err, domain.ErrVersionConflict) {
-			continue
+			return err
 		}
 
 		return toHostError(err)
-	}
-
-	return toHostError(domain.ErrVersionConflict)
+	})
 }
 
 func toHostError(err error) error {

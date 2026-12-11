@@ -6,6 +6,7 @@ import (
 
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/outcome"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/retry"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/identity"
 )
 
@@ -16,9 +17,8 @@ func (s *ManagementService) transact(
 	requiredRole string,
 	fn func(ManagementTransaction) error,
 ) error {
-	var err error
-	for range maxSaveAttempts {
-		err = s.store.Transact(ctx, func(tx ManagementTransaction) error {
+	err := retry.Run(domain.ErrVersionConflict, func() error {
+		return s.store.Transact(ctx, func(tx ManagementTransaction) error {
 			if requiredRole != "" {
 				authErr := managementOwner(ctx, tx, caller)
 				if authErr != nil {
@@ -28,10 +28,7 @@ func (s *ManagementService) transact(
 
 			return fn(tx)
 		})
-		if !errors.Is(err, domain.ErrVersionConflict) {
-			break
-		}
-	}
+	})
 
 	err = managementError(err)
 	s.recordManagement(ctx, caller, action, target, err)
@@ -95,7 +92,7 @@ func managementError(err error) error {
 			"identity already linked",
 		)
 	case errors.Is(err, domain.ErrVersionConflict):
-		return apperror.New(apperror.KindConflict, "request.concurrent_update", "try again")
+		return apperror.ConcurrentUpdate()
 	case errors.Is(err, domain.ErrInvalidUser):
 		return apperror.Invalid(
 			"displayName",

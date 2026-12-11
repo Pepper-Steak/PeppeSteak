@@ -10,6 +10,7 @@ import (
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/lending"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/outcome"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/processmanager"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/retry"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/compute"
 )
 
@@ -75,10 +76,8 @@ func (s *AdminDeletion) Delete(
 
 	var accepted bool
 
-	const maxAttempts = 3
-
-	for range maxAttempts {
-		err = s.store.Transact(ctx, func(tx Tx) error {
+	err = retry.Run(ErrConcurrentUpdate, func() error {
+		return s.store.Transact(ctx, func(tx Tx) error {
 			var runErr error
 
 			view, accepted, runErr = acceptAdminDelete(
@@ -90,13 +89,9 @@ func (s *AdminDeletion) Delete(
 
 			return runErr
 		})
-		if !errors.Is(err, ErrConcurrentUpdate) {
-			break
-		}
-	}
-
-	if errors.Is(err, ErrConcurrentUpdate) {
-		return processmanager.OperationView{}, conflict("request.concurrent_update")
+	})
+	if apperror.IsConcurrentUpdate(err) {
+		return processmanager.OperationView{}, err
 	}
 
 	if err != nil {

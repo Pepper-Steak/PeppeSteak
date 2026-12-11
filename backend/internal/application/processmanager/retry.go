@@ -9,6 +9,7 @@ import (
 
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/retry"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/processmanager"
 )
 
@@ -44,17 +45,9 @@ func (r *Retrier) Retry(ctx context.Context, id, key string) (OperationView, err
 		return OperationView{}, unavailable()
 	}
 
-	const maxSaveAttempts = 3
-	for range maxSaveAttempts {
-		view, attemptErr := r.retryOnce(ctx, caller, id, key)
-		if !errors.Is(attemptErr, ErrRetryConflict) {
-			return view, attemptErr
-		}
-	}
-
-	return OperationView{}, apperror.New(
-		apperror.KindConflict, "request.concurrent_update", "operation changed concurrently",
-	)
+	return retry.OnConflict(ErrRetryConflict, func() (OperationView, error) {
+		return r.retryOnce(ctx, caller, id, key)
+	})
 }
 
 func (r *Retrier) retryOnce(

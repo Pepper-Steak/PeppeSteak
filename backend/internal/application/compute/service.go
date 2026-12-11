@@ -11,6 +11,7 @@ import (
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/lending"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/processmanager"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/retry"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/compute"
 )
 
@@ -80,29 +81,22 @@ func (s *Service) Execute(ctx context.Context, cmd Command) (Result, error) {
 		)
 	}
 
-	const maxSaveAttempts = 3
-	for range maxSaveAttempts {
+	return retry.OnConflict(ErrConcurrentUpdate, func() (Result, error) {
 		var result Result
 
-		err = s.store.Transact(ctx, func(tx Tx) error {
+		txErr := s.store.Transact(ctx, func(tx Tx) error {
 			var runErr error
 
 			result, runErr = execute(tx, caller.UserID, cmd, s.now().UTC())
 
 			return runErr
 		})
-		if errors.Is(err, ErrConcurrentUpdate) {
-			continue
-		}
-
-		if err != nil {
-			return Result{}, err
+		if txErr != nil {
+			return Result{}, txErr
 		}
 
 		return result, nil
-	}
-
-	return Result{}, conflict("request.concurrent_update")
+	})
 }
 
 func authorize(tx Tx, cmd Command, actor string, now time.Time) (domain.Snapshot, Scope, error) {

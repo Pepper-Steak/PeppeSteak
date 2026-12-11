@@ -75,11 +75,7 @@ func toError(err error) error {
 			"usage exceeds the lending quota",
 		)
 	case errors.Is(err, domain.ErrVersionConflict):
-		return apperror.New(
-			apperror.KindConflict,
-			"request.concurrent_update",
-			"the data changed while saving; try again",
-		)
+		return apperror.ConcurrentUpdate()
 	default:
 		return err
 	}

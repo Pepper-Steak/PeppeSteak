@@ -7,13 +7,11 @@ import (
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/outcome"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/retry"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/lending"
 )
 
-const (
-	maxSaveAttempts   = 3
-	auditReasonNormal = "normal"
-)
+const auditReasonNormal = "normal"
 
 // Service は要求ごとの認可とトランザクションを管理する。
 type Service struct {
@@ -169,7 +167,7 @@ func (s *Service) transactPrepared(
 	prepare func() error,
 	fn func(Transaction) error,
 ) error {
-	for range maxSaveAttempts {
+	return retry.Run(domain.ErrVersionConflict, func() error {
 		err := s.authorize(ctx, caller, requiredRole)
 		if err != nil {
 			return err
@@ -182,13 +180,11 @@ func (s *Service) transactPrepared(
 
 		err = s.store.Transact(ctx, fn)
 		if errors.Is(err, domain.ErrVersionConflict) {
-			continue
+			return err
 		}
 
 		return toError(err)
-	}
-
-	return toError(domain.ErrVersionConflict)
+	})
 }
 
 func (s *Service) authorize(
