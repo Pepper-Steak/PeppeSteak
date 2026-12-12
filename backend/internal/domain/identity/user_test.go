@@ -145,82 +145,85 @@ func TestAddSSHKeyRejectsInvalidState(t *testing.T) {
 	const temporaryKeyLimit = 10
 
 	now := time.Date(2026, 10, 26, 9, 0, 0, 0, time.UTC)
+	validKey := newKey(t)
+	tests := []struct {
+		name          string
+		keyID         identity.SSHKeyID
+		keyName       string
+		publicKey     identity.SSHPublicKey
+		seedDuplicate bool
+		seedToLimit   bool
+		wantErr       error
+		wantCount     int
+	}{
+		{
+			name:      "rejects an empty key ID",
+			keyName:   "laptop",
+			publicKey: validKey,
+			wantErr:   identity.ErrInvalidSSHKeyID,
+		},
+		{
+			name:    "rejects an empty public key",
+			keyID:   "key-1",
+			keyName: "laptop",
+			wantErr: identity.ErrInvalidSSHPublicKey,
+		},
+		{
+			name:          "rejects a duplicate key ID",
+			keyID:         "key-1",
+			keyName:       "desktop",
+			publicKey:     validKey,
+			seedDuplicate: true,
+			wantErr:       identity.ErrDuplicateSSHKeyID,
+			wantCount:     1,
+		},
+		{
+			name:        "rejects keys beyond the temporary per-user limit",
+			keyID:       "one-too-many",
+			keyName:     "laptop",
+			publicKey:   validKey,
+			seedToLimit: true,
+			wantErr:     identity.ErrSSHKeyLimitExceeded,
+			wantCount:   temporaryKeyLimit,
+		},
+	}
 
-	t.Run("rejects an empty key ID", func(t *testing.T) {
-		t.Parallel()
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
 
-		user := newBorrower(t)
-
-		err := user.AddSSHKey("", "laptop", newKey(t), now)
-		if !errors.Is(err, identity.ErrInvalidSSHKeyID) {
-			t.Fatalf("error = %v, want ErrInvalidSSHKeyID", err)
-		}
-
-		if len(user.SSHKeys()) != 0 {
-			t.Error("a key with an empty ID must not be stored")
-		}
-	})
-
-	t.Run("rejects an empty public key", func(t *testing.T) {
-		t.Parallel()
-
-		user := newBorrower(t)
-
-		err := user.AddSSHKey("key-1", "laptop", identity.SSHPublicKey{}, now)
-		if !errors.Is(err, identity.ErrInvalidSSHPublicKey) {
-			t.Fatalf("error = %v, want ErrInvalidSSHPublicKey", err)
-		}
-
-		if len(user.SSHKeys()) != 0 {
-			t.Error("an empty public key must not be stored")
-		}
-	})
-
-	t.Run("rejects a duplicate key ID", func(t *testing.T) {
-		t.Parallel()
-
-		user := newBorrower(t)
-
-		err := user.AddSSHKey("key-1", "laptop", newKey(t), now)
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		err = user.AddSSHKey("key-1", "desktop", newKey(t), now)
-		if !errors.Is(err, identity.ErrDuplicateSSHKeyID) {
-			t.Fatalf("error = %v, want ErrDuplicateSSHKeyID", err)
-		}
-
-		if len(user.SSHKeys()) != 1 {
-			t.Error("a rejected key must not be stored")
-		}
-	})
-
-	t.Run("rejects keys beyond the temporary per-user limit", func(t *testing.T) {
-		t.Parallel()
-
-		user := newBorrower(t)
-		for index := range temporaryKeyLimit {
-			err := user.AddSSHKey(
-				identity.SSHKeyID(fmt.Sprintf("key-%d", index)),
-				"laptop",
-				newKey(t),
-				now,
-			)
-			if err != nil {
-				t.Fatalf("add key %d: %v", index, err)
+			user := newBorrower(t)
+			if testCase.seedDuplicate {
+				err := user.AddSSHKey(testCase.keyID, "laptop", newKey(t), now)
+				if err != nil {
+					t.Fatal(err)
+				}
 			}
-		}
 
-		err := user.AddSSHKey("one-too-many", "laptop", newKey(t), now)
-		if !errors.Is(err, identity.ErrSSHKeyLimitExceeded) {
-			t.Fatalf("error = %v, want ErrSSHKeyLimitExceeded", err)
-		}
+			if testCase.seedToLimit {
+				for index := range temporaryKeyLimit {
+					err := user.AddSSHKey(
+						identity.SSHKeyID(fmt.Sprintf("key-%d", index)),
+						"laptop",
+						newKey(t),
+						now,
+					)
+					if err != nil {
+						t.Fatalf("add key %d: %v", index, err)
+					}
+				}
+			}
 
-		if len(user.SSHKeys()) != temporaryKeyLimit {
-			t.Fatalf("key count = %d, want %d", len(user.SSHKeys()), temporaryKeyLimit)
-		}
-	})
+			err := user.AddSSHKey(testCase.keyID, testCase.keyName, testCase.publicKey, now)
+			if !errors.Is(err, testCase.wantErr) {
+				t.Fatalf("error = %v, want %v", err, testCase.wantErr)
+			}
+
+			if len(user.SSHKeys()) != testCase.wantCount {
+				t.Fatalf("key count = %d, want %d", len(user.SSHKeys()), testCase.wantCount)
+			}
+		})
+	}
 }
 
 func TestRemoveSSHKey(t *testing.T) {
