@@ -255,12 +255,22 @@ func TestFindInstanceHidesMissingAndDeleted(t *testing.T) {
 		t.Fatalf("view = %+v, err = %v", view, err)
 	}
 
-	for _, id := range []string{"missing", "gone"} {
-		_, err = reader.FindInstance(context.Background(), id)
-		requireNotFound(t, err)
+	for _, testCase := range []struct {
+		name string
+		id   string
+	}{
+		{name: "missing", id: "missing"},
+		{name: "deleted", id: "gone"},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
 
-		_, err = reader.ReadConnection(context.Background(), id)
-		requireNotFound(t, err)
+			_, err = reader.FindInstance(context.Background(), testCase.id)
+			requireNotFound(t, err)
+
+			_, err = reader.ReadConnection(context.Background(), testCase.id)
+			requireNotFound(t, err)
+		})
 	}
 }
 
@@ -343,20 +353,32 @@ func TestSchemaRejectsInvalidValues(t *testing.T) {
 	}
 
 	for _, form := range []string{"2026-01-01T00:00:00Z", "2026-01-01T00:00:00.5Z"} {
-		err = insert(t, db, &fixture{id: "t1", kind: "user", borrowerID: "a", createdAt: form})
-		if err == nil {
-			t.Fatalf("created_at %q accepted", form)
-		}
+		t.Run(form, func(t *testing.T) {
+			t.Parallel()
 
-		err = insert(t, db, &fixture{id: "t2", kind: "user", borrowerID: "a", observedAt: form})
-		if err == nil {
-			t.Fatalf("observed_at %q accepted", form)
-		}
+			caseDB := newDB(t)
 
-		err = insert(t, db, &fixture{id: "t3", kind: "user", borrowerID: "a", deletedAt: form})
-		if err == nil {
-			t.Fatalf("deleted_at %q accepted", form)
-		}
+			createdErr := insert(t, caseDB, &fixture{
+				id: "t1", kind: "user", borrowerID: "a", createdAt: form,
+			})
+			if createdErr == nil {
+				t.Fatalf("created_at %q accepted", form)
+			}
+
+			observedErr := insert(t, caseDB, &fixture{
+				id: "t2", kind: "user", borrowerID: "a", observedAt: form,
+			})
+			if observedErr == nil {
+				t.Fatalf("observed_at %q accepted", form)
+			}
+
+			deletedErr := insert(t, caseDB, &fixture{
+				id: "t3", kind: "user", borrowerID: "a", deletedAt: form,
+			})
+			if deletedErr == nil {
+				t.Fatalf("deleted_at %q accepted", form)
+			}
+		})
 	}
 
 	err = insert(t, db, &fixture{id: "ok", kind: "user", borrowerID: "a"})

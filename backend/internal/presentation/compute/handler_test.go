@@ -18,10 +18,21 @@ func TestHandlerRejectsMissingBody(t *testing.T) {
 	_, createErr := handler.CreateInstance(ctx, openapi.CreateInstanceRequestObject{})
 	_, updateErr := handler.UpdateInstance(ctx, openapi.UpdateInstanceRequestObject{})
 
-	for _, err := range []error{createErr, updateErr} {
-		problem, ok := apperror.As(err)
-		if !ok || problem.Kind != apperror.KindInvalid || problem.Code != "request.body_required" {
-			t.Fatalf("unexpected error: %v", err)
-		}
+	for _, testCase := range []struct {
+		name string
+		err  error
+	}{
+		{name: "create", err: createErr},
+		{name: "update", err: updateErr},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			problem, ok := apperror.As(testCase.err)
+			if !ok || problem.Kind != apperror.KindInvalid ||
+				problem.Code != "request.body_required" {
+				t.Fatalf("unexpected error: %v", testCase.err)
+			}
+		})
 	}
 }

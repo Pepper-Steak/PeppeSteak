@@ -14,90 +14,98 @@ func TestInstanceTransitions(t *testing.T) {
 	const newOperation = "new-op"
 
 	for _, testCase := range []struct {
+		name                                                string
 		stage, desired, observed, busy, action, operationID string
 		allowed                                             bool
 	}{
-		{"creating", "running", "unknown", "", compute.Delete, newOperation, true},
-		{"creating", "running", "unknown", "op", compute.Delete, newOperation, false},
-		{"creating", "running", "unknown", "", compute.Start, newOperation, false},
-		{"creating", "running", "unknown", "", compute.Stop, newOperation, false},
-		{"awaiting_first_boot", "running", "running", "", compute.Stop, newOperation, false},
-		{"ready", "running", "running", "", compute.Start, newOperation, true},
-		{"ready", "stopped", "stopped", "", compute.Stop, newOperation, true},
-		{"ready", "running", "running", "", compute.Stop, newOperation, true},
-		{"ready", "stopped", "stopped", "", compute.Start, newOperation, true},
-		{"ready", "stopped", "running", "", compute.Start, newOperation, true},
-		{"ready", "running", "stopped", "", compute.Stop, newOperation, true},
-		{"ready", "stopped", "unknown", "", compute.Start, newOperation, true},
-		{"ready", "running", "unknown", "", compute.Stop, newOperation, true},
-		{"ready", "stopped", "stopped", "op", compute.Start, newOperation, false},
-		{"ready", "running", "running", "op", compute.Stop, newOperation, false},
-		{"ready", "running", "running", "", compute.Start, "", false},
-		{"ready", "stopped", "stopped", "", compute.Stop, "", false},
-		{"deleting", "stopped", "unknown", "", compute.Lookup, newOperation, false},
-		{"creating", "running", "unknown", "op", compute.Lookup, newOperation, true},
-		{"awaiting_first_boot", "running", "unknown", "op", compute.Lookup, newOperation, true},
-		{"ready", "running", "running", "", compute.Lookup, newOperation, true},
+		{"delete during creation", "creating", "running", "unknown", "", compute.Delete, newOperation, true},
+		{
+			"delete while another operation is active",
+			"creating", "running", "unknown", "op", compute.Delete, newOperation, false,
+		},
+		{"start during creation", "creating", "running", "unknown", "", compute.Start, newOperation, false},
+		{"stop during creation", "creating", "running", "unknown", "", compute.Stop, newOperation, false},
+		{"stop before first boot", "awaiting_first_boot", "running", "running", "", compute.Stop, newOperation, false},
+		{"start ready running", "ready", "running", "running", "", compute.Start, newOperation, true},
+		{"stop ready stopped", "ready", "stopped", "stopped", "", compute.Stop, newOperation, true},
+		{"stop ready running", "ready", "running", "running", "", compute.Stop, newOperation, true},
+		{"start ready stopped", "ready", "stopped", "stopped", "", compute.Start, newOperation, true},
+		{"start when observed running", "ready", "stopped", "running", "", compute.Start, newOperation, true},
+		{"stop when observed stopped", "ready", "running", "stopped", "", compute.Stop, newOperation, true},
+		{"start when observed unknown", "ready", "stopped", "unknown", "", compute.Start, newOperation, true},
+		{"stop when observed unknown", "ready", "running", "unknown", "", compute.Stop, newOperation, true},
+		{"start while busy", "ready", "stopped", "stopped", "op", compute.Start, newOperation, false},
+		{"stop while busy", "ready", "running", "running", "op", compute.Stop, newOperation, false},
+		{"start without operation id", "ready", "running", "running", "", compute.Start, "", false},
+		{"stop without operation id", "ready", "stopped", "stopped", "", compute.Stop, "", false},
+		{"lookup while deleting", "deleting", "stopped", "unknown", "", compute.Lookup, newOperation, false},
+		{"lookup while creating", "creating", "running", "unknown", "op", compute.Lookup, newOperation, true},
+		{"lookup before first boot", "awaiting_first_boot", "running", "unknown", "op", compute.Lookup, newOperation, true},
+		{"lookup ready", "ready", "running", "running", "", compute.Lookup, newOperation, true},
 	} {
-		state := compute.Snapshot{
-			Lifecycle:         testCase.stage,
-			Desired:           testCase.desired,
-			Observed:          testCase.observed,
-			ObservedAt:        time.Unix(100, 0).UTC(),
-			ActiveOperationID: testCase.busy,
-			LookupEnabled:     true,
-		}
-		instance := compute.Restore(&state)
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
 
-		var err error
+			state := compute.Snapshot{
+				Lifecycle:         testCase.stage,
+				Desired:           testCase.desired,
+				Observed:          testCase.observed,
+				ObservedAt:        time.Unix(100, 0).UTC(),
+				ActiveOperationID: testCase.busy,
+				LookupEnabled:     true,
+			}
+			instance := compute.Restore(&state)
 
-		switch testCase.action {
-		case compute.Start:
-			err = instance.ChangePowerState(compute.PowerTargetRunning, testCase.operationID)
-		case compute.Stop:
-			err = instance.ChangePowerState(compute.PowerTargetStopped, testCase.operationID)
-		case compute.Lookup:
-			err = instance.SetKeyLookupEnabled(false)
-		case compute.Delete:
-			err = instance.RequestDeletion(testCase.operationID)
-		default:
-			t.Fatalf("unknown action %q", testCase.action)
-		}
+			var err error
 
-		if testCase.allowed != (err == nil) {
-			t.Errorf("%+v: %v", testCase, err)
-		}
-
-		if err != nil {
-			if !errors.Is(err, compute.ErrState) || instance.Snapshot() != state {
-				t.Errorf(
-					"rejected transition must preserve state and return ErrState: %+v",
-					testCase,
-				)
+			switch testCase.action {
+			case compute.Start:
+				err = instance.ChangePowerState(compute.PowerTargetRunning, testCase.operationID)
+			case compute.Stop:
+				err = instance.ChangePowerState(compute.PowerTargetStopped, testCase.operationID)
+			case compute.Lookup:
+				err = instance.SetKeyLookupEnabled(false)
+			case compute.Delete:
+				err = instance.RequestDeletion(testCase.operationID)
+			default:
+				t.Fatalf("unknown action %q", testCase.action)
 			}
 
-			continue
-		}
+			if testCase.allowed != (err == nil) {
+				t.Errorf("%+v: %v", testCase, err)
+			}
 
-		switch testCase.action {
-		case compute.Start:
-			state.Desired = compute.PowerRunning
-			state.ActiveOperationID = testCase.operationID
-		case compute.Stop:
-			state.Desired = compute.PowerStopped
-			state.ActiveOperationID = testCase.operationID
-		case compute.Lookup:
-			state.LookupEnabled = false
-		case compute.Delete:
-			state.Lifecycle = compute.LifecycleDeleting
-			state.ActiveOperationID = testCase.operationID
-		default:
-			t.Fatalf("missing expected transition for %q", testCase.action)
-		}
+			if err != nil {
+				if !errors.Is(err, compute.ErrState) || instance.Snapshot() != state {
+					t.Errorf(
+						"rejected transition must preserve state and return ErrState: %+v",
+						testCase,
+					)
+				}
 
-		if got := instance.Snapshot(); got != state {
-			t.Errorf("%+v: snapshot = %+v, want %+v", testCase, got, state)
-		}
+				return
+			}
+
+			switch testCase.action {
+			case compute.Start:
+				state.Desired = compute.PowerRunning
+				state.ActiveOperationID = testCase.operationID
+			case compute.Stop:
+				state.Desired = compute.PowerStopped
+				state.ActiveOperationID = testCase.operationID
+			case compute.Lookup:
+				state.LookupEnabled = false
+			case compute.Delete:
+				state.Lifecycle = compute.LifecycleDeleting
+				state.ActiveOperationID = testCase.operationID
+			default:
+				t.Fatalf("missing expected transition for %q", testCase.action)
+			}
+
+			if got := instance.Snapshot(); got != state {
+				t.Errorf("%+v: snapshot = %+v, want %+v", testCase, got, state)
+			}
+		})
 	}
 }
 
