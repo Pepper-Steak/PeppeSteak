@@ -175,7 +175,6 @@ linters:
       ignore-patterns:
         # 外部 package の構造体は、必要な項目だけ指定する。
         - 'net/http\..*'
-        - 'entgo\.io/.*'
     exhaustive:
       check:
         - switch

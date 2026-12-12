@@ -2,47 +2,29 @@ package identity
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"fmt"
 	"time"
 
-	"entgo.io/ent/dialect/sql"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/identity"
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/identity/ent"
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/identity/ent/invitation"
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/identity/ent/organization"
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/identity/ent/organizationexclusion"
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/identity/ent/organizationmembership"
+	identitysql "github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/identity/sqlc"
 )
 
-// organizationTables は Client と Tx のどちらからでも組織の集約を読めるようにする。
 type organizationTables struct {
-	organizations *ent.OrganizationClient
-	memberships   *ent.OrganizationMembershipClient
-	exclusions    *ent.OrganizationExclusionClient
+	queries *identitysql.Queries
 }
 
-func clientTables(client *ent.Client) organizationTables {
-	return organizationTables{
-		organizations: client.Organization,
-		memberships:   client.OrganizationMembership,
-		exclusions:    client.OrganizationExclusion,
-	}
-}
-
-func txTables(tx *ent.Tx) organizationTables {
-	return organizationTables{
-		organizations: tx.Organization,
-		memberships:   tx.OrganizationMembership,
-		exclusions:    tx.OrganizationExclusion,
-	}
+func queryTables(queries *identitysql.Queries) organizationTables {
+	return organizationTables{queries: queries}
 }
 
 func (t organizationTables) find(
 	ctx context.Context,
 	id domain.OrganizationID,
 ) (domain.Organization, error) {
-	row, err := t.organizations.Get(ctx, string(id))
-	if ent.IsNotFound(err) {
+	row, err := t.queries.GetOrganization(ctx, string(id))
+	if errors.Is(err, sql.ErrNoRows) {
 		return domain.Organization{}, domain.ErrOrganizationNotFound
 	}
 
@@ -50,24 +32,27 @@ func (t organizationTables) find(
 		return domain.Organization{}, fmt.Errorf("get organization: %w", err)
 	}
 
-	return t.restore(ctx, row)
+	record := organizationRecordFromSQL(&row)
+
+	return t.restore(ctx, &record)
 }
 
 func (t organizationTables) list(ctx context.Context) ([]domain.Organization, error) {
-	rows, err := t.organizations.Query().Order(ent.Asc(organization.FieldID)).All(ctx)
+	rows, err := t.queries.ListOrganizations(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("list organizations: %w", err)
 	}
 
 	organizations := make([]domain.Organization, 0, len(rows))
+	for i := range rows {
+		record := organizationRecordFromSQL(&rows[i])
 
-	for _, row := range rows {
-		restored, restoreErr := t.restore(ctx, row)
+		organization, restoreErr := t.restore(ctx, &record)
 		if restoreErr != nil {
 			return nil, restoreErr
 		}
 
-		organizations = append(organizations, restored)
+		organizations = append(organizations, organization)
 	}
 
 	return organizations, nil
@@ -75,108 +60,144 @@ func (t organizationTables) list(ctx context.Context) ([]domain.Organization, er
 
 func (t organizationTables) restore(
 	ctx context.Context,
-	row *ent.Organization,
+	record *organizationRecord,
 ) (domain.Organization, error) {
-	membershipRows, err := t.memberships.Query().
-		Where(organizationmembership.OrganizationIDEQ(row.ID)).
-		Order(ent.Asc(organizationmembership.FieldPosition)).
-		All(ctx)
+	membershipRows, err := t.queries.ListOrganizationMemberships(ctx, record.id)
 	if err != nil {
 		return domain.Organization{}, fmt.Errorf("list memberships: %w", err)
 	}
 
-	exclusionRows, err := t.exclusions.Query().
-		Where(organizationexclusion.OrganizationIDEQ(row.ID)).
-		Order(ent.Asc(organizationexclusion.FieldID)).
-		All(ctx)
+	exclusionRows, err := t.queries.ListOrganizationExclusions(ctx, record.id)
 	if err != nil {
 		return domain.Organization{}, fmt.Errorf("list exclusions: %w", err)
 	}
 
-	excluded := make([]domain.UserID, 0, len(exclusionRows))
-	for _, exclusion := range exclusionRows {
-		excluded = append(excluded, domain.UserID(exclusion.UserID))
+	memberships := make([]membershipRecord, 0, len(membershipRows))
+	for i := range membershipRows {
+		memberships = append(memberships, membershipRecordFromSQL(&membershipRows[i]))
 	}
 
-	return restoreOrganization(row, membershipRows, excluded), nil
+	excluded := make([]domain.UserID, 0, len(exclusionRows))
+	for _, row := range exclusionRows {
+		excluded = append(excluded, domain.UserID(row.UserID))
+	}
+
+	return restoreOrganization(record, memberships, excluded), nil
+}
+
+type organizationRecord struct {
+	id, kind, name, purpose, status, applicantID string
+	googleMode, googleDomain                     string
+	workspaceCanCreate                           bool
+	githubOrgID, githubOrgName                   string
+	createdAt                                    time.Time
+	version                                      int64
+}
+
+func organizationRecordFromSQL(row *identitysql.IdentityOrganization) organizationRecord {
+	return organizationRecord{
+		id: row.ID, kind: row.Kind, name: row.Name, purpose: row.Purpose,
+		status: row.Status, applicantID: row.ApplicantID,
+		googleMode: row.GoogleMode, googleDomain: row.GoogleDomain,
+		workspaceCanCreate: row.WorkspaceCanCreate,
+		githubOrgID:        row.GithubOrgID, githubOrgName: row.GithubOrgName,
+		createdAt: row.CreatedAt, version: row.Version,
+	}
+}
+
+type membershipRecord struct {
+	userID     domain.UserID
+	route      domain.MembershipRoute
+	admin      bool
+	verifiedAt time.Time
+}
+
+func membershipRecordFromSQL(row *identitysql.IdentityOrganizationMembership) membershipRecord {
+	return membershipRecord{
+		userID: domain.UserID(row.UserID), route: domain.MembershipRoute(row.Route),
+		admin: row.Admin, verifiedAt: row.VerifiedAt.Time,
+	}
 }
 
 func restoreOrganization(
-	row *ent.Organization, membershipRows []*ent.OrganizationMembership, excluded []domain.UserID,
+	record *organizationRecord,
+	membershipRows []membershipRecord,
+	excluded []domain.UserID,
 ) domain.Organization {
+	google := domain.RestoreGoogleAccounts(
+		domain.GoogleAccountMode(record.googleMode), record.googleDomain,
+	)
+	githubOrg := domain.RestoreGitHubOrg(record.githubOrgID, record.githubOrgName)
+
 	return domain.RestoreOrganization(&domain.OrganizationSnapshot{
-		ID:          domain.OrganizationID(row.ID),
-		Kind:        domain.OrganizationKind(row.Kind),
-		Name:        row.Name,
-		Purpose:     row.Purpose,
-		Status:      domain.OrganizationStatus(row.Status),
-		ApplicantID: domain.UserID(row.ApplicantID),
-		GoogleAccounts: domain.RestoreGoogleAccounts(
-			domain.GoogleAccountMode(row.GoogleMode),
-			row.GoogleDomain,
-		),
-		WorkspaceCanCreate: row.WorkspaceCanCreate,
-		GitHubOrg:          domain.RestoreGitHubOrg(row.GithubOrgID, row.GithubOrgName),
+		ID:                 domain.OrganizationID(record.id),
+		Kind:               domain.OrganizationKind(record.kind),
+		Name:               record.name,
+		Purpose:            record.purpose,
+		Status:             domain.OrganizationStatus(record.status),
+		ApplicantID:        domain.UserID(record.applicantID),
+		GoogleAccounts:     google,
+		WorkspaceCanCreate: record.workspaceCanCreate,
+		GitHubOrg:          githubOrg,
 		Members:            restoreMembers(membershipRows),
 		Excluded:           excluded,
-		CreatedAt:          row.CreatedAt,
-		Version:            row.Version,
+		CreatedAt:          record.createdAt,
+		Version:            int(record.version),
 	})
 }
 
-func restoreMembers(rows []*ent.OrganizationMembership) []domain.OrganizationMember {
+func restoreMembers(rows []membershipRecord) []domain.OrganizationMember {
 	order := make([]domain.UserID, 0)
 	admins := map[domain.UserID]bool{}
 	memberships := map[domain.UserID][]domain.Membership{}
 
 	for _, row := range rows {
-		userID := domain.UserID(row.UserID)
-		if _, seen := memberships[userID]; !seen {
-			order = append(order, userID)
+		if _, seen := memberships[row.userID]; !seen {
+			order = append(order, row.userID)
 		}
 
-		verifiedAt := time.Time{}
-		if row.VerifiedAt != nil {
-			verifiedAt = *row.VerifiedAt
-		}
-
-		admins[userID] = admins[userID] || row.Admin
-		memberships[userID] = append(
-			memberships[userID],
-			domain.RestoreMembership(domain.MembershipRoute(row.Route), verifiedAt),
+		admins[row.userID] = admins[row.userID] || row.admin
+		memberships[row.userID] = append(
+			memberships[row.userID], domain.RestoreMembership(row.route, row.verifiedAt),
 		)
 	}
 
 	members := make([]domain.OrganizationMember, 0, len(order))
 	for _, userID := range order {
-		members = append(
-			members,
-			domain.RestoreOrganizationMember(userID, admins[userID], memberships[userID]),
-		)
+		members = append(members, domain.RestoreOrganizationMember(
+			userID, admins[userID], memberships[userID],
+		))
 	}
 
 	return members
 }
 
-func insertOrganization(ctx context.Context, tx *ent.Tx, value *domain.Organization) error {
+func insertOrganization(
+	ctx context.Context,
+	queries *identitysql.Queries,
+	value *domain.Organization,
+) error {
 	google := value.GoogleAccounts()
+	githubOrg := value.GitHubOrg()
 
-	_, err := tx.Organization.Create().
-		SetID(string(value.ID())).
-		SetKind(string(value.Kind())).
-		SetName(value.Name()).
-		SetPurpose(value.Purpose()).
-		SetStatus(string(value.Status())).
-		SetApplicantID(string(value.ApplicantID())).
-		SetGoogleMode(string(google.Mode())).
-		SetGoogleDomain(google.Domain()).
-		SetWorkspaceCanCreate(value.WorkspaceMembersCanCreate()).
-		SetGithubOrgID(value.GitHubOrg().ID()).
-		SetGithubOrgName(value.GitHubOrg().Name()).
-		SetCreatedAt(value.CreatedAt()).
-		SetVersion(value.Version()).
-		Save(ctx)
-	if ent.IsConstraintError(err) {
+	err := queries.AddOrganization(ctx, identitysql.AddOrganizationParams{
+		ID: string(
+			value.ID(),
+		),
+		Kind:               string(value.Kind()),
+		Name:               value.Name(),
+		Purpose:            value.Purpose(),
+		Status:             string(value.Status()),
+		ApplicantID:        string(value.ApplicantID()),
+		GoogleMode:         string(google.Mode()),
+		GoogleDomain:       google.Domain(),
+		WorkspaceCanCreate: value.WorkspaceMembersCanCreate(),
+		GithubOrgID:        githubOrg.ID(),
+		GithubOrgName:      githubOrg.Name(),
+		CreatedAt:          value.CreatedAt(),
+		Version:            int64(value.Version()),
+	})
+	if isIdentityConstraintError(err) {
 		return domain.ErrVersionConflict
 	}
 
@@ -184,28 +205,24 @@ func insertOrganization(ctx context.Context, tx *ent.Tx, value *domain.Organizat
 		return fmt.Errorf("insert organization: %w", err)
 	}
 
-	return replaceOrganizationChildren(ctx, tx, value)
+	return replaceOrganizationChildren(ctx, queries, value)
 }
 
-func saveOrganization(ctx context.Context, tx *ent.Tx, value *domain.Organization) error {
+func saveOrganization(
+	ctx context.Context,
+	queries *identitysql.Queries,
+	value *domain.Organization,
+) error {
 	google := value.GoogleAccounts()
+	githubOrg := value.GitHubOrg()
 
-	updated, err := tx.Organization.Update().
-		Where(
-			organization.IDEQ(string(value.ID())),
-			organization.VersionEQ(value.Version()),
-		).
-		SetKind(string(value.Kind())).
-		SetName(value.Name()).
-		SetPurpose(value.Purpose()).
-		SetStatus(string(value.Status())).
-		SetGoogleMode(string(google.Mode())).
-		SetGoogleDomain(google.Domain()).
-		SetWorkspaceCanCreate(value.WorkspaceMembersCanCreate()).
-		SetGithubOrgID(value.GitHubOrg().ID()).
-		SetGithubOrgName(value.GitHubOrg().Name()).
-		SetVersion(value.Version() + 1).
-		Save(ctx)
+	updated, err := queries.UpdateOrganization(ctx, identitysql.UpdateOrganizationParams{
+		Kind: string(value.Kind()), Name: value.Name(), Purpose: value.Purpose(),
+		Status: string(value.Status()), GoogleMode: string(google.Mode()),
+		GoogleDomain: google.Domain(), WorkspaceCanCreate: value.WorkspaceMembersCanCreate(),
+		GithubOrgID: githubOrg.ID(), GithubOrgName: githubOrg.Name(),
+		ID: string(value.ID()), Version: int64(value.Version()),
+	})
 	if err != nil {
 		return fmt.Errorf("update organization: %w", err)
 	}
@@ -214,38 +231,52 @@ func saveOrganization(ctx context.Context, tx *ent.Tx, value *domain.Organizatio
 		return domain.ErrVersionConflict
 	}
 
-	return replaceOrganizationChildren(ctx, tx, value)
+	return replaceOrganizationChildren(ctx, queries, value)
 }
 
-// replaceOrganizationChildren は集約の所属と除外を、保存する値に置き換える。
 func replaceOrganizationChildren(
 	ctx context.Context,
-	tx *ent.Tx,
+	queries *identitysql.Queries,
 	value *domain.Organization,
 ) error {
 	id := string(value.ID())
 
-	err := deleteOrganizationChildren(ctx, tx, id)
+	err := queries.DeleteOrganizationMemberships(ctx, id)
 	if err != nil {
-		return err
+		return fmt.Errorf("delete memberships: %w", err)
+	}
+
+	err = queries.DeleteOrganizationExclusions(ctx, id)
+	if err != nil {
+		return fmt.Errorf("delete exclusions: %w", err)
 	}
 
 	position := 0
 
 	for _, member := range value.Members() {
 		for _, membership := range member.Memberships() {
-			create := tx.OrganizationMembership.Create().
-				SetID(fmt.Sprintf("%s:%s:%s", id, member.UserID(), membership.Route())).
-				SetOrganizationID(id).
-				SetUserID(string(member.UserID())).
-				SetRoute(string(membership.Route())).
-				SetAdmin(member.Admin()).
-				SetPosition(position)
+			var verifiedAt sql.NullTime
 			if !membership.VerifiedAt().IsZero() {
-				create = create.SetVerifiedAt(membership.VerifiedAt())
+				verifiedAt = sql.NullTime{Time: membership.VerifiedAt(), Valid: true}
 			}
 
-			_, err = create.Save(ctx)
+			err = queries.AddOrganizationMembership(
+				ctx,
+				identitysql.AddOrganizationMembershipParams{
+					ID: fmt.Sprintf(
+						"%s:%s:%s",
+						id,
+						member.UserID(),
+						membership.Route(),
+					),
+					OrganizationID: id,
+					UserID:         string(member.UserID()),
+					Route:          string(membership.Route()),
+					Admin:          member.Admin(),
+					VerifiedAt:     verifiedAt,
+					Position:       int64(position),
+				},
+			)
 			if err != nil {
 				return fmt.Errorf("insert membership: %w", err)
 			}
@@ -255,11 +286,9 @@ func replaceOrganizationChildren(
 	}
 
 	for _, userID := range value.Excluded() {
-		_, err = tx.OrganizationExclusion.Create().
-			SetID(fmt.Sprintf("%s:%s", id, userID)).
-			SetOrganizationID(id).
-			SetUserID(string(userID)).
-			Save(ctx)
+		err = queries.AddOrganizationExclusion(ctx, identitysql.AddOrganizationExclusionParams{
+			ID: fmt.Sprintf("%s:%s", id, userID), OrganizationID: id, UserID: string(userID),
+		})
 		if err != nil {
 			return fmt.Errorf("insert exclusion: %w", err)
 		}
@@ -268,36 +297,27 @@ func replaceOrganizationChildren(
 	return nil
 }
 
-func deleteOrganizationChildren(ctx context.Context, tx *ent.Tx, id string) error {
-	_, err := tx.OrganizationMembership.Delete().
-		Where(organizationmembership.OrganizationIDEQ(id)).
-		Exec(ctx)
+func deleteOrganization(
+	ctx context.Context,
+	queries *identitysql.Queries,
+	id domain.OrganizationID,
+) error {
+	err := queries.DeleteOrganizationMemberships(ctx, string(id))
 	if err != nil {
 		return fmt.Errorf("delete memberships: %w", err)
 	}
 
-	_, err = tx.OrganizationExclusion.Delete().
-		Where(organizationexclusion.OrganizationIDEQ(id)).
-		Exec(ctx)
+	err = queries.DeleteOrganizationExclusions(ctx, string(id))
 	if err != nil {
 		return fmt.Errorf("delete exclusions: %w", err)
 	}
 
-	return nil
-}
-
-func deleteOrganization(ctx context.Context, tx *ent.Tx, id domain.OrganizationID) error {
-	err := deleteOrganizationChildren(ctx, tx, string(id))
+	err = deleteUnusedInvitations(ctx, queries, id)
 	if err != nil {
 		return err
 	}
 
-	err = deleteUnusedInvitations(ctx, tx, id)
-	if err != nil {
-		return err
-	}
-
-	_, err = tx.Organization.Delete().Where(organization.IDEQ(string(id))).Exec(ctx)
+	err = queries.DeleteOrganization(ctx, string(id))
 	if err != nil {
 		return fmt.Errorf("delete organization: %w", err)
 	}
@@ -307,28 +327,28 @@ func deleteOrganization(ctx context.Context, tx *ent.Tx, id domain.OrganizationI
 
 func unusedInvitationIDs(
 	ctx context.Context,
-	tx *ent.Tx,
+	queries *identitysql.Queries,
 	id domain.OrganizationID,
 	now time.Time,
 ) ([]string, error) {
-	ids, err := tx.Invitation.Query().
-		Where(
-			invitation.OrganizationIDEQ(string(id)),
-			invitation.ConsumedEQ(false),
-			invitation.ExpiresAtGT(now),
-		).
-		Order(ent.Asc(invitation.FieldID)).IDs(ctx)
+	rows, err := queries.ListUnusedOrganizationInvitationIDs(ctx,
+		identitysql.ListUnusedOrganizationInvitationIDsParams{
+			OrganizationID: string(id), Now: now,
+		},
+	)
 	if err != nil {
 		return nil, fmt.Errorf("list unused invitations: %w", err)
 	}
 
-	return ids, nil
+	return rows, nil
 }
 
-func deleteUnusedInvitations(ctx context.Context, tx *ent.Tx, id domain.OrganizationID) error {
-	_, err := tx.Invitation.Delete().
-		Where(invitation.OrganizationIDEQ(string(id)), invitation.ConsumedEQ(false)).
-		Exec(ctx)
+func deleteUnusedInvitations(
+	ctx context.Context,
+	queries *identitysql.Queries,
+	id domain.OrganizationID,
+) error {
+	err := queries.DeleteUnusedOrganizationInvitations(ctx, string(id))
 	if err != nil {
 		return fmt.Errorf("delete invitations: %w", err)
 	}
@@ -336,43 +356,40 @@ func deleteUnusedInvitations(ctx context.Context, tx *ent.Tx, id domain.Organiza
 	return nil
 }
 
-// listForUser は対象の利用者の所属と組織を、それぞれ一括で読む。
 func (t organizationTables) listForUser(
-	ctx context.Context, id domain.UserID,
+	ctx context.Context,
+	id domain.UserID,
 ) ([]domain.Organization, error) {
-	memberships, err := t.memberships.Query().
-		Where(organizationmembership.UserIDEQ(string(id))).
-		Order(ent.Asc(organizationmembership.FieldPosition)).All(ctx)
+	membershipRows, err := t.queries.ListUserOrganizationMemberships(ctx, string(id))
 	if err != nil {
 		return nil, fmt.Errorf("list user memberships: %w", err)
 	}
 
-	if len(memberships) == 0 {
+	if len(membershipRows) == 0 {
 		return nil, nil
 	}
 
-	byOrg := make(map[string][]*ent.OrganizationMembership)
+	byOrganization := make(map[string][]membershipRecord)
 
-	for _, membership := range memberships {
-		key := membership.OrganizationID
-		byOrg[key] = append(byOrg[key], membership)
+	for i := range membershipRows {
+		row := &membershipRows[i]
+
+		organizationID := row.OrganizationID
+		membership := membershipRecordFromSQL(row)
+
+		byOrganization[organizationID] = append(byOrganization[organizationID], membership)
 	}
 
-	rows, err := t.organizations.Query().
-		Where(func(query *sql.Selector) {
-			table := sql.Table(organizationmembership.Table)
-			userOrganizations := sql.Select(table.C(organizationmembership.FieldOrganizationID)).
-				From(table).Where(sql.EQ(table.C(organizationmembership.FieldUserID), string(id)))
-			query.Where(sql.In(query.C(organization.FieldID), userOrganizations))
-		}).
-		Order(ent.Asc(organization.FieldID)).All(ctx)
+	rows, err := t.queries.ListOrganizationsForUser(ctx, string(id))
 	if err != nil {
 		return nil, fmt.Errorf("list user organizations: %w", err)
 	}
 
 	result := make([]domain.Organization, 0, len(rows))
-	for _, row := range rows {
-		result = append(result, restoreOrganization(row, byOrg[row.ID], nil))
+	for i := range rows {
+		record := organizationRecordFromSQL(&rows[i])
+
+		result = append(result, restoreOrganization(&record, byOrganization[record.id], nil))
 	}
 
 	return result, nil
@@ -380,16 +397,17 @@ func (t organizationTables) listForUser(
 
 // ListOrganizationsForUser は利用者本人の所属判定に必要な部分だけを読み取る。
 func (r *Repository) ListOrganizationsForUser(
-	ctx context.Context, id domain.UserID,
+	ctx context.Context,
+	id domain.UserID,
 ) ([]domain.Organization, error) {
 	var organizations []domain.Organization
 
-	err := r.inTx(ctx, func(tx *ent.Tx) error {
-		var err error
+	err := r.inTx(ctx, func(queries *identitysql.Queries) error {
+		var queryErr error
 
-		organizations, err = txTables(tx).listForUser(ctx, id)
+		organizations, queryErr = queryTables(queries).listForUser(ctx, id)
 
-		return err
+		return queryErr
 	})
 
 	return organizations, err
@@ -400,5 +418,5 @@ func (r *Repository) FindOrganization(
 	ctx context.Context,
 	id domain.OrganizationID,
 ) (domain.Organization, error) {
-	return clientTables(r.client).find(ctx, id)
+	return queryTables(identitysql.New(r.db)).find(ctx, id)
 }

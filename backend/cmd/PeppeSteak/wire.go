@@ -22,7 +22,6 @@ import (
 	infracompute "github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/compute"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/database"
 	infraidentity "github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/identity"
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/identity/ent"
 	infralending "github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/lending"
 	presactions "github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/actionrequired"
 	prescompute "github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/compute"
@@ -74,10 +73,9 @@ func newHandlerWithLending(
 		return nil, nil, err
 	}
 
-	client := infraidentity.NewClient(db)
-	users := infraidentity.NewRepository(client)
+	users := infraidentity.NewRepository(db)
 	borrowerAccess := infraidentity.NewLendingAccess(users, users, infraidentity.SystemClock{})
-	auditRecorder := infraidentity.NewAuditRecorder(client)
+	auditRecorder := infraidentity.NewAuditRecorder(db)
 	auditLogger := appaudit.NewService(auditRecorder, logger)
 	clock := infraidentity.SystemClock{}
 
@@ -113,7 +111,6 @@ func newHandlerWithLending(
 			hosts,
 			borrowerAccess,
 			clock,
-			client,
 			auditLogger,
 		),
 		Authenticator:  sessions,
@@ -172,7 +169,6 @@ func newAPIServer(
 	hosts *applending.HostService,
 	borrowerAccess *infraidentity.LendingAccess,
 	current appclock.Clock,
-	client *ent.Client,
 	audit *appaudit.Service,
 ) httpapi.Server {
 	// Bastion settings come from the infrastructure values decided in #169 and #212. They stay
@@ -214,7 +210,7 @@ func newAPIServer(
 	return httpapi.NewServer(httpapi.Handlers{
 		Identity: presidentity.NewHandler(
 			identity,
-			newManagementServices(client, audit),
+			newManagementServices(db, audit),
 			false,
 		),
 		Lending: preslending.NewHandler(lendings),
@@ -314,11 +310,11 @@ func requireDirectLoopback(next http.Handler) http.Handler {
 }
 
 func newManagementServices(
-	client *ent.Client,
+	db *sql.DB,
 	audit *appaudit.Service,
 ) presidentity.ManagementServices {
 	// GitHub App のインストール先は App の秘密鍵が要る（#59、#173）。つなぐまで 501 を返す。
-	store := infraidentity.NewManagementStore(client)
+	store := infraidentity.NewManagementStore(db)
 	clock := infraidentity.SystemClock{}
 	secrets := infraidentity.InvitationSecrets{}
 	githubUsers := infraidentity.NewGitHubUsers(http.DefaultClient, "https://api.github.com")

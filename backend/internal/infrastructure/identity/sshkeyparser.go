@@ -1,4 +1,4 @@
-// Package identity は SSH 公開鍵の解析、Ent による保存、ID 生成、時計、
+// Package identity は SSH 公開鍵の解析、sqlc による保存、ID 生成、時計、
 // 開発用ログインに関する identity コンテキストの adapter を実装する。
 package identity
 

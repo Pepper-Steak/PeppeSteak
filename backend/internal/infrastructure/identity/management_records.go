@@ -2,20 +2,23 @@ package identity
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/identity"
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/identity/ent"
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/identity/ent/externalidentity"
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/identity/ent/invitation"
+	identitysql "github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/identity/sqlc"
 	"modernc.org/sqlite"
 	sqlite3 "modernc.org/sqlite/lib"
 )
 
-func findInvitation(ctx context.Context, tx *ent.Tx, digest string) (domain.Invitation, error) {
-	row, err := tx.Invitation.Query().Where(invitation.DigestEQ(digest)).Only(ctx)
-	if ent.IsNotFound(err) {
+func findInvitation(
+	ctx context.Context,
+	queries *identitysql.Queries,
+	digest string,
+) (domain.Invitation, error) {
+	row, err := queries.FindInvitationByDigest(ctx, digest)
+	if errors.Is(err, sql.ErrNoRows) {
 		return domain.Invitation{}, domain.ErrInvitationNotFound
 	}
 
@@ -23,14 +26,22 @@ func findInvitation(ctx context.Context, tx *ent.Tx, digest string) (domain.Invi
 		return domain.Invitation{}, fmt.Errorf("find invitation: %w", err)
 	}
 
-	return domain.RestoreInvitation(domain.InvitationID(row.ID), domain.UserID(row.UserID),
-		domain.OrganizationID(row.OrganizationID), row.Digest, row.ExpiresAt, row.Consumed)
+	return domain.RestoreInvitation(
+		domain.InvitationID(row.ID), domain.UserID(row.UserID),
+		domain.OrganizationID(row.OrganizationID), row.Digest, row.ExpiresAt, row.Consumed,
+	)
 }
 
-func insertInvitation(ctx context.Context, tx *ent.Tx, value domain.Invitation) error {
-	_, err := tx.Invitation.Create().SetID(string(value.ID())).SetUserID(string(value.UserID())).
-		SetOrganizationID(string(value.OrganizationID())).SetDigest(value.Digest()).
-		SetExpiresAt(value.ExpiresAt()).SetConsumed(value.Consumed()).Save(ctx)
+func insertInvitation(
+	ctx context.Context,
+	queries *identitysql.Queries,
+	value domain.Invitation,
+) error {
+	err := queries.AddInvitation(ctx, identitysql.AddInvitationParams{
+		ID: string(value.ID()), UserID: string(value.UserID()),
+		OrganizationID: string(value.OrganizationID()), Digest: value.Digest(),
+		ExpiresAt: value.ExpiresAt(), Consumed: value.Consumed(),
+	})
 	if err != nil {
 		return fmt.Errorf("insert invitation: %w", err)
 	}
@@ -40,23 +51,21 @@ func insertInvitation(ctx context.Context, tx *ent.Tx, value domain.Invitation) 
 
 func loadExternalIdentities(
 	ctx context.Context,
-	tx *ent.Tx,
+	queries *identitysql.Queries,
 	userID domain.UserID,
 ) ([]domain.ExternalIdentity, error) {
-	rows, err := tx.ExternalIdentity.Query().Where(externalidentity.UserIDEQ(string(userID))).
-		Order(ent.Asc(externalidentity.FieldLinkedAt), ent.Asc(externalidentity.FieldID)).All(ctx)
+	rows, err := queries.ListUserExternalIdentities(ctx, string(userID))
 	if err != nil {
 		return nil, fmt.Errorf("list external identities: %w", err)
 	}
 
 	links := make([]domain.ExternalIdentity, 0, len(rows))
-	for _, row := range rows {
+	for i := range rows {
+		row := &rows[i]
+
 		link, err := domain.NewExternalIdentity(
-			domain.ExternalIdentityID(row.ID),
-			row.Issuer,
-			row.Subject,
-			row.DisplayName,
-			row.LinkedAt,
+			domain.ExternalIdentityID(row.ID), row.Issuer, row.Subject,
+			row.DisplayName, row.LinkedAt,
 		)
 		if err != nil {
 			return nil, fmt.Errorf("restore external identity: %w", err)
@@ -70,13 +79,14 @@ func loadExternalIdentities(
 
 func insertExternalIdentity(
 	ctx context.Context,
-	tx *ent.Tx,
+	queries *identitysql.Queries,
 	userID domain.UserID,
 	link domain.ExternalIdentity,
 ) error {
-	_, err := tx.ExternalIdentity.Create().SetID(string(link.ID())).SetUserID(string(userID)).
-		SetIssuer(link.Issuer()).SetSubject(link.Subject()).SetDisplayName(link.DisplayName()).
-		SetLinkedAt(link.LinkedAt()).Save(ctx)
+	err := queries.AddExternalIdentity(ctx, identitysql.AddExternalIdentityParams{
+		ID: string(link.ID()), Issuer: link.Issuer(), Subject: link.Subject(),
+		DisplayName: link.DisplayName(), LinkedAt: link.LinkedAt(), UserID: string(userID),
+	})
 
 	var sqliteErr *sqlite.Error
 	if errors.As(err, &sqliteErr) &&

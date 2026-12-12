@@ -9,7 +9,7 @@ import (
 
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/identity"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/database"
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/identity/ent"
+	identitysql "github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/identity/sqlc"
 )
 
 func TestManagementRecords(t *testing.T) {
@@ -34,22 +34,23 @@ func TestManagementRecords(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	client := NewClient(db)
-
 	user, err := domain.NewUser("alice", "Alice", domain.RoleBorrower)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	err = NewRepository(client).Add(ctx, user)
+	err = NewRepository(db).Add(ctx, user)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	tx, err := client.Tx(ctx)
+	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer func() { _ = tx.Rollback() }()
+
+	queries := identitysql.New(tx)
 
 	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 
@@ -58,34 +59,34 @@ func TestManagementRecords(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	err = insertInvitation(ctx, tx, invite)
+	err = insertInvitation(ctx, queries, invite)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	got, err := findInvitation(ctx, tx, "digest")
+	got, err := findInvitation(ctx, queries, "digest")
 	if err != nil || got.ID() != invite.ID() || !got.ExpiresAt().Equal(invite.ExpiresAt()) {
 		t.Fatalf("invitation = %v, %v", got, err)
 	}
 
-	_, err = findInvitation(ctx, tx, "missing")
+	_, err = findInvitation(ctx, queries, "missing")
 	if !errors.Is(err, domain.ErrInvitationNotFound) {
 		t.Fatalf("missing invitation: %v", err)
 	}
 
-	checkInvitationStates(ctx, t, tx, now)
+	checkInvitationStates(ctx, t, queries, now)
 
 	link, err := domain.NewExternalIdentity("link", "issuer", "subject", "Alice", now)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	err = insertExternalIdentity(ctx, tx, "alice", link)
+	err = insertExternalIdentity(ctx, queries, "alice", link)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	links, err := loadExternalIdentities(ctx, tx, "alice")
+	links, err := loadExternalIdentities(ctx, queries, "alice")
 	if err != nil || len(links) != 1 || links[0].Subject() != "subject" {
 		t.Fatalf("links = %v, %v", links, err)
 	}
@@ -97,7 +98,7 @@ func TestManagementRecords(t *testing.T) {
 
 	err = insertExternalIdentity(
 		ctx,
-		tx,
+		queries,
 		"alice",
 		duplicate,
 	)
@@ -114,7 +115,12 @@ func TestManagementRecords(t *testing.T) {
 	}
 }
 
-func checkInvitationStates(ctx context.Context, t *testing.T, tx *ent.Tx, now time.Time) {
+func checkInvitationStates(
+	ctx context.Context,
+	t *testing.T,
+	queries *identitysql.Queries,
+	now time.Time,
+) {
 	t.Helper()
 
 	duplicate, err := domain.NewInvitation("invite-duplicate", "alice", "", "digest", now)
@@ -122,8 +128,8 @@ func checkInvitationStates(ctx context.Context, t *testing.T, tx *ent.Tx, now ti
 		t.Fatal(err)
 	}
 
-	err = insertInvitation(ctx, tx, duplicate)
-	if !ent.IsConstraintError(err) {
+	err = insertInvitation(ctx, queries, duplicate)
+	if !isIdentityConstraintError(err) {
 		t.Fatalf("duplicate digest: %v", err)
 	}
 
@@ -139,12 +145,12 @@ func checkInvitationStates(ctx context.Context, t *testing.T, tx *ent.Tx, now ti
 		t.Fatal(err)
 	}
 
-	err = insertInvitation(ctx, tx, expired)
+	err = insertInvitation(ctx, queries, expired)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	got, err := findInvitation(ctx, tx, "old-digest")
+	got, err := findInvitation(ctx, queries, "old-digest")
 	if err != nil || got.Consumed() || !got.ExpiresAt().Equal(expired.ExpiresAt()) {
 		t.Fatalf("expired invitation = %v, %v", got, err)
 	}
@@ -166,12 +172,12 @@ func checkInvitationStates(ctx context.Context, t *testing.T, tx *ent.Tx, now ti
 		t.Fatal(err)
 	}
 
-	err = insertInvitation(ctx, tx, used)
+	err = insertInvitation(ctx, queries, used)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	got, err = findInvitation(ctx, tx, "used-digest")
+	got, err = findInvitation(ctx, queries, "used-digest")
 	if err != nil || !got.Consumed() || !got.ExpiresAt().Equal(used.ExpiresAt()) {
 		t.Fatalf("consumed invitation = %v, %v", got, err)
 	}

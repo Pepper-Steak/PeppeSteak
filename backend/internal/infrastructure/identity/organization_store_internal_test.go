@@ -34,9 +34,7 @@ func organizationStore(t *testing.T) (*ManagementStore, *Repository) {
 		t.Fatal(err)
 	}
 
-	client := NewClient(db)
-
-	return NewManagementStore(client), NewRepository(client)
+	return NewManagementStore(db), NewRepository(db)
 }
 
 func TestOrganizationRoundTrip(t *testing.T) {

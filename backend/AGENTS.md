@@ -13,7 +13,7 @@
    - 外部の仕組みは port（interface）にして、テストでは fake を使う。
    - DTO はプリミティブ型だけにする（presentation が domain を import できないため）。
    - 見本: `application/identity/service.go`、`service_test.go`。
-4. **infrastructure**（`internal/infrastructure/<context>`）: port を実装する。Ent の型はここから出さない。schema を変えたら `make generate` し、`migrations/` に番号付きの SQL を足す（`TestMigrationsMatchEntSchema` が足し忘れを検出する。出力された SQL をそのまま使う）。Repository は実 SQLite でテストする。
+4. **infrastructure**（`internal/infrastructure/<context>`）: port を実装する。sqlc の型はここから出さない。SQL migration を正本として `migrations/` に番号付きファイルを追加し、schema 入力と query の差分から `make generate` する。Repository は実 SQLite でテストする。
 5. **presentation**（`internal/presentation/<context>`）: 生成された型と application の DTO を変換するだけ。業務ルールを書かない。エラーは `return nil, err` で返せば `httpapi/problem.go` が problem+json にする。`httpapi/server.go` に転送メソッドを足す。
 6. **組み立て**: `cmd/PeppeSteak/wire.go` で依存を渡す。`cmd/PeppeSteak/api_test.go` に、HTTP の入口からの否定側のテスト（401・403・404・409・422）を書く。
 
@@ -31,7 +31,7 @@
 
 - handler に業務ルールや認可を書く。
 - 他人の資源に 403 を返す（存在を漏らす）。404 にする。
-- presentation から domain を import する、domain・application から Ent・`net/http`・`os` を import する。
+- presentation から domain を import する、domain・application から sqlc・`database/sql`・`net/http`・`os` を import する。
 - `err` を `if err := ...; err != nil` の形で書く（`noinlineerr`）。`err` を宣言し直して shadow しない。
 - lint を黙らせるために `//nolint` を足す。まずコードを直す。避けられない場合だけ、理由を書く。
 - 外部 API の呼び出しを DB のトランザクションの中に置く。
@@ -40,7 +40,7 @@
 ## 確認
 
 ```sh
-make -C backend generate   # 契約か Ent の schema を変えたとき
+make -C backend generate   # API 契約、SQL migration または query を変えたとき
 make -C backend check      # 生成物の差分、lint、テスト（golangci-lint 2.15.0 が必要）
 ```
 

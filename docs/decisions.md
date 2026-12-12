@@ -141,7 +141,7 @@
 | 2026-12-01-log-result-values | `result` は操作の結果、ログのレベルは重さとして分け、レベルは `result` から決める。値は次の4つ。 | [ADR](adr/2026-12-01-log-result-values.md) |
 | 2026-12-07-delete-interrupted-instance | - 有効な貸出の VM で、作成 Operation が `failed` または `waiting_for_input` の場合、削除を受け付ける。`pending`・`running` の作成と競合する場合は 40… | [ADR](adr/2026-12-07-delete-interrupted-instance.md) |
 | 2026-12-08-delete-interrupted-first-boot | - 有効な貸出の VM が `creating` または `awaiting_first_boot` で、作成 Operation が `failed` または `waiting_for_input` の場合、削除を受… | [ADR](adr/2026-12-08-delete-interrupted-first-boot.md) |
-| 2026-12-11-persistence-strategy | 次のいずれかに統一することを提案する。採用方式は未決であり、この ADR の作成では実装を始めない。 | [ADR](adr/2026-12-11-persistence-strategy.md) |
+| 2026-12-11-persistence-strategy | identity・lending・compute の保存 adapter は sqlc に統一する。sqlc の生成型は各コンテキストの infrastructure に閉じ、application と domain … | [ADR](adr/2026-12-11-persistence-strategy.md) |
 
 ## 未決事項
 

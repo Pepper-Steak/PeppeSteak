@@ -26,7 +26,6 @@ generate:
 	./scripts/generate-unimplemented.sh
 	$(GO) run ./cmd/generate-sqlc-schema
 	$(GO) tool sqlc generate -f sqlc.yaml
-	$(GO) generate ./internal/infrastructure/...
 
 # 生成し直しても差分が出ないこと（契約を変えて generate を忘れていない）を確かめる。
 check-generated:
@@ -35,14 +34,12 @@ check-generated:
 	trap 'rm -rf "$$before"' EXIT; \
 	cp -R internal/presentation/openapi "$$before/openapi"; \
 	cp -R internal/presentation/openapidefinition "$$before/openapidefinition"; \
-	cp -R internal/infrastructure/identity/ent "$$before/ent"; \
 	cp -R internal/infrastructure/identity/sqlc "$$before/identity-sqlc"; \
 	cp -R internal/infrastructure/lending/sqlc "$$before/lending-sqlc"; \
 	cp -R internal/infrastructure/compute/sqlc "$$before/compute-sqlc"; \
 	$(MAKE) generate; \
 	if ! diff -qr "$$before/openapi" internal/presentation/openapi || \
 		! diff -qr "$$before/openapidefinition" internal/presentation/openapidefinition || \
-		! diff -qr "$$before/ent" internal/infrastructure/identity/ent || \
 		! diff -qr "$$before/identity-sqlc" internal/infrastructure/identity/sqlc || \
 		! diff -qr "$$before/lending-sqlc" internal/infrastructure/lending/sqlc || \
 		! diff -qr "$$before/compute-sqlc" internal/infrastructure/compute/sqlc; then \

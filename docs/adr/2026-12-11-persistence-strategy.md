@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: adopted
 ---
 
 # 管理 DB の保存方式をコンテキスト間で統一する
@@ -14,19 +14,21 @@ identity の Ent 生成コードは `backend/internal/infrastructure/identity/en
 
 ## 決定
 
-次のいずれかに統一することを提案する。採用方式は未決であり、この ADR の作成では実装を始めない。
+identity・lending・compute の保存 adapter は sqlc に統一する。sqlc の生成型は各コンテキストの infrastructure に閉じ、application と domain には持ち込まない。コンテキストごとに独立した query package を生成し、集約をまたぐ JOIN は作らない。
+
+比較した案は次のとおり。
 
 | 案 | 移行量 | クエリと型 | マイグレーション | テストと主なリスク |
 | --- | --- | --- | --- | --- |
 | (a) 全コンテキストを Ent | lending・compute の SQL adapter と schema を Ent に移し、既存 identity の Ent を保つ。Ent の生成コードはさらに増える | Ent のスキーマと生成 API に統一する。各コンテキストの Ent 型は infrastructure に閉じ、集約をまたぐ edge は作らない | D-53 の「Ent schema から SQL を生成し、既存 runner で前進適用」を保つ。適用済み migration は残し、差分は新しい migration にする | `TestMigrationsMatchEntSchema` を各コンテキストの Ent schema と migration の照合に拡張する。Ent の型検査と既存 SQLite の統合検証を保てる一方、生成物と Ent 固有の API が増える |
-| (b) 全コンテキストを sqlc | identity の Ent adapter・schema を SQL query と row mapping に移し、lending・compute は既存 SQL を sqlc の query と生成コードに置き換える。現行 Ent 生成コード約 19,700 行を削除できる | SQL を明示して記述し、sqlc の生成型・メソッドで引数と結果を型付けする。コンテキストごとに別の query package を生成する | 既存の forward-only SQL migration と `database.MigrateAll` を維持する。現行の単一 `.sql` ファイル名を変えず、sqlc の schema 入力には既存 migration を順序付きのファイル一覧で指定する。以降は新規 migration を追加する | `TestMigrationsMatchEntSchema` は削除し、sqlc の生成差分チェック、各コンテキストの SQLite migration 適用、repository の統合テストで置き換える。クエリを schema 入力に対して生成時に検査できる。sqlc が現行 SQLite DDL を扱えることを実装開始前の技術確認条件とする |
+| (b) 全コンテキストを sqlc | identity の Ent adapter・schema を SQL query と row mapping に移し、lending・compute は既存 SQL を sqlc の query と生成コードに置き換える。現行 Ent 生成コード約 19,700 行を削除できる | SQL を明示して記述し、sqlc の生成メソッドと行型で query ごとの入出力を表す。nullable な `verified_at` は `database/sql.NullTime` に対応付ける。コンテキストごとに別の query package を生成する | 既存の forward-only SQL migration と `database.MigrateAll` を維持する。identity の既存 migration にはデータ補正もあるため、runner で再生した最終 DDL snapshot を sqlc schema 入力に使う。既存 migration の名前と内容は保ち、以降は新規 migration を追加する | `TestMigrationsMatchEntSchema` を削除し、migration runner からの schema snapshot 生成と sqlc 出力の差分チェック、各コンテキストの SQLite migration 適用、repository の統合テストで検証する。query は実際の migration 結果に対して生成時に検査する |
 | (c) 全コンテキストを手書き `database/sql` | identity の Ent adapter・schema を手書きの SQL query、scan、row mapping に移す。lending・compute の既存方式は保つ。現行 Ent 生成コード約 19,700 行を削除できる | DB 操作をすべて明示できるが、クエリと Go の引数・結果の対応を生成時に検査しない | 既存の SQL migration と `database.MigrateAll` を維持する。適用済み migration は変更しない | `TestMigrationsMatchEntSchema` は削除し、SQLite migration と全 repository 操作を実 DB で検証するテストに置き換える。型不一致や列名違いの検出が統合テストに寄り、クエリと Go の対応を手で維持する必要がある |
 
-## 推奨
+## 理由
 
-(b) の sqlc に統一することを推奨する。lending・compute ですでに使っている SQL と一つの書き方に揃えながら、手書き SQL 案より query の引数と結果を生成コードで型付けできる。Ent の生成物を削減でき、現在の migration ファイルと起動時の適用手順も維持できる。sqlc は query と schema の SQL からコードを生成し、migration の適用そのものは行わないため、現在の `database.MigrateAll` と役割を分けられる。
+sqlc を採用する。lending・compute ですでに使っている SQL と一つの書き方に揃えながら、手書き SQL 案より query の引数と結果を生成コードで型付けできる。Ent の生成物を削減でき、現在の migration ファイルと起動時の適用手順も維持できる。sqlc は query と schema の SQL からコードを生成し、migration の適用そのものは行わないため、現在の `database.MigrateAll` と役割を分ける。
 
-既存 migration はファイル名も内容も変更しない。sqlc の schema 入力に現行ファイルを順序付きで指定できること、生成・lint・実 SQLite の repository テストを CI で再現できることを実装開始時に確認する。SQLite DDL の生成解析に問題があり、既存 migration の改名や編集を必要とする場合は実装を止め、別の方式を含めて再提案する。
+既存 migration はファイル名も内容も変更しない。sqlc の SQLite schema parser は identity の既存データ補正を含む migration を直接の schema 入力にできないため、`cmd/generate-sqlc-schema` が実際の migration runner で各コンテキストの SQL を一時 DB に適用し、最終 DDL を sqlc の schema 入力へ出力する。生成差分チェックと実 SQLite の repository テストを CI で再現する。migration が変わったときはこの snapshot も同じ処理で更新し、手編集しない。
 
 sqlc は schema と query のパスにファイル一覧を指定でき、SQL からコードを生成するが migration の適用は行わない。Ent は自動 migration と versioned migration の両方を持ち、versioned migration では既存 migration を再生して schema の差分を作れる。詳細は [sqlc configuration](https://docs.sqlc.dev/en/latest/reference/config.html)、[sqlc schema migrations](https://docs.sqlc.dev/en/latest/howto/ddl.html)、[Ent versioned migrations](https://entgo.io/docs/versioned-migrations/) を参照。
 
@@ -34,11 +36,9 @@ sqlc は schema と query のパスにファイル一覧を指定でき、SQL �
 
 ## 既存 ADR との関係
 
-- D-34 は Ent を採用しており、(b) または (c) を決定する場合は置き換える。承認されるまでは D-34 が有効である。
-- D-35 の Ent 型検査の記述は、(b) なら sqlc の生成コード検査、(c) なら実 SQLite の repository テストへ置き換える。認可・競合・再起動後の復元・既存データ保持の検証は維持する。
-- D-53 の migration 生成元は、(b) または (c) を決定する場合に SQL migration を正本とする記述へ置き換える。埋め込み、起動前の適用、バックアップ、前進のみ、ファイル単位の transaction という運用規則は維持する。(a) では D-53 を維持する。
+- [D-34](d-34.md) の Ent 採用、[D-35](d-35.md) の Ent 型検査、[D-53](d-53.md) の Ent schema による migration 生成を本 ADR で置き換える。埋め込み、起動前の適用、バックアップ、前進のみ、ファイル単位の transaction は維持する。
 - D-36 の SQLite transaction の短さ、競合の再試行、外部 API の分離、将来の PostgreSQL 再評価は、どの案でも維持する。
 
 ## 状態
 
-提案。採用方式の決定待ち。承認までは保存 adapter の統一に着手しない。
+採用。実装は sqlc v1.31.1 を使い、現行の migration runner と SQLite を維持する。

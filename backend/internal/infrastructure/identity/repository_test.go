@@ -23,7 +23,7 @@ import (
 	infra "github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/identity"
 )
 
-// openDatabase は本番と同じ手順でマイグレーション済みの SQLite ファイルを開く（D-35）。
+// openDatabase は本番と同じ手順でマイグレーション済みの SQLite ファイルを開く。
 func openDatabase(t *testing.T, path string) *sql.DB {
 	t.Helper()
 
@@ -56,9 +56,7 @@ func openDatabase(t *testing.T, path string) *sql.DB {
 func newRepository(t *testing.T) *infra.Repository {
 	t.Helper()
 
-	return infra.NewRepository(
-		infra.NewClient(openDatabase(t, filepath.Join(t.TempDir(), "test.db"))),
-	)
+	return infra.NewRepository(openDatabase(t, filepath.Join(t.TempDir(), "test.db")))
 }
 
 func newPublicKey(t *testing.T) domain.SSHPublicKey {
@@ -160,8 +158,7 @@ func TestAuditRecorderPersistsRecordsAndEnforcesRetention(t *testing.T) {
 
 	ctx := context.Background()
 	db := openDatabase(t, filepath.Join(t.TempDir(), "audit.db"))
-	client := infra.NewClient(db)
-	recorder := infra.NewAuditRecorder(client)
+	recorder := infra.NewAuditRecorder(db)
 	occurredAt := time.Now().UTC()
 	event := appaudit.Event{
 		OccurredAt: occurredAt,
@@ -609,7 +606,7 @@ func TestSSHKeyOwnerForeignKey(t *testing.T) {
 
 	ctx := context.Background()
 	db := openDatabase(t, filepath.Join(t.TempDir(), "owner.db"))
-	repo := infra.NewRepository(infra.NewClient(db))
+	repo := infra.NewRepository(db)
 	user := newUser(t, "alice")
 
 	err := user.AddSSHKey("key-1", "laptop", newPublicKey(t), time.Now())
@@ -711,7 +708,7 @@ func TestRepositorySurvivesReopen(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "reopen.db")
 
 	first := openDatabase(t, path)
-	repo := infra.NewRepository(infra.NewClient(first))
+	repo := infra.NewRepository(first)
 
 	user := newUser(t, "alice")
 
@@ -731,7 +728,7 @@ func TestRepositorySurvivesReopen(t *testing.T) {
 	}
 
 	// 再度開くとマイグレーションも再実行されるが、失敗や二重適用が起きてはならない。
-	second := infra.NewRepository(infra.NewClient(openDatabase(t, path)))
+	second := infra.NewRepository(openDatabase(t, path))
 
 	got, err := second.FindByID(ctx, "alice")
 	if err != nil || len(got.SSHKeys()) != 1 {
@@ -808,40 +805,9 @@ func TestIdentityMigrationPreservesExistingSSHKeys(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	stored, err := infra.NewRepository(infra.NewClient(db)).FindByID(ctx, "alice")
+	stored, err := infra.NewRepository(db).FindByID(ctx, "alice")
 	if err != nil || len(stored.SSHKeys()) != 1 ||
 		stored.SSHKeys()[0].PublicKey().Fingerprint() != key.Fingerprint() {
 		t.Fatalf("migrated keys = %+v, err = %v", stored.SSHKeys(), err)
-	}
-}
-
-// TestMigrationsMatchEntSchema はコミット済みの SQL を適用し、Ent に追加変更の有無を確認する。
-// 変更が残っていれば、Ent スキーマの変更に対応するマイグレーションが不足している。
-func TestMigrationsMatchEntSchema(t *testing.T) {
-	t.Parallel()
-
-	db := openDatabase(t, filepath.Join(t.TempDir(), "drift.db"))
-
-	var pending bytes.Buffer
-
-	err := infra.NewClient(db).Schema.WriteTo(context.Background(), &pending)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	var statements []string
-
-	for line := range strings.SplitSeq(pending.String(), "\n") {
-		line = strings.TrimSpace(line)
-		if line != "" && !strings.HasPrefix(line, "PRAGMA") {
-			statements = append(statements, line)
-		}
-	}
-
-	if len(statements) > 0 {
-		t.Fatalf(
-			"the Ent schema and migrations/*.sql differ. Add a new numbered migration containing:\n%s",
-			strings.Join(statements, "\n"),
-		)
 	}
 }

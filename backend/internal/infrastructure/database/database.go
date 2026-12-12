@@ -1,4 +1,4 @@
-// Package database は管理用 SQLite を開き、バージョン付き SQL マイグレーションを適用する（D-34、D-36）。
+// Package database は管理用 SQLite を開き、バージョン付き SQL マイグレーションを適用する（ADR 2026-12-11、D-36）。
 package database
 
 import (
