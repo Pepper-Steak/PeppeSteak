@@ -32,11 +32,30 @@ func newHost(t *testing.T) lending.ComputeHost {
 func TestNewHostResourcesRejectsNegative(t *testing.T) {
 	t.Parallel()
 
-	for _, values := range [][3]int{{-1, 0, 0}, {0, -1, 0}, {0, 0, -1}} {
-		_, err := lending.NewHostResources(values[0], values[1], values[2])
-		if !errors.Is(err, lending.ErrInvalidHostResources) {
-			t.Fatalf("%v: err = %v", values, err)
-		}
+	for _, testCase := range []struct {
+		name    string
+		cores   int
+		memory  int
+		storage int
+	}{
+		{name: "negative cores", cores: -1},
+		{name: "negative memory", memory: -1},
+		{name: "negative storage", storage: -1},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			_, err := lending.NewHostResources(testCase.cores, testCase.memory, testCase.storage)
+			if !errors.Is(err, lending.ErrInvalidHostResources) {
+				t.Fatalf(
+					"resources = (%d, %d, %d): err = %v",
+					testCase.cores,
+					testCase.memory,
+					testCase.storage,
+					err,
+				)
+			}
+		})
 	}
 
 	_, err := lending.NewHostResources(0, 0, 0)
@@ -59,10 +78,14 @@ func TestRestoreHostValidates(t *testing.T) {
 		"empty name": {"h", "", 1},
 		"version":    {"h", "host", 0},
 	} {
-		_, err := lending.RestoreHost(args.id, args.name, capacity, false, args.version)
-		if !errors.Is(err, lending.ErrInvalidHost) {
-			t.Fatalf("%s: err = %v", name, err)
-		}
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			_, err := lending.RestoreHost(args.id, args.name, capacity, false, args.version)
+			if !errors.Is(err, lending.ErrInvalidHost) {
+				t.Fatalf("err = %v", err)
+			}
+		})
 	}
 }
 
