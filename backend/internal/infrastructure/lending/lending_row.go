@@ -6,6 +6,7 @@ import (
 	"time"
 
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/lending"
+	lendingsql "github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/lending/sqlc"
 )
 
 var (
@@ -18,32 +19,19 @@ type borrowerPersistence struct {
 	id   string
 }
 
-func scanLending(scanner interface{ Scan(dest ...any) error }) (domain.Lending, error) {
-	var (
-		id, borrowerKind, borrowerID, expiresAt, status                          string
-		cpuCores, memoryMiB, storageGiB, instanceCount, publicNameCount, version int
-	)
-
-	err := scanner.Scan(
-		&id, &borrowerKind, &borrowerID, &expiresAt, &cpuCores, &memoryMiB,
-		&storageGiB, &instanceCount, &publicNameCount, &status, &version,
-	)
-	if err != nil {
-		return domain.Lending{}, err
-	}
-
+func restoreLending(row *lendingsql.LendingLending) (domain.Lending, error) {
 	var (
 		userID         domain.UserID
 		organizationID domain.OrganizationID
 	)
 
-	switch borrowerKind {
+	switch row.BorrowerKind {
 	case "user":
-		userID = domain.UserID(borrowerID)
+		userID = domain.UserID(row.BorrowerID)
 	case "organization":
-		organizationID = domain.OrganizationID(borrowerID)
+		organizationID = domain.OrganizationID(row.BorrowerID)
 	default:
-		return domain.Lending{}, fmt.Errorf("%w: %q", errUnknownBorrowerKind, borrowerKind)
+		return domain.Lending{}, fmt.Errorf("%w: %q", errUnknownBorrowerKind, row.BorrowerKind)
 	}
 
 	borrower, err := domain.NewBorrower(userID, organizationID)
@@ -52,33 +40,33 @@ func scanLending(scanner interface{ Scan(dest ...any) error }) (domain.Lending, 
 	}
 
 	limits, err := domain.NewResources(
-		cpuCores,
-		memoryMiB,
-		storageGiB,
-		instanceCount,
-		publicNameCount,
+		int(row.CpuCores),
+		int(row.MemoryMib),
+		int(row.StorageGib),
+		int(row.InstanceCount),
+		int(row.PublicNameCount),
 	)
 	if err != nil {
 		return domain.Lending{}, fmt.Errorf("restore lending limits: %w", err)
 	}
 
-	parsedExpiry, err := parseTime(expiresAt)
+	parsedExpiry, err := parseTime(row.ExpiresAt)
 	if err != nil {
 		return domain.Lending{}, fmt.Errorf("parse lending expiry: %w", err)
 	}
 
-	parsedStatus, err := parseStatus(status)
+	parsedStatus, err := parseStatus(row.Status)
 	if err != nil {
 		return domain.Lending{}, err
 	}
 
 	lending, err := domain.Restore(
-		domain.ID(id),
+		domain.ID(row.ID),
 		borrower,
 		parsedExpiry,
 		limits,
 		parsedStatus,
-		version,
+		int(row.Version),
 	)
 	if err != nil {
 		return domain.Lending{}, fmt.Errorf("restore lending: %w", err)
