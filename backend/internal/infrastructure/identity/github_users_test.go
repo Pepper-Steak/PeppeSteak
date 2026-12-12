@@ -66,11 +66,23 @@ func TestGitHubUsers(t *testing.T) {
 		t.Fatalf("no name = %+v, %v", noName, err)
 	}
 
-	for _, login := range []string{"missing", "../user/1", "a b", ""} {
-		_, err = users.FindByLogin(t.Context(), login)
-		if !errors.Is(err, appidentity.ErrGitHubUserNotFound) {
-			t.Fatalf("%q: %v", login, err)
-		}
+	for _, testCase := range []struct {
+		name  string
+		login string
+	}{
+		{name: "missing user", login: "missing"},
+		{name: "path traversal", login: "../user/1"},
+		{name: "space", login: "a b"},
+		{name: "empty", login: ""},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			_, lookupErr := users.FindByLogin(t.Context(), testCase.login)
+			if !errors.Is(lookupErr, appidentity.ErrGitHubUserNotFound) {
+				t.Fatalf("%q: %v", testCase.login, lookupErr)
+			}
+		})
 	}
 
 	_, err = users.FindByID(t.Context(), "abc")

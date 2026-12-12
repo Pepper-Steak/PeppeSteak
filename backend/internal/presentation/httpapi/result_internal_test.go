@@ -3,6 +3,7 @@ package httpapi
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -18,9 +19,16 @@ func TestResultFromStatusMatchesResultFromKind(t *testing.T) {
 
 	// statusByKind に全 Kind があることは exhaustive の mapliteral が保つ。
 	for kind, status := range statusByKind {
-		if got, want := httprequest.ResultFromStatus(status), outcome.FromKind(kind); got != want {
-			t.Fatalf("kind %d: ResultFromStatus(%d) = %v, want %v", kind, status, got, want)
-		}
+		t.Run(fmt.Sprintf("kind_%d_status_%d", kind, status), func(t *testing.T) {
+			t.Parallel()
+
+			got := httprequest.ResultFromStatus(status)
+
+			want := outcome.FromKind(kind)
+			if got != want {
+				t.Fatalf("kind %d: ResultFromStatus(%d) = %v, want %v", kind, status, got, want)
+			}
+		})
 	}
 }
 

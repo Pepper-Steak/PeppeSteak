@@ -114,20 +114,27 @@ func TestAddSSHKey(t *testing.T) {
 	t.Run("rejects invalid names", func(t *testing.T) {
 		t.Parallel()
 
-		for _, name := range []string{
-			"",
-			" \t\n ",
-			strings.Repeat("あ", 65),
-			"key\ncomment",
-			"key\x00comment",
-			"key\u202ecomment",
+		for _, testCase := range []struct {
+			name  string
+			value string
+		}{
+			{"empty", ""},
+			{"whitespace", " \t\n "},
+			{"too long", strings.Repeat("あ", 65)},
+			{"newline", "key\ncomment"},
+			{"nul", "key\x00comment"},
+			{"right to left override", "key\u202ecomment"},
 		} {
-			user := newBorrower(t)
+			t.Run(testCase.name, func(t *testing.T) {
+				t.Parallel()
 
-			err := user.AddSSHKey("key-1", name, newKey(t), now)
-			if !errors.Is(err, identity.ErrInvalidSSHKeyName) {
-				t.Errorf("name %q: error = %v, want ErrInvalidSSHKeyName", name, err)
-			}
+				user := newBorrower(t)
+
+				err := user.AddSSHKey("key-1", testCase.value, newKey(t), now)
+				if !errors.Is(err, identity.ErrInvalidSSHKeyName) {
+					t.Errorf("name %q: error = %v, want ErrInvalidSSHKeyName", testCase.value, err)
+				}
+			})
 		}
 	})
 }

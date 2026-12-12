@@ -49,13 +49,31 @@ func TestPersonalInvitationMigrationUsesOnlyPreOrganizationInvitations(t *testin
 		t.Fatal(err)
 	}
 
-	for id, want := range map[string]bool{"legacy": true, "later": false, "dev-alice": true} {
-		var personal bool
+	for _, testCase := range []struct {
+		name     string
+		id       string
+		personal bool
+	}{
+		{name: "legacy invite", id: "legacy", personal: true},
+		{name: "invite after migration", id: "later", personal: false},
+		{name: "default dev user", id: "dev-alice", personal: true},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
 
-		err = db.QueryRowContext(ctx, "SELECT personal_invite FROM identity_users WHERE id = ?", id).
-			Scan(&personal)
-		if err != nil || personal != want {
-			t.Fatalf("personal_invite for %s = %v, want %v: %v", id, personal, want, err)
-		}
+			var personal bool
+
+			queryErr := db.QueryRowContext(ctx, "SELECT personal_invite FROM identity_users WHERE id = ?", testCase.id).
+				Scan(&personal)
+			if queryErr != nil || personal != testCase.personal {
+				t.Fatalf(
+					"personal_invite for %s = %v, want %v: %v",
+					testCase.name,
+					personal,
+					testCase.personal,
+					queryErr,
+				)
+			}
+		})
 	}
 }
