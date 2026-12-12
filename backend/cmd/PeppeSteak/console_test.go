@@ -173,7 +173,7 @@ func TestConsoleFailureIsLoggedWithRequestIDAndSourceIP(t *testing.T) {
 func TestConsoleServesIndexForClientRoutes(t *testing.T) {
 	t.Parallel()
 
-	client := newAPIClient(t)
+	client := newTestAPI(t)
 
 	res := client.raw(http.MethodGet, "/console/vms", nil, nil)
 	if res.status != http.StatusOK || string(res.body) != consoleIndex {
@@ -188,7 +188,7 @@ func TestConsoleServesIndexForClientRoutes(t *testing.T) {
 func TestConsoleRedirectsToTrailingSlash(t *testing.T) {
 	t.Parallel()
 
-	client := newAPIClient(t)
+	client := newTestAPI(t)
 	noRedirect := &http.Client{
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
@@ -222,7 +222,7 @@ func TestConsoleRedirectsToTrailingSlash(t *testing.T) {
 func TestUnknownAPIPathIsNotHiddenByConsole(t *testing.T) {
 	t.Parallel()
 
-	client := newAPIClient(t)
+	client := newTestAPI(t)
 	session := client.login("dev-alice")
 
 	res := client.as(session, http.MethodGet, "/does-not-exist", nil)

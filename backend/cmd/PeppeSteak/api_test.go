@@ -32,24 +32,28 @@ type apiClient struct {
 	db     *sql.DB
 }
 
-func newAPIClient(t *testing.T) *apiClient {
-	t.Helper()
-
-	return newAPIClientWithLending(t, nil)
+type testAPIConfig struct {
+	lendings *applending.Service
+	hosts    *applending.HostService
 }
 
-func newAPIClientWithLending(t *testing.T, lendings *applending.Service) *apiClient {
-	t.Helper()
+type testAPIOption func(*testAPIConfig)
 
-	return newAPIClientWithHosts(t, lendings, nil)
+func withLending(service *applending.Service) testAPIOption {
+	return func(config *testAPIConfig) { config.lendings = service }
 }
 
-func newAPIClientWithHosts(
-	t *testing.T,
-	lendings *applending.Service,
-	hosts *applending.HostService,
-) *apiClient {
+func withHosts(service *applending.HostService) testAPIOption {
+	return func(config *testAPIConfig) { config.hosts = service }
+}
+
+func newTestAPI(t *testing.T, options ...testAPIOption) *apiClient {
 	t.Helper()
+
+	testConfig := testAPIConfig{}
+	for _, option := range options {
+		option(&testConfig)
+	}
 
 	ctx := context.Background()
 
@@ -67,8 +71,8 @@ func newAPIClientWithHosts(
 		cfg,
 		db,
 		slog.New(slog.DiscardHandler),
-		lendings,
-		hosts,
+		testConfig.lendings,
+		testConfig.hosts,
 		testConsoleFiles(),
 	)
 	if err != nil {
@@ -245,7 +249,7 @@ type sshKeyBody struct {
 func TestAuthentication(t *testing.T) {
 	t.Parallel()
 
-	api := newAPIClient(t)
+	api := newTestAPI(t)
 
 	t.Run("no session", func(t *testing.T) {
 		t.Parallel()
@@ -368,7 +372,7 @@ func TestAuthentication(t *testing.T) {
 func TestStateChangingRequestsMustBeSameOrigin(t *testing.T) {
 	t.Parallel()
 
-	api := newAPIClient(t)
+	api := newTestAPI(t)
 	session := api.login("dev-alice")
 	edKey := ed25519Line(t)
 
@@ -430,7 +434,7 @@ func TestStateChangingRequestsMustBeSameOrigin(t *testing.T) {
 func TestSSHKeyLifecycle(t *testing.T) {
 	t.Parallel()
 
-	api := newAPIClient(t)
+	api := newTestAPI(t)
 	alice := api.login("dev-alice")
 	bob := api.login("dev-bob")
 	generated := ed25519Line(t)
@@ -565,7 +569,7 @@ func TestSSHKeyLifecycle(t *testing.T) {
 func TestRegisterSSHKeyRejectsBadKeys(t *testing.T) {
 	t.Parallel()
 
-	api := newAPIClient(t)
+	api := newTestAPI(t)
 	session := api.login("dev-alice")
 
 	rsaKey, err := rsa.GenerateKey(rand.Reader, 2048)
@@ -697,7 +701,7 @@ func TestRegisterSSHKeyRejectsBadKeys(t *testing.T) {
 func TestInstanceQueriesReadTheMigratedInventory(t *testing.T) {
 	t.Parallel()
 
-	api := newAPIClient(t)
+	api := newTestAPI(t)
 	session := api.login("dev-alice")
 
 	res := api.as(session, http.MethodGet, "/borrowers/dev-alice/instances", nil)

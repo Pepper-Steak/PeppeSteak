@@ -66,7 +66,7 @@ func newComputeHostAPI(t *testing.T) computeHostAPI {
 	}
 	clock := &lendingtest.Clock{Time: time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC)}
 	service := app.NewHostService(store, access, clock, nil)
-	client := newAPIClientWithHosts(t, nil, service)
+	client := newTestAPI(t, withHosts(service))
 
 	return computeHostAPI{
 		client: client, store: nil, access: access,
@@ -248,7 +248,7 @@ func TestComputeHostAPIErrors(t *testing.T) {
 func TestComputeHostAPIWithoutStoreIsNotImplemented(t *testing.T) {
 	t.Parallel()
 
-	client := newAPIClientWithHosts(t, nil, nil)
+	client := newTestAPI(t)
 	session := client.login("dev-owner")
 
 	for _, test := range []struct{ method, path, body string }{

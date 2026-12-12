@@ -19,7 +19,7 @@ type organizationAPI struct {
 func newOrganizationAPI(t *testing.T) organizationAPI {
 	t.Helper()
 
-	client := newAPIClient(t)
+	client := newTestAPI(t)
 
 	return organizationAPI{
 		client: client,

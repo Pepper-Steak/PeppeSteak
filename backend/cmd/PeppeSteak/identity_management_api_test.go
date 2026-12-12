@@ -11,7 +11,7 @@ import (
 
 func TestIdentityManagementUsesDatabase(t *testing.T) {
 	t.Parallel()
-	client := newAPIClient(t)
+	client := newTestAPI(t)
 	owner := client.login("dev-owner")
 	borrower := client.login("dev-alice")
 	headers := map[string]string{
@@ -69,7 +69,7 @@ func TestIdentityManagementUsesDatabase(t *testing.T) {
 func TestUnconnectedIdentitySessionOperations(t *testing.T) {
 	t.Parallel()
 
-	client := newAPIClient(t)
+	client := newTestAPI(t)
 	owner := client.login("dev-owner")
 
 	_, err := client.db.ExecContext(

@@ -63,7 +63,7 @@ func newLendingAPI(t *testing.T) lendingAPI {
 	}
 	clock := &lendingtest.Clock{Time: time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC)}
 	service := app.NewService(store, access, clock, &lendingtest.IDs{}, nil)
-	client := newAPIClientWithLending(t, service)
+	client := newTestAPI(t, withLending(service))
 
 	return lendingAPI{
 		client: client,
@@ -228,7 +228,7 @@ func TestLendingAPILifecycle(t *testing.T) {
 func TestLendingAPIUsesSQLiteAdapters(t *testing.T) {
 	t.Parallel()
 
-	api := newAPIClient(t)
+	api := newTestAPI(t)
 	owner := api.login("dev-owner")
 	aliceSession := api.login("dev-alice")
 	body := map[string]any{
@@ -790,7 +790,7 @@ func TestLendingAPIUpdateValidation(t *testing.T) {
 func TestLendingAPIUpdateUsesSQLiteAdapters(t *testing.T) {
 	t.Parallel()
 
-	api := newAPIClient(t)
+	api := newTestAPI(t)
 	owner := api.login("dev-owner")
 
 	created := api.as(owner, http.MethodPost, "/admin/lendings", map[string]any{
