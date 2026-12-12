@@ -25,28 +25,33 @@ func TestRestoreEndpointRejectsInvalidObservations(t *testing.T) {
 	t.Parallel()
 
 	for _, testCase := range []struct {
+		name            string
 		dns, route, tls publication.EndpointPartState
 		port            int
 	}{
-		{"", publication.Ready, publication.Ready, 8080},
-		{publication.Ready, "unknown", publication.Ready, 8080},
-		{publication.Pending, publication.Pending, "unknown", 8080},
-		{publication.Ready, publication.Ready, publication.Ready, 0},
-		{publication.Ready, publication.Ready, publication.Ready, 65536},
+		{"invalid dns", "", publication.Ready, publication.Ready, 8080},
+		{"invalid route", publication.Ready, "unknown", publication.Ready, 8080},
+		{"invalid tls", publication.Pending, publication.Pending, "unknown", 8080},
+		{"port below range", publication.Ready, publication.Ready, publication.Ready, 0},
+		{"port above range", publication.Ready, publication.Ready, publication.Ready, 65536},
 	} {
-		state := publication.EndpointSnapshot{
-			ID:         "endpoint",
-			PublicName: "demo",
-			InstanceID: "vm",
-			Port:       testCase.port,
-			DNS:        testCase.dns,
-			Route:      testCase.route,
-			TLS:        testCase.tls,
-		}
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
 
-		_, err := publication.RestoreEndpoint(&state)
-		if !errors.Is(err, publication.ErrInvalidEndpoint) {
-			t.Errorf("%+v: %v", testCase, err)
-		}
+			state := publication.EndpointSnapshot{
+				ID:         "endpoint",
+				PublicName: "demo",
+				InstanceID: "vm",
+				Port:       testCase.port,
+				DNS:        testCase.dns,
+				Route:      testCase.route,
+				TLS:        testCase.tls,
+			}
+
+			_, err := publication.RestoreEndpoint(&state)
+			if !errors.Is(err, publication.ErrInvalidEndpoint) {
+				t.Errorf("%+v: %v", testCase, err)
+			}
+		})
 	}
 }

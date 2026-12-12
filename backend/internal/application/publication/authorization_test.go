@@ -60,16 +60,20 @@ func (*inventoryFixture) FindEndpoint(
 func TestListsRejectInvalidBorrowerReferences(t *testing.T) {
 	t.Parallel()
 
-	for _, borrower := range []appactor.BorrowerReference{
-		{},
-		{UserID: "other"},
-		{OrganizationID: "other"},
-		{UserID: "alice", OrganizationID: "alice"},
-		{UserID: "other", OrganizationID: "alice"},
+	for _, testCase := range []struct {
+		name     string
+		borrower appactor.BorrowerReference
+	}{
+		{name: "empty", borrower: appactor.BorrowerReference{}},
+		{name: "other user", borrower: appactor.BorrowerReference{UserID: "other"}},
+		{name: "other organization", borrower: appactor.BorrowerReference{OrganizationID: "other"}},
+		{name: "both ids match", borrower: appactor.BorrowerReference{UserID: "alice", OrganizationID: "alice"}},
+		{name: "user does not match", borrower: appactor.BorrowerReference{UserID: "other", OrganizationID: "alice"}},
 	} {
-		t.Run(fmt.Sprintf("%+v", borrower), func(t *testing.T) {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
+			borrower := testCase.borrower
 			inventory := &inventoryFixture{}
 			queries := app.NewQueries(
 				inventory,
@@ -82,18 +86,23 @@ func TestListsRejectInvalidBorrowerReferences(t *testing.T) {
 			_, namesErr := queries.ListPublicNames(ctx, caller, "alice")
 
 			_, endpointsErr := queries.ListEndpoints(ctx, caller, "alice")
-			for _, err := range []error{namesErr, endpointsErr} {
-				problem, ok := apperror.As(err)
-				if !ok || problem.Kind != apperror.KindNotFound ||
-					problem.Code != "borrower.not_found" {
-					t.Fatalf("expected borrower.not_found, got %v", err)
-				}
-			}
+
+			requireBorrowerNotFound(t, namesErr)
+			requireBorrowerNotFound(t, endpointsErr)
 
 			if inventory.reads != 0 {
 				t.Fatalf("unauthorized inventory reads: %d", inventory.reads)
 			}
 		})
+	}
+}
+
+func requireBorrowerNotFound(t *testing.T, err error) {
+	t.Helper()
+
+	problem, ok := apperror.As(err)
+	if !ok || problem.Kind != apperror.KindNotFound || problem.Code != "borrower.not_found" {
+		t.Fatalf("expected borrower.not_found, got %v", err)
 	}
 }
 
