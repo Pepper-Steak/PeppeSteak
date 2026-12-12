@@ -34,6 +34,8 @@ const homeElements: Readonly<Record<ConsoleRole, RouteObject["element"]>> = {
 
 // TODO(#96): 公開 URL の実行時設定を接続する。
 // TODO(#113): 個人の借り手登録画面をルートと招待・貸出 API に接続する。
+// ApiUseCases から利用者別の下書き保存先を渡す。送信中・結果確認中は移動確認を無効にし、
+// 貸出作成まで成功したときにだけ下書きを消す（明示的な破棄・消去を除く）。
 // TODO(#100): 招待受け入れ画面をルートと acceptInvitation に接続する。
 const pageElements: Readonly<
   Record<ConsoleRole, Readonly<Record<string, RouteObject["element"]>>>
