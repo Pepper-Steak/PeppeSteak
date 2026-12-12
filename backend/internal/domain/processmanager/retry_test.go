@@ -18,9 +18,29 @@ func TestRetryTransition(t *testing.T) {
 		{Name: "power_on", Status: processmanager.Pending},
 	}
 
-	for _, status := range []processmanager.Status{processmanager.Failed, processmanager.WaitingForInput} {
-		for _, stopped := range []string{"", "configure_cloud_init"} {
-			got, err := status.Retry(steps, stopped, now)
+	retryCases := []struct {
+		name    string
+		status  processmanager.Status
+		stopped string
+	}{
+		{name: "failed from beginning", status: processmanager.Failed},
+		{
+			name:    "failed from stopped step",
+			status:  processmanager.Failed,
+			stopped: "configure_cloud_init",
+		},
+		{name: "waiting from beginning", status: processmanager.WaitingForInput},
+		{
+			name:    "waiting from stopped step",
+			status:  processmanager.WaitingForInput,
+			stopped: "configure_cloud_init",
+		},
+	}
+	for _, testCase := range retryCases {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			got, err := testCase.status.Retry(steps, testCase.stopped, now)
 			want := processmanager.RetryTransition{
 				Status:    processmanager.Pending,
 				StepIndex: 1,
@@ -28,18 +48,28 @@ func TestRetryTransition(t *testing.T) {
 			}
 
 			if err != nil || got != want {
-				t.Errorf("retry(%s, %q) = %+v, %v", status, stopped, got, err)
+				t.Errorf("retry(%s, %q) = %+v, %v", testCase.status, testCase.stopped, got, err)
 			}
-		}
+		})
 	}
 
-	for _, status := range []processmanager.Status{
-		processmanager.Pending, processmanager.Running, processmanager.Succeeded, processmanager.Canceled,
+	for _, testCase := range []struct {
+		name   string
+		status processmanager.Status
+	}{
+		{name: "pending", status: processmanager.Pending},
+		{name: "running", status: processmanager.Running},
+		{name: "succeeded", status: processmanager.Succeeded},
+		{name: "canceled", status: processmanager.Canceled},
 	} {
-		_, err := status.Retry(steps, "configure_cloud_init", now)
-		if !errors.Is(err, processmanager.ErrNotRetryable) {
-			t.Errorf("retry(%s) = %v, want ErrNotRetryable", status, err)
-		}
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			_, err := testCase.status.Retry(steps, "configure_cloud_init", now)
+			if !errors.Is(err, processmanager.ErrNotRetryable) {
+				t.Errorf("retry(%s) = %v, want ErrNotRetryable", testCase.status, err)
+			}
+		})
 	}
 
 	_, err := processmanager.Failed.Retry(steps, "clone_template", now)
@@ -90,11 +120,18 @@ func TestLendingAllowsStep(t *testing.T) {
 		{"terminated", "delete_endpoint", "delete_dns_record", time.Time{}, true},
 		{"terminated", "terminate_lending", "start_cooldown", time.Time{}, true},
 	} {
-		lending := processmanager.LendingProgress{State: test.state, ExpiresAt: test.until}
-		got, err := lending.CanRunStep(test.kind, test.step, now)
+		t.Run(
+			test.state+"/"+test.kind+"/"+test.step+"/"+test.until.Format(time.RFC3339Nano),
+			func(t *testing.T) {
+				t.Parallel()
 
-		if err != nil || got != test.want {
-			t.Errorf("%s / %s / %s = %t, %v", test.state, test.kind, test.step, got, err)
-		}
+				lending := processmanager.LendingProgress{State: test.state, ExpiresAt: test.until}
+				got, err := lending.CanRunStep(test.kind, test.step, now)
+
+				if err != nil || got != test.want {
+					t.Errorf("%s / %s / %s = %t, %v", test.state, test.kind, test.step, got, err)
+				}
+			},
+		)
 	}
 }
