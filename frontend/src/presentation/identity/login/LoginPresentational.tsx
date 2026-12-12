@@ -1,5 +1,5 @@
 import type { ReactElement } from "react";
-import { Button } from "../../ui/Button/Button.tsx";
+import { Button, ButtonLink } from "../../ui/Button/Button.tsx";
 import { Notice } from "../../ui/Notice/Notice.tsx";
 import { PageHeader } from "../../ui/PageHeader/PageHeader.tsx";
 import { Stack } from "../../ui/Stack/Stack.tsx";
@@ -8,6 +8,7 @@ import "../../app/app.css";
 
 interface LoginActions {
   readonly busy: boolean;
+  readonly introductionTo?: string | undefined;
   readonly onRecheck: () => void;
   readonly onGoogle?: (() => void) | undefined;
   readonly onGitHub?: (() => void) | undefined;
@@ -48,11 +49,23 @@ const labels = {
   google: "Google でログイン",
   github: "GitHub でログイン",
   check: "ログイン状態を確認",
+  introduction: "紹介ページへ戻る",
+  viewIntroduction: "紹介ページを見る",
+} as const;
+
+type IntroductionLabel = (typeof labels)["introduction" | "viewIntroduction"];
+
+const introductionLabel = (state: LoginProps["state"]): IntroductionLabel => {
+  if (state === "session") {
+    return labels.viewIntroduction;
+  }
+  return labels.introduction;
 };
 
 const LoginPresentational = ({
   state,
   busy,
+  introductionTo,
   onRecheck,
   onGoogle,
   onGitHub,
@@ -79,6 +92,11 @@ const LoginPresentational = ({
         <Text variant="muted">{loginPending}</Text>
       )}
       <Text variant="muted">{firstLogin}</Text>
+      {introductionTo !== undefined && (
+        <ButtonLink to={introductionTo} variant="text">
+          {introductionLabel(state)}
+        </ButtonLink>
+      )}
     </Stack>
   </main>
 );
