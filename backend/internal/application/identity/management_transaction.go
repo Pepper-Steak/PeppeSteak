@@ -141,13 +141,7 @@ var managementErrors = []apperror.Mapping{
 		Field:   "",
 		Message: "identity already linked",
 	},
-	{
-		Target:  domain.ErrVersionConflict,
-		Kind:    apperror.KindConflict,
-		Code:    "request.concurrent_update",
-		Field:   "",
-		Message: "the data changed while saving; try again",
-	},
+	apperror.ConcurrentUpdateMapping(domain.ErrVersionConflict),
 	{
 		Target:  domain.ErrInvalidUser,
 		Kind:    apperror.KindInvalid,
