@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"sync"
@@ -95,14 +94,16 @@ type adminFixture struct {
 	audit *adminAudit
 }
 
-func newAdminFixture(lendingStatus string) *adminFixture {
-	api := newVMAPI()
+func newAdminFixture(t *testing.T, lendingStatus string) *adminFixture {
+	t.Helper()
+
+	store := newVMStore()
 	audit := &adminAudit{}
 
-	api.store.data.lease.Status = lendingStatus
-	api.store.data.lease.Free.Instances = 0
-	api.store.data.count = 1
-	api.store.data.vm = domain.Snapshot{
+	store.data.lease.Status = lendingStatus
+	store.data.lease.Free.Instances = 0
+	store.data.count = 1
+	store.data.vm = domain.Snapshot{
 		ID: "vm-1", Name: "demo", BorrowerID: "team", BorrowerKind: "organization",
 		LendingID: "lease", TemplateID: "linux", SizeID: "size", HostID: "host",
 		IPAddress: "192.0.2.10", Lifecycle: domain.LifecycleReady,
@@ -120,16 +121,11 @@ func newAdminFixture(lendingStatus string) *adminFixture {
 	clock := fixedClock{}
 	admin := pres.NewAdminHandler(
 		app.NewAdminInstanceQueries(adminReader{views: views}, adminAccess{}, clock, audit),
-		app.NewAdminDeletion(api.store, clock, audit),
+		app.NewAdminDeletion(store, clock, audit),
 	)
-	api.http = httpapi.NewHandler(httpapi.Config{
-		Server: httpapi.NewServer(
-			httpapi.Handlers{Instances: pres.Handler{}, AdminInstances: admin},
-		),
-		Authenticator: vmSessions{},
-		Logger:        slog.New(slog.DiscardHandler),
-		AllowedOrigin: testOrigin,
-	})
+	api := newVMAPIWithServer(t, store, httpapi.NewServer(
+		httpapi.Handlers{Instances: pres.Handler{}, AdminInstances: admin},
+	))
 
 	return &adminFixture{vmAPI: api, audit: audit}
 }
@@ -159,7 +155,7 @@ func (f *adminFixture) unchanged(t *testing.T) {
 func TestAdminDeleteInstanceAcceptsTerminatedLending(t *testing.T) {
 	t.Parallel()
 
-	api := newAdminFixture("terminated")
+	api := newAdminFixture(t, "terminated")
 	res := api.call(t, "owner", http.MethodDelete, adminDeletePath, adminKey, "")
 	expectVMStatus(t, res, http.StatusAccepted)
 
@@ -201,7 +197,7 @@ func TestAdminDeleteInstanceAcceptsTerminatedLending(t *testing.T) {
 func TestAdminDeleteInstanceReplay(t *testing.T) {
 	t.Parallel()
 
-	api := newAdminFixture("terminated")
+	api := newAdminFixture(t, "terminated")
 	first := api.call(t, "owner", http.MethodDelete, adminDeletePath, adminKey, "")
 	second := api.call(t, "owner", http.MethodDelete, adminDeletePath, adminKey, "")
 	expectVMStatus(t, first, http.StatusAccepted)
@@ -233,7 +229,7 @@ func TestAdminDeleteInstanceRejections(t *testing.T) {
 		t.Run(status, func(t *testing.T) {
 			t.Parallel()
 
-			api := newAdminFixture(status)
+			api := newAdminFixture(t, status)
 			res := api.call(t, "owner", http.MethodDelete, adminDeletePath, adminKey, "")
 			api.problem(t, res, http.StatusConflict, "instance.lending_not_terminated")
 			api.unchanged(t)
@@ -248,7 +244,7 @@ func TestAdminDeleteInstanceRejections(t *testing.T) {
 	t.Run("unauthenticated", func(t *testing.T) {
 		t.Parallel()
 
-		api := newAdminFixture("terminated")
+		api := newAdminFixture(t, "terminated")
 		res := api.call(t, "", http.MethodDelete, adminDeletePath, adminKey, "")
 		api.problem(t, res, http.StatusUnauthorized, "auth.unauthenticated")
 	})
@@ -256,7 +252,7 @@ func TestAdminDeleteInstanceRejections(t *testing.T) {
 	t.Run("borrower member", func(t *testing.T) {
 		t.Parallel()
 
-		api := newAdminFixture("terminated")
+		api := newAdminFixture(t, "terminated")
 		res := api.call(t, "alice", http.MethodDelete, adminDeletePath, adminKey, "")
 		api.problem(t, res, http.StatusForbidden, "auth.owner_required")
 		api.unchanged(t)
@@ -265,7 +261,7 @@ func TestAdminDeleteInstanceRejections(t *testing.T) {
 	t.Run("unknown instance", func(t *testing.T) {
 		t.Parallel()
 
-		api := newAdminFixture("terminated")
+		api := newAdminFixture(t, "terminated")
 		res := api.call(t, "owner", http.MethodDelete, "/api/v1/admin/instances/none", adminKey, "")
 		api.problem(t, res, http.StatusNotFound, "instance.not_found")
 	})
@@ -273,7 +269,7 @@ func TestAdminDeleteInstanceRejections(t *testing.T) {
 	t.Run("invalid key", func(t *testing.T) {
 		t.Parallel()
 
-		api := newAdminFixture("terminated")
+		api := newAdminFixture(t, "terminated")
 		res := api.call(t, "owner", http.MethodDelete, adminDeletePath, "short", "")
 		api.problem(t, res, http.StatusUnprocessableEntity, "request.invalid_idempotency_key")
 		api.unchanged(t)
@@ -283,7 +279,7 @@ func TestAdminDeleteInstanceRejections(t *testing.T) {
 func TestAdminDeleteInterruptedCreation(t *testing.T) {
 	t.Parallel()
 
-	api := newAdminFixture("terminated")
+	api := newAdminFixture(t, "terminated")
 	api.store.data.vm.Lifecycle = domain.LifecycleCreating
 	api.store.data.vm.ActiveOperationID = "operation-0"
 	api.store.data.operations["operation-0"] = operationView("operation-0", "failed")
@@ -296,7 +292,7 @@ func TestAdminDeleteInterruptedCreation(t *testing.T) {
 		t.Fatal("interrupted creation was not replaced by the deletion")
 	}
 
-	running := newAdminFixture("terminated")
+	running := newAdminFixture(t, "terminated")
 	running.store.data.vm.Lifecycle = domain.LifecycleCreating
 	running.store.data.vm.ActiveOperationID = "operation-0"
 	running.store.data.operations["operation-0"] = operationView("operation-0", "running")
@@ -311,7 +307,7 @@ func TestAdminDeleteInterruptedCreation(t *testing.T) {
 func TestAdminListLendingInstances(t *testing.T) {
 	t.Parallel()
 
-	api := newAdminFixture("terminated")
+	api := newAdminFixture(t, "terminated")
 	res := api.call(t, "owner", http.MethodGet, adminLendingPath, "", "")
 	expectVMStatus(t, res, http.StatusOK)
 
@@ -346,18 +342,12 @@ func TestAdminListLendingInstances(t *testing.T) {
 func TestAdminInstancesWithoutStore(t *testing.T) {
 	t.Parallel()
 
-	api := newVMAPI()
-	api.http = httpapi.NewHandler(httpapi.Config{
-		Server: httpapi.NewServer(
-			httpapi.Handlers{Instances: pres.Handler{}, AdminInstances: pres.NewAdminHandler(
-				app.NewAdminInstanceQueries(nil, adminAccess{}, fixedClock{}, nil),
-				app.NewAdminDeletion(nil, fixedClock{}, nil),
-			)},
-		),
-		Authenticator: vmSessions{},
-		Logger:        slog.New(slog.DiscardHandler),
-		AllowedOrigin: testOrigin,
-	})
+	api := newVMAPIWithServer(t, newVMStore(), httpapi.NewServer(
+		httpapi.Handlers{Instances: pres.Handler{}, AdminInstances: pres.NewAdminHandler(
+			app.NewAdminInstanceQueries(nil, adminAccess{}, fixedClock{}, nil),
+			app.NewAdminDeletion(nil, fixedClock{}, nil),
+		)},
+	))
 
 	expectVMStatus(
 		t,

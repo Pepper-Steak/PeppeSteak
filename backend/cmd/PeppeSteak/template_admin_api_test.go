@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -126,25 +125,35 @@ func (templateSessions) Authenticate(_ context.Context, token string) (appactor.
 
 type templateAPI struct {
 	registry *templateRegistryFake
-	http     http.Handler
+	client   *apiClient
 }
 
-func newTemplateAPI() *templateAPI {
+func newTemplateAPI(t *testing.T) *templateAPI {
+	t.Helper()
+
 	registry := &templateRegistryFake{items: map[string]domain.RegisteredTemplate{}}
 	service := app.NewTemplateAdmin(registry, registry, registry, registry, registry, nil)
 
-	return newTemplateAPIWith(registry, service)
+	return newTemplateAPIWith(t, registry, service)
 }
 
 // newUnwiredTemplateAPI は保存と Proxmox の読み取りが未接続の状態を再現する。
-func newUnwiredTemplateAPI() *templateAPI {
+func newUnwiredTemplateAPI(t *testing.T) *templateAPI {
+	t.Helper()
+
 	registry := &templateRegistryFake{items: map[string]domain.RegisteredTemplate{}}
 	service := app.NewTemplateAdmin(nil, nil, registry, nil, registry, nil)
 
-	return newTemplateAPIWith(registry, service)
+	return newTemplateAPIWith(t, registry, service)
 }
 
-func newTemplateAPIWith(registry *templateRegistryFake, service *app.TemplateAdmin) *templateAPI {
+func newTemplateAPIWith(
+	t *testing.T,
+	registry *templateRegistryFake,
+	service *app.TemplateAdmin,
+) *templateAPI {
+	t.Helper()
+
 	server := httpapi.NewServer(httpapi.Handlers{
 		Compute:       pres.NewHandler(app.NewCatalog(registry, nil)),
 		Instances:     pres.Handler{},
@@ -153,12 +162,7 @@ func newTemplateAPIWith(registry *templateRegistryFake, service *app.TemplateAdm
 
 	return &templateAPI{
 		registry: registry,
-		http: httpapi.NewHandler(httpapi.Config{
-			Server:        server,
-			Authenticator: templateSessions{},
-			Logger:        slog.New(slog.DiscardHandler),
-			AllowedOrigin: testOrigin,
-		}),
+		client:   newTestAPI(t, withAPI(server, templateSessions{})),
 	}
 }
 
@@ -168,27 +172,17 @@ func (api *templateAPI) call(
 ) *httptest.ResponseRecorder {
 	t.Helper()
 
-	req := httptest.NewRequestWithContext(
-		t.Context(),
-		method,
-		"/api/v1"+path,
-		strings.NewReader(body),
-	)
-	req.Header.Set("Origin", testOrigin)
-	req.Header.Set("Sec-Fetch-Site", "same-origin")
+	headers := map[string]string{"Origin": testOrigin, "Sec-Fetch-Site": "same-origin"}
 
 	if body != "" {
-		req.Header.Set("Content-Type", "application/json")
+		headers["Content-Type"] = "application/json"
 	}
 
 	if user != "" {
-		req.Header.Set("Cookie", httpapi.SessionCookieName+"="+user)
+		headers["Cookie"] = httpapi.SessionCookieName + "=" + user
 	}
 
-	rec := httptest.NewRecorder()
-	api.http.ServeHTTP(rec, req)
-
-	return rec
+	return api.client.rawRecorder(method, "/api/v1"+path, []byte(body), headers)
 }
 
 func expectTemplateProblem(
@@ -232,7 +226,7 @@ func (api *templateAPI) register(t *testing.T) openapi.AdminTemplate {
 func TestTemplateAdminHTTPFlow(t *testing.T) {
 	t.Parallel()
 
-	api := newTemplateAPI()
+	api := newTemplateAPI(t)
 
 	created := api.register(t)
 	if created.Id != "tpl-1" || created.Name != "Ubuntu" || !created.Enabled ||
@@ -286,37 +280,43 @@ func TestTemplateAdminHTTPFlow(t *testing.T) {
 func TestTemplateAdminHTTPAuthorization(t *testing.T) {
 	t.Parallel()
 
-	api := newTemplateAPI()
-	api.register(t)
-
-	for _, request := range []struct{ method, path, body string }{
-		{http.MethodGet, "/admin/templates", ""},
-		{http.MethodPost, "/admin/templates", registerBody},
-		{http.MethodPatch, "/admin/templates/tpl-1", `{"enabled":false}`},
+	for _, request := range []struct {
+		name, method, path, body string
+	}{
+		{"list", http.MethodGet, "/admin/templates", ""},
+		{"register", http.MethodPost, "/admin/templates", registerBody},
+		{"update", http.MethodPatch, "/admin/templates/tpl-1", `{"enabled":false}`},
 	} {
-		expectTemplateProblem(
-			t,
-			api.call(t, "", request.method, request.path, request.body),
-			http.StatusUnauthorized,
-			"auth.unauthenticated",
-		)
-		expectTemplateProblem(
-			t,
-			api.call(t, "alice", request.method, request.path, request.body),
-			http.StatusForbidden,
-			"auth.owner_required",
-		)
-	}
+		t.Run(request.name, func(t *testing.T) {
+			t.Parallel()
 
-	if !api.registry.items["tpl-1"].Enabled() || len(api.registry.items) != 1 {
-		t.Fatal("a non-owner changed the registry")
+			api := newTemplateAPI(t)
+			api.register(t)
+
+			expectTemplateProblem(
+				t,
+				api.call(t, "", request.method, request.path, request.body),
+				http.StatusUnauthorized,
+				"auth.unauthenticated",
+			)
+			expectTemplateProblem(
+				t,
+				api.call(t, "alice", request.method, request.path, request.body),
+				http.StatusForbidden,
+				"auth.owner_required",
+			)
+
+			if !api.registry.items["tpl-1"].Enabled() || len(api.registry.items) != 1 {
+				t.Fatal("a non-owner changed the registry")
+			}
+		})
 	}
 }
 
 func TestTemplateAdminHTTPRejections(t *testing.T) {
 	t.Parallel()
 
-	api := newTemplateAPI()
+	api := newTemplateAPI(t)
 	api.register(t)
 
 	tests := []struct {
@@ -413,7 +413,7 @@ func TestTemplateAdminHTTPRejections(t *testing.T) {
 func TestTemplateAdminHTTPRejectsRegisteredSource(t *testing.T) {
 	t.Parallel()
 
-	api := newTemplateAPI()
+	api := newTemplateAPI(t)
 	api.register(t)
 
 	expectTemplateProblem(
@@ -431,7 +431,7 @@ func TestTemplateAdminHTTPRejectsRegisteredSource(t *testing.T) {
 func TestTemplateAdminHTTPUnwired(t *testing.T) {
 	t.Parallel()
 
-	api := newUnwiredTemplateAPI()
+	api := newUnwiredTemplateAPI(t)
 
 	expectTemplateProblem(
 		t,
@@ -446,16 +446,22 @@ func TestTemplateAdminHTTPUnwired(t *testing.T) {
 		"auth.owner_required",
 	)
 
-	for _, request := range []struct{ method, path, body string }{
-		{http.MethodGet, "/admin/templates", ""},
-		{http.MethodPost, "/admin/templates", registerBody},
-		{http.MethodPatch, "/admin/templates/x", `{"enabled":false}`},
+	for _, request := range []struct {
+		name, method, path, body string
+	}{
+		{"list", http.MethodGet, "/admin/templates", ""},
+		{"register", http.MethodPost, "/admin/templates", registerBody},
+		{"update", http.MethodPatch, "/admin/templates/x", `{"enabled":false}`},
 	} {
-		expectTemplateProblem(
-			t,
-			api.call(t, "owner", request.method, request.path, request.body),
-			http.StatusNotImplemented,
-			"api.not_implemented",
-		)
+		t.Run(request.name, func(t *testing.T) {
+			t.Parallel()
+
+			expectTemplateProblem(
+				t,
+				api.call(t, "owner", request.method, request.path, request.body),
+				http.StatusNotImplemented,
+				"api.not_implemented",
+			)
+		})
 	}
 }

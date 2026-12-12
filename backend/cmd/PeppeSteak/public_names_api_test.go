@@ -3,9 +3,7 @@ package main
 import (
 	"context"
 	"errors"
-	"log/slog"
 	"net/http"
-	"net/http/httptest"
 	"slices"
 	"testing"
 	"time"
@@ -94,15 +92,8 @@ func newPublicationClient(
 	server := httpapi.NewServer(
 		httpapi.Handlers{Instances: prescompute.Handler{}, Publication: pres.NewHandler(queries)},
 	)
-	listener := httptest.NewServer(httpapi.NewHandler(httpapi.Config{
-		Server:        server,
-		Authenticator: authenticator,
-		AllowedOrigin: testOrigin,
-		Logger:        slog.New(slog.DiscardHandler),
-	}))
-	t.Cleanup(listener.Close)
 
-	return &apiClient{t: t, server: listener}
+	return newTestAPI(t, withAPI(server, authenticator))
 }
 
 func testPublicName(t *testing.T, label string, status domain.PublicNameStatus) domain.PublicName {
@@ -121,30 +112,35 @@ func TestPublicNamesList(t *testing.T) {
 
 	api := newPublicNamesClient(t, time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC))
 	for _, testCase := range []struct {
+		name           string
 		user, borrower string
 		want           []openapi.PublicName
 	}{
-		{"alice", "alice", []openapi.PublicName{{Name: "personal", Status: openapi.InUse}}},
-		{"alice", "team", []openapi.PublicName{{Name: "shared", Status: openapi.Held}}},
-		{"empty", "empty", nil},
+		{"personal names", "alice", "alice", []openapi.PublicName{{Name: "personal", Status: openapi.InUse}}},
+		{"organization names", "alice", "team", []openapi.PublicName{{Name: "shared", Status: openapi.Held}}},
+		{"empty list", "empty", "empty", nil},
 	} {
-		res := api.as(
-			testCase.user,
-			http.MethodGet,
-			"/borrowers/"+testCase.borrower+"/public-names",
-			nil,
-		)
-		if res.status != http.StatusOK {
-			t.Fatalf("status %d: %s", res.status, res.body)
-		}
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
 
-		var list openapi.PublicNameList
+			res := api.as(
+				testCase.user,
+				http.MethodGet,
+				"/borrowers/"+testCase.borrower+"/public-names",
+				nil,
+			)
+			if res.status != http.StatusOK {
+				t.Fatalf("status %d: %s", res.status, res.body)
+			}
 
-		res.json(t, &list)
+			var list openapi.PublicNameList
 
-		if list.Items == nil || !slices.Equal(list.Items, testCase.want) {
-			t.Fatalf("unexpected list: %s", res.body)
-		}
+			res.json(t, &list)
+
+			if list.Items == nil || !slices.Equal(list.Items, testCase.want) {
+				t.Fatalf("unexpected list: %s", res.body)
+			}
+		})
 	}
 }
 
@@ -159,8 +155,24 @@ func TestPublicNamesAccess(t *testing.T) {
 		"auth.unauthenticated",
 	)
 
-	for _, borrower := range []string{"team", "empty", "absent"} {
-		res := api.as("alice", http.MethodGet, "/borrowers/"+borrower+"/public-names", nil)
-		requireProblem(t, res, http.StatusNotFound, "borrower.not_found")
+	for _, testCase := range []struct {
+		name     string
+		borrower string
+	}{
+		{name: "organization", borrower: "team"},
+		{name: "empty borrower", borrower: "empty"},
+		{name: "unknown borrower", borrower: "absent"},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			res := api.as(
+				"alice",
+				http.MethodGet,
+				"/borrowers/"+testCase.borrower+"/public-names",
+				nil,
+			)
+			requireProblem(t, res, http.StatusNotFound, "borrower.not_found")
+		})
 	}
 }

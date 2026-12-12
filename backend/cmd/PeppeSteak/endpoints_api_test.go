@@ -105,32 +105,39 @@ func TestEndpointLists(t *testing.T) {
 
 	api := endpointClient(t, time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC))
 	for _, testCase := range []struct {
+		name            string
 		actor, borrower string
 		count           int
 	}{
-		{"alice", "alice", 2}, {"alice", "team", 1}, {"empty", "empty", 0},
+		{"personal", "alice", "alice", 2},
+		{"organization", "alice", "team", 1},
+		{"empty borrower", "empty", "empty", 0},
 	} {
-		res := api.as(
-			testCase.actor,
-			http.MethodGet,
-			"/borrowers/"+testCase.borrower+"/endpoints",
-			nil,
-		)
-		if res.status != http.StatusOK {
-			t.Fatalf("status %d: %s", res.status, res.body)
-		}
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
 
-		var list openapi.EndpointList
+			res := api.as(
+				testCase.actor,
+				http.MethodGet,
+				"/borrowers/"+testCase.borrower+"/endpoints",
+				nil,
+			)
+			if res.status != http.StatusOK {
+				t.Fatalf("status %d: %s", res.status, res.body)
+			}
 
-		res.json(t, &list)
+			var list openapi.EndpointList
 
-		if list.Items == nil || len(list.Items) != testCase.count {
-			t.Fatalf("wrong inventory for %s: %s", testCase.borrower, res.body)
-		}
+			res.json(t, &list)
 
-		if testCase.borrower == "team" && list.Items[0].Id != "team-service" {
-			t.Fatalf("wrong team inventory: %s", res.body)
-		}
+			if list.Items == nil || len(list.Items) != testCase.count {
+				t.Fatalf("wrong inventory for %s: %s", testCase.borrower, res.body)
+			}
+
+			if testCase.borrower == "team" && list.Items[0].Id != "team-service" {
+				t.Fatalf("wrong team inventory: %s", res.body)
+			}
+		})
 	}
 }
 
@@ -141,29 +148,43 @@ func TestEndpointDetailStates(t *testing.T) {
 
 	api := endpointClient(t, now)
 	for _, testCase := range []struct {
+		name            string
 		id              string
 		dns, route, tls openapi.EndpointPartState
 	}{
-		{"personal", openapi.EndpointPartStateReady, openapi.EndpointPartStatePending, openapi.EndpointPartStateFailed},
-		{"team-service", openapi.EndpointPartStateReady, openapi.EndpointPartStateReady, openapi.EndpointPartStateReady},
-		{"unobserved", openapi.EndpointPartStatePending, openapi.EndpointPartStatePending, openapi.EndpointPartStatePending},
+		{
+			"personal endpoint", "personal", openapi.EndpointPartStateReady,
+			openapi.EndpointPartStatePending, openapi.EndpointPartStateFailed,
+		},
+		{
+			"organization endpoint", "team-service", openapi.EndpointPartStateReady,
+			openapi.EndpointPartStateReady, openapi.EndpointPartStateReady,
+		},
+		{
+			"unobserved endpoint", "unobserved", openapi.EndpointPartStatePending,
+			openapi.EndpointPartStatePending, openapi.EndpointPartStatePending,
+		},
 	} {
-		res := api.as("alice", http.MethodGet, "/endpoints/"+testCase.id, nil)
-		if res.status != http.StatusOK {
-			t.Fatalf("status %d: %s", res.status, res.body)
-		}
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
 
-		var detail openapi.Endpoint
+			res := api.as("alice", http.MethodGet, "/endpoints/"+testCase.id, nil)
+			if res.status != http.StatusOK {
+				t.Fatalf("status %d: %s", res.status, res.body)
+			}
 
-		res.json(t, &detail)
+			var detail openapi.Endpoint
 
-		if detail.Id != testCase.id || detail.Dns != testCase.dns ||
-			detail.Route != testCase.route ||
-			detail.Tls != testCase.tls {
-			t.Fatalf("wrong endpoint state: %s", res.body)
-		}
+			res.json(t, &detail)
 
-		assertEndpointMetadata(t, res, &detail, now)
+			if detail.Id != testCase.id || detail.Dns != testCase.dns ||
+				detail.Route != testCase.route ||
+				detail.Tls != testCase.tls {
+				t.Fatalf("wrong endpoint state: %s", res.body)
+			}
+
+			assertEndpointMetadata(t, res, &detail, now)
+		})
 	}
 }
 
@@ -200,22 +221,46 @@ func TestEndpointAccess(t *testing.T) {
 
 	api := endpointClient(t, time.Date(2026, time.January, 2, 0, 0, 0, 0, time.UTC))
 	for _, path := range []string{"/borrowers/alice/endpoints", "/endpoints/personal"} {
-		res := api.raw(http.MethodGet, "/api/v1"+path, nil, nil)
-		requireProblem(t, res, http.StatusUnauthorized, "auth.unauthenticated")
+		t.Run(path, func(t *testing.T) {
+			t.Parallel()
+
+			res := api.raw(http.MethodGet, "/api/v1"+path, nil, nil)
+			requireProblem(t, res, http.StatusUnauthorized, "auth.unauthenticated")
+		})
 	}
 
-	for _, borrower := range []string{"team", "empty", "absent"} {
-		res := api.as("alice", http.MethodGet, "/borrowers/"+borrower+"/endpoints", nil)
-		requireProblem(t, res, http.StatusNotFound, "borrower.not_found")
-	}
-
-	for _, testCase := range []struct{ actor, id string }{
-		{"alice", "team-service"},
-		{"empty", "personal"},
-		{"alice", "missing"},
+	for _, testCase := range []struct {
+		name     string
+		borrower string
+	}{
+		{name: "organization", borrower: "team"},
+		{name: "empty", borrower: "empty"},
+		{name: "unknown", borrower: "absent"},
 	} {
-		res := api.as(testCase.actor, http.MethodGet, "/endpoints/"+testCase.id, nil)
-		requireProblem(t, res, http.StatusNotFound, "endpoint.not_found")
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			res := api.as(
+				"alice",
+				http.MethodGet,
+				"/borrowers/"+testCase.borrower+"/endpoints",
+				nil,
+			)
+			requireProblem(t, res, http.StatusNotFound, "borrower.not_found")
+		})
+	}
+
+	for _, testCase := range []struct{ name, actor, id string }{
+		{"organization endpoint", "alice", "team-service"},
+		{"empty user's endpoint", "empty", "personal"},
+		{"missing endpoint", "alice", "missing"},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			res := api.as(testCase.actor, http.MethodGet, "/endpoints/"+testCase.id, nil)
+			requireProblem(t, res, http.StatusNotFound, "endpoint.not_found")
+		})
 	}
 }
 

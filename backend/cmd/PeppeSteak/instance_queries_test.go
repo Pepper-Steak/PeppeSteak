@@ -3,9 +3,7 @@ package main
 import (
 	"context"
 	"errors"
-	"log/slog"
 	"net/http"
-	"net/http/httptest"
 	"testing"
 	"time"
 
@@ -141,15 +139,8 @@ func instanceQueryClient(t *testing.T, now time.Time) *apiClient {
 	server := httpapi.NewServer(
 		httpapi.Handlers{Instances: pres.Handler{}, VMQueries: pres.NewQueryHandler(queries)},
 	)
-	httpServer := httptest.NewServer(httpapi.NewHandler(httpapi.Config{
-		Server:        server,
-		Authenticator: fixture,
-		AllowedOrigin: testOrigin,
-		Logger:        slog.New(slog.DiscardHandler),
-	}))
-	t.Cleanup(httpServer.Close)
 
-	return &apiClient{t: t, server: httpServer}
+	return newTestAPI(t, withAPI(server, fixture))
 }
 
 func TestInstanceQueryViews(t *testing.T) {
@@ -159,31 +150,36 @@ func TestInstanceQueryViews(t *testing.T) {
 	api := instanceQueryClient(t, now)
 
 	for _, testCase := range []struct {
+		name                     string
 		actor, borrower, firstID string
 		count                    int
 	}{
-		{"alice", "alice", "personal", 1},
-		{"alice", "team", "team-vm", 2},
-		{"empty", "empty", "", 0},
+		{"personal", "alice", "alice", "personal", 1},
+		{"organization", "alice", "team", "team-vm", 2},
+		{"empty borrower", "empty", "empty", "", 0},
 	} {
-		res := api.as(
-			testCase.actor,
-			http.MethodGet,
-			"/borrowers/"+testCase.borrower+"/instances",
-			nil,
-		)
-		requireStatus(t, res, http.StatusOK)
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
 
-		var list openapi.InstanceList
-		res.json(t, &list)
+			res := api.as(
+				testCase.actor,
+				http.MethodGet,
+				"/borrowers/"+testCase.borrower+"/instances",
+				nil,
+			)
+			requireStatus(t, res, http.StatusOK)
 
-		if list.Items == nil || len(list.Items) != testCase.count {
-			t.Fatalf("unexpected list: %s", res.body)
-		}
+			var list openapi.InstanceList
+			res.json(t, &list)
 
-		if testCase.count > 0 && list.Items[0].Id != testCase.firstID {
-			t.Fatalf("unexpected borrower inventory: %s", res.body)
-		}
+			if list.Items == nil || len(list.Items) != testCase.count {
+				t.Fatalf("unexpected list: %s", res.body)
+			}
+
+			if testCase.count > 0 && list.Items[0].Id != testCase.firstID {
+				t.Fatalf("unexpected borrower inventory: %s", res.body)
+			}
+		})
 	}
 
 	res := api.as("alice", http.MethodGet, "/instances/team-vm", nil)
@@ -210,29 +206,34 @@ func TestInstanceConnectionViews(t *testing.T) {
 	api := instanceQueryClient(t, time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC))
 
 	for _, testCase := range []struct {
+		name        string
 		id          string
 		status      openapi.ConnectionStatus
 		fingerprint string
 	}{
-		{"personal", openapi.ConnectionStatusPreparing, ""},
-		{"team-vm", openapi.ConnectionStatusReady, "SHA256:instance"},
-		{"pending-key", openapi.ConnectionStatusHostKeyUnknown, ""},
+		{"personal instance", "personal", openapi.ConnectionStatusPreparing, ""},
+		{"organization instance", "team-vm", openapi.ConnectionStatusReady, "SHA256:instance"},
+		{"missing key", "pending-key", openapi.ConnectionStatusHostKeyUnknown, ""},
 	} {
-		res := api.as("alice", http.MethodGet, "/instances/"+testCase.id+"/connection", nil)
-		requireStatus(t, res, http.StatusOK)
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
 
-		var snapshot openapi.Connection
+			res := api.as("alice", http.MethodGet, "/instances/"+testCase.id+"/connection", nil)
+			requireStatus(t, res, http.StatusOK)
 
-		res.json(t, &snapshot)
+			var snapshot openapi.Connection
 
-		if snapshot.Status != testCase.status ||
-			valueOf(snapshot.InstanceHostKeyFingerprint) != testCase.fingerprint {
-			t.Fatalf("unexpected connection: %s", res.body)
-		}
+			res.json(t, &snapshot)
 
-		if testCase.id == "pending-key" && snapshot.InstanceHostKeyFingerprint != nil {
-			t.Fatalf("missing fingerprint must be null: %s", res.body)
-		}
+			if snapshot.Status != testCase.status ||
+				valueOf(snapshot.InstanceHostKeyFingerprint) != testCase.fingerprint {
+				t.Fatalf("unexpected connection: %s", res.body)
+			}
+
+			if testCase.id == "pending-key" && snapshot.InstanceHostKeyFingerprint != nil {
+				t.Fatalf("missing fingerprint must be null: %s", res.body)
+			}
+		})
 	}
 }
 
@@ -253,15 +254,28 @@ func TestInstanceQueryAccess(t *testing.T) {
 		"borrower.not_found",
 	)
 
-	for _, id := range []string{"other", "team-vm", "absent"} {
-		for _, suffix := range []string{"", "/connection"} {
+	for _, testCase := range []struct {
+		name   string
+		id     string
+		suffix string
+	}{
+		{name: "other borrower's instance", id: "other"},
+		{name: "organization instance", id: "team-vm"},
+		{name: "missing instance", id: "absent"},
+		{name: "other borrower's connection", id: "other", suffix: "/connection"},
+		{name: "organization connection", id: "team-vm", suffix: "/connection"},
+		{name: "missing connection", id: "absent", suffix: "/connection"},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
 			requireProblem(
 				t,
-				api.as("alice", http.MethodGet, "/instances/"+id+suffix, nil),
+				api.as("alice", http.MethodGet, "/instances/"+testCase.id+testCase.suffix, nil),
 				404,
 				"instance.not_found",
 			)
-		}
+		})
 	}
 }
 

@@ -4,10 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
 	"maps"
 	"net/http"
-	"net/http/httptest"
 	"sync"
 	"testing"
 	"time"
@@ -324,16 +322,10 @@ func newEndpointRegistrationFixture(t *testing.T) endpointRegistrationFixture {
 			OperationQueries:         presoperations.NewHandler(operations),
 		},
 	)
-	listener := httptest.NewServer(httpapi.NewHandler(httpapi.Config{
-		Server:        server,
-		Authenticator: access,
-		AllowedOrigin: testOrigin,
-		Logger:        slog.New(slog.DiscardHandler),
-	}))
-	t.Cleanup(listener.Close)
+	client := newTestAPI(t, withAPI(server, access))
 
 	return endpointRegistrationFixture{
-		api:    &apiClient{t: t, server: listener},
+		api:    client,
 		store:  store,
 		access: access,
 		now:    now,
