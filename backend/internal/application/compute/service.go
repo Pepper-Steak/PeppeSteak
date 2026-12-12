@@ -2,7 +2,6 @@ package compute
 
 import (
 	"context"
-	"errors"
 	"slices"
 	"strconv"
 	"time"
@@ -84,6 +83,8 @@ func NewService(
 func conflict(code string) error {
 	return apperror.New(apperror.KindConflict, code, "request conflicts with current state")
 }
+
+const stateConflictMessage = "request conflicts with current state"
 
 // CreateInstance authorizes the borrower and accepts VM creation with its receipt atomically.
 func (s *Service) CreateInstance(
@@ -439,19 +440,25 @@ func (scope Scope) permits(actor string) bool {
 }
 
 func mutationError(err error) error {
-	if errors.Is(err, domain.ErrState) {
-		return conflict("instance.state_conflict")
-	}
+	return apperror.Map(err, mutationErrors)
+}
 
-	if errors.Is(err, domain.ErrInvalid) {
-		return apperror.Invalid(
-			"instance",
-			"instance.invalid",
-			"invalid instance definition",
-		)
-	}
-
-	return err
+//nolint:gochecknoglobals // immutable domain-to-API error lookup table
+var mutationErrors = []apperror.Mapping{
+	{
+		Target:  domain.ErrState,
+		Kind:    apperror.KindConflict,
+		Code:    "instance.state_conflict",
+		Field:   "",
+		Message: stateConflictMessage,
+	},
+	{
+		Target:  domain.ErrInvalid,
+		Kind:    apperror.KindInvalid,
+		Code:    "instance.invalid",
+		Field:   "instance",
+		Message: "invalid instance definition",
+	},
 }
 
 type powerStateOperation struct {

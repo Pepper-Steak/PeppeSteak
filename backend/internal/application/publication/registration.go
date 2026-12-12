@@ -2,7 +2,6 @@ package publication
 
 import (
 	"context"
-	"errors"
 	"slices"
 	"strconv"
 	"time"
@@ -208,32 +207,60 @@ func eligibleLending(
 }
 
 func registrationError(err error) error {
-	switch {
-	case errors.Is(err, domain.ErrInvalidPublicName):
-		return apperror.Invalid(
-			"publicName",
-			"public_name.invalid",
-			"specify a single lowercase DNS label",
-		)
-	case errors.Is(err, domain.ErrReservedPublicName):
-		return apperror.Invalid("publicName", "public_name.reserved", "public name is reserved")
-	case errors.Is(err, domain.ErrInvalidInstance):
-		return apperror.Invalid("instanceId", "instance.invalid_id", "instance ID is required")
-	case errors.Is(err, domain.ErrInvalidPort):
-		return apperror.Invalid("port", "endpoint.invalid_port", "port must be between 1 and 65535")
-	case errors.Is(err, domain.ErrPublicNameOccupied):
-		return conflict("public_name.unavailable", "public name is unavailable")
-	case errors.Is(err, domain.ErrNameQuotaExceeded):
-		return conflict("lending.quota_exceeded", "usage exceeds the public name quota")
-	case errors.Is(err, domain.ErrNameQuotaUnknown):
-		return apperror.New(
-			apperror.KindServiceUnavailable,
-			"publication.quota_unavailable",
-			"public name quota is unavailable",
-		)
-	default:
-		return err
-	}
+	return apperror.Map(err, registrationErrors)
+}
+
+//nolint:gochecknoglobals // immutable domain-to-API error lookup table
+var registrationErrors = []apperror.Mapping{
+	{
+		Target:  domain.ErrInvalidPublicName,
+		Kind:    apperror.KindInvalid,
+		Code:    "public_name.invalid",
+		Field:   "publicName",
+		Message: "specify a single lowercase DNS label",
+	},
+	{
+		Target:  domain.ErrReservedPublicName,
+		Kind:    apperror.KindInvalid,
+		Code:    "public_name.reserved",
+		Field:   "publicName",
+		Message: "public name is reserved",
+	},
+	{
+		Target:  domain.ErrInvalidInstance,
+		Kind:    apperror.KindInvalid,
+		Code:    "instance.invalid_id",
+		Field:   "instanceId",
+		Message: "instance ID is required",
+	},
+	{
+		Target:  domain.ErrInvalidPort,
+		Kind:    apperror.KindInvalid,
+		Code:    "endpoint.invalid_port",
+		Field:   "port",
+		Message: "port must be between 1 and 65535",
+	},
+	{
+		Target:  domain.ErrPublicNameOccupied,
+		Kind:    apperror.KindConflict,
+		Code:    "public_name.unavailable",
+		Field:   "",
+		Message: "public name is unavailable",
+	},
+	{
+		Target:  domain.ErrNameQuotaExceeded,
+		Kind:    apperror.KindConflict,
+		Code:    "lending.quota_exceeded",
+		Field:   "",
+		Message: "usage exceeds the public name quota",
+	},
+	{
+		Target:  domain.ErrNameQuotaUnknown,
+		Kind:    apperror.KindServiceUnavailable,
+		Code:    "publication.quota_unavailable",
+		Field:   "",
+		Message: "public name quota is unavailable",
+	},
 }
 
 func conflict(code, message string) error {

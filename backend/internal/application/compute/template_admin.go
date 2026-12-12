@@ -368,35 +368,61 @@ func compareTemplates(a, b domain.RegisteredTemplate) int {
 	return strings.Compare(a.ID(), b.ID())
 }
 
+const templateSourcesField = "sources"
+
 func templateError(err error) error {
-	switch {
-	case errors.Is(err, domain.ErrTemplateNotFound):
-		return apperror.NotFound("template.not_found")
-	case errors.Is(err, domain.ErrInvalidTemplateName):
-		return apperror.Invalid("name", "template.invalid_name", "name must be 1 to 64 characters")
-	case errors.Is(err, domain.ErrInvalidTemplateSource):
-		return apperror.Invalid(
-			"sources",
-			"template.invalid_source",
-			"specify a compute host and a VMID from 100 to 999999999",
-		)
-	case errors.Is(err, domain.ErrNoTemplateSources):
-		return apperror.Invalid("sources", "template.no_sources", "specify at least one source")
-	case errors.Is(err, domain.ErrDuplicateTemplateHost):
-		return apperror.Invalid(
-			"sources",
-			"template.duplicate_host",
-			"specify each compute host only once",
-		)
-	case errors.Is(err, domain.ErrTemplateSourceRegistered):
-		return apperror.New(
-			apperror.KindConflict,
-			"template.source_registered",
-			"a template is already registered at the host and VMID",
-		)
-	case errors.Is(err, ErrConcurrentUpdate):
-		return apperror.ConcurrentUpdate()
-	default:
-		return err
-	}
+	return apperror.Map(err, templateErrors)
+}
+
+//nolint:gochecknoglobals // immutable domain-to-API error lookup table
+var templateErrors = []apperror.Mapping{
+	{
+		Target:  domain.ErrTemplateNotFound,
+		Kind:    apperror.KindNotFound,
+		Code:    "template.not_found",
+		Field:   "",
+		Message: "",
+	},
+	{
+		Target:  domain.ErrInvalidTemplateName,
+		Kind:    apperror.KindInvalid,
+		Code:    "template.invalid_name",
+		Field:   "name",
+		Message: "name must be 1 to 64 characters",
+	},
+	{
+		Target:  domain.ErrInvalidTemplateSource,
+		Kind:    apperror.KindInvalid,
+		Code:    "template.invalid_source",
+		Field:   templateSourcesField,
+		Message: "specify a compute host and a VMID from 100 to 999999999",
+	},
+	{
+		Target:  domain.ErrNoTemplateSources,
+		Kind:    apperror.KindInvalid,
+		Code:    "template.no_sources",
+		Field:   templateSourcesField,
+		Message: "specify at least one source",
+	},
+	{
+		Target:  domain.ErrDuplicateTemplateHost,
+		Kind:    apperror.KindInvalid,
+		Code:    "template.duplicate_host",
+		Field:   templateSourcesField,
+		Message: "specify each compute host only once",
+	},
+	{
+		Target:  domain.ErrTemplateSourceRegistered,
+		Kind:    apperror.KindConflict,
+		Code:    "template.source_registered",
+		Field:   "",
+		Message: "a template is already registered at the host and VMID",
+	},
+	{
+		Target:  ErrConcurrentUpdate,
+		Kind:    apperror.KindConflict,
+		Code:    "request.concurrent_update",
+		Field:   "",
+		Message: "the data changed while saving; try again",
+	},
 }

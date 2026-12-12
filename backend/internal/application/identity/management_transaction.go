@@ -97,32 +97,64 @@ func managementUserView(user domain.User) UserView {
 }
 
 func managementError(err error) error {
-	switch {
-	case errors.Is(err, domain.ErrUserNotFound):
-		return apperror.NotFound("user.not_found")
-	case errors.Is(err, domain.ErrInvitationNotFound):
-		return apperror.NotFound("invitation.not_found")
-	case errors.Is(err, domain.ErrExternalIdentityNotFound):
-		return apperror.NotFound("external_identity.not_found")
-	case errors.Is(err, domain.ErrInvitationGone):
-		return apperror.New(apperror.KindGone, "invitation.gone", "invitation expired or consumed")
-	case errors.Is(err, domain.ErrExternalIdentityConflict):
-		return apperror.New(
-			apperror.KindConflict,
-			"external_identity.already_linked",
-			"identity already linked",
-		)
-	case errors.Is(err, domain.ErrVersionConflict):
-		return apperror.ConcurrentUpdate()
-	case errors.Is(err, domain.ErrInvalidUser):
-		return apperror.Invalid(
-			"displayName",
-			"user.invalid_name",
-			"name must be 1 to 64 characters",
-		)
-	default:
-		return organizationError(err)
+	if ok, mapped := apperror.Convert(err, managementErrors); ok {
+		return mapped
 	}
+
+	return organizationError(err)
+}
+
+//nolint:gochecknoglobals // immutable domain-to-API error lookup table
+var managementErrors = []apperror.Mapping{
+	{
+		Target:  domain.ErrUserNotFound,
+		Kind:    apperror.KindNotFound,
+		Code:    "user.not_found",
+		Field:   "",
+		Message: "",
+	},
+	{
+		Target:  domain.ErrInvitationNotFound,
+		Kind:    apperror.KindNotFound,
+		Code:    "invitation.not_found",
+		Field:   "",
+		Message: "",
+	},
+	{
+		Target:  domain.ErrExternalIdentityNotFound,
+		Kind:    apperror.KindNotFound,
+		Code:    "external_identity.not_found",
+		Field:   "",
+		Message: "",
+	},
+	{
+		Target:  domain.ErrInvitationGone,
+		Kind:    apperror.KindGone,
+		Code:    "invitation.gone",
+		Field:   "",
+		Message: "invitation expired or consumed",
+	},
+	{
+		Target:  domain.ErrExternalIdentityConflict,
+		Kind:    apperror.KindConflict,
+		Code:    "external_identity.already_linked",
+		Field:   "",
+		Message: "identity already linked",
+	},
+	{
+		Target:  domain.ErrVersionConflict,
+		Kind:    apperror.KindConflict,
+		Code:    "request.concurrent_update",
+		Field:   "",
+		Message: "the data changed while saving; try again",
+	},
+	{
+		Target:  domain.ErrInvalidUser,
+		Kind:    apperror.KindInvalid,
+		Code:    "user.invalid_name",
+		Field:   "displayName",
+		Message: "name must be 1 to 64 characters",
+	},
 }
 
 func (s *managementCore) recordManagement(
