@@ -60,7 +60,14 @@ func newRequestBodyValidator() (*requestBodyValidator, error) {
 }
 
 func (v *requestBodyValidator) validate(r *http.Request, contents []byte) error {
-	route, pathParams, _ := v.router.FindRoute(r)
+	routeRequest := r.Clone(r.Context())
+	routeURL := *r.URL
+	routeURL.Scheme = ""
+	routeURL.Host = ""
+	routeURL.User = nil
+	routeRequest.URL = &routeURL
+
+	route, pathParams, _ := v.router.FindRoute(routeRequest)
 	if route == nil || route.Operation == nil || route.Operation.RequestBody == nil ||
 		route.Operation.RequestBody.Value == nil {
 		return nil
