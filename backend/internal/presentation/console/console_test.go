@@ -137,63 +137,77 @@ func TestServesIndexAndFiles(t *testing.T) {
 func TestSecurityHeaders(t *testing.T) {
 	t.Parallel()
 
-	for _, target := range []string{"/console/", "/console/assets/missing.js"} {
-		res := serve(t, builtFiles(), http.MethodGet, target)
+	for _, testCase := range []struct{ name, target string }{
+		{"index page", "/console/"},
+		{"missing asset", "/console/assets/missing.js"},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
 
-		if got := res.header.Get("X-Content-Type-Options"); got != "nosniff" {
-			t.Errorf("%s X-Content-Type-Options = %q", target, got)
-		}
+			target := testCase.target
+			res := serve(t, builtFiles(), http.MethodGet, target)
 
-		if got := res.header.Get("Referrer-Policy"); got != "same-origin" {
-			t.Errorf("%s Referrer-Policy = %q", target, got)
-		}
-
-		for name, want := range map[string]string{
-			"Cross-Origin-Opener-Policy":   "same-origin",
-			"Cross-Origin-Resource-Policy": "same-origin",
-			"X-Robots-Tag":                 "noindex, nofollow",
-		} {
-			if got := res.header.Get(name); got != want {
-				t.Errorf("%s %s = %q, want %q", target, name, got, want)
+			if got := res.header.Get("X-Content-Type-Options"); got != "nosniff" {
+				t.Errorf("%s X-Content-Type-Options = %q", target, got)
 			}
-		}
 
-		permissions := res.header.Get("Permissions-Policy")
-		if !strings.Contains(permissions, "camera=()") ||
-			!strings.Contains(permissions, "microphone=()") ||
-			strings.Contains(permissions, "clipboard") {
-			t.Errorf("%s Permissions-Policy = %q", target, permissions)
-		}
+			if got := res.header.Get("Referrer-Policy"); got != "same-origin" {
+				t.Errorf("%s Referrer-Policy = %q", target, got)
+			}
 
-		csp := res.header.Get("Content-Security-Policy")
-		if !strings.Contains(csp, "default-src 'self'") ||
-			!strings.Contains(csp, "frame-ancestors 'none'") ||
-			!strings.Contains(csp, "img-src 'self' data: https://avatars.githubusercontent.com;") {
-			t.Errorf("%s Content-Security-Policy = %q", target, csp)
-		}
+			for name, want := range map[string]string{
+				"Cross-Origin-Opener-Policy":   "same-origin",
+				"Cross-Origin-Resource-Policy": "same-origin",
+				"X-Robots-Tag":                 "noindex, nofollow",
+			} {
+				if got := res.header.Get(name); got != want {
+					t.Errorf("%s %s = %q, want %q", target, name, got, want)
+				}
+			}
+
+			permissions := res.header.Get("Permissions-Policy")
+			if !strings.Contains(permissions, "camera=()") ||
+				!strings.Contains(permissions, "microphone=()") ||
+				strings.Contains(permissions, "clipboard") {
+				t.Errorf("%s Permissions-Policy = %q", target, permissions)
+			}
+
+			csp := res.header.Get("Content-Security-Policy")
+			if !strings.Contains(csp, "default-src 'self'") ||
+				!strings.Contains(csp, "frame-ancestors 'none'") ||
+				!strings.Contains(
+					csp,
+					"img-src 'self' data: https://avatars.githubusercontent.com;",
+				) {
+				t.Errorf("%s Content-Security-Policy = %q", target, csp)
+			}
+		})
 	}
 }
 
 func TestTraversalNeverLeavesTheBuild(t *testing.T) {
 	t.Parallel()
 
-	for _, target := range []string{
-		"/console/../etc/passwd",
-		"/console/..%2fetc/passwd",
-		"/console/%2e%2e/%2e%2e/etc/passwd",
-		"/console/assets/../../secret",
-		"/console//etc/passwd",
-		`/console/..\secret`,
+	for _, testCase := range []struct{ name, target string }{
+		{"literal parent", "/console/../etc/passwd"},
+		{"encoded separator", "/console/..%2fetc/passwd"},
+		{"encoded parent", "/console/%2e%2e/%2e%2e/etc/passwd"},
+		{"asset parent", "/console/assets/../../secret"},
+		{"duplicate separator", "/console//etc/passwd"},
+		{"windows separator", `/console/..\secret`},
 	} {
-		res := serve(t, builtFiles(), http.MethodGet, target)
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+			res := serve(t, builtFiles(), http.MethodGet, testCase.target)
 
-		if res.status >= http.StatusInternalServerError {
-			t.Errorf("%s: status = %d", target, res.status)
-		}
+			if res.status >= http.StatusInternalServerError {
+				t.Errorf("%s: status = %d", testCase.target, res.status)
+			}
 
-		if strings.Contains(res.body, "root:") || strings.Contains(res.body, assetJS) {
-			t.Errorf("%s: unexpected body %q", target, res.body)
-		}
+			if strings.Contains(res.body, "root:") || strings.Contains(res.body, assetJS) {
+				t.Errorf("%s: unexpected body %q", testCase.target, res.body)
+			}
+		})
 	}
 }
 
@@ -232,21 +246,27 @@ func TestNotBuilt(t *testing.T) {
 		t.Error("Built(built) = false")
 	}
 
-	for _, target := range []string{"/console/", "/console/vms"} {
-		res := serve(t, fstest.MapFS{}, http.MethodGet, target)
+	for _, testCase := range []struct{ name, target string }{
+		{"index page", "/console/"},
+		{"client route", "/console/vms"},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+			res := serve(t, fstest.MapFS{}, http.MethodGet, testCase.target)
 
-		if res.status != http.StatusServiceUnavailable {
-			t.Errorf("%s: status = %d, want 503", target, res.status)
-		}
+			if res.status != http.StatusServiceUnavailable {
+				t.Errorf("%s: status = %d, want 503", testCase.target, res.status)
+			}
 
-		if got := res.header.Get("Content-Type"); got != "text/plain; charset=utf-8" {
-			t.Errorf("%s: Content-Type = %q", target, got)
-		}
+			if got := res.header.Get("Content-Type"); got != "text/plain; charset=utf-8" {
+				t.Errorf("%s: Content-Type = %q", testCase.target, got)
+			}
 
-		if !strings.Contains(res.body, console.NotBuiltMessage) ||
-			!strings.Contains(res.body, "pnpm run build ") {
-			t.Errorf("%s: body = %q", target, res.body)
-		}
+			if !strings.Contains(res.body, console.NotBuiltMessage) ||
+				!strings.Contains(res.body, "pnpm run build ") {
+				t.Errorf("%s: body = %q", testCase.target, res.body)
+			}
+		})
 	}
 }
 
@@ -265,18 +285,39 @@ func TestContentTypeIsFixedPerExtension(t *testing.T) {
 	files := builtFiles()
 	files["assets/app-abc123.css"] = &fstest.MapFile{Data: []byte("body{}")}
 
-	tests := map[string]string{
-		"/console/":                      "text/html; charset=utf-8",
-		"/console/assets/app-abc123.js":  "text/javascript; charset=utf-8",
-		"/console/assets/app-abc123.css": "text/css; charset=utf-8",
+	tests := []struct {
+		name        string
+		target      string
+		contentType string
+	}{
+		{name: "index", target: "/console/", contentType: "text/html; charset=utf-8"},
+		{
+			name:        "javascript",
+			target:      "/console/assets/app-abc123.js",
+			contentType: "text/javascript; charset=utf-8",
+		},
+		{
+			name:        "stylesheet",
+			target:      "/console/assets/app-abc123.css",
+			contentType: "text/css; charset=utf-8",
+		},
 	}
 
-	for target, want := range tests {
-		res := serve(t, files, http.MethodGet, target)
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
 
-		if got := res.header.Get("Content-Type"); got != want {
-			t.Errorf("%s Content-Type = %q, want %q", target, got, want)
-		}
+			res := serve(t, files, http.MethodGet, testCase.target)
+
+			if got := res.header.Get("Content-Type"); got != testCase.contentType {
+				t.Errorf(
+					"%s Content-Type = %q, want %q",
+					testCase.target,
+					got,
+					testCase.contentType,
+				)
+			}
+		})
 	}
 }
 
