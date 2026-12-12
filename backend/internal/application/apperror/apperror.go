@@ -2,7 +2,9 @@
 // ユースケースが返す *Error を presentation が HTTP の問題応答へ変換する。
 package apperror
 
-import "errors"
+import (
+	"errors"
+)
 
 // Kind は通信方式に依存せずエラーを分類する。
 type Kind int
@@ -74,6 +76,14 @@ func ConcurrentUpdate() *Error {
 	return New(KindConflict, codeConcurrentUpdate, "the data changed while saving; try again")
 }
 
+// ConcurrentUpdateMapping maps a domain conflict to the canonical concurrent-update contract.
+func ConcurrentUpdateMapping(target error) Mapping {
+	return Mapping{
+		Target: target, Kind: KindConflict, Code: codeConcurrentUpdate,
+		Field: "", Message: "the data changed while saving; try again",
+	}
+}
+
 // IsConcurrentUpdate は err が ConcurrentUpdate のエラーかどうかを返す。
 func IsConcurrentUpdate(err error) bool {
 	problem, ok := As(err)
@@ -88,4 +98,42 @@ func As(err error) (*Error, bool) {
 	ok := errors.As(err, &target)
 
 	return target, ok
+}
+
+// Mapping associates a domain error with its stable application error contract.
+type Mapping struct {
+	Target  error
+	Kind    Kind
+	Code    string
+	Field   string
+	Message string
+}
+
+// Map returns the first matching application error, or the original error when unmapped.
+func Map(err error, mappings []Mapping) error {
+	ok, mapped := Convert(err, mappings)
+	if ok {
+		return mapped
+	}
+
+	return err
+}
+
+// Convert maps err and reports whether a mapping matched.
+func Convert(err error, mappings []Mapping) (bool, error) {
+	for _, mapping := range mappings {
+		if !errors.Is(err, mapping.Target) {
+			continue
+		}
+
+		if mapping.Kind == KindNotFound {
+			return true, NotFound(mapping.Code)
+		}
+
+		return true, &Error{
+			Kind: mapping.Kind, Code: mapping.Code, Field: mapping.Field, Message: mapping.Message,
+		}
+	}
+
+	return false, err
 }

@@ -8,6 +8,7 @@ import (
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/audit"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/clock"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/outcome"
+	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/identity"
 )
 
 // ProfileReader reads the caller's current persisted identity and role.
@@ -30,7 +31,7 @@ func IsLender(ctx context.Context, profiles ProfileReader, caller actor.Principa
 		return false, apperror.Unauthenticated()
 	}
 
-	return profile.Role == "owner", nil
+	return domain.Role(profile.Role) == domain.RoleOwner, nil
 }
 
 // RequireLender enforces the persisted lender role and records the established denial audit.

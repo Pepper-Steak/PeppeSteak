@@ -2,7 +2,6 @@ package compute
 
 import (
 	"context"
-	"errors"
 	"time"
 
 	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
@@ -219,12 +218,23 @@ func lendingProgress(status string) domain.LendingProgress {
 }
 
 func mapAdminDeleteError(err error) error {
-	switch {
-	case errors.Is(err, domain.ErrLendingNotTerminated):
-		return conflict("instance.lending_not_terminated")
-	case errors.Is(err, domain.ErrState):
-		return conflict("instance.state_conflict")
-	default:
-		return err
-	}
+	return apperror.Map(err, adminDeleteErrors)
+}
+
+//nolint:gochecknoglobals // immutable domain-to-API error lookup table
+var adminDeleteErrors = []apperror.Mapping{
+	{
+		Target:  domain.ErrLendingNotTerminated,
+		Kind:    apperror.KindConflict,
+		Code:    "instance.lending_not_terminated",
+		Field:   "",
+		Message: stateConflictMessage,
+	},
+	{
+		Target:  domain.ErrState,
+		Kind:    apperror.KindConflict,
+		Code:    "instance.state_conflict",
+		Field:   "",
+		Message: stateConflictMessage,
+	},
 }

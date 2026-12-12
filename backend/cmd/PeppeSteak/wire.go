@@ -3,12 +3,10 @@ package main
 import (
 	"context"
 	"database/sql"
-	"errors"
 	"fmt"
 	"io/fs"
 	"log/slog"
 	"net/http"
-	"net/textproto"
 
 	appactions "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actionrequired"
 	appaudit "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/audit"
@@ -18,7 +16,6 @@ import (
 	applending "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/lending"
 	appprocessmanager "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/processmanager"
 	apppublication "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/publication"
-	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/identity"
 	infracompute "github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/compute"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/database"
 	infraidentity "github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/identity"
@@ -175,64 +172,133 @@ func newAPIServer(
 	client *ent.Client,
 	audit *appaudit.Service,
 ) httpapi.Server {
-	// Bastion settings come from the infrastructure values decided in #169 and #212. They stay
-	// empty until then, so the connection status remains "preparing".
-	vmQueries := appcompute.NewInstanceQueries(
-		infracompute.NewInstanceReader(
-			db,
-			infracompute.BastionSettings{Host: "", Port: 0, User: "", Fingerprint: ""},
-		),
-		borrowerAccess,
-		current,
+	identityHandlers := wireIdentity(client, identity, audit)
+	lendingHandlers := wireLending(lendings, hosts)
+	computeHandlers := wireCompute(db, borrowerAccess, current, audit)
+	publicationHandlers, registrations := wirePublication(borrowerAccess, current)
+	processHandlers := wireProcessManager(borrowerAccess, current, lendings, registrations)
+	actionHandlers := wireActionRequired(identity, current)
+
+	return httpapi.NewServer(httpapi.Handlers{
+		Identity:                 identityHandlers.Identity,
+		Lending:                  lendingHandlers.Lending,
+		Hosts:                    lendingHandlers.Hosts,
+		Compute:                  computeHandlers.Compute,
+		Instances:                computeHandlers.Instances,
+		TemplateAdmin:            computeHandlers.TemplateAdmin,
+		VMQueries:                computeHandlers.VMQueries,
+		AdminInstances:           computeHandlers.AdminInstances,
+		Publication:              publicationHandlers.Publication,
+		PublicationRegistrations: publicationHandlers.PublicationRegistrations,
+		OperationQueries:         processHandlers.OperationQueries,
+		ActionRequired:           actionHandlers.ActionRequired,
+	})
+}
+
+func wireIdentity(
+	client *ent.Client,
+	service *appidentity.Service,
+	audit *appaudit.Service,
+) httpapi.Handlers {
+	var handlers httpapi.Handlers
+
+	handlers.Identity = presidentity.NewHandler(
+		service,
+		newManagementServices(client, audit),
+		false,
 	)
-	// Publication storage is supplied by #211; #10 supplies the shared Operation store.
-	publications := apppublication.NewQueries(nil, nil, borrowerAccess, current)
-	registrations := apppublication.NewRegistrations(nil, borrowerAccess, current, nil)
-	// 終了した貸出に残った VM の一覧と削除。台帳と保存先は #10 がつなぐまで 501 を返す。
+
+	return handlers
+}
+
+func wireLending(lendings *applending.Service, hosts *applending.HostService) httpapi.Handlers {
+	var handlers httpapi.Handlers
+
+	handlers.Lending = preslending.NewHandler(lendings)
+	handlers.Hosts = preslending.NewHostHandler(hosts)
+
+	return handlers
+}
+
+func wireCompute(
+	db *sql.DB,
+	access *infraidentity.LendingAccess,
+	current appclock.Clock,
+	audit *appaudit.Service,
+) httpapi.Handlers {
+	vmQueries := appcompute.NewInstanceQueries(infracompute.NewInstanceReader(
+		db,
+		infracompute.BastionSettings{
+			Host:        "",
+			Port:        0,
+			User:        "",
+			Fingerprint: "",
+		},
+	), access, current)
 	adminQueries := appcompute.NewAdminInstanceQueries(
 		nil,
-		borrowerAccess,
+		access,
 		infraidentity.SystemClock{},
 		audit,
 	)
 	adminDeletion := appcompute.NewAdminDeletion(nil, infraidentity.SystemClock{}, audit)
-	operations := appprocessmanager.NewLegacyQueries(
-		borrowerAccess,
-		current,
-		lendings,
-		registrations,
-	)
-	operationRetry := appprocessmanager.NewRetrier(nil, borrowerAccess, current)
-	// Issue #10 supplies the template registry store, the Proxmox reader and ID generation.
-	// Until then the owner is authorized and the endpoints answer 501.
 	templateAdmin := appcompute.NewTemplateAdmin(
-		nil, nil, borrowerAccess, nil, infraidentity.SystemClock{}, audit,
+		nil,
+		nil,
+		access,
+		nil,
+		infraidentity.SystemClock{},
+		audit,
 	)
-	// Issue #10 connects the sources for the lender's action list.
-	actions := appactions.NewService(nil, identity, current)
 
-	return httpapi.NewServer(httpapi.Handlers{
-		Identity: presidentity.NewHandler(
-			identity,
-			newManagementServices(client, audit),
-			false,
-		),
-		Lending: preslending.NewHandler(lendings),
-		// #10 connects the #51 registry; #22 supplies approved fixed size definitions.
-		Compute: prescompute.NewHandler(appcompute.NewCatalog(nil, nil)),
-		// Issue #10 supplies the transactional VM store.
-		Instances: prescompute.Handler{Service: appcompute.NewService(nil, current)},
-		// #10 supplies the host store and Worker observations; until then the API answers 501.
-		Hosts:                    preslending.NewHostHandler(hosts),
-		TemplateAdmin:            prescompute.NewTemplateAdminHandler(templateAdmin),
-		VMQueries:                prescompute.NewQueryHandler(vmQueries),
-		AdminInstances:           prescompute.NewAdminHandler(adminQueries, adminDeletion),
-		Publication:              prespublication.NewHandler(publications),
-		PublicationRegistrations: prespublication.NewRegistrationHandler(registrations),
-		OperationQueries: presprocessmanager.NewHandler(operations).
-			WithRetry(operationRetry),
-		ActionRequired: presactions.NewHandler(actions),
-	})
+	var handlers httpapi.Handlers
+
+	handlers.Compute = prescompute.NewHandler(appcompute.NewCatalog(nil, nil))
+	handlers.Instances = prescompute.Handler{Service: appcompute.NewService(nil, current)}
+	handlers.TemplateAdmin = prescompute.NewTemplateAdminHandler(templateAdmin)
+	handlers.VMQueries = prescompute.NewQueryHandler(vmQueries)
+	handlers.AdminInstances = prescompute.NewAdminHandler(adminQueries, adminDeletion)
+
+	return handlers
+}
+
+func wirePublication(
+	access *infraidentity.LendingAccess,
+	current appclock.Clock,
+) (httpapi.Handlers, *apppublication.Registrations) {
+	queries := apppublication.NewQueries(nil, nil, access, current)
+	registrations := apppublication.NewRegistrations(nil, access, current, nil)
+
+	var handlers httpapi.Handlers
+
+	handlers.Publication = prespublication.NewHandler(queries)
+	handlers.PublicationRegistrations = prespublication.NewRegistrationHandler(registrations)
+
+	return handlers, registrations
+}
+
+func wireProcessManager(
+	access *infraidentity.LendingAccess,
+	current appclock.Clock,
+	lendings *applending.Service,
+	registrations *apppublication.Registrations,
+) httpapi.Handlers {
+	operations := appprocessmanager.NewLegacyQueries(access, current, lendings, registrations)
+	operationRetry := appprocessmanager.NewRetrier(nil, access, current)
+
+	var handlers httpapi.Handlers
+
+	handlers.OperationQueries = presprocessmanager.NewHandler(operations).WithRetry(operationRetry)
+
+	return handlers
+}
+
+func wireActionRequired(identity *appidentity.Service, current appclock.Clock) httpapi.Handlers {
+	var handlers httpapi.Handlers
+
+	handlers.ActionRequired = presactions.NewHandler(appactions.NewService(nil, identity, current))
+
+	return handlers
 }
 
 // newConsoleHandler gives the console the same request ID, source IP and access log as the API,
@@ -244,73 +310,6 @@ func newConsoleHandler(files fs.FS, cfg config, logger *slog.Logger) http.Handle
 	handler = httprequest.WithSourceIP(cfg.trustedProxies)(handler)
 
 	return httprequest.WithRequestID(logger)(handler)
-}
-
-// seedDevUsers creates fixed users for local development if they do not exist yet.
-func seedDevUsers(ctx context.Context, users domain.Repository) error {
-	seeds := []struct {
-		id   domain.UserID
-		role domain.Role
-	}{
-		{id: "dev-owner", role: domain.RoleOwner},
-		{id: "dev-alice", role: domain.RoleBorrower},
-		{id: "dev-bob", role: domain.RoleBorrower},
-	}
-
-	for _, seed := range seeds {
-		_, err := users.FindByID(ctx, seed.id)
-		if err == nil {
-			continue
-		}
-
-		if !errors.Is(err, domain.ErrUserNotFound) {
-			return fmt.Errorf("look up dev user %s: %w", seed.id, err)
-		}
-
-		user, err := domain.NewUser(seed.id, string(seed.id), seed.role)
-		if err != nil {
-			return fmt.Errorf("build dev user %s: %w", seed.id, err)
-		}
-
-		if seed.role == domain.RoleBorrower {
-			user = user.WithPersonalInvitation()
-		}
-
-		err = users.Add(ctx, user)
-		if err != nil {
-			return fmt.Errorf("seed dev user %s: %w", seed.id, err)
-		}
-	}
-
-	return nil
-}
-
-func requireDirectLoopback(next http.Handler) http.Handler {
-	forwardedHeaders := []string{
-		"Forwarded",
-		"X-Forwarded-For",
-		"X-Forwarded-Host",
-		"X-Forwarded-Proto",
-		"X-Real-IP",
-	}
-
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !isLoopback(r.RemoteAddr) || !isLoopback(r.Host) {
-			http.NotFound(w, r)
-
-			return
-		}
-
-		for _, name := range forwardedHeaders {
-			if _, present := r.Header[textproto.CanonicalMIMEHeaderKey(name)]; present {
-				http.NotFound(w, r)
-
-				return
-			}
-		}
-
-		next.ServeHTTP(w, r)
-	})
 }
 
 func newManagementServices(
