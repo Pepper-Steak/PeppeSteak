@@ -14,7 +14,15 @@ identity の Ent 生成コードは `backend/internal/infrastructure/identity/en
 
 ## 決定
 
-identity・lending・compute の保存 adapter は sqlc に統一する。sqlc の生成型は各コンテキストの infrastructure に閉じ、application と domain には持ち込まない。コンテキストごとに独立した query package を生成し、集約をまたぐ JOIN は作らない。
+identity・lending・compute の保存 adapter は sqlc に統一する。管理 DB は SQLite のままとし、現行の migration runner と運用を維持する。
+
+- ドライバは pure Go の `modernc.org/sqlite` とし、CGO なしでビルドする。
+- 各コンテキストのマイグレーションは番号付き SQL ファイルを正本として版管理し、バイナリに埋め込んで受け付け開始前に適用する。未知の scope・版や失敗記録がある場合は起動を止める。
+- 未適用のマイグレーションがあり、その適用前の複製がまだない場合に `VACUUM INTO` で複製する。既存の複製は上書きしない。適用は前進のみとし、ファイルごとに transaction で行う。切り戻しは更新直後に前の版のバイナリと適用前の複製を組み合わせる場合に限り、それ以降は修正版で前進する。
+- 借り手ごとの認可、予約の競合、再試行の冪等性は application で検証する。Repository は実 SQLite を使い、対象分離・DB 制約・版番号の競合検出を確認する。一時ファイルの DB で同時予約、再起動後の復元、既存データを保ったマイグレーションも検証する。
+- sqlc の生成型は各コンテキストの infrastructure に閉じ、application と domain には持ち込まない。コンテキストごとに独立した query package を生成し、集約をまたぐ JOIN は作らない。
+
+D-34 の SQLite 採用と集約境界、D-35 の application・実 SQLite による振る舞いの検証、D-53 のドライバ・起動前適用・バックアップ・前進のみの運用は維持する。置き換えるのは保存 adapter、Ent の型検査、Ent schema からの migration 生成方法である。
 
 比較した案は次のとおり。
 
