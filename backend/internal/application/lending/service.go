@@ -4,9 +4,10 @@ import (
 	"context"
 	"errors"
 
+	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
+	appaudit "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/audit"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/outcome"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/retry"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/lending"
 )
@@ -19,7 +20,7 @@ type Service struct {
 	access identity.LendingAccess
 	clock  Clock
 	ids    IDGenerator
-	audit  identity.AuditLogger
+	audit  appaudit.Logger
 }
 
 // NewService は保存・所属照会の port を受け取り、貸出の Service を作る。
@@ -28,7 +29,7 @@ func NewService(
 	access identity.LendingAccess,
 	clock Clock,
 	ids IDGenerator,
-	audit identity.AuditLogger,
+	audit appaudit.Logger,
 ) *Service {
 	return &Service{store: store, access: access, clock: clock, ids: ids, audit: audit}
 }
@@ -37,12 +38,12 @@ func NewService(
 // 本人でも所属の有効な組織でもない借り手は、存在しない場合と同じ NotFound にする。
 func (s *Service) GetForBorrower(
 	ctx context.Context,
-	caller identity.Principal,
+	caller appactor.Principal,
 	borrowerID string,
 ) (View, error) {
 	var (
 		result    View
-		reference identity.BorrowerReference
+		reference appactor.BorrowerReference
 	)
 
 	prepare := func() error {
@@ -90,7 +91,7 @@ func readBorrowerLending(
 }
 
 // List は貸し手へ終了済みを含む全貸出を返す。
-func (s *Service) List(ctx context.Context, caller identity.Principal) ([]View, error) {
+func (s *Service) List(ctx context.Context, caller appactor.Principal) ([]View, error) {
 	var result []View
 
 	err := s.transact(ctx, caller, "owner", func(tx Transaction) error {
@@ -119,7 +120,7 @@ func (s *Service) List(ctx context.Context, caller identity.Principal) ([]View, 
 }
 
 // Get は貸し手へ指定した貸出を返す。
-func (s *Service) Get(ctx context.Context, caller identity.Principal, id string) (View, error) {
+func (s *Service) Get(ctx context.Context, caller appactor.Principal, id string) (View, error) {
 	var result View
 
 	err := s.transact(ctx, caller, "owner", func(tx Transaction) error {
@@ -150,7 +151,7 @@ func readView(ctx context.Context, tx Transaction, lending domain.Lending) (View
 
 func (s *Service) transact(
 	ctx context.Context,
-	caller identity.Principal,
+	caller appactor.Principal,
 	requiredRole string,
 	fn func(Transaction) error,
 ) error {
@@ -162,7 +163,7 @@ func (s *Service) transact(
 // identity と貸出は同一 snapshot ではない。競合時には identity も読み直す。
 func (s *Service) transactPrepared(
 	ctx context.Context,
-	caller identity.Principal,
+	caller appactor.Principal,
 	requiredRole string,
 	prepare func() error,
 	fn func(Transaction) error,
@@ -178,6 +179,10 @@ func (s *Service) transactPrepared(
 			return toError(err)
 		}
 
+		if s.store == nil {
+			return apperror.NotImplemented("lending persistence is unavailable")
+		}
+
 		err = s.store.Transact(ctx, fn)
 		if errors.Is(err, domain.ErrVersionConflict) {
 			return err
@@ -189,7 +194,7 @@ func (s *Service) transactPrepared(
 
 func (s *Service) authorize(
 	ctx context.Context,
-	caller identity.Principal,
+	caller appactor.Principal,
 	requiredRole string,
 ) error {
 	return authorizeCaller(ctx, authorizer{
@@ -201,18 +206,22 @@ func (s *Service) authorize(
 type authorizer struct {
 	access identity.LendingAccess
 	clock  Clock
-	audit  identity.AuditLogger
+	audit  appaudit.Logger
 	target string
 }
 
 func authorizeCaller(
 	ctx context.Context,
 	auth authorizer,
-	caller identity.Principal,
+	caller appactor.Principal,
 	requiredRole string,
 ) error {
 	if caller.UserID == "" {
 		return apperror.Unauthenticated()
+	}
+
+	if requiredRole == "owner" {
+		return identity.RequireLender(ctx, auth.access, auth.clock, auth.audit, caller, auth.target)
 	}
 
 	profile, err := auth.access.GetMe(ctx, caller)
@@ -222,17 +231,6 @@ func authorizeCaller(
 
 	if profile.ID != caller.UserID {
 		return apperror.Unauthenticated()
-	}
-
-	if requiredRole != "" && profile.Role != requiredRole {
-		identity.RecordRequestDecision(ctx, auth.audit, auth.clock, caller, identity.AuditDecision{
-			Action: "authorization.denied",
-			Target: auth.target,
-			Result: outcome.Denied(),
-			Reason: "auth.owner_required",
-		})
-
-		return apperror.New(apperror.KindForbidden, "auth.owner_required", "owner role required")
 	}
 
 	return nil

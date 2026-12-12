@@ -21,6 +21,7 @@ check: check-generated lint test
 
 # api/openapi.yaml と Ent の schema から生成するコード。手で編集しない。
 generate:
+	cp ../api/openapi.yaml internal/presentation/openapidefinition/openapi.yaml
 	$(GO) tool oapi-codegen -config oapi-codegen.yaml ../api/openapi.yaml
 	./scripts/generate-unimplemented.sh
 	$(GO) generate ./internal/infrastructure/...
@@ -31,9 +32,11 @@ check-generated:
 	before=$$(mktemp -d); \
 	trap 'rm -rf "$$before"' EXIT; \
 	cp -R internal/presentation/openapi "$$before/openapi"; \
+	cp -R internal/presentation/openapidefinition "$$before/openapidefinition"; \
 	cp -R internal/infrastructure/identity/ent "$$before/ent"; \
 	$(MAKE) generate; \
 	if ! diff -qr "$$before/openapi" internal/presentation/openapi || \
+		! diff -qr "$$before/openapidefinition" internal/presentation/openapidefinition || \
 		! diff -qr "$$before/ent" internal/infrastructure/identity/ent; then \
 		echo "generated code changed: run 'make -C backend generate' and review the diff"; \
 		exit 1; \

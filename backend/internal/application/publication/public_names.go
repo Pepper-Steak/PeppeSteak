@@ -5,8 +5,9 @@ import (
 	"context"
 	"time"
 
+	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/clock"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/publication"
 )
 
@@ -15,7 +16,7 @@ import (
 type PublicNameReader interface {
 	ListPublicNames(
 		ctx context.Context,
-		borrower identity.BorrowerReference,
+		borrower appactor.BorrowerReference,
 	) ([]domain.PublicName, error)
 }
 
@@ -25,7 +26,7 @@ type BorrowerAccess interface {
 		ctx context.Context,
 		userID, borrowerID string,
 		now time.Time,
-	) (identity.BorrowerReference, error)
+	) (appactor.BorrowerReference, error)
 }
 
 // PublicNameView contains the fields exposed in a borrower's list.
@@ -39,7 +40,7 @@ type Queries struct {
 	publicNames PublicNameReader
 	endpoints   EndpointReader
 	access      BorrowerAccess
-	now         func() time.Time
+	clock       clock.Clock
 }
 
 // NewQueries wires the readers and the shared identity access policy.
@@ -47,17 +48,18 @@ func NewQueries(
 	publicNames PublicNameReader,
 	endpoints EndpointReader,
 	access BorrowerAccess,
-	now func() time.Time,
+	current clock.Clock,
 ) *Queries {
-	return &Queries{publicNames: publicNames, endpoints: endpoints, access: access, now: now}
+	return &Queries{publicNames: publicNames, endpoints: endpoints, access: access, clock: current}
 }
 
 // ListPublicNames returns only names in use or held for an authorized borrower.
 func (q *Queries) ListPublicNames(
 	ctx context.Context,
+	caller appactor.Principal,
 	borrowerID string,
 ) ([]PublicNameView, error) {
-	borrower, err := q.authorizeBorrower(ctx, borrowerID)
+	borrower, err := q.authorizeBorrower(ctx, caller, borrowerID)
 	if err != nil {
 		return nil, err
 	}
@@ -83,31 +85,27 @@ func (q *Queries) ListPublicNames(
 
 func (q *Queries) authorizeBorrower(
 	ctx context.Context,
+	caller appactor.Principal,
 	borrowerID string,
-) (identity.BorrowerReference, error) {
-	caller, err := identity.PrincipalFromContext(ctx)
-	if err != nil {
-		return identity.BorrowerReference{}, err
-	}
-
+) (appactor.BorrowerReference, error) {
 	if borrowerID == "" {
-		return identity.BorrowerReference{}, apperror.NotFound("borrower.not_found")
+		return appactor.BorrowerReference{}, apperror.NotFound("borrower.not_found")
 	}
 
-	borrower, err := q.access.ActingBorrower(ctx, caller.UserID, borrowerID, q.now())
+	borrower, err := q.access.ActingBorrower(ctx, caller.UserID, borrowerID, q.clock.Now())
 
 	problem, ok := apperror.As(err)
 	if ok && problem.Kind == apperror.KindNotFound {
-		return identity.BorrowerReference{}, apperror.NotFound("borrower.not_found")
+		return appactor.BorrowerReference{}, apperror.NotFound("borrower.not_found")
 	}
 
 	if err != nil {
-		return identity.BorrowerReference{}, err
+		return appactor.BorrowerReference{}, err
 	}
 
 	if (borrower.UserID != borrowerID || borrower.OrganizationID != "") &&
 		(borrower.OrganizationID != borrowerID || borrower.UserID != "") {
-		return identity.BorrowerReference{}, apperror.NotFound("borrower.not_found")
+		return appactor.BorrowerReference{}, apperror.NotFound("borrower.not_found")
 	}
 
 	return borrower, nil

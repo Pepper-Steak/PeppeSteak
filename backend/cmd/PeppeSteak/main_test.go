@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	appidentity "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
+	appaudit "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/audit"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/outcome"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/database"
 )
@@ -166,11 +166,11 @@ func TestRunDoesNotLogStartedWhenListenFails(t *testing.T) {
 }
 
 type auditRecorderStub struct {
-	events []appidentity.AuditEvent
+	events []appaudit.Event
 	err    error
 }
 
-func (r *auditRecorderStub) Record(_ context.Context, event *appidentity.AuditEvent) error {
+func (r *auditRecorderStub) Record(_ context.Context, event *appaudit.Event) error {
 	r.events = append(r.events, *event)
 
 	return r.err
@@ -282,7 +282,7 @@ func TestRunPersistsStartupAndShutdownAuditEvents(t *testing.T) {
 }
 
 // readLifecycleAuditEvents reads the startup and shutdown audit records from the database file.
-func readLifecycleAuditEvents(t *testing.T, databasePath string) []appidentity.AuditEvent {
+func readLifecycleAuditEvents(t *testing.T, databasePath string) []appaudit.Event {
 	t.Helper()
 
 	db, err := database.Open(context.Background(), databasePath)
@@ -308,11 +308,11 @@ func readLifecycleAuditEvents(t *testing.T, databasePath string) []appidentity.A
 		}
 	}()
 
-	var events []appidentity.AuditEvent
+	var events []appaudit.Event
 
 	for rows.Next() {
 		var (
-			event      appidentity.AuditEvent
+			event      appaudit.Event
 			resultText string
 		)
 
@@ -344,7 +344,7 @@ func readLifecycleAuditEvents(t *testing.T, databasePath string) []appidentity.A
 }
 
 // assertLifecycleAuditEvents checks the stored events and that each one also reached the log.
-func assertLifecycleAuditEvents(t *testing.T, events []appidentity.AuditEvent, logs string) {
+func assertLifecycleAuditEvents(t *testing.T, events []appaudit.Event, logs string) {
 	t.Helper()
 
 	if len(events) != 2 {
@@ -519,7 +519,7 @@ func TestLifecycleAuditFailureIsLoggedAndDoesNotStopCaller(t *testing.T) {
 
 	recordLifecycleAudit(
 		context.Background(),
-		appidentity.NewAuditService(recorder, logger),
+		appaudit.NewService(recorder, logger),
 		logger,
 		"application.started",
 		outcome.Success(),

@@ -7,14 +7,15 @@ import (
 	"testing"
 	"time"
 
+	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/clock"
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/publication"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/publication"
 )
 
 type accessFixture struct {
-	borrower identity.BorrowerReference
+	borrower appactor.BorrowerReference
 	err      error
 }
 
@@ -25,7 +26,7 @@ func (f accessFixture) ActingBorrower(
 	string,
 	string,
 	time.Time,
-) (identity.BorrowerReference, error) {
+) (appactor.BorrowerReference, error) {
 	return f.borrower, f.err
 }
 
@@ -33,7 +34,7 @@ type inventoryFixture struct{ reads int }
 
 func (f *inventoryFixture) ListPublicNames(
 	context.Context,
-	identity.BorrowerReference,
+	appactor.BorrowerReference,
 ) ([]domain.PublicName, error) {
 	f.reads++
 
@@ -42,7 +43,7 @@ func (f *inventoryFixture) ListPublicNames(
 
 func (f *inventoryFixture) ListEndpoints(
 	context.Context,
-	identity.BorrowerReference,
+	appactor.BorrowerReference,
 ) ([]domain.Endpoint, error) {
 	f.reads++
 
@@ -59,7 +60,7 @@ func (*inventoryFixture) FindEndpoint(
 func TestListsRejectInvalidBorrowerReferences(t *testing.T) {
 	t.Parallel()
 
-	for _, borrower := range []identity.BorrowerReference{
+	for _, borrower := range []appactor.BorrowerReference{
 		{},
 		{UserID: "other"},
 		{OrganizationID: "other"},
@@ -74,12 +75,13 @@ func TestListsRejectInvalidBorrowerReferences(t *testing.T) {
 				inventory,
 				inventory,
 				accessFixture{borrower: borrower},
-				time.Now,
+				clock.Func(time.Now),
 			)
-			ctx := identity.WithPrincipal(t.Context(), identity.Principal{UserID: "alice"})
-			_, namesErr := queries.ListPublicNames(ctx, "alice")
+			ctx := appactor.WithPrincipal(t.Context(), appactor.Principal{UserID: "alice"})
+			caller := appactor.Principal{UserID: "alice"}
+			_, namesErr := queries.ListPublicNames(ctx, caller, "alice")
 
-			_, endpointsErr := queries.ListEndpoints(ctx, "alice")
+			_, endpointsErr := queries.ListEndpoints(ctx, caller, "alice")
 			for _, err := range []error{namesErr, endpointsErr} {
 				problem, ok := apperror.As(err)
 				if !ok || problem.Kind != apperror.KindNotFound ||
@@ -114,11 +116,11 @@ func TestListAuthorizationErrors(t *testing.T) {
 				inventory,
 				inventory,
 				accessFixture{err: testCase.err},
-				time.Now,
+				clock.Func(time.Now),
 			)
-			ctx := identity.WithPrincipal(t.Context(), identity.Principal{UserID: "alice"})
+			ctx := appactor.WithPrincipal(t.Context(), appactor.Principal{UserID: "alice"})
 
-			_, err := queries.ListPublicNames(ctx, "alice")
+			_, err := queries.ListPublicNames(ctx, appactor.Principal{UserID: "alice"}, "alice")
 			if testCase.wantCode == "" {
 				if !errors.Is(err, errIdentityUnavailable) {
 					t.Fatalf("expected internal error, got %v", err)

@@ -10,10 +10,13 @@ import (
 	"testing"
 	"time"
 
+	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
+	appaudit "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/audit"
+	appclock "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/clock"
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/compute"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/lending"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/processmanager"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/compute"
 	pres "github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/compute"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/httpapi"
@@ -28,10 +31,10 @@ const (
 
 type adminAudit struct {
 	mu     sync.Mutex
-	events []identity.AuditEvent
+	events []appaudit.Event
 }
 
-func (a *adminAudit) Record(_ context.Context, event *identity.AuditEvent) {
+func (a *adminAudit) Record(_ context.Context, event *appaudit.Event) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 
@@ -65,7 +68,7 @@ func (r adminReader) ListLendingInstances(
 
 type adminAccess struct{}
 
-func (adminAccess) GetMe(_ context.Context, caller identity.Principal) (identity.MeView, error) {
+func (adminAccess) GetMe(_ context.Context, caller appactor.Principal) (identity.MeView, error) {
 	role := "borrower"
 	if caller.UserID == "owner" {
 		role = "owner"
@@ -78,10 +81,10 @@ type fixedClock struct{}
 
 func (fixedClock) Now() time.Time { return time.Unix(1_800_000_000, 0).UTC() }
 
-func operationView(id, status string) lending.OperationView {
-	return lending.OperationView{
+func operationView(id, status string) processmanager.OperationView {
+	return processmanager.OperationView{
 		ID: id, Kind: app.Create, TargetType: "instance", TargetID: "vm-1",
-		Borrower:  lending.BorrowerData{ID: "team", Kind: "organization"},
+		Borrower:  processmanager.BorrowerData{ID: "team", Kind: "organization"},
 		LendingID: "lease", RequestedBy: "alice", Status: status,
 	}
 }
@@ -109,7 +112,7 @@ func newAdminFixture(lendingStatus string) *adminFixture {
 
 	views := []app.InstanceView{{
 		ID: "vm-1", Name: "demo", LendingID: "lease", TemplateID: "linux", SizeID: "size",
-		Borrower:  identity.BorrowerReference{OrganizationID: "team"},
+		Borrower:  appactor.BorrowerReference{OrganizationID: "team"},
 		Lifecycle: domain.LifecycleReady, DesiredState: domain.PowerRunning,
 		ObservedState: domain.PowerRunning, IPAddress: "192.0.2.10", KeyLookupEnabled: true,
 		CreatedAt: time.Unix(1_700_000_000, 0).UTC(),
@@ -120,8 +123,9 @@ func newAdminFixture(lendingStatus string) *adminFixture {
 		app.NewAdminDeletion(api.store, clock, audit),
 	)
 	api.http = httpapi.NewHandler(httpapi.Config{
-		Server: httpapi.NewServer(nil, nil, nil, pres.Handler{}).
-			WithAdminInstances(admin),
+		Server: httpapi.NewServer(
+			httpapi.Handlers{Instances: pres.Handler{}, AdminInstances: admin},
+		),
 		Authenticator: vmSessions{},
 		Logger:        slog.New(slog.DiscardHandler),
 		AllowedOrigin: testOrigin,
@@ -184,8 +188,9 @@ func TestAdminDeleteInstanceAcceptsTerminatedLending(t *testing.T) {
 		t.Fatalf("audit = %v", got)
 	}
 
-	view, found, err := app.NewService(api.store, time.Now).FindOperation(
-		identity.WithPrincipal(t.Context(), identity.Principal{UserID: "owner", Role: "owner"}),
+	view, found, err := app.NewService(api.store, appclock.Func(time.Now)).FindOperation(
+		appactor.WithPrincipal(t.Context(), appactor.Principal{UserID: "owner", Role: "owner"}),
+		appactor.Principal{UserID: "owner", Role: "owner"},
 		operation.Id,
 	)
 	if err != nil || !found || view.RequestedBy != "owner" {
@@ -343,11 +348,11 @@ func TestAdminInstancesWithoutStore(t *testing.T) {
 
 	api := newVMAPI()
 	api.http = httpapi.NewHandler(httpapi.Config{
-		Server: httpapi.NewServer(nil, nil, nil, pres.Handler{}).WithAdminInstances(
-			pres.NewAdminHandler(
+		Server: httpapi.NewServer(
+			httpapi.Handlers{Instances: pres.Handler{}, AdminInstances: pres.NewAdminHandler(
 				app.NewAdminInstanceQueries(nil, adminAccess{}, fixedClock{}, nil),
 				app.NewAdminDeletion(nil, fixedClock{}, nil),
-			),
+			)},
 		),
 		Authenticator: vmSessions{},
 		Logger:        slog.New(slog.DiscardHandler),

@@ -3,6 +3,7 @@ package publication
 import (
 	"context"
 
+	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/publication"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/lending"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/openapi"
@@ -24,16 +25,18 @@ func (h *RegistrationHandler) CreateEndpoint(
 	ctx context.Context,
 	request openapi.CreateEndpointRequestObject,
 ) (openapi.CreateEndpointResponseObject, error) {
-	if h == nil || h.registrations == nil {
-		return nil, openapi.ErrNotImplemented
-	}
-
 	if request.Body == nil {
 		return nil, payload.BodyRequired()
 	}
 
+	caller, err := appactor.PrincipalFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+
 	view, err := h.registrations.Create(
 		ctx,
+		caller,
 		request.Params.IdempotencyKey,
 		app.CreateEndpointCommand{
 			BorrowerID: request.BorrowerId,
@@ -56,11 +59,17 @@ func (h *RegistrationHandler) DeleteEndpoint(
 	ctx context.Context,
 	request openapi.DeleteEndpointRequestObject,
 ) (openapi.DeleteEndpointResponseObject, error) {
-	if h == nil || h.registrations == nil {
-		return nil, openapi.ErrNotImplemented
+	caller, err := appactor.PrincipalFromContext(ctx)
+	if err != nil {
+		return nil, err
 	}
 
-	view, err := h.registrations.Delete(ctx, request.Params.IdempotencyKey, request.EndpointId)
+	view, err := h.registrations.Delete(
+		ctx,
+		caller,
+		request.Params.IdempotencyKey,
+		request.EndpointId,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -75,13 +84,12 @@ func (h *RegistrationHandler) FindOperation(
 	ctx context.Context,
 	id string,
 ) (openapi.Operation, bool, error) {
-	if h == nil {
-		var empty openapi.Operation
-
-		return empty, false, nil
+	caller, err := appactor.PrincipalFromContext(ctx)
+	if err != nil {
+		return openapi.Operation{}, false, err
 	}
 
-	view, found, err := h.registrations.FindOperation(ctx, id)
+	view, found, err := h.registrations.FindOperation(ctx, caller, id)
 	if err != nil || !found {
 		return openapi.Operation{}, found, err
 	}

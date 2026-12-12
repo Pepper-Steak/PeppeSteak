@@ -176,7 +176,7 @@ func TestMigrateResumeKeepsOriginalBackupAcrossMigrations(t *testing.T) {
 		},
 	}
 
-	err = Migrate(ctx, db, "test", first)
+	err = MigrateAll(ctx, db, Migration{Scope: "test", Files: first})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -237,7 +237,7 @@ func TestMigrateResumeKeepsOriginalBackupAcrossMigrations(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	err = Migrate(ctx, db, "test", migrations)
+	err = MigrateAll(ctx, db, Migration{Scope: "test", Files: migrations})
 	if err == nil {
 		t.Fatal("invalid second migration succeeded")
 	}

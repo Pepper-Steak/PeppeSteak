@@ -9,9 +9,10 @@ import (
 	"log/slog"
 	"net/http"
 	"net/textproto"
-	"time"
 
 	appactions "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actionrequired"
+	appaudit "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/audit"
+	appclock "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/clock"
 	appcompute "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/compute"
 	appidentity "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	applending "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/lending"
@@ -41,7 +42,7 @@ func newHandler(
 	cfg config,
 	db *sql.DB,
 	logger *slog.Logger,
-) (http.Handler, *appidentity.AuditService, error) {
+) (http.Handler, *appaudit.Service, error) {
 	consoleFiles, err := console.Files()
 	if err != nil {
 		return nil, nil, err
@@ -67,7 +68,7 @@ func newHandlerWithLending(
 	lendings *applending.Service,
 	hosts *applending.HostService,
 	consoleFiles fs.FS,
-) (http.Handler, *appidentity.AuditService, error) {
+) (http.Handler, *appaudit.Service, error) {
 	err := migrateDatabase(ctx, db)
 	if err != nil {
 		return nil, nil, err
@@ -77,8 +78,12 @@ func newHandlerWithLending(
 	users := infraidentity.NewRepository(client)
 	borrowerAccess := infraidentity.NewLendingAccess(users, users, infraidentity.SystemClock{})
 	auditRecorder := infraidentity.NewAuditRecorder(client)
-	auditLogger := appidentity.NewAuditService(auditRecorder, logger)
+	auditLogger := appaudit.NewService(auditRecorder, logger)
 	clock := infraidentity.SystemClock{}
+
+	if hosts == nil {
+		hosts = applending.NewHostService(nil, borrowerAccess, clock, auditLogger)
+	}
 
 	identityService := appidentity.NewService(
 		users,
@@ -107,7 +112,7 @@ func newHandlerWithLending(
 			lendings,
 			hosts,
 			borrowerAccess,
-			clock.Now,
+			clock,
 			client,
 			auditLogger,
 		),
@@ -166,9 +171,9 @@ func newAPIServer(
 	lendings *applending.Service,
 	hosts *applending.HostService,
 	borrowerAccess *infraidentity.LendingAccess,
-	now func() time.Time,
+	current appclock.Clock,
 	client *ent.Client,
-	audit *appidentity.AuditService,
+	audit *appaudit.Service,
 ) httpapi.Server {
 	// Bastion settings come from the infrastructure values decided in #169 and #212. They stay
 	// empty until then, so the connection status remains "preparing".
@@ -178,11 +183,11 @@ func newAPIServer(
 			infracompute.BastionSettings{Host: "", Port: 0, User: "", Fingerprint: ""},
 		),
 		borrowerAccess,
-		now,
+		current,
 	)
 	// Publication storage is supplied by #211; #10 supplies the shared Operation store.
-	publications := apppublication.NewQueries(nil, nil, borrowerAccess, now)
-	registrations := apppublication.NewRegistrations(nil, borrowerAccess, now, nil)
+	publications := apppublication.NewQueries(nil, nil, borrowerAccess, current)
+	registrations := apppublication.NewRegistrations(nil, borrowerAccess, current, nil)
 	// 終了した貸出に残った VM の一覧と削除。台帳と保存先は #10 がつなぐまで 501 を返す。
 	adminQueries := appcompute.NewAdminInstanceQueries(
 		nil,
@@ -191,32 +196,43 @@ func newAPIServer(
 		audit,
 	)
 	adminDeletion := appcompute.NewAdminDeletion(nil, infraidentity.SystemClock{}, audit)
-	operations := appprocessmanager.NewLegacyQueries(borrowerAccess, now, lendings, registrations)
-	operationRetry := appprocessmanager.NewRetrier(nil, borrowerAccess, now)
+	operations := appprocessmanager.NewLegacyQueries(
+		borrowerAccess,
+		current,
+		lendings,
+		registrations,
+	)
+	operationRetry := appprocessmanager.NewRetrier(nil, borrowerAccess, current)
 	// Issue #10 supplies the template registry store, the Proxmox reader and ID generation.
 	// Until then the owner is authorized and the endpoints answer 501.
 	templateAdmin := appcompute.NewTemplateAdmin(
 		nil, nil, borrowerAccess, nil, infraidentity.SystemClock{}, audit,
 	)
 	// Issue #10 connects the sources for the lender's action list.
-	actions := appactions.NewService(nil, identity, now)
+	actions := appactions.NewService(nil, identity, current)
 
-	return httpapi.NewServer(
-		presidentity.NewHandlerWithUserManagement(identity, newManagementService(client, audit)),
-		preslending.NewHandler(lendings),
+	return httpapi.NewServer(httpapi.Handlers{
+		Identity: presidentity.NewHandler(
+			identity,
+			newManagementServices(client, audit),
+			false,
+		),
+		Lending: preslending.NewHandler(lendings),
 		// #10 connects the #51 registry; #22 supplies approved fixed size definitions.
-		prescompute.NewHandler(appcompute.NewCatalog(nil, nil)),
+		Compute: prescompute.NewHandler(appcompute.NewCatalog(nil, nil)),
 		// Issue #10 supplies the transactional VM store.
-		prescompute.Handler{Service: appcompute.NewService(nil, now)},
-	).WithTemplateAdmin(prescompute.NewTemplateAdminHandler(templateAdmin)).
-		WithVMQueries(prescompute.NewQueryHandler(vmQueries)).
+		Instances: prescompute.Handler{Service: appcompute.NewService(nil, current)},
 		// #10 supplies the host store and Worker observations; until then the API answers 501.
-		WithComputeHosts(preslending.NewHostHandler(hosts)).
-		WithAdminInstances(prescompute.NewAdminHandler(adminQueries, adminDeletion)).
-		WithPublication(prespublication.NewHandler(publications)).
-		WithPublicationRegistrations(prespublication.NewRegistrationHandler(registrations)).
-		WithOperationQueries(presprocessmanager.NewHandler(operations).WithRetry(operationRetry)).
-		WithActionRequired(presactions.NewHandler(actions))
+		Hosts:                    preslending.NewHostHandler(hosts),
+		TemplateAdmin:            prescompute.NewTemplateAdminHandler(templateAdmin),
+		VMQueries:                prescompute.NewQueryHandler(vmQueries),
+		AdminInstances:           prescompute.NewAdminHandler(adminQueries, adminDeletion),
+		Publication:              prespublication.NewHandler(publications),
+		PublicationRegistrations: prespublication.NewRegistrationHandler(registrations),
+		OperationQueries: presprocessmanager.NewHandler(operations).
+			WithRetry(operationRetry),
+		ActionRequired: presactions.NewHandler(actions),
+	})
 }
 
 // newConsoleHandler gives the console the same request ID, source IP and access log as the API,
@@ -297,15 +313,37 @@ func requireDirectLoopback(next http.Handler) http.Handler {
 	})
 }
 
-func newManagementService(
+func newManagementServices(
 	client *ent.Client,
-	audit *appidentity.AuditService,
-) *appidentity.ManagementService {
+	audit *appaudit.Service,
+) presidentity.ManagementServices {
 	// GitHub App のインストール先は App の秘密鍵が要る（#59、#173）。つなぐまで 501 を返す。
-	return appidentity.NewManagementService(
-		infraidentity.NewManagementStore(client),
-		infraidentity.SystemClock{},
-		infraidentity.InvitationSecrets{},
-		audit,
-	).WithGitHub(infraidentity.NewGitHubUsers(http.DefaultClient, "https://api.github.com"), nil)
+	store := infraidentity.NewManagementStore(client)
+	clock := infraidentity.SystemClock{}
+	secrets := infraidentity.InvitationSecrets{}
+	githubUsers := infraidentity.NewGitHubUsers(http.DefaultClient, "https://api.github.com")
+
+	return presidentity.ManagementServices{
+		Users: appidentity.NewManagementService(store, clock, secrets, audit),
+		Organizations: appidentity.NewOrganizationService(
+			store,
+			clock,
+			secrets,
+			audit,
+		),
+		Members: appidentity.NewOrganizationMemberService(
+			store,
+			clock,
+			secrets,
+			audit,
+			githubUsers,
+		),
+		OrganizationAdmin: appidentity.NewOrganizationAdminService(
+			store,
+			clock,
+			secrets,
+			audit,
+			nil,
+		),
+	}
 }

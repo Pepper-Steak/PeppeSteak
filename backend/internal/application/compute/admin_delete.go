@@ -5,7 +5,9 @@ import (
 	"errors"
 	"time"
 
+	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
+	appaudit "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/audit"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/idempotency"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/lending"
@@ -32,14 +34,14 @@ const (
 type AdminDeletion struct {
 	store Store
 	clock identity.Clock
-	audit identity.AuditLogger
+	audit appaudit.Logger
 }
 
 // NewAdminDeletion は削除の保存先、時計、監査の記録先を受け取る。
 func NewAdminDeletion(
 	store Store,
 	clock identity.Clock,
-	audit identity.AuditLogger,
+	audit appaudit.Logger,
 ) *AdminDeletion {
 	return &AdminDeletion{store: store, clock: clock, audit: audit}
 }
@@ -48,27 +50,18 @@ func NewAdminDeletion(
 // 同じ鍵と同じ依頼の再送には、最初に受け付けた Operation を返し、新しく作らない。
 func (s *AdminDeletion) Delete(
 	ctx context.Context,
+	caller appactor.Principal,
 	instanceID, key string,
 ) (processmanager.OperationView, error) {
 	var view processmanager.OperationView
 
-	caller, err := identity.PrincipalFromContext(ctx)
-	if err != nil {
-		return view, err
-	}
-
-	err = idempotency.ValidateKey(key)
+	err := idempotency.ValidateKey(key)
 	if err != nil {
 		return view, err
 	}
 
 	if s == nil || s.store == nil {
 		return view, apperror.NotImplemented("VM persistence is unavailable")
-	}
-
-	command := Command{
-		Action: AdminDelete, Target: instanceID, Key: key,
-		Name: "", TemplateID: "", SizeID: "", LookupEnabled: false,
 	}
 
 	var accepted bool
@@ -78,9 +71,11 @@ func (s *AdminDeletion) Delete(
 			var runErr error
 
 			view, accepted, runErr = acceptAdminDelete(
+				ctx,
 				tx,
 				caller.UserID,
-				command,
+				instanceID,
+				key,
 				s.clock.Now().UTC(),
 			)
 
@@ -98,7 +93,7 @@ func (s *AdminDeletion) Delete(
 	}
 
 	if accepted {
-		identity.RecordRequestDecision(ctx, s.audit, s.clock, caller, identity.AuditDecision{
+		appaudit.RecordRequestDecision(ctx, s.audit, s.clock, caller, appaudit.Decision{
 			Action: auditActionAdminDelete,
 			Target: instanceID,
 			Result: outcome.Success(),
@@ -112,7 +107,7 @@ func (s *AdminDeletion) Delete(
 // recordFailure は貸し手以外の依頼と、削除できない状態の拒否を監査に残す。
 func (s *AdminDeletion) recordFailure(
 	ctx context.Context,
-	caller identity.Principal,
+	caller appactor.Principal,
 	instanceID string,
 	err error,
 ) {
@@ -129,7 +124,7 @@ func (s *AdminDeletion) recordFailure(
 		return
 	}
 
-	identity.RecordRequestDecision(ctx, s.audit, s.clock, caller, identity.AuditDecision{
+	appaudit.RecordRequestDecision(ctx, s.audit, s.clock, caller, appaudit.Decision{
 		Action: auditActionAdminDelete,
 		Target: instanceID,
 		Result: result,
@@ -138,9 +133,10 @@ func (s *AdminDeletion) recordFailure(
 }
 
 func acceptAdminDelete(
+	ctx context.Context,
 	tx Tx,
 	actor string,
-	command Command,
+	instanceID, key string,
 	now time.Time,
 ) (processmanager.OperationView, bool, error) {
 	var empty processmanager.OperationView
@@ -158,24 +154,25 @@ func acceptAdminDelete(
 		)
 	}
 
-	receipt, found, err := tx.Receipt(actor, command.Key)
+	request := computeRequestIdentity(AdminDelete, instanceID, key, "", "", "", false)
+
+	receipt, found, err := tx.FindReceipt(ctx, actor, key)
 	if err != nil {
 		return empty, false, err
 	}
 
 	if found {
-		if receipt.Request != command {
-			return empty, false, apperror.Invalid(
-				"Idempotency-Key",
-				"request.idempotency_mismatch",
-				"key belongs to another request",
-			)
+		err = processmanager.ValidateReplay(
+			&receipt, request, "key belongs to another request",
+		)
+		if err != nil {
+			return empty, false, err
 		}
 
 		return receipt.Operation, false, nil
 	}
 
-	state, err := tx.Instance(command.Target)
+	state, err := tx.Instance(instanceID)
 	if err != nil {
 		return empty, false, err
 	}
@@ -189,14 +186,7 @@ func acceptAdminDelete(
 
 	err = instance.CheckAdminDeletion(lendingProgress(lease.Status))
 	if err == nil {
-		state, err = applyToInstance(
-			tx, &state,
-			Command{
-				Action: Delete, Target: command.Target, Key: "", Name: "",
-				TemplateID: "", SizeID: "", LookupEnabled: false,
-			},
-			tx.NewID("operation"), now,
-		)
+		err = deleteInstance(tx, &state, tx.NewID("operation"), now)
 	}
 
 	err = mapAdminDeleteError(err)
@@ -209,9 +199,12 @@ func acceptAdminDelete(
 		return empty, false, err
 	}
 
-	view := operation(Delete, actor, state.ActiveOperationID, &state, now)
+	view := acceptedOperation(Delete, actor, state.ActiveOperationID, &state, now)
 
-	err = tx.Accept(&Receipt{Request: command, Operation: view}, nil)
+	receipt = processmanager.Receipt{
+		ActorID: actor, Key: key, Request: request, Operation: view,
+	}
+	err = tx.AddReceipt(ctx, &receipt)
 
 	return view, err == nil, err
 }

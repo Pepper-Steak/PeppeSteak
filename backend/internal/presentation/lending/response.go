@@ -2,17 +2,18 @@ package lending
 
 import (
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/lending"
+	appoperations "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/processmanager"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/openapi"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/processmanager"
 )
 
 // AcceptedOperation は非同期操作の受付結果と照会先を返す。
-func AcceptedOperation(view *app.OperationView) openapi.AcceptedJSONResponse {
+func AcceptedOperation(view *appoperations.OperationView) openapi.AcceptedJSONResponse {
 	return processmanager.AcceptedOperation(view)
 }
 
 // OperationDTO は操作の状態を OpenAPI の応答型に変換する。
-func OperationDTO(view *app.OperationView) openapi.Operation {
+func OperationDTO(view *appoperations.OperationView) openapi.Operation {
 	return processmanager.OperationDTO(view)
 }
 

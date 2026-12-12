@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
+	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/publication"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/httpapi"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/openapi"
@@ -95,7 +95,7 @@ func TestPublicationRemovalAcceptance(t *testing.T) {
 	id := registeredEndpoint(t, &fixture)
 	fixture.confirmRegistration(t, id)
 
-	alice := identity.BorrowerReference{UserID: "alice"}
+	alice := appactor.BorrowerReference{UserID: "alice"}
 	lease := fixture.store.data.lendings[alice]
 	lease.Quota.Limit = 2
 	other := fixture.post(
@@ -215,7 +215,7 @@ func TestPublicationRemovalAuthorization(t *testing.T) {
 
 	// The string "alice" resolves to the user, so it cannot authorize an organization of that name.
 	record := fixture.store.data.endpoints[id]
-	record.Borrower = identity.BorrowerReference{OrganizationID: "alice"}
+	record.Borrower = appactor.BorrowerReference{OrganizationID: "alice"}
 	fixture.store.data.endpoints[id] = record
 	requireProblem(t, fixture.remove("alice", string(id), removalKey), 404, "endpoint.not_found")
 }
@@ -266,7 +266,7 @@ func TestPublicationRemovalLendingConditions(t *testing.T) {
 			id := registeredEndpoint(t, &fixture)
 			fixture.confirmRegistration(t, id)
 
-			alice := identity.BorrowerReference{UserID: "alice"}
+			alice := appactor.BorrowerReference{UserID: "alice"}
 
 			lease := fixture.store.data.lendings[alice]
 			if status == "expired" {

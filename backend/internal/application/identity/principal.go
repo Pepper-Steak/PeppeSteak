@@ -3,37 +3,23 @@ package identity
 import (
 	"context"
 
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 )
 
-// Principal はログイン中の呼び出し元を表す。各ユースケースはここから UserID を受け取り、
-// リクエスト本文の利用者 ID は使わない。これにより、自分のデータだけを操作できる。
-type Principal struct {
-	UserID string
-	Role   string
-}
+// Principal is retained as an alias for identity's public contracts. Shared caller data lives in actor.
+type Principal = actor.Principal
 
-type principalKey struct{}
-
-// WithPrincipal は呼び出し元を ctx に保存する。presentation の middleware がログイン後に呼ぶ。
+// WithPrincipal is retained for existing presentation adapters; new code should use actor.WithPrincipal.
 func WithPrincipal(ctx context.Context, principal Principal) context.Context {
-	return context.WithValue(ctx, principalKey{}, principal)
+	return actor.WithPrincipal(ctx, principal)
 }
 
-// PrincipalFromContext は呼び出し元を返す。取得できなければ未認証エラーを返す。
+// PrincipalFromContext is retained for compatibility; application use cases should accept a caller argument.
 func PrincipalFromContext(ctx context.Context) (Principal, error) {
-	principal, ok := ctx.Value(principalKey{}).(Principal)
-	if !ok || principal.UserID == "" {
-		return Principal{UserID: "", Role: ""}, apperror.Unauthenticated()
-	}
-
-	return principal, nil
+	return actor.PrincipalFromContext(ctx)
 }
 
-// SessionAuthenticator はセッショントークンから Principal を取得する。
-// 本番 IdP（D-77）の adapter は未実装。
-// infrastructure/identity/devauth が開発用の実装を提供する。
+// SessionAuthenticator resolves a session token to the shared caller contract.
 type SessionAuthenticator interface {
-	// Authenticate はトークンが不明または期限切れなら apperror.Unauthenticated を返す。
 	Authenticate(ctx context.Context, token string) (Principal, error)
 }

@@ -7,14 +7,15 @@ import (
 	"time"
 
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actionrequired"
+	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/clock"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/actionrequired"
 )
 
 type ownerCheck struct{ err error }
 
-func (check ownerCheck) RequireOwner(context.Context, identity.Principal) error { return check.err }
+func (check ownerCheck) RequireOwner(context.Context, appactor.Principal) error { return check.err }
 
 type snapshotReader struct {
 	snapshot *domain.Snapshot
@@ -35,14 +36,14 @@ func TestListAuthorizesBeforeReading(t *testing.T) {
 
 	store := &snapshotReader{}
 	denied := apperror.New(apperror.KindForbidden, "auth.owner_required", "owner required")
-	service := app.NewService(store, ownerCheck{err: denied}, time.Now)
+	service := app.NewService(store, ownerCheck{err: denied}, clock.Func(time.Now))
 
-	_, err := service.List(t.Context())
+	_, err := service.List(t.Context(), appactor.Principal{})
 	assertProblem(t, err, "auth.unauthenticated")
 
-	ctx := identity.WithPrincipal(t.Context(), identity.Principal{UserID: "member", Role: "owner"})
+	ctx := appactor.WithPrincipal(t.Context(), appactor.Principal{UserID: "member", Role: "owner"})
 
-	_, err = service.List(ctx)
+	_, err = service.List(ctx, appactor.Principal{UserID: "member", Role: "owner"})
 	assertProblem(t, err, "auth.owner_required")
 
 	if store.calls != 0 {
@@ -57,7 +58,7 @@ func TestListReturnsFindingsFromDifferentSources(t *testing.T) {
 
 	now := time.Unix(1000, 0).UTC()
 	detectedAt := now.Add(-time.Minute)
-	ctx := identity.WithPrincipal(t.Context(), identity.Principal{UserID: "owner"})
+	ctx := appactor.WithPrincipal(t.Context(), appactor.Principal{UserID: "owner"})
 	reader := &snapshotReader{snapshot: &domain.Snapshot{
 		Operations: []domain.Operation{{ID: "op", Status: "failed", StoppedAt: detectedAt}},
 		Storage: []domain.StorageUsage{
@@ -71,9 +72,9 @@ func TestListReturnsFindingsFromDifferentSources(t *testing.T) {
 			},
 		},
 	}}
-	service := app.NewService(reader, ownerCheck{}, func() time.Time { return now })
+	service := app.NewService(reader, ownerCheck{}, clock.Func(func() time.Time { return now }))
 
-	items, err := service.List(ctx)
+	items, err := service.List(ctx, appactor.Principal{UserID: "owner"})
 	if err != nil || len(items) != 2 {
 		t.Fatalf("aggregated findings = %v, %v", items, err)
 	}
@@ -92,33 +93,33 @@ func TestListUsesSnapshotAndReportsSourceFailures(t *testing.T) {
 	t.Parallel()
 
 	now := time.Unix(1000, 0).UTC()
-	ctx := identity.WithPrincipal(
+	ctx := appactor.WithPrincipal(
 		t.Context(),
-		identity.Principal{UserID: "owner", Role: "borrower"},
+		appactor.Principal{UserID: "owner", Role: "borrower"},
 	)
 	reader := &snapshotReader{snapshot: &domain.Snapshot{}}
-	service := app.NewService(reader, ownerCheck{}, func() time.Time { return now })
+	service := app.NewService(reader, ownerCheck{}, clock.Func(func() time.Time { return now }))
 
-	items, err := service.List(ctx)
+	items, err := service.List(ctx, appactor.Principal{UserID: "owner"})
 	if err != nil || items == nil || len(items) != 0 || reader.calls != 1 || !reader.at.Equal(now) {
 		t.Fatalf("empty connected snapshot = %v, %v; source %+v", items, err, reader)
 	}
 
 	reader.err = errSource
 
-	items, err = service.List(ctx)
+	items, err = service.List(ctx, appactor.Principal{UserID: "owner"})
 	if err == nil || errors.Is(err, errSource) || items != nil {
 		t.Fatalf("source failure = %v, %v", items, err)
 	}
 
 	reader.err, reader.snapshot = nil, nil
 
-	_, err = service.List(ctx)
+	_, err = service.List(ctx, appactor.Principal{UserID: "owner"})
 	assertProblem(t, err, "api.not_implemented")
 
 	reader.snapshot = &domain.Snapshot{Worker: &domain.WorkerRun{LastRunAt: now}}
 
-	_, err = service.List(ctx)
+	_, err = service.List(ctx, appactor.Principal{UserID: "owner"})
 	assertProblem(t, err, "api.not_implemented")
 }
 

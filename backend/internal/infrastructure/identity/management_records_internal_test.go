@@ -29,7 +29,7 @@ func TestManagementRecords(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	err = database.Migrate(ctx, db, MigrationScope, migrations)
+	err = database.MigrateAll(ctx, db, database.Migration{Scope: MigrationScope, Files: migrations})
 	if err != nil {
 		t.Fatal(err)
 	}

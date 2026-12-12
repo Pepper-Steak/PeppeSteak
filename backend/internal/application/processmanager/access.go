@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 )
@@ -13,7 +14,7 @@ import (
 func AuthorizeDetail(
 	ctx context.Context,
 	access Access,
-	caller identity.Principal,
+	caller appactor.Principal,
 	owner BorrowerData,
 	now time.Time,
 ) error {
@@ -25,7 +26,7 @@ func AuthorizeDetail(
 func authorizeOperation(
 	ctx context.Context,
 	access Access,
-	caller identity.Principal,
+	caller appactor.Principal,
 	owner BorrowerData,
 	now time.Time,
 ) (bool, error) {
@@ -33,16 +34,12 @@ func authorizeOperation(
 		return false, unavailable()
 	}
 
-	profile, err := access.GetMe(ctx, caller)
+	lender, err := identity.IsLender(ctx, access, caller)
 	if err != nil {
 		return false, err
 	}
 
-	if profile.ID != caller.UserID || caller.UserID == "" {
-		return false, apperror.Unauthenticated()
-	}
-
-	if profile.Role == "owner" {
+	if lender {
 		return true, nil
 	}
 
@@ -88,11 +85,11 @@ func actingBorrower(
 	}
 
 	if borrowerID == userID && ref.UserID == userID && ref.OrganizationID == "" {
-		return BorrowerData{Kind: identity.BorrowerKindUser, ID: borrowerID}, nil
+		return BorrowerData{Kind: appactor.BorrowerKindUser, ID: borrowerID}, nil
 	}
 
 	if ref.OrganizationID == borrowerID && ref.UserID == "" {
-		return BorrowerData{Kind: identity.BorrowerKindOrganization, ID: borrowerID}, nil
+		return BorrowerData{Kind: appactor.BorrowerKindOrganization, ID: borrowerID}, nil
 	}
 
 	return BorrowerData{}, apperror.NotFound(notFound)

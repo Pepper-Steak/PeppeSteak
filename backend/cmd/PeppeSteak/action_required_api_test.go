@@ -12,7 +12,9 @@ import (
 	"time"
 
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actionrequired"
+	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
+	appclock "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/clock"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	appoperations "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/processmanager"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/actionrequired"
@@ -56,13 +58,13 @@ func (actionUsers) FindByID(
 
 type actionSessions struct{}
 
-func (actionSessions) Authenticate(_ context.Context, token string) (identity.Principal, error) {
+func (actionSessions) Authenticate(_ context.Context, token string) (appactor.Principal, error) {
 	role := "borrower"
 	if token == "org-admin" {
 		role = "organization_admin"
 	}
 
-	return identity.Principal{UserID: token, Role: role}, nil
+	return appactor.Principal{UserID: token, Role: role}, nil
 }
 
 func newActionClient(
@@ -74,16 +76,20 @@ func newActionClient(
 	t.Helper()
 
 	ownerAccess := identity.NewService(actionUsers{}, nil, nil, nil, nil)
-	service := app.NewService(store, ownerAccess, func() time.Time { return now })
+	service := app.NewService(store, ownerAccess, appclock.Func(func() time.Time { return now }))
 	// The action list links to the shared Operation detail served by the process manager.
 	operationQueries := appoperations.NewQueries(
 		operationInventory{records: operations, err: nil},
 		operationAccess{},
-		func() time.Time { return now },
+		appclock.Func(func() time.Time { return now }),
 	)
-	server := httpapi.NewServer(nil, nil, nil, prescompute.Handler{}).
-		WithActionRequired(pres.NewHandler(service)).
-		WithOperationQueries(presoperations.NewHandler(operationQueries))
+	server := httpapi.NewServer(
+		httpapi.Handlers{
+			Instances:        prescompute.Handler{},
+			ActionRequired:   pres.NewHandler(service),
+			OperationQueries: presoperations.NewHandler(operationQueries),
+		},
+	)
 	listener := httptest.NewServer(httpapi.NewHandler(httpapi.Config{
 		Server:        server,
 		Authenticator: actionSessions{},

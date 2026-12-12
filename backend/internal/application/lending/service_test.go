@@ -10,11 +10,14 @@ import (
 	"testing"
 	"time"
 
+	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
+	appaudit "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/audit"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/lending"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/lending/lendingtest"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/outcome"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/processmanager"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/lending"
 )
 
@@ -25,14 +28,14 @@ type fixture struct {
 	store   *lendingtest.Store
 	access  *lendingtest.Access
 	clock   *lendingtest.Clock
-	owner   identity.Principal
-	alice   identity.Principal
+	owner   appactor.Principal
+	alice   appactor.Principal
 	command app.CreateCommand
 }
 
-type auditCollector []identity.AuditEvent
+type auditCollector []appaudit.Event
 
-func (a *auditCollector) Record(_ context.Context, event *identity.AuditEvent) {
+func (a *auditCollector) Record(_ context.Context, event *appaudit.Event) {
 	*a = append(*a, *event)
 }
 
@@ -43,7 +46,7 @@ func newFixture() fixture {
 			"owner": {ID: "owner", Role: "owner"}, "alice": {ID: "alice", Role: "borrower"},
 			"bob": {ID: "bob", Role: "borrower"}, "owner2": {ID: "owner2", Role: "owner"},
 		},
-		Borrowers: map[string]identity.BorrowerReference{
+		Borrowers: map[string]appactor.BorrowerReference{
 			"alice": {UserID: "alice"}, "bob": {UserID: "bob"}, "lab": {OrganizationID: "lab"},
 		},
 		Memberships: map[string][]lendingtest.Membership{},
@@ -61,11 +64,11 @@ func newFixture() fixture {
 		store:  store,
 		access: access,
 		clock:  clock,
-		owner: identity.Principal{
+		owner: appactor.Principal{
 			UserID: "owner",
 			Role:   "owner",
 		},
-		alice: identity.Principal{UserID: "alice", Role: "borrower"},
+		alice: appactor.Principal{UserID: "alice", Role: "borrower"},
 		command: app.CreateCommand{
 			Borrower:  individual("alice"),
 			ExpiresAt: clock.Time.Add(time.Hour),
@@ -81,11 +84,11 @@ func newFixture() fixture {
 }
 
 func individual(id string) app.BorrowerData {
-	return app.BorrowerData{Kind: identity.BorrowerKindUser, ID: id}
+	return app.BorrowerData{Kind: appactor.BorrowerKindUser, ID: id}
 }
 
 func organization(id string) app.BorrowerData {
-	return app.BorrowerData{Kind: identity.BorrowerKindOrganization, ID: id}
+	return app.BorrowerData{Kind: appactor.BorrowerKindOrganization, ID: id}
 }
 
 func create(t *testing.T, env *fixture) app.View {
@@ -212,7 +215,7 @@ func TestCreateValidation(t *testing.T) {
 		},
 		{
 			name: "unregistered identity reference",
-			edit: func(f *fixture) { f.access.Borrowers["alice"] = identity.BorrowerReference{} },
+			edit: func(f *fixture) { f.access.Borrowers["alice"] = appactor.BorrowerReference{} },
 			code: "borrower.not_found",
 		},
 	} {
@@ -332,12 +335,12 @@ func TestBorrowerLendingRejectsOtherBorrowers(t *testing.T) {
 	env.command.Borrower = individual("bob")
 	create(t, &env)
 
-	for _, caller := range []identity.Principal{env.alice, env.owner} {
+	for _, caller := range []appactor.Principal{env.alice, env.owner} {
 		_, err := env.service.GetForBorrower(t.Context(), caller, "bob")
 		assertCode(t, err, "borrower.not_found")
 	}
 
-	bob := identity.Principal{UserID: "bob", Role: "borrower"}
+	bob := appactor.Principal{UserID: "bob", Role: "borrower"}
 
 	view, err := env.service.GetForBorrower(t.Context(), bob, "bob")
 	if err != nil || view.Borrower != individual("bob") {
@@ -370,14 +373,14 @@ func TestAuthorizationEveryUseCase(t *testing.T) {
 
 	for _, test := range []struct {
 		name   string
-		caller identity.Principal
+		caller appactor.Principal
 		code   string
 	}{
 		{name: "empty", code: "auth.unauthenticated"},
-		{name: "deleted", caller: identity.Principal{UserID: "deleted", Role: "owner"}, code: "auth.unauthenticated"},
+		{name: "deleted", caller: appactor.Principal{UserID: "deleted", Role: "owner"}, code: "auth.unauthenticated"},
 		{
 			name: "borrower forged role",
-			caller: identity.Principal{
+			caller: appactor.Principal{
 				UserID: "alice",
 				Role:   "owner",
 			},
@@ -449,10 +452,10 @@ func TestOperationReplayAndConflict(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	want := app.OperationView{
+	want := processmanager.OperationView{
 		ID: first.ID, Kind: "pause_lending", TargetType: "lending", TargetID: view.ID,
 		Borrower: individual("alice"), LendingID: view.ID, RequestedBy: "owner", Status: "pending",
-		Steps: []app.OperationStepView{
+		Steps: []processmanager.OperationStepView{
 			{Name: "remove_routes", Status: "pending"},
 			{Name: "block_bastion", Status: "pending"},
 			{Name: "power_off_instances", Status: "pending"},
@@ -587,14 +590,14 @@ func TestOperationVisibleToBorrowerAndOwner(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	bob := identity.Principal{UserID: "bob", Role: "borrower"}
+	bob := appactor.Principal{UserID: "bob", Role: "borrower"}
 	env.access.Memberships["bob"] = []lendingtest.Membership{
 		{OrganizationID: "lab", ValidUntil: env.clock.Time.Add(time.Hour)},
 	}
 
 	for _, test := range []struct {
 		name   string
-		caller identity.Principal
+		caller appactor.Principal
 		id     string
 		code   string
 	}{
@@ -627,7 +630,7 @@ func TestOperationHiddenWhenUserIDMatchesOrganizationID(t *testing.T) {
 	t.Parallel()
 
 	env := newFixture()
-	env.access.Borrowers["alice"] = identity.BorrowerReference{OrganizationID: "alice"}
+	env.access.Borrowers["alice"] = appactor.BorrowerReference{OrganizationID: "alice"}
 	env.command.Borrower = organization("alice")
 	shared := create(t, &env)
 
@@ -839,7 +842,7 @@ func TestConcurrentCreateAndReplay(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	operations := make(chan app.OperationView, count)
+	operations := make(chan processmanager.OperationView, count)
 	for range count {
 		group.Go(func() {
 			operation, changeErr := env.service.RequestStateChange(
@@ -860,7 +863,7 @@ func TestConcurrentCreateAndReplay(t *testing.T) {
 	group.Wait()
 	close(operations)
 
-	var first app.OperationView
+	var first processmanager.OperationView
 	for operation := range operations {
 		if first.ID == "" {
 			first = operation
@@ -897,7 +900,7 @@ func TestKeyScopeAndConcurrentDifferentKeys(t *testing.T) {
 
 	_, err = env.service.RequestStateChange(
 		t.Context(),
-		identity.Principal{UserID: "owner2"},
+		appactor.Principal{UserID: "owner2"},
 		second.ID,
 		"same-key",
 		app.Pause,
@@ -985,7 +988,7 @@ func TestMissingAndCanceled(t *testing.T) {
 		app.Terminate,
 	)
 	assertCode(t, err, "lending.not_found")
-	_, err = env.service.GetForBorrower(t.Context(), identity.Principal{}, "alice")
+	_, err = env.service.GetForBorrower(t.Context(), appactor.Principal{}, "alice")
 	assertCode(t, err, "auth.unauthenticated")
 
 	ctx, cancel := context.WithCancel(t.Context())
@@ -1025,7 +1028,7 @@ func TestUpdateRejections(t *testing.T) {
 
 	for _, test := range []struct {
 		name    string
-		caller  func(*fixture) identity.Principal
+		caller  func(*fixture) appactor.Principal
 		id      func(app.View) string
 		prepare func(*testing.T, *fixture, app.View)
 		command func(*fixture) app.UpdateCommand
@@ -1033,13 +1036,13 @@ func TestUpdateRejections(t *testing.T) {
 	}{
 		{
 			name:    "unauthenticated",
-			caller:  func(*fixture) identity.Principal { return identity.Principal{} },
+			caller:  func(*fixture) appactor.Principal { return appactor.Principal{} },
 			command: func(env *fixture) app.UpdateCommand { return app.UpdateCommand{ExpiresAt: future(env)} },
 			code:    "auth.unauthenticated",
 		},
 		{
 			name:    "borrower",
-			caller:  func(env *fixture) identity.Principal { return env.alice },
+			caller:  func(env *fixture) appactor.Principal { return env.alice },
 			command: func(env *fixture) app.UpdateCommand { return app.UpdateCommand{ExpiresAt: future(env)} },
 			code:    "auth.owner_required",
 		},

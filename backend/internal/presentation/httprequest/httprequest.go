@@ -15,7 +15,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
+	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
+	appaudit "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/audit"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/outcome"
 )
 
@@ -85,7 +86,7 @@ func LogAccess(logger *slog.Logger) func(http.Handler) http.Handler {
 
 			result := ResultFromStatus(status)
 
-			principal, _ := identity.PrincipalFromContext(r.Context())
+			principal, _ := appactor.PrincipalFromContext(r.Context())
 			logger.LogAttrs(
 				r.Context(),
 				result.Level(),
@@ -94,7 +95,7 @@ func LogAccess(logger *slog.Logger) func(http.Handler) http.Handler {
 				slog.String("user_id", principal.UserID),
 				slog.String("source_ip", SourceIP(r.Context())),
 				slog.String("method", r.Method),
-				slog.String("path", identity.TruncateAuditTarget(r.URL.Path)),
+				slog.String("path", appaudit.TruncateTarget(r.URL.Path)),
 				slog.Int("status", status),
 				result.Attr(),
 			)

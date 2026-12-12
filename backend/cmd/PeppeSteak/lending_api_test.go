@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/lending"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/lending/lendingtest"
@@ -51,7 +52,7 @@ func newLendingAPI(t *testing.T) lendingAPI {
 			"dev-alice": {ID: "dev-alice", Role: "borrower"},
 			"dev-bob":   {ID: "dev-bob", Role: "borrower"},
 		},
-		Borrowers: map[string]identity.BorrowerReference{
+		Borrowers: map[string]appactor.BorrowerReference{
 			"dev-alice": {
 				UserID: "dev-alice",
 			},
@@ -379,6 +380,7 @@ func TestLendingAPIValidation(t *testing.T) {
 		body   string
 		status int
 		code   string
+		field  string
 	}{
 		{name: "malformed", body: "{", status: http.StatusBadRequest, code: "request.malformed"},
 		{
@@ -422,26 +424,43 @@ func TestLendingAPIValidation(t *testing.T) {
 			body:   strings.ReplaceAll(lendingBody, `"kind":"user",`, ""),
 			status: http.StatusUnprocessableEntity,
 			code:   "request.required_field",
+			field:  "borrower.kind",
 		},
 		{
 			name:   "legacy borrower id",
 			body:   strings.ReplaceAll(lendingBody, userBorrower, `"borrowerId":"dev-alice"`),
 			status: http.StatusUnprocessableEntity,
 			code:   "request.required_field",
+			field:  "borrower",
 		},
 		{
 			name:   "missing zero field",
 			body:   strings.ReplaceAll(lendingBody, `,"publicNameCount":0`, ""),
 			status: http.StatusUnprocessableEntity,
 			code:   "request.required_field",
+			field:  "limits.publicNameCount",
 		},
 		{
 			name:   "null zero field",
 			body:   strings.ReplaceAll(lendingBody, `"publicNameCount":0`, `"publicNameCount":null`),
 			status: http.StatusUnprocessableEntity,
 			code:   "request.required_field",
+			field:  "limits.publicNameCount",
 		},
-		{name: "null body", body: "null", status: http.StatusUnprocessableEntity, code: "request.required_field"},
+		{
+			name:   "null borrower",
+			body:   strings.Replace(lendingBody, userBorrower, `"borrower":null`, 1),
+			status: http.StatusUnprocessableEntity,
+			code:   "request.required_field",
+			field:  "borrower.kind",
+		},
+		{
+			name:   "null body",
+			body:   "null",
+			status: http.StatusUnprocessableEntity,
+			code:   "request.required_field",
+			field:  "borrower",
+		},
 		{
 			name:   "large body",
 			body:   strings.Repeat(" ", (1<<20)+1),
@@ -454,7 +473,12 @@ func TestLendingAPIValidation(t *testing.T) {
 
 			api := newLendingAPI(t)
 			res := api.request(api.owner, http.MethodPost, "/admin/lendings", test.body, "")
-			requireProblem(t, res, test.status, test.code)
+
+			problem := requireProblem(t, res, test.status, test.code)
+			if test.field != "" &&
+				(len(problem.Errors) != 1 || problem.Errors[0].Field != test.field) {
+				t.Fatalf("problem fields = %+v, want only %q", problem.Errors, test.field)
+			}
 
 			if len(api.store.Lendings) != 0 {
 				t.Fatal("invalid request changed state")
@@ -700,30 +724,39 @@ func TestLendingAPIUpdateValidation(t *testing.T) {
 	otherLimits := `{"cpuCores":4,"memoryMiB":4096,"storageGiB":40,"instanceCount":3,"publicNameCount":2}`
 
 	for _, test := range []struct {
-		name string
-		body string
+		name  string
+		body  string
+		field string
 	}{
 		{
-			name: "limits without publicNameCount",
-			body: `{"limits":{"cpuCores":4,"memoryMiB":4096,"storageGiB":40,"instanceCount":3}}`,
+			name:  "limits without publicNameCount",
+			body:  `{"limits":{"cpuCores":4,"memoryMiB":4096,"storageGiB":40,"instanceCount":3}}`,
+			field: "limits.publicNameCount",
 		},
 		{
 			name: "limits with null publicNameCount",
 			body: `{"limits":{"cpuCores":4,"memoryMiB":4096,"storageGiB":40,` +
 				`"instanceCount":3,"publicNameCount":null}}`,
+			field: "limits.publicNameCount",
 		},
 		{
-			name: "null limits with expiry",
-			body: `{"expiresAt":"2031-02-03T04:05:06Z","limits":null}`,
+			name:  "null limits with expiry",
+			body:  `{"expiresAt":"2031-02-03T04:05:06Z","limits":null}`,
+			field: "limits.cpuCores",
 		},
 		{
-			name: "null expiry with limits",
-			body: `{"expiresAt":null,"limits":` + otherLimits + `}`,
+			name:  "null expiry with limits",
+			body:  `{"expiresAt":null,"limits":` + otherLimits + `}`,
+			field: "expiresAt",
 		},
-		{name: "null expiry", body: `{"expiresAt":null}`},
+		{name: "null expiry", body: `{"expiresAt":null}`, field: "expiresAt"},
 	} {
 		res := api.request(api.owner, http.MethodPatch, path, test.body, "")
-		requireProblem(t, res, http.StatusUnprocessableEntity, "request.required_field")
+
+		problem := requireProblem(t, res, http.StatusUnprocessableEntity, "request.required_field")
+		if len(problem.Errors) != 1 || problem.Errors[0].Field != test.field {
+			t.Fatalf("problem fields = %+v, want only %q", problem.Errors, test.field)
+		}
 	}
 
 	got := api.request(api.owner, http.MethodGet, path, "", "")

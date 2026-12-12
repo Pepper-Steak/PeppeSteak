@@ -7,14 +7,15 @@ import (
 	"strings"
 	"time"
 
+	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
+	appaudit "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/audit"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/outcome"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/compute"
 )
 
 const (
-	ownerRole          = "owner"
 	maxTemplateRetries = 3
 )
 
@@ -87,7 +88,7 @@ type TemplateAdmin struct {
 	access LenderAccess
 	ids    TemplateIDGenerator
 	clock  identity.Clock
-	audit  identity.AuditLogger
+	audit  appaudit.Logger
 }
 
 // NewTemplateAdmin は port を受け取る。store・reader・ids のどれかが nil の間は 501 を返す。
@@ -97,7 +98,7 @@ func NewTemplateAdmin(
 	access LenderAccess,
 	ids TemplateIDGenerator,
 	clock identity.Clock,
-	audit identity.AuditLogger,
+	audit appaudit.Logger,
 ) *TemplateAdmin {
 	return &TemplateAdmin{
 		store:  store,
@@ -110,8 +111,11 @@ func NewTemplateAdmin(
 }
 
 // List は無効にしたものを含む全テンプレートを登録順に返す。
-func (s *TemplateAdmin) List(ctx context.Context) ([]AdminTemplateView, error) {
-	_, err := s.authorize(ctx)
+func (s *TemplateAdmin) List(
+	ctx context.Context,
+	caller appactor.Principal,
+) ([]AdminTemplateView, error) {
+	err := s.authorize(ctx, caller)
 	if err != nil {
 		return nil, err
 	}
@@ -144,9 +148,10 @@ func (s *TemplateAdmin) List(ctx context.Context) ([]AdminTemplateView, error) {
 // Proxmox の読み取りは DB のトランザクションの外で行い、保存だけをトランザクションに入れる。
 func (s *TemplateAdmin) Register(
 	ctx context.Context,
+	caller appactor.Principal,
 	command *RegisterTemplateCommand,
 ) (AdminTemplateView, error) {
-	caller, err := s.authorize(ctx)
+	err := s.authorize(ctx, caller)
 	if err != nil {
 		return AdminTemplateView{}, err
 	}
@@ -204,10 +209,11 @@ func (s *TemplateAdmin) Register(
 // Update は表示名と有効・無効を変更する。削除はしない。
 func (s *TemplateAdmin) Update(
 	ctx context.Context,
+	caller appactor.Principal,
 	id string,
 	command UpdateTemplateCommand,
 ) (AdminTemplateView, error) {
-	caller, err := s.authorize(ctx)
+	err := s.authorize(ctx, caller)
 	if err != nil {
 		return AdminTemplateView{}, err
 	}
@@ -271,45 +277,25 @@ func applyTemplateUpdate(
 }
 
 // authorize は未認証を 401、貸し手でない利用者を 403 にし、配線前なら 501 にする。
-func (s *TemplateAdmin) authorize(ctx context.Context) (identity.Principal, error) {
-	caller, err := identity.PrincipalFromContext(ctx)
-	if err != nil {
-		return identity.Principal{}, err
+func (s *TemplateAdmin) authorize(ctx context.Context, caller appactor.Principal) error {
+	if caller.UserID == "" {
+		return apperror.Unauthenticated()
 	}
 
 	if s == nil || s.access == nil {
-		return identity.Principal{}, unavailable()
+		return unavailable()
 	}
 
-	profile, err := s.access.GetMe(ctx, caller)
+	err := identity.RequireLender(ctx, s.access, s.clock, s.audit, caller, "template")
 	if err != nil {
-		return identity.Principal{}, err
-	}
-
-	if profile.ID != caller.UserID {
-		return identity.Principal{}, apperror.Unauthenticated()
-	}
-
-	if profile.Role != ownerRole {
-		identity.RecordRequestDecision(ctx, s.audit, s.clock, caller, identity.AuditDecision{
-			Action: "authorization.denied",
-			Target: "template",
-			Result: outcome.Denied(),
-			Reason: "auth.owner_required",
-		})
-
-		return identity.Principal{}, apperror.New(
-			apperror.KindForbidden,
-			"auth.owner_required",
-			"owner role required",
-		)
+		return err
 	}
 
 	if s.store == nil || s.reader == nil || s.ids == nil {
-		return identity.Principal{}, unavailable()
+		return unavailable()
 	}
 
-	return caller, nil
+	return nil
 }
 
 func unavailable() error {
@@ -331,10 +317,10 @@ func (s *TemplateAdmin) transact(ctx context.Context, apply func(TemplateTx) err
 
 func (s *TemplateAdmin) record(
 	ctx context.Context,
-	caller identity.Principal,
+	caller appactor.Principal,
 	action, target string,
 ) {
-	identity.RecordRequestDecision(ctx, s.audit, s.clock, caller, identity.AuditDecision{
+	appaudit.RecordRequestDecision(ctx, s.audit, s.clock, caller, appaudit.Decision{
 		Action: action,
 		Target: target,
 		Result: outcome.Success(),

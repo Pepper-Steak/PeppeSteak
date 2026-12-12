@@ -3,8 +3,8 @@ package lending
 
 import (
 	"context"
-	"time"
 
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/clock"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/processmanager"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/lending"
 )
@@ -32,15 +32,13 @@ type Transaction interface {
 	Usage(ctx context.Context, id domain.ID) (domain.Resources, error)
 	// FindOperation は依頼者を問わずに引く。未登録なら ErrOperationNotFound。
 	// 誰に返すかは application が借り手から判定する。
-	FindOperation(ctx context.Context, id string) (OperationRecord, error)
+	FindOperation(ctx context.Context, id string) (processmanager.OperationView, error)
 	// HasUnfinishedOperation は対象に pending/running の Operation があれば true。
 	HasUnfinishedOperation(ctx context.Context, id domain.ID) (bool, error)
 }
 
 // Clock は現在時刻を提供する。
-type Clock interface {
-	Now() time.Time
-}
+type Clock = clock.Clock
 
 // IDGenerator は貸出と Operation の ID を生成する。
 type IDGenerator interface {

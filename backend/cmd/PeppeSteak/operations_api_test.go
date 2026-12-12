@@ -11,7 +11,9 @@ import (
 	"testing"
 	"time"
 
+	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
+	appclock "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/clock"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/processmanager"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/compute"
@@ -27,7 +29,7 @@ type operationInventory struct {
 	err     error
 }
 
-func (inventory operationInventory) FindOperation(
+func (inventory operationInventory) FindOperationRecord(
 	_ context.Context,
 	id string,
 ) (app.OperationView, bool, error) {
@@ -65,7 +67,7 @@ type operationAccess struct {
 
 func (access operationAccess) GetMe(
 	_ context.Context,
-	caller identity.Principal,
+	caller appactor.Principal,
 ) (identity.MeView, error) {
 	role := "borrower"
 	if caller.UserID == "owner" {
@@ -79,20 +81,20 @@ func (access operationAccess) ActingBorrower(
 	_ context.Context,
 	userID, borrowerID string,
 	now time.Time,
-) (identity.BorrowerReference, error) {
+) (appactor.BorrowerReference, error) {
 	if access.err != nil {
-		return identity.BorrowerReference{}, access.err
+		return appactor.BorrowerReference{}, access.err
 	}
 
 	if userID == borrowerID {
-		return identity.BorrowerReference{UserID: userID}, nil
+		return appactor.BorrowerReference{UserID: userID}, nil
 	}
 
 	if userID == "alice" && borrowerID == "team" && now.Before(access.membershipUntil) {
-		return identity.BorrowerReference{OrganizationID: borrowerID}, nil
+		return appactor.BorrowerReference{OrganizationID: borrowerID}, nil
 	}
 
-	return identity.BorrowerReference{}, apperror.NotFound("borrower.not_found")
+	return appactor.BorrowerReference{}, apperror.NotFound("borrower.not_found")
 }
 
 func newOperationAPI(
@@ -115,10 +117,14 @@ func newOperationHTTP(
 ) *apiClient {
 	t.Helper()
 
-	queries := app.NewQueries(store, access, now)
-	retrier := app.NewRetrier(retryStore, access, now)
-	server := httpapi.NewServer(nil, nil, nil, compute.Handler{}).
-		WithOperationQueries(pres.NewHandler(queries).WithRetry(retrier))
+	queries := app.NewQueries(store, access, appclock.Func(now))
+	retrier := app.NewRetrier(retryStore, access, appclock.Func(now))
+	server := httpapi.NewServer(
+		httpapi.Handlers{
+			Instances:        compute.Handler{},
+			OperationQueries: pres.NewHandler(queries).WithRetry(retrier),
+		},
+	)
 	listener := httptest.NewServer(httpapi.NewHandler(httpapi.Config{
 		Server:        server,
 		Authenticator: vmSessions{},
@@ -134,7 +140,7 @@ func TestOperationHistoryPreservesProgress(t *testing.T) {
 	t.Parallel()
 
 	now := time.Unix(1000, 0).UTC()
-	borrower := app.BorrowerData{Kind: identity.BorrowerKindUser, ID: "alice"}
+	borrower := app.BorrowerData{Kind: appactor.BorrowerKindUser, ID: "alice"}
 	history := operationHistory(borrower, now)
 	api := newOperationAPI(t, operationInventory{records: history}, operationAccess{}, now)
 
@@ -311,7 +317,7 @@ func TestOperationHistoryAuthorization(t *testing.T) {
 	t.Parallel()
 
 	now := time.Unix(1000, 0).UTC()
-	organization := app.BorrowerData{Kind: identity.BorrowerKindOrganization, ID: "team"}
+	organization := app.BorrowerData{Kind: appactor.BorrowerKindOrganization, ID: "team"}
 	team := operationHistory(organization, now)[0]
 	collision := team
 	collision.ID = "same-text"
@@ -372,7 +378,7 @@ func TestOperationHistoryStoreErrors(t *testing.T) {
 	t.Parallel()
 
 	now := time.Unix(1000, 0).UTC()
-	history := operationHistory(app.BorrowerData{Kind: identity.BorrowerKindUser, ID: "alice"}, now)
+	history := operationHistory(app.BorrowerData{Kind: appactor.BorrowerKindUser, ID: "alice"}, now)
 	failedStore := operationInventory{err: errOperationRead}
 	denied := apperror.New(apperror.KindForbidden, "request.denied", "identity lookup denied")
 

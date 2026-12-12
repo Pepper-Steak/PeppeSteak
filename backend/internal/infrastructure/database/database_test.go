@@ -78,7 +78,7 @@ func TestMigrateBacksUpBeforeChangingExistingData(t *testing.T) {
 		},
 	}
 
-	err = database.Migrate(ctx, db, "test", first)
+	err = database.MigrateAll(ctx, db, database.Migration{Scope: "test", Files: first})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -98,7 +98,7 @@ func TestMigrateBacksUpBeforeChangingExistingData(t *testing.T) {
 		},
 	}
 
-	err = database.Migrate(ctx, db, "test", second)
+	err = database.MigrateAll(ctx, db, database.Migration{Scope: "test", Files: second})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -150,7 +150,7 @@ func TestMigrateBacksUpBeforeChangingExistingData(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	err = database.Migrate(ctx, db, "test", second)
+	err = database.MigrateAll(ctx, db, database.Migration{Scope: "test", Files: second})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -294,7 +294,7 @@ func TestMigrateRejectsUnknownAndFailedVersions(t *testing.T) {
 		},
 	}
 
-	err = database.Migrate(ctx, db, "test", first)
+	err = database.MigrateAll(ctx, db, database.Migration{Scope: "test", Files: first})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -307,7 +307,7 @@ func TestMigrateRejectsUnknownAndFailedVersions(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	err = database.Migrate(ctx, db, "test", first)
+	err = database.MigrateAll(ctx, db, database.Migration{Scope: "test", Files: first})
 	if err == nil {
 		t.Fatal("older binary accepted a newer database version")
 	}
@@ -328,7 +328,7 @@ func TestMigrateRejectsUnknownAndFailedVersions(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	err = database.Migrate(ctx, db, "test", first)
+	err = database.MigrateAll(ctx, db, database.Migration{Scope: "test", Files: first})
 	if err == nil {
 		t.Fatal("older binary accepted an unknown migration scope")
 	}
@@ -349,7 +349,7 @@ func TestMigrateRejectsUnknownAndFailedVersions(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	err = database.Migrate(ctx, db, "test", first)
+	err = database.MigrateAll(ctx, db, database.Migration{Scope: "test", Files: first})
 	if err == nil {
 		t.Fatal("older binary accepted an unknown failed migration scope")
 	}
@@ -368,7 +368,7 @@ func TestMigrateRejectsUnknownAndFailedVersions(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	err = database.Migrate(ctx, db, "test", first)
+	err = database.MigrateAll(ctx, db, database.Migration{Scope: "test", Files: first})
 	if err == nil {
 		t.Fatal("older binary accepted an unknown migration attempt scope")
 	}
@@ -386,12 +386,12 @@ func TestMigrateRejectsUnknownAndFailedVersions(t *testing.T) {
 		"0002_broken.sql": &fstest.MapFile{Data: []byte("THIS IS NOT SQL;")},
 	}
 
-	err = database.Migrate(ctx, db, "test", broken)
+	err = database.MigrateAll(ctx, db, database.Migration{Scope: "test", Files: broken})
 	if err == nil {
 		t.Fatal("invalid migration succeeded")
 	}
 
-	err = database.Migrate(ctx, db, "test", first)
+	err = database.MigrateAll(ctx, db, database.Migration{Scope: "test", Files: first})
 	if err == nil {
 		t.Fatal("restart ignored a failed migration marker")
 	}

@@ -4,6 +4,7 @@ package processmanager
 import (
 	"context"
 
+	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/processmanager"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/openapi"
 )
@@ -29,7 +30,12 @@ func (h Handler) ListOperations(
 	ctx context.Context,
 	request openapi.ListOperationsRequestObject,
 ) (openapi.ListOperationsResponseObject, error) {
-	views, err := h.queries.List(ctx, request.BorrowerId)
+	caller, err := appactor.PrincipalFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	views, err := h.queries.List(ctx, caller, request.BorrowerId)
 	if err != nil {
 		return nil, err
 	}
@@ -47,7 +53,12 @@ func (h Handler) GetOperation(
 	ctx context.Context,
 	request openapi.GetOperationRequestObject,
 ) (openapi.GetOperationResponseObject, error) {
-	view, err := h.queries.Get(ctx, request.OperationId)
+	caller, err := appactor.PrincipalFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	view, err := h.queries.Get(ctx, caller, request.OperationId)
 	if err != nil {
 		return nil, err
 	}
@@ -60,7 +71,12 @@ func (h Handler) RetryOperation(
 	ctx context.Context,
 	request openapi.RetryOperationRequestObject,
 ) (openapi.RetryOperationResponseObject, error) {
-	view, err := h.retrier.Retry(ctx, request.OperationId, request.Params.IdempotencyKey)
+	caller, err := appactor.PrincipalFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	view, err := h.retrier.Retry(ctx, caller, request.OperationId, request.Params.IdempotencyKey)
 	if err != nil {
 		return nil, err
 	}

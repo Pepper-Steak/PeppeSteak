@@ -6,8 +6,9 @@ import (
 	"testing"
 	"time"
 
+	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
+	appclock "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/clock"
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/publication"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/publication"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/openapi"
@@ -21,7 +22,7 @@ type endpointFixture struct {
 
 func (f *endpointFixture) ListEndpoints(
 	_ context.Context,
-	borrower identity.BorrowerReference,
+	borrower appactor.BorrowerReference,
 ) ([]domain.Endpoint, error) {
 	var endpoints []domain.Endpoint
 	for id := range f.endpoints {
@@ -75,11 +76,11 @@ func endpointClient(t *testing.T, now time.Time) *apiClient {
 		DNS: domain.Pending, Route: domain.Pending, TLS: domain.Pending,
 	}
 
-	fixture.add(t, &personal, identity.BorrowerReference{UserID: "alice"})
-	fixture.add(t, &team, identity.BorrowerReference{OrganizationID: "team"})
-	fixture.add(t, &pending, identity.BorrowerReference{UserID: "alice"})
+	fixture.add(t, &personal, appactor.BorrowerReference{UserID: "alice"})
+	fixture.add(t, &team, appactor.BorrowerReference{OrganizationID: "team"})
+	fixture.add(t, &pending, appactor.BorrowerReference{UserID: "alice"})
 
-	queries := app.NewQueries(nil, fixture, fixture, func() time.Time { return now })
+	queries := app.NewQueries(nil, fixture, fixture, appclock.Func(func() time.Time { return now }))
 
 	return newPublicationClient(t, fixture, queries)
 }
@@ -87,7 +88,7 @@ func endpointClient(t *testing.T, now time.Time) *apiClient {
 func (f *endpointFixture) add(
 	t *testing.T,
 	state *domain.EndpointSnapshot,
-	owner identity.BorrowerReference,
+	owner appactor.BorrowerReference,
 ) {
 	t.Helper()
 
@@ -232,15 +233,15 @@ func TestEndpointHiddenWhenUserIDMatchesOrganizationID(t *testing.T) {
 		ID: "organization-service", PublicName: "shared", InstanceID: "vm-alice", Port: 443,
 		DNS: domain.Ready, Route: domain.Ready, TLS: domain.Ready, ObservedAt: now,
 	}
-	fixture.add(t, &state, identity.BorrowerReference{OrganizationID: alice})
+	fixture.add(t, &state, appactor.BorrowerReference{OrganizationID: alice})
 
 	// The caller can act as the individual alice and has no organization membership.
 	borrower, err := fixture.ActingBorrower(t.Context(), alice, alice, now)
-	if err != nil || borrower != (identity.BorrowerReference{UserID: alice}) {
+	if err != nil || borrower != (appactor.BorrowerReference{UserID: alice}) {
 		t.Fatalf("expected the personal borrower reference, got %+v: %v", borrower, err)
 	}
 
-	queries := app.NewQueries(nil, fixture, fixture, func() time.Time { return now })
+	queries := app.NewQueries(nil, fixture, fixture, appclock.Func(func() time.Time { return now }))
 	api := newPublicationClient(t, fixture, queries)
 	res := api.as(alice, http.MethodGet, "/endpoints/"+string(state.ID), nil)
 	requireProblem(t, res, http.StatusNotFound, "endpoint.not_found")

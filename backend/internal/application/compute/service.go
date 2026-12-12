@@ -4,11 +4,13 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strconv"
 	"time"
 
+	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/clock"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/idempotency"
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/lending"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/processmanager"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/retry"
@@ -24,100 +26,402 @@ const (
 	Lookup = domain.Lookup
 )
 
-// Command contains the normalized request used for idempotency comparison.
-type Command struct {
-	Action, Target, Key, Name, TemplateID, SizeID string
-	LookupEnabled                                 bool
+// CreateInstanceCommand contains only the values needed to create a VM.
+type CreateInstanceCommand struct {
+	BorrowerID, IdempotencyKey, Name, TemplateID, SizeID string
+	KeyLookupEnabled                                     bool
 }
 
-// Result contains Instance only for Lookup and Operation only for asynchronous commands,
-// including replays of the original receipt.
-type Result struct {
-	Instance  InstanceView
-	Operation lending.OperationView
+// PowerState is the desired power state accepted by ChangePowerState.
+type PowerState = domain.PowerTarget
+
+const (
+	// PowerStateRunning requests starting the instance.
+	PowerStateRunning = domain.PowerTargetRunning
+	// PowerStateStopped requests stopping the instance.
+	PowerStateStopped = domain.PowerTargetStopped
+)
+
+// ChangePowerStateCommand identifies an instance and its desired power state.
+type ChangePowerStateCommand struct {
+	InstanceID, IdempotencyKey string
+	State                      PowerState
+}
+
+// DeleteInstanceCommand contains the values needed to request instance deletion.
+type DeleteInstanceCommand struct {
+	InstanceID, IdempotencyKey string
+}
+
+// SetKeyLookupCommand contains the values needed to change SSH key lookup.
+type SetKeyLookupCommand struct {
+	InstanceID string
+	Enabled    bool
+}
+
+type instanceOperationAcceptance struct {
+	Caller                     appactor.Principal
+	InstanceID, IdempotencyKey string
+	Request                    processmanager.RequestIdentity
+	Kind                       string
+	Steps                      []string
 }
 
 // Service coordinates VM mutations within a serialized transaction.
 type Service struct {
 	store Store
-	now   func() time.Time
+	clock clock.Clock
 }
 
 // NewService wires the transactional store and clock.
 func NewService(
 	store Store,
-	now func() time.Time,
+	current clock.Clock,
 ) *Service {
-	return &Service{store: store, now: now}
+	return &Service{store: store, clock: current}
 }
 
 func conflict(code string) error {
 	return apperror.New(apperror.KindConflict, code, "request conflicts with current state")
 }
 
-// Execute authorizes the actor and commits the mutation and any receipt together.
-func (s *Service) Execute(ctx context.Context, cmd Command) (Result, error) {
-	caller, err := identity.PrincipalFromContext(ctx)
-	if err != nil {
-		return Result{}, err
-	}
+// CreateInstance authorizes the borrower and accepts VM creation with its receipt atomically.
+func (s *Service) CreateInstance(
+	ctx context.Context,
+	caller appactor.Principal,
+	command CreateInstanceCommand,
+) (processmanager.OperationView, error) {
+	request := computeRequestIdentity(
+		Create, command.BorrowerID, command.IdempotencyKey, command.Name,
+		command.TemplateID, command.SizeID, command.KeyLookupEnabled,
+	)
 
-	if cmd.Action != Lookup {
-		err = idempotency.ValidateKey(cmd.Key)
-		if err != nil {
-			return Result{}, err
-		}
-	}
-
-	if s == nil || s.store == nil {
-		return Result{}, apperror.NotImplemented("VM persistence is unavailable")
-	}
-
-	return retry.OnConflict(ErrConcurrentUpdate, func() (Result, error) {
-		var result Result
-
-		txErr := s.store.Transact(ctx, func(tx Tx) error {
-			var runErr error
-
-			result, runErr = execute(tx, caller.UserID, cmd, s.now().UTC())
-
-			return runErr
-		})
-		if txErr != nil {
-			return Result{}, txErr
-		}
-
-		return result, nil
+	return s.submitOperation(ctx, command.IdempotencyKey, func(
+		tx Tx,
+		now time.Time,
+	) (processmanager.OperationView, error) {
+		return acceptCreation(ctx, tx, caller.UserID, command, request, now)
 	})
 }
 
-func authorize(tx Tx, cmd Command, actor string, now time.Time) (domain.Snapshot, Scope, error) {
-	var state domain.Snapshot
-
-	borrower := cmd.Target
-	if cmd.Action != Create {
-		var err error
-
-		state, err = tx.Instance(cmd.Target)
-		if err != nil {
-			return state, Scope{}, err
-		}
-
-		borrower = state.BorrowerID
+// ChangePowerState starts or stops an instance with a typed desired state.
+func (s *Service) ChangePowerState(
+	ctx context.Context,
+	caller appactor.Principal,
+	command ChangePowerStateCommand,
+) (processmanager.OperationView, error) {
+	details, err := powerStateDetails(command.State)
+	if err != nil {
+		return processmanager.OperationView{}, err
 	}
 
-	scope, err := tx.Scope(borrower, now)
+	request := computeRequestIdentity(
+		details.Action, command.InstanceID, command.IdempotencyKey, "", "", "", false,
+	)
+
+	return s.submitOperation(ctx, command.IdempotencyKey, func(
+		tx Tx,
+		now time.Time,
+	) (processmanager.OperationView, error) {
+		return acceptInstanceOperation(
+			ctx, tx, instanceOperationAcceptance{
+				Caller: caller, InstanceID: command.InstanceID,
+				IdempotencyKey: command.IdempotencyKey, Request: request,
+				Kind: details.Action, Steps: []string{details.Step},
+			}, now,
+			func(state *domain.Snapshot, operationID string) error {
+				return applyPowerState(state, details.Target, operationID)
+			},
+		)
+	})
+}
+
+// DeleteInstance accepts deletion for the borrower that owns the instance.
+func (s *Service) DeleteInstance(
+	ctx context.Context,
+	caller appactor.Principal,
+	command DeleteInstanceCommand,
+) (processmanager.OperationView, error) {
+	request := computeRequestIdentity(
+		Delete, command.InstanceID, command.IdempotencyKey, "", "", "", false,
+	)
+
+	return s.submitOperation(ctx, command.IdempotencyKey, func(
+		tx Tx,
+		now time.Time,
+	) (processmanager.OperationView, error) {
+		return acceptInstanceOperation(
+			ctx, tx, instanceOperationAcceptance{
+				Caller: caller, InstanceID: command.InstanceID,
+				IdempotencyKey: command.IdempotencyKey, Request: request,
+				Kind: Delete, Steps: nil,
+			}, now,
+			func(state *domain.Snapshot, operationID string) error {
+				return deleteInstance(tx, state, operationID, now)
+			},
+		)
+	})
+}
+
+// SetKeyLookup changes SSH key lookup without creating an asynchronous Operation.
+func (s *Service) SetKeyLookup(
+	ctx context.Context,
+	caller appactor.Principal,
+	command SetKeyLookupCommand,
+) (InstanceView, error) {
+	if s == nil || s.store == nil {
+		return InstanceView{}, apperror.NotImplemented("VM persistence is unavailable")
+	}
+
+	return retry.OnConflict(ErrConcurrentUpdate, func() (InstanceView, error) {
+		var view InstanceView
+
+		err := s.store.Transact(ctx, func(tx Tx) error {
+			var updateErr error
+
+			view, updateErr = updateKeyLookup(
+				tx, caller, command, s.clock.Now().UTC(),
+			)
+
+			return updateErr
+		})
+		if err != nil {
+			return InstanceView{}, err
+		}
+
+		return view, nil
+	})
+}
+
+func updateKeyLookup(
+	tx Tx,
+	caller appactor.Principal,
+	command SetKeyLookupCommand,
+	now time.Time,
+) (InstanceView, error) {
+	state, scope, err := authorizeInstance(tx, caller.UserID, command.InstanceID, now)
+	if err != nil {
+		return InstanceView{}, err
+	}
+
+	lease, err := tx.Lease(scope.Borrower.ID, state.LendingID)
+	if err != nil {
+		return InstanceView{}, err
+	}
+
+	if !lease.available(state.LendingID, now) {
+		return InstanceView{}, conflict("lending.inactive")
+	}
+
+	instance := domain.Restore(&state)
+
+	err = instance.SetKeyLookupEnabled(command.Enabled)
+	if err != nil {
+		return InstanceView{}, mutationError(err)
+	}
+
+	state = instance.Snapshot()
+
+	err = tx.Save(&state)
+	if err != nil {
+		return InstanceView{}, err
+	}
+
+	return instanceView(&state), nil
+}
+
+func (s *Service) submitOperation(
+	ctx context.Context,
+	key string,
+	accept func(Tx, time.Time) (processmanager.OperationView, error),
+) (processmanager.OperationView, error) {
+	err := idempotency.ValidateKey(key)
+	if err != nil {
+		return processmanager.OperationView{}, err
+	}
+
+	if s == nil || s.store == nil {
+		return processmanager.OperationView{}, apperror.NotImplemented(
+			"VM persistence is unavailable",
+		)
+	}
+
+	return retry.OnConflict(ErrConcurrentUpdate, func() (processmanager.OperationView, error) {
+		var view processmanager.OperationView
+
+		err := s.store.Transact(ctx, func(tx Tx) error {
+			var acceptErr error
+
+			view, acceptErr = accept(tx, s.clock.Now().UTC())
+
+			return acceptErr
+		})
+		if err != nil {
+			return processmanager.OperationView{}, err
+		}
+
+		return view, nil
+	})
+}
+
+func acceptCreation(
+	ctx context.Context,
+	tx Tx,
+	actor string,
+	command CreateInstanceCommand,
+	request processmanager.RequestIdentity,
+	now time.Time,
+) (processmanager.OperationView, error) {
+	replay, found, err := replayReceipt(ctx, tx, actor, command.IdempotencyKey, request, now)
+	if err != nil || found {
+		return replay, err
+	}
+
+	scope, err := authorizeBorrower(tx, actor, command.BorrowerID, now)
+	if err != nil {
+		return processmanager.OperationView{}, err
+	}
+
+	lease, err := tx.Lease(scope.Borrower.ID, "")
+	if err != nil {
+		return processmanager.OperationView{}, err
+	}
+
+	if !lease.available("", now) {
+		return processmanager.OperationView{}, conflict("lending.inactive")
+	}
+
+	operationID := tx.NewID("operation")
+
+	state, keys, err := createVM(tx, scope, &lease, command, operationID, now)
+	if err != nil {
+		return processmanager.OperationView{}, mutationError(err)
+	}
+
+	err = tx.Save(&state)
+	if err != nil {
+		return processmanager.OperationView{}, err
+	}
+
+	view := acceptedOperation(
+		Create,
+		actor,
+		operationID,
+		&state,
+		now,
+		"clone_template",
+		"configure_cloud_init",
+		"configure_firewall",
+		"power_on",
+		"await_host_key",
+	)
+	err = recordOperation(ctx, tx, actor, command.IdempotencyKey, request, &view, keys)
+
+	return view, err
+}
+
+func acceptInstanceOperation(
+	ctx context.Context,
+	tx Tx,
+	acceptance instanceOperationAcceptance,
+	now time.Time,
+	mutate func(*domain.Snapshot, string) error,
+) (processmanager.OperationView, error) {
+	caller := acceptance.Caller
+
+	replay, found, err := replayReceipt(
+		ctx, tx, caller.UserID, acceptance.IdempotencyKey, acceptance.Request, now,
+	)
+	if err != nil || found {
+		return replay, err
+	}
+
+	state, scope, err := authorizeInstance(tx, caller.UserID, acceptance.InstanceID, now)
+	if err != nil {
+		return processmanager.OperationView{}, err
+	}
+
+	lease, err := tx.Lease(scope.Borrower.ID, state.LendingID)
+	if err != nil {
+		return processmanager.OperationView{}, err
+	}
+
+	if !lease.available(state.LendingID, now) {
+		return processmanager.OperationView{}, conflict("lending.inactive")
+	}
+
+	operationID := tx.NewID("operation")
+
+	err = mutate(&state, operationID)
+	if err != nil {
+		return processmanager.OperationView{}, mutationError(err)
+	}
+
+	err = tx.Save(&state)
+	if err != nil {
+		return processmanager.OperationView{}, err
+	}
+
+	view := acceptedOperation(
+		acceptance.Kind, caller.UserID, operationID, &state, now, acceptance.Steps...,
+	)
+	err = recordOperation(
+		ctx, tx, caller.UserID, acceptance.IdempotencyKey, acceptance.Request, &view, nil,
+	)
+
+	return view, err
+}
+
+func recordOperation(
+	ctx context.Context,
+	tx Tx,
+	actor, key string,
+	request processmanager.RequestIdentity,
+	operation *processmanager.OperationView,
+	keys []string,
+) error {
+	receipt := processmanager.Receipt{
+		ActorID: actor, Key: key, Request: request, Operation: *operation,
+	}
+
+	err := tx.AddReceipt(ctx, &receipt)
+	if err != nil {
+		return err
+	}
+
+	return tx.SaveOperationKeys(operation.ID, keys)
+}
+
+func authorizeBorrower(tx Tx, actor, borrowerID string, now time.Time) (Scope, error) {
+	scope, err := tx.Scope(borrowerID, now)
+	if err != nil {
+		return Scope{}, err
+	}
+
+	if scope.Borrower.ID != borrowerID || !scope.permits(actor) {
+		return Scope{}, apperror.NotFound("borrower.not_found")
+	}
+
+	return scope, nil
+}
+
+func authorizeInstance(
+	tx Tx,
+	actor, instanceID string,
+	now time.Time,
+) (domain.Snapshot, Scope, error) {
+	state, err := tx.Instance(instanceID)
 	if err != nil {
 		return state, Scope{}, err
 	}
 
-	if scope.Borrower.ID != borrower || !scope.permits(actor) {
-		code := "instance.not_found"
-		if cmd.Action == Create {
-			code = "borrower.not_found"
-		}
+	scope, err := tx.Scope(state.BorrowerID, now)
+	if err != nil {
+		return state, Scope{}, err
+	}
 
-		return state, Scope{}, apperror.NotFound(code)
+	if scope.Borrower.ID != state.BorrowerID || !scope.permits(actor) {
+		return state, Scope{}, apperror.NotFound("instance.not_found")
 	}
 
 	return state, scope, nil
@@ -125,95 +429,61 @@ func authorize(tx Tx, cmd Command, actor string, now time.Time) (domain.Snapshot
 
 func (scope Scope) permits(actor string) bool {
 	switch scope.Borrower.Kind {
-	case identity.BorrowerKindUser:
+	case appactor.BorrowerKindUser:
 		return actor == scope.Borrower.ID
-	case identity.BorrowerKindOrganization:
+	case appactor.BorrowerKindOrganization:
 		return slices.Contains(scope.Members, actor)
 	default:
 		return false
 	}
 }
 
-func execute(tx Tx, actor string, cmd Command, now time.Time) (Result, error) {
-	replay, found, err := replayReceipt(tx, actor, cmd, now)
-	if err != nil || found {
-		var result Result
-
-		result.Operation = replay
-
-		return result, err
-	}
-
-	state, scope, err := authorize(tx, cmd, actor, now)
-	if err != nil {
-		return Result{}, err
-	}
-
-	lease, err := tx.Lease(scope.Borrower.ID, state.LendingID)
-	if err != nil {
-		return Result{}, err
-	}
-
-	if !lease.available(state.LendingID, now) {
-		return Result{}, conflict("lending.inactive")
-	}
-
-	var (
-		keys        []string
-		operationID string
-	)
-	if cmd.Action != Lookup {
-		operationID = tx.NewID("operation")
-	}
-
-	if cmd.Action == Create {
-		state, keys, err = createVM(tx, scope, &lease, cmd, operationID, now)
-	} else {
-		state, err = applyToInstance(tx, &state, cmd, operationID, now)
-	}
-
+func mutationError(err error) error {
 	if errors.Is(err, domain.ErrState) {
-		return Result{}, conflict("instance.state_conflict")
+		return conflict("instance.state_conflict")
 	}
 
 	if errors.Is(err, domain.ErrInvalid) {
-		return Result{}, apperror.Invalid(
+		return apperror.Invalid(
 			"instance",
 			"instance.invalid",
 			"invalid instance definition",
 		)
 	}
 
-	if err != nil {
-		return Result{}, err
+	return err
+}
+
+type powerStateOperation struct {
+	Action string
+	Step   string
+	Target domain.PowerTarget
+}
+
+func powerStateDetails(state PowerState) (powerStateOperation, error) {
+	switch state {
+	case PowerStateRunning:
+		return powerStateOperation{
+			Action: Start, Step: "power_on", Target: domain.PowerTargetRunning,
+		}, nil
+	case PowerStateStopped:
+		return powerStateOperation{
+			Action: Stop, Step: "power_off", Target: domain.PowerTargetStopped,
+		}, nil
+	default:
+		return powerStateOperation{}, apperror.Invalid(
+			"state",
+			"instance.invalid_power_state",
+			"invalid power state",
+		)
 	}
-
-	err = tx.Save(&state)
-	if err != nil {
-		return Result{}, err
-	}
-
-	if cmd.Action == Lookup {
-		var result Result
-
-		result.Instance = instanceView(&state)
-
-		return result, nil
-	}
-
-	var result Result
-
-	result.Operation = operation(cmd.Action, actor, operationID, &state, now)
-	err = tx.Accept(&Receipt{Request: cmd, Operation: result.Operation}, keys)
-
-	return result, err
 }
 
 func createVM(
 	tx Tx,
 	scope Scope,
 	lease *Lease,
-	cmd Command,
+	command CreateInstanceCommand,
 	operationID string,
 	now time.Time,
 ) (domain.Snapshot, []string, error) {
@@ -226,14 +496,14 @@ func createVM(
 			Observed:          "",
 			ObservedAt:        time.Time{},
 			ID:                tx.NewID("instance"),
-			Name:              cmd.Name,
-			TemplateID:        cmd.TemplateID,
-			SizeID:            cmd.SizeID,
+			Name:              command.Name,
+			TemplateID:        command.TemplateID,
+			SizeID:            command.SizeID,
 			BorrowerID:        scope.Borrower.ID,
 			BorrowerKind:      scope.Borrower.Kind,
 			LendingID:         lease.ID,
 			ActiveOperationID: operationID,
-			LookupEnabled:     cmd.LookupEnabled,
+			LookupEnabled:     command.KeyLookupEnabled,
 			CreatedAt:         now,
 		},
 	)
@@ -243,7 +513,7 @@ func createVM(
 		return state, nil, err
 	}
 
-	offer, err := tx.Offer(cmd.TemplateID, cmd.SizeID)
+	offer, err := tx.Offer(command.TemplateID, command.SizeID)
 	if err != nil {
 		return state, nil, err
 	}
@@ -271,7 +541,7 @@ func createVM(
 	state.HostID, state.IPAddress = reservation.HostID, reservation.IPAddress
 
 	users := scope.Members
-	if scope.Borrower.Kind == identity.BorrowerKindUser {
+	if scope.Borrower.Kind == appactor.BorrowerKindUser {
 		users = []string{scope.Borrower.ID}
 	}
 
@@ -291,42 +561,23 @@ func createVM(
 	return state, keys, err
 }
 
-func operation(
-	action, actor, id string,
+func acceptedOperation(
+	kind, actor, id string,
 	state *domain.Snapshot,
 	now time.Time,
-) lending.OperationView {
-	var names []string
-
-	switch action {
-	case Create:
-		names = []string{
-			"clone_template",
-			"configure_cloud_init",
-			"configure_firewall",
-			"power_on",
-			"await_host_key",
-		}
-	case Start:
-		names = []string{"power_on"}
-	case Stop:
-		names = []string{"power_off"}
-	default:
-		// Delete steps await issue #29.
-		names = nil
-	}
-
-	steps := make([]lending.OperationStepView, 0, len(names))
+	names ...string,
+) processmanager.OperationView {
+	steps := make([]processmanager.OperationStepView, 0, len(names))
 	for _, name := range names {
-		steps = append(steps, lending.OperationStepView{Name: name, Status: "pending"})
+		steps = append(steps, processmanager.OperationStepView{Name: name, Status: "pending"})
 	}
 
-	return lending.OperationView{
+	return processmanager.OperationView{
 		ID:          id,
-		Kind:        action,
+		Kind:        kind,
 		TargetType:  operationTargetInstance,
 		TargetID:    state.ID,
-		Borrower:    lending.BorrowerData{ID: state.BorrowerID, Kind: state.BorrowerKind},
+		Borrower:    processmanager.BorrowerData{ID: state.BorrowerID, Kind: state.BorrowerKind},
 		LendingID:   state.LendingID,
 		RequestedBy: actor,
 		Status:      "pending",
@@ -338,27 +589,26 @@ func operation(
 }
 
 func replayReceipt(
+	ctx context.Context,
 	tx Tx,
-	actor string,
-	cmd Command,
+	actor, key string,
+	request processmanager.RequestIdentity,
 	now time.Time,
 ) (processmanager.OperationView, bool, error) {
-	var empty lending.OperationView
-	if cmd.Action == Lookup {
-		return empty, false, nil
-	}
+	var empty processmanager.OperationView
 
-	receipt, found, err := tx.Receipt(actor, cmd.Key)
+	receipt, found, err := tx.FindReceipt(ctx, actor, key)
 	if err != nil || !found {
 		return empty, false, err
 	}
 
-	if receipt.Request != cmd {
-		return empty, false, apperror.Invalid(
-			"Idempotency-Key",
-			"request.idempotency_mismatch",
-			"key belongs to another request",
-		)
+	err = processmanager.ValidateReplay(
+		&receipt,
+		request,
+		"key belongs to another request",
+	)
+	if err != nil {
+		return empty, false, err
 	}
 
 	scope, err := tx.Scope(receipt.Operation.Borrower.ID, now)
@@ -373,6 +623,15 @@ func replayReceipt(
 	return receipt.Operation, true, nil
 }
 
+func computeRequestIdentity(
+	action, target, key, name, templateID, sizeID string,
+	lookupEnabled bool,
+) processmanager.RequestIdentity {
+	return processmanager.NewRequestIdentity(
+		"compute", action, target, key, name, templateID, sizeID, strconv.FormatBool(lookupEnabled),
+	)
+}
+
 func (lease *Lease) available(originalID string, now time.Time) bool {
 	return lending.IsActiveStatus(lease.Status) && now.Before(lease.ExpiresAt) &&
 		(originalID == "" || originalID == lease.ID)
@@ -380,9 +639,9 @@ func (lease *Lease) available(originalID string, now time.Time) bool {
 
 // instanceView は保存した VM の状態を presentation に渡す DTO に変換する。
 func instanceView(state *domain.Snapshot) InstanceView {
-	borrower := identity.BorrowerReference{UserID: state.BorrowerID, OrganizationID: ""}
-	if state.BorrowerKind == identity.BorrowerKindOrganization {
-		borrower = identity.BorrowerReference{UserID: "", OrganizationID: state.BorrowerID}
+	borrower := appactor.BorrowerReference{UserID: state.BorrowerID, OrganizationID: ""}
+	if state.BorrowerKind == appactor.BorrowerKindOrganization {
+		borrower = appactor.BorrowerReference{UserID: "", OrganizationID: state.BorrowerID}
 	}
 
 	return InstanceView{

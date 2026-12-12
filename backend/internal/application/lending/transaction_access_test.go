@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/lending"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/lending/lendingtest"
@@ -39,7 +40,7 @@ type connectionAccess struct {
 
 func (a connectionAccess) GetMe(
 	ctx context.Context,
-	caller identity.Principal,
+	caller appactor.Principal,
 ) (identity.MeView, error) {
 	if a.store.held {
 		return identity.MeView{}, errConnectionHeld
@@ -50,7 +51,7 @@ func (a connectionAccess) GetMe(
 
 func (a connectionAccess) VerifyBorrower(
 	ctx context.Context,
-	borrower identity.BorrowerReference,
+	borrower appactor.BorrowerReference,
 ) error {
 	if a.store.held {
 		return errConnectionHeld
@@ -63,9 +64,9 @@ func (a connectionAccess) ActingBorrower(
 	ctx context.Context,
 	userID, borrowerID string,
 	now time.Time,
-) (identity.BorrowerReference, error) {
+) (appactor.BorrowerReference, error) {
 	if a.store.held {
-		return identity.BorrowerReference{}, errConnectionHeld
+		return appactor.BorrowerReference{}, errConnectionHeld
 	}
 
 	return a.Access.ActingBorrower(ctx, userID, borrowerID, now)

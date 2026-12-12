@@ -32,35 +32,39 @@ type Server struct {
 	actions       actionhandler.Handler
 }
 
-// NewServer collects the context handlers.
-func NewServer(
-	identity *identityhandler.Handler,
-	lending *lendinghandler.Handler,
-	compute *computehandler.CatalogHandler,
-	instances computehandler.Handler,
-) Server {
-	return Server{
-		Unimplemented: openapi.Unimplemented{},
-		identity:      identity,
-		lending:       lending,
-		hosts:         nil,
-		compute:       compute,
-		templateAdmin: nil,
-		instances:     instances,
-		vmQueries:     computehandler.QueryHandler{},
-		adminVMs:      computehandler.AdminHandler{},
-		publication:   nil,
-		registrations: nil,
-		operations:    processmanager.Handler{},
-		actions:       actionhandler.Handler{},
-	}
+// Handlers contains each context handler connected to the API server.
+type Handlers struct {
+	Identity                 *identityhandler.Handler
+	Lending                  *lendinghandler.Handler
+	Compute                  *computehandler.CatalogHandler
+	Instances                computehandler.Handler
+	Hosts                    *lendinghandler.HostHandler
+	TemplateAdmin            *computehandler.TemplateAdminHandler
+	VMQueries                computehandler.QueryHandler
+	AdminInstances           computehandler.AdminHandler
+	Publication              *publicationhandler.Handler
+	PublicationRegistrations *publicationhandler.RegistrationHandler
+	OperationQueries         processmanager.Handler
+	ActionRequired           actionhandler.Handler
 }
 
-// WithActionRequired wires the lender's action list handler.
-func (s Server) WithActionRequired(handler actionhandler.Handler) Server {
-	s.actions = handler
-
-	return s
+// NewServer collects the context handlers.
+func NewServer(handlers Handlers) Server {
+	return Server{
+		Unimplemented: openapi.Unimplemented{},
+		instances:     handlers.Instances,
+		identity:      handlers.Identity,
+		lending:       handlers.Lending,
+		hosts:         handlers.Hosts,
+		compute:       handlers.Compute,
+		templateAdmin: handlers.TemplateAdmin,
+		vmQueries:     handlers.VMQueries,
+		adminVMs:      handlers.AdminInstances,
+		publication:   handlers.Publication,
+		registrations: handlers.PublicationRegistrations,
+		operations:    handlers.OperationQueries,
+		actions:       handlers.ActionRequired,
+	}
 }
 
 // AdminListActionRequired forwards the lender's action list query.
@@ -127,27 +131,6 @@ func (s Server) UpdateInstance(
 	return s.instances.UpdateInstance(ctx, r)
 }
 
-// WithVMQueries connects the read-only VM endpoints.
-func (s Server) WithVMQueries(handler computehandler.QueryHandler) Server {
-	s.vmQueries = handler
-
-	return s
-}
-
-// WithAdminInstances connects the lender's VM list and deletion endpoints.
-func (s Server) WithAdminInstances(handler computehandler.AdminHandler) Server {
-	s.adminVMs = handler
-
-	return s
-}
-
-// WithTemplateAdmin connects the lender's template management API.
-func (s Server) WithTemplateAdmin(handler *computehandler.TemplateAdminHandler) Server {
-	s.templateAdmin = handler
-
-	return s
-}
-
 // AdminListLendingInstances forwards to the compute admin handler.
 func (s Server) AdminListLendingInstances(
 	ctx context.Context,
@@ -197,29 +180,6 @@ func (s Server) AdminUpdateTemplate(
 	request openapi.AdminUpdateTemplateRequestObject,
 ) (openapi.AdminUpdateTemplateResponseObject, error) {
 	return templatesOrUnwired(s.templateAdmin).AdminUpdateTemplate(ctx, request)
-}
-
-// WithPublication connects the publication query handler at startup.
-func (s Server) WithPublication(handler *publicationhandler.Handler) Server {
-	s.publication = handler
-
-	return s
-}
-
-// WithPublicationRegistrations connects the Web publication acceptance API.
-func (s Server) WithPublicationRegistrations(
-	handler *publicationhandler.RegistrationHandler,
-) Server {
-	s.registrations = handler
-
-	return s
-}
-
-// WithComputeHosts connects the lender's compute host capacity API.
-func (s Server) WithComputeHosts(handler *lendinghandler.HostHandler) Server {
-	s.hosts = handler
-
-	return s
 }
 
 // AdminListComputeHosts forwards to the compute host handler.
@@ -364,13 +324,6 @@ func (s Server) AdminTerminateLending(
 	request openapi.AdminTerminateLendingRequestObject,
 ) (openapi.AdminTerminateLendingResponseObject, error) {
 	return s.lending.AdminTerminateLending(ctx, request)
-}
-
-// WithOperationQueries wires the shared Operation HTTP handler.
-func (s Server) WithOperationQueries(handler processmanager.Handler) Server {
-	s.operations = handler
-
-	return s
 }
 
 // ListOperations forwards the borrower history request.

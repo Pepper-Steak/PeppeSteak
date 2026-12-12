@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/lending"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/processmanager"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/compute"
 )
 
@@ -25,7 +26,7 @@ type (
 	Host = lending.PlacementHost
 	// Scope identifies a borrower and active members at acceptance time.
 	Scope struct {
-		Borrower lending.BorrowerData
+		Borrower processmanager.BorrowerData
 		// Members contains only current members of an approved organization at the transaction time.
 		Members []string
 	}
@@ -50,12 +51,6 @@ type Offer struct {
 	Hosts   []Host
 }
 
-// Receipt preserves the request and its original acceptance response.
-type Receipt struct {
-	Request   Command
-	Operation lending.OperationView
-}
-
 // Tx is bound to the request context. Missing objects return application NotFound errors.
 type Tx interface {
 	operationStore
@@ -75,14 +70,14 @@ type Tx interface {
 
 // operationStore reads progress and records the immutable acceptance receipt.
 type operationStore interface {
+	processmanager.AcceptanceStore
 	// IsOwner reads the current identity role for operation polling.
 	IsOwner(userID string) (bool, error)
-	Receipt(actor, key string) (Receipt, bool, error)
 	// Operation reads current worker progress, independent of the original acceptance receipt.
-	Operation(id string) (lending.OperationView, bool, error)
+	Operation(id string) (processmanager.OperationView, bool, error)
 	// CancelCreation atomically cancels a stopped creation, retaining its steps and failure.
 	// A concurrent status change must return ErrConcurrentUpdate. The receipt stays unchanged.
 	CancelCreation(id string, now time.Time) error
-	// Accept saves the global actor/key receipt, pollable Operation and worker key snapshot.
-	Accept(receipt *Receipt, keys []string) error
+	// SaveOperationKeys snapshots the authorized keys used by the Worker for a new VM.
+	SaveOperationKeys(operationID string, keys []string) error
 }

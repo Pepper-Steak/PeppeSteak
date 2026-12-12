@@ -11,6 +11,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/lending"
@@ -23,7 +24,7 @@ import (
 type Store struct {
 	mu           sync.Mutex
 	Lendings     map[domain.ID]domain.Lending
-	Receipts     map[[2]string]app.Receipt
+	Receipts     map[[2]string]processmanager.Receipt
 	Busy         map[domain.ID]bool
 	Usages       map[domain.ID]domain.Resources
 	FailAt       string
@@ -36,7 +37,7 @@ type Store struct {
 func NewStore() *Store {
 	return &Store{
 		mu: sync.Mutex{}, Lendings: map[domain.ID]domain.Lending{},
-		Receipts: map[[2]string]app.Receipt{}, Busy: map[domain.ID]bool{},
+		Receipts: map[[2]string]processmanager.Receipt{}, Busy: map[domain.ID]bool{},
 		Usages: map[domain.ID]domain.Resources{}, FailAt: "", Failure: nil,
 		FailuresLeft: 0, OnFailure: nil,
 	}
@@ -45,7 +46,7 @@ func NewStore() *Store {
 type transaction struct {
 	store    *Store
 	lendings map[domain.ID]domain.Lending
-	receipts map[[2]string]app.Receipt
+	receipts map[[2]string]processmanager.Receipt
 	busy     map[domain.ID]bool
 }
 
@@ -172,43 +173,48 @@ func (tx *transaction) FindReceipt(
 	return receipt, found, tx.store.fail("find_receipt")
 }
 
-func (tx *transaction) FindOperation(_ context.Context, id string) (app.OperationRecord, error) {
+func (tx *transaction) FindOperation(
+	_ context.Context,
+	id string,
+) (processmanager.OperationView, error) {
 	err := tx.store.fail("find_operation")
 	if err != nil {
-		return app.OperationRecord{}, err
+		return processmanager.OperationView{}, err
 	}
 
-	for _, receipt := range tx.receipts {
+	for key := range tx.receipts {
+		receipt := tx.receipts[key]
 		if receipt.Operation.ID == id {
 			return receipt.Operation, nil
 		}
 	}
 
-	return app.OperationRecord{}, app.ErrOperationNotFound
+	return processmanager.OperationView{}, app.ErrOperationNotFound
 }
 
 func (tx *transaction) HasUnfinishedOperation(_ context.Context, id domain.ID) (bool, error) {
 	return tx.busy[id], tx.store.fail("pending")
 }
 
-func (tx *transaction) AddReceipt(_ context.Context, receipt app.Receipt) error {
+func (tx *transaction) AddReceipt(_ context.Context, receipt *processmanager.Receipt) error {
 	err := tx.store.fail("receipt")
 	if err != nil {
 		return err
 	}
 
-	key := [2]string{receipt.Operation.ActorID, receipt.Key}
+	key := [2]string{receipt.ActorID, receipt.Key}
 	if _, exists := tx.receipts[key]; exists {
 		return domain.ErrVersionConflict
 	}
 
-	for _, existing := range tx.receipts {
+	for receiptKey := range tx.receipts {
+		existing := tx.receipts[receiptKey]
 		if existing.Operation.ID == receipt.Operation.ID {
 			return domain.ErrVersionConflict
 		}
 	}
 
-	tx.receipts[key] = receipt
+	tx.receipts[key] = *receipt
 	tx.busy[domain.ID(receipt.Operation.TargetID)] = true
 
 	return nil
@@ -223,13 +229,13 @@ type Membership struct {
 // Access は認証後のプロフィールと借り手・所属照会の fake。
 type Access struct {
 	Profiles    map[string]identity.MeView
-	Borrowers   map[string]identity.BorrowerReference
+	Borrowers   map[string]appactor.BorrowerReference
 	Memberships map[string][]Membership
 	Failure     error
 }
 
 // GetMe はリクエストで渡した Role を信用せず保存済みプロフィールを使う。
-func (a *Access) GetMe(_ context.Context, caller identity.Principal) (identity.MeView, error) {
+func (a *Access) GetMe(_ context.Context, caller appactor.Principal) (identity.MeView, error) {
 	profile, found := a.Profiles[caller.UserID]
 	if !found {
 		return identity.MeView{}, apperror.Unauthenticated()
@@ -239,7 +245,7 @@ func (a *Access) GetMe(_ context.Context, caller identity.Principal) (identity.M
 }
 
 // VerifyBorrower は登録された個人・承認済み組織だけを受け入れる。
-func (a *Access) VerifyBorrower(_ context.Context, borrower identity.BorrowerReference) error {
+func (a *Access) VerifyBorrower(_ context.Context, borrower appactor.BorrowerReference) error {
 	registered, found := a.Borrowers[borrower.UserID+borrower.OrganizationID]
 	if !found || registered != borrower {
 		return apperror.NotFound("borrower.not_found")
@@ -253,18 +259,18 @@ func (a *Access) ActingBorrower(
 	_ context.Context,
 	userID, borrowerID string,
 	now time.Time,
-) (identity.BorrowerReference, error) {
+) (appactor.BorrowerReference, error) {
 	if userID != "" && borrowerID == userID {
-		return identity.BorrowerReference{UserID: userID, OrganizationID: ""}, a.Failure
+		return appactor.BorrowerReference{UserID: userID, OrganizationID: ""}, a.Failure
 	}
 
 	for _, membership := range a.Memberships[userID] {
 		if membership.OrganizationID == borrowerID && now.Before(membership.ValidUntil) {
-			return identity.BorrowerReference{UserID: "", OrganizationID: borrowerID}, a.Failure
+			return appactor.BorrowerReference{UserID: "", OrganizationID: borrowerID}, a.Failure
 		}
 	}
 
-	return identity.BorrowerReference{}, apperror.NotFound("borrower.not_found")
+	return appactor.BorrowerReference{}, apperror.NotFound("borrower.not_found")
 }
 
 // Clock はテストで指定した現在時刻を返す。

@@ -3,18 +3,18 @@ package lending
 import (
 	"time"
 
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
+	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/processmanager"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/lending"
 )
 
-// IsActiveStatus reports whether a lending status from an application read model is active.
+// IsActiveStatus is a lending application contract for other contexts that need the status meaning.
 func IsActiveStatus(status string) bool { return status == domain.Active.String() }
 
-// IsTerminatedStatus reports whether a lending status from an application read model is terminated.
+// IsTerminatedStatus is a lending application contract for other contexts that need the status meaning.
 func IsTerminatedStatus(status string) bool { return status == domain.Terminated.String() }
 
-// CanAcceptWork checks the lending state and deadline of a transaction's lending projection.
+// CanAcceptWork is a lending application contract for other contexts that need to check a lending projection.
 func CanAcceptWork(status string, expiresAt, now time.Time) bool {
 	return IsActiveStatus(status) && now.Before(expiresAt)
 }
@@ -29,7 +29,7 @@ type ResourcesData struct {
 }
 
 // BorrowerData は貸出の入力と出力で使う借り手への参照。
-// Kind は identity.BorrowerKindUser か identity.BorrowerKindOrganization。
+// Kind は appactor.BorrowerKindUser か appactor.BorrowerKindOrganization。
 type BorrowerData = processmanager.BorrowerData
 
 // View は貸出と使用量の読み取り結果。
@@ -66,9 +66,9 @@ func resourcesData(resources domain.Resources) ResourcesData {
 }
 
 func borrowerData(borrower domain.Borrower) BorrowerData {
-	kind := identity.BorrowerKindUser
+	kind := appactor.BorrowerKindUser
 	if borrower.OrganizationID() != "" {
-		kind = identity.BorrowerKindOrganization
+		kind = appactor.BorrowerKindOrganization
 	}
 
 	return BorrowerData{

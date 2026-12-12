@@ -8,7 +8,7 @@ import (
 	"net/http"
 	"time"
 
-	appidentity "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
+	appaudit "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/audit"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/outcome"
 )
 
@@ -25,7 +25,7 @@ func serve(
 	ctx context.Context,
 	cfg config,
 	handler http.Handler,
-	auditLogger appidentity.AuditLogger,
+	auditLogger appaudit.Logger,
 	logger *slog.Logger,
 ) error {
 	server := newHTTPServer(cfg, handler)
@@ -75,7 +75,7 @@ func serve(
 func shutdown(
 	ctx context.Context,
 	server *http.Server,
-	auditLogger appidentity.AuditLogger,
+	auditLogger appaudit.Logger,
 	logger *slog.Logger,
 ) error {
 	shutdownCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), shutdownTimeout)

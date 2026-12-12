@@ -4,11 +4,13 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strconv"
 	"time"
 
+	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/clock"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/idempotency"
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/lending"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/processmanager"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/retry"
@@ -27,7 +29,7 @@ type CreateEndpointCommand struct {
 type Registrations struct {
 	store    RegistrationStore
 	access   RegistrationAccess
-	now      func() time.Time
+	clock    clock.Clock
 	reserved []string
 }
 
@@ -35,36 +37,37 @@ type Registrations struct {
 func NewRegistrations(
 	store RegistrationStore,
 	access RegistrationAccess,
-	now func() time.Time,
+	current clock.Clock,
 	reserved []string,
 ) *Registrations {
-	return &Registrations{store: store, access: access, now: now, reserved: slices.Clone(reserved)}
+	return &Registrations{
+		store:    store,
+		access:   access,
+		clock:    current,
+		reserved: slices.Clone(reserved),
+	}
 }
 
 type registrationAttempt struct {
 	key, actor string
-	borrower   identity.BorrowerReference
+	borrower   appactor.BorrowerReference
 	now        time.Time
 }
 
 // Create authorizes the borrower and accepts a publication atomically.
 func (s *Registrations) Create(
 	ctx context.Context,
+	caller appactor.Principal,
 	key string,
 	command CreateEndpointCommand,
 ) (processmanager.OperationView, error) {
-	caller, err := identity.PrincipalFromContext(ctx)
-	if err != nil {
-		return processmanager.OperationView{}, err
-	}
-
-	err = idempotency.ValidateKey(key)
+	err := idempotency.ValidateKey(key)
 	if err != nil {
 		return processmanager.OperationView{}, err
 	}
 
 	return retry.OnConflict(ErrConcurrentUpdate, func() (processmanager.OperationView, error) {
-		now := s.now().UTC()
+		now := s.clock.Now().UTC()
 
 		borrower, err := s.actingBorrower(ctx, caller.UserID, command.BorrowerID, now)
 		if err != nil {
@@ -108,7 +111,7 @@ func (s *Registrations) accept(
 	}
 
 	if found {
-		return replay(&receipt, attempt.borrower, command)
+		return replay(&receipt, attempt.borrower, registrationRequestIdentity(command))
 	}
 
 	name, err := domain.NewPublicName(command.PublicName, s.reserved)
@@ -146,12 +149,28 @@ func (s *Registrations) accept(
 	}
 
 	operation := registrationOperation(attempt, lease.ID, endpointID, operationID)
+
 	err = tx.Register(ctx, &Registration{
-		Key: attempt.key, Receipt: RegistrationReceipt{Command: command, Operation: operation},
 		Name: name, Endpoint: endpoint, ReserveQuota: reserve,
 	})
+	if err != nil {
+		return processmanager.OperationView{}, err
+	}
+
+	receipt = processmanager.Receipt{
+		ActorID: attempt.actor, Key: attempt.key,
+		Request: registrationRequestIdentity(command), Operation: operation,
+	}
+	err = tx.AddReceipt(ctx, &receipt)
 
 	return operation, err
+}
+
+func registrationRequestIdentity(command CreateEndpointCommand) processmanager.RequestIdentity {
+	return processmanager.NewRequestIdentity(
+		"publication", createEndpointKind, command.BorrowerID, command.PublicName,
+		command.InstanceID, strconv.Itoa(command.Port),
+	)
 }
 
 func eligibleLending(

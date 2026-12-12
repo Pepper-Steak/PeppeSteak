@@ -16,12 +16,6 @@ type RetryRecord struct {
 	Version uint64
 }
 
-// RetryReceipt records the routed command and its immutable original response.
-type RetryReceipt struct {
-	Command   string
-	Operation OperationView
-}
-
 // RetryChange applies just the transition. The adapter clears the failure and resets only
 // the selected step's status to pending. It preserves attempts, task IDs and confirmed results.
 type RetryChange struct {
@@ -43,11 +37,8 @@ type RetryStore interface {
 // A blocked retry is still pending. The Worker cancels it without executing the step and
 // also checks current lending state again before running any step.
 type RetryTx interface {
+	AcceptanceStore
 	ReadForRetry(ctx context.Context, id string) (RetryRecord, bool, error)
 	LendingProgress(ctx context.Context, lendingID string) (domain.LendingProgress, error)
-	// FindRetryReceipt reads the actor/key namespace shared by mutation acceptance records.
-	// An entry for a different command must be returned so the service can reject reuse.
-	FindRetryReceipt(ctx context.Context, actorID, key string) (RetryReceipt, bool, error)
 	UpdateRetry(ctx context.Context, change RetryChange) error
-	AddRetryReceipt(ctx context.Context, actorID, key string, receipt *RetryReceipt) error
 }

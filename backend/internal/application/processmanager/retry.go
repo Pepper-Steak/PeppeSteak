@@ -6,35 +6,33 @@ import (
 	"slices"
 	"time"
 
+	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/clock"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/idempotency"
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/retry"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/processmanager"
 )
-
-const retryCommand = "retry_operation"
 
 // Retrier authorizes and accepts a retry of a saved operation.
 type Retrier struct {
 	store  RetryStore
 	access Access
-	now    func() time.Time
+	clock  clock.Clock
 }
 
 // NewRetrier wires the retry ports. An unconnected store returns the shared unavailable error.
-func NewRetrier(store RetryStore, access Access, now func() time.Time) *Retrier {
-	return &Retrier{store: store, access: access, now: now}
+func NewRetrier(store RetryStore, access Access, current clock.Clock) *Retrier {
+	return &Retrier{store: store, access: access, clock: current}
 }
 
 // Retry either requeues the same operation or returns the original receipt for the same request.
-func (r *Retrier) Retry(ctx context.Context, id, key string) (OperationView, error) {
-	caller, err := identity.PrincipalFromContext(ctx)
-	if err != nil {
-		return OperationView{}, err
-	}
-
-	err = idempotency.ValidateKey(key)
+func (r *Retrier) Retry(
+	ctx context.Context,
+	caller appactor.Principal,
+	id, key string,
+) (OperationView, error) {
+	err := idempotency.ValidateKey(key)
 	if err != nil {
 		return OperationView{}, err
 	}
@@ -50,10 +48,10 @@ func (r *Retrier) Retry(ctx context.Context, id, key string) (OperationView, err
 
 func (r *Retrier) retryOnce(
 	ctx context.Context,
-	caller identity.Principal,
+	caller appactor.Principal,
 	id, key string,
 ) (OperationView, error) {
-	old, found, err := r.store.FindOperation(ctx, id)
+	old, found, err := r.store.FindOperation(ctx, caller, id)
 	if err != nil {
 		return OperationView{}, err
 	}
@@ -62,7 +60,7 @@ func (r *Retrier) retryOnce(
 		return OperationView{}, apperror.NotFound("operation.not_found")
 	}
 
-	now := r.now().UTC()
+	now := r.clock.Now().UTC()
 
 	lender, err := authorizeOperation(ctx, r.access, caller, old.Borrower, now)
 	if err != nil {
@@ -106,18 +104,17 @@ func retryInTransaction(
 	record *RetryRecord,
 	now time.Time,
 ) (OperationView, error) {
-	receipt, found, err := tx.FindRetryReceipt(ctx, actorID, key)
+	request := NewRequestIdentity("retry_operation", record.View.ID)
+
+	receipt, found, err := tx.FindReceipt(ctx, actorID, key)
 	if err != nil {
 		return OperationView{}, err
 	}
 
 	if found {
-		if receipt.Command != retryCommand || receipt.Operation.ID != record.View.ID {
-			return OperationView{}, apperror.Invalid(
-				"Idempotency-Key",
-				"request.idempotency_mismatch",
-				"key used for a different request",
-			)
+		err = ValidateReplay(&receipt, request, "key used for a different request")
+		if err != nil {
+			return OperationView{}, err
 		}
 
 		return receipt.Operation, nil
@@ -156,12 +153,10 @@ func retryInTransaction(
 	next.Failure = nil
 	next.UpdatedAt = transition.UpdatedAt
 
-	err = tx.AddRetryReceipt(
-		ctx,
-		actorID,
-		key,
-		&RetryReceipt{Command: retryCommand, Operation: next},
-	)
+	receipt = Receipt{
+		ActorID: actorID, Key: key, Request: request, Operation: next,
+	}
+	err = tx.AddReceipt(ctx, &receipt)
 
 	return next, err
 }

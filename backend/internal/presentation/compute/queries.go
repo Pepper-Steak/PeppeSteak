@@ -3,8 +3,8 @@ package compute
 import (
 	"context"
 
+	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/compute"
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/openapi"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/payload"
 )
@@ -24,11 +24,12 @@ func (h QueryHandler) ListInstances(
 	ctx context.Context,
 	request openapi.ListInstancesRequestObject,
 ) (openapi.ListInstancesResponseObject, error) {
-	if h.queries == nil {
-		return nil, openapi.ErrNotImplemented
+	caller, err := appactor.PrincipalFromContext(ctx)
+	if err != nil {
+		return nil, err
 	}
 
-	views, err := h.queries.List(ctx, request.BorrowerId)
+	views, err := h.queries.List(ctx, caller, request.BorrowerId)
 	if err != nil {
 		return nil, err
 	}
@@ -46,11 +47,12 @@ func (h QueryHandler) GetInstance(
 	ctx context.Context,
 	request openapi.GetInstanceRequestObject,
 ) (openapi.GetInstanceResponseObject, error) {
-	if h.queries == nil {
-		return nil, openapi.ErrNotImplemented
+	caller, err := appactor.PrincipalFromContext(ctx)
+	if err != nil {
+		return nil, err
 	}
 
-	view, err := h.queries.Get(ctx, request.InstanceId)
+	view, err := h.queries.Get(ctx, caller, request.InstanceId)
 	if err != nil {
 		return nil, err
 	}
@@ -63,11 +65,12 @@ func (h QueryHandler) GetInstanceConnection(
 	ctx context.Context,
 	request openapi.GetInstanceConnectionRequestObject,
 ) (openapi.GetInstanceConnectionResponseObject, error) {
-	if h.queries == nil {
-		return nil, openapi.ErrNotImplemented
+	caller, err := appactor.PrincipalFromContext(ctx)
+	if err != nil {
+		return nil, err
 	}
 
-	view, err := h.queries.Connection(ctx, request.InstanceId)
+	view, err := h.queries.Connection(ctx, caller, request.InstanceId)
 	if err != nil {
 		return nil, err
 	}
@@ -108,7 +111,7 @@ func instanceDTO(view *app.InstanceView) openapi.Instance {
 	return dto
 }
 
-func borrowerDTO(borrower identity.BorrowerReference) openapi.BorrowerRef {
+func borrowerDTO(borrower appactor.BorrowerReference) openapi.BorrowerRef {
 	if borrower.OrganizationID != "" {
 		return openapi.BorrowerRef{
 			Id:   borrower.OrganizationID,

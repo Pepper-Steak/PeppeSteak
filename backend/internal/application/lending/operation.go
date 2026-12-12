@@ -24,19 +24,6 @@ const (
 	operationPending = "pending"
 )
 
-type (
-	// OperationRecord is the acceptance record used by the existing lending adapter.
-	OperationRecord = processmanager.AcceptanceRecord
-	// OperationStepView is a step in the shared Operation snapshot.
-	OperationStepView = processmanager.OperationStepView
-	// OperationFailureView is the public reason associated with a stopped step.
-	OperationFailureView = processmanager.OperationFailureView
-	// OperationView is the shared Operation snapshot used by existing callers.
-	OperationView = processmanager.OperationView
-	// Receipt is the immutable acceptance receipt used by lending.
-	Receipt = processmanager.Receipt
-)
-
 // operationStepNames は貸出の状態変更の段階を、実行する順に返す。
 // 順序は docs/architecture/architecture.md の処理の流れに従う。
 func operationStepNames(kind string) []string {
@@ -55,29 +42,26 @@ func operationStepNames(kind string) []string {
 	}
 }
 
-func operationView(record OperationRecord, lending domain.Lending) OperationView {
-	names := operationStepNames(record.Kind)
+func operationView(
+	operation *processmanager.OperationView,
+	lending domain.Lending,
+) processmanager.OperationView {
+	names := operationStepNames(operation.Kind)
 
-	steps := make([]OperationStepView, 0, len(names))
+	steps := make([]processmanager.OperationStepView, 0, len(names))
 	for _, name := range names {
-		steps = append(steps, OperationStepView{
+		steps = append(steps, processmanager.OperationStepView{
 			Name:   name,
 			Status: operationPending,
 		})
 	}
 
-	return OperationView{
-		ID:          record.ID,
-		Kind:        record.Kind,
-		TargetType:  targetLending,
-		TargetID:    record.TargetID,
-		Borrower:    borrowerData(lending.Borrower()),
-		LendingID:   string(lending.ID()),
-		RequestedBy: record.ActorID,
-		Status:      record.Status,
-		Steps:       steps,
-		Failure:     nil,
-		CreatedAt:   record.CreatedAt,
-		UpdatedAt:   record.CreatedAt,
-	}
+	operation.TargetType = targetLending
+	operation.Borrower = borrowerData(lending.Borrower())
+	operation.LendingID = string(lending.ID())
+	operation.Steps = steps
+	operation.Failure = nil
+	operation.UpdatedAt = operation.CreatedAt
+
+	return *operation
 }

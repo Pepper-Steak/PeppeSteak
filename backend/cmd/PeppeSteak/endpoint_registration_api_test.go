@@ -7,9 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/lending"
-	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/publication"
+	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/processmanager"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/publication"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/openapi"
 )
@@ -110,7 +109,7 @@ func checkPublicationReservation(
 	saved := fixture.store.data
 	endpoint := saved.endpoints[domain.EndpointID(endpointID)].Endpoint
 	state := endpoint.Snapshot()
-	lease := saved.lendings[identity.BorrowerReference{UserID: "alice"}]
+	lease := saved.lendings[appactor.BorrowerReference{UserID: "alice"}]
 
 	claim := saved.names["demo"]
 	if len(saved.operations) != 1 || len(saved.receipts) != 1 || len(saved.endpoints) != 1 ||
@@ -210,7 +209,7 @@ func TestPublicationRegistrationLendingConditions(t *testing.T) {
 			t.Parallel()
 
 			fixture := newEndpointRegistrationFixture(t)
-			alice := identity.BorrowerReference{UserID: "alice"}
+			alice := appactor.BorrowerReference{UserID: "alice"}
 
 			lease := fixture.store.data.lendings[alice]
 			if status == "expired" {
@@ -231,7 +230,7 @@ func TestPublicationRegistrationHeldName(t *testing.T) {
 	t.Parallel()
 
 	fixture := newEndpointRegistrationFixture(t)
-	alice := identity.BorrowerReference{UserID: "alice"}
+	alice := appactor.BorrowerReference{UserID: "alice"}
 	lease := fixture.store.data.lendings[alice]
 	lease.Quota.Used = 1
 	fixture.claim(t, "kept", lease.ID, domain.Held, time.Time{})
@@ -298,7 +297,7 @@ func TestPublicationRegistrationWithQuotaUnavailable(t *testing.T) {
 	t.Parallel()
 
 	fixture := newEndpointRegistrationFixture(t)
-	alice := identity.BorrowerReference{UserID: "alice"}
+	alice := appactor.BorrowerReference{UserID: "alice"}
 	lease := fixture.store.data.lendings[alice]
 	withoutQuota := lease
 	withoutQuota.Quota = nil
@@ -349,8 +348,13 @@ func TestPublicationRegistrationKeyUsedByAnotherOperation(t *testing.T) {
 	t.Parallel()
 
 	fixture := newEndpointRegistrationFixture(t)
-	fixture.store.data.receipts[[2]string{"alice", "endpoint-key"}] = app.RegistrationReceipt{
-		Operation: lending.OperationView{Kind: "create_instance"},
+	fixture.store.data.receipts[[2]string{"alice", "endpoint-key"}] = processmanager.Receipt{
+		ActorID: "alice",
+		Key:     "endpoint-key",
+		Request: processmanager.NewRequestIdentity("compute", "create_instance"),
+		Operation: processmanager.OperationView{
+			Kind: "create_instance",
+		},
 	}
 
 	res := fixture.post("alice", "alice", "endpoint-key", endpointRequest)

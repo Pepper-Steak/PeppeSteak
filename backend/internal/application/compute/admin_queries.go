@@ -3,12 +3,11 @@ package compute
 import (
 	"context"
 
+	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
+	appaudit "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/audit"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/outcome"
 )
-
-const roleOwner = "owner"
 
 // LendingInstanceReader は貸出ごとの VM の台帳を読む。
 // 終了した貸出に残った VM も返す（削除が確認されるまで台帳に残る。D-46）。
@@ -19,7 +18,7 @@ type LendingInstanceReader interface {
 
 // LenderAccess は呼び出し元が貸し手かどうかを、保存された利用者の情報から確かめる。
 type LenderAccess interface {
-	GetMe(ctx context.Context, caller identity.Principal) (identity.MeView, error)
+	GetMe(ctx context.Context, caller appactor.Principal) (identity.MeView, error)
 }
 
 // AdminInstanceQueries は貸し手向けに、貸出に属する VM を読むユースケース。
@@ -27,7 +26,7 @@ type AdminInstanceQueries struct {
 	reader LendingInstanceReader
 	access LenderAccess
 	clock  identity.Clock
-	audit  identity.AuditLogger
+	audit  appaudit.Logger
 }
 
 // NewAdminInstanceQueries は台帳、貸し手の確認、時計、監査の記録先を受け取る。
@@ -35,7 +34,7 @@ func NewAdminInstanceQueries(
 	reader LendingInstanceReader,
 	access LenderAccess,
 	clock identity.Clock,
-	audit identity.AuditLogger,
+	audit appaudit.Logger,
 ) *AdminInstanceQueries {
 	return &AdminInstanceQueries{reader: reader, access: access, clock: clock, audit: audit}
 }
@@ -43,39 +42,18 @@ func NewAdminInstanceQueries(
 // ListByLending は貸出の VM をすべて返す。貸し手以外は 403、貸出がなければ 404。
 func (q *AdminInstanceQueries) ListByLending(
 	ctx context.Context,
+	caller appactor.Principal,
 	lendingID string,
 ) ([]InstanceView, error) {
-	caller, err := identity.PrincipalFromContext(ctx)
-	if err != nil {
-		return nil, err
-	}
+	var err error
 
 	if q.reader == nil {
 		return nil, inventoryUnavailable()
 	}
 
-	profile, err := q.access.GetMe(ctx, caller)
+	err = identity.RequireLender(ctx, q.access, q.clock, q.audit, caller, "instance")
 	if err != nil {
 		return nil, err
-	}
-
-	if profile.ID != caller.UserID {
-		return nil, apperror.Unauthenticated()
-	}
-
-	if profile.Role != roleOwner {
-		identity.RecordRequestDecision(ctx, q.audit, q.clock, caller, identity.AuditDecision{
-			Action: "authorization.denied",
-			Target: "instance",
-			Result: outcome.Denied(),
-			Reason: "auth.owner_required",
-		})
-
-		return nil, apperror.New(
-			apperror.KindForbidden,
-			"auth.owner_required",
-			"owner role required",
-		)
 	}
 
 	views, err := q.reader.ListLendingInstances(ctx, lendingID)

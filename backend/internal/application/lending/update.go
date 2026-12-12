@@ -3,8 +3,9 @@ package lending
 import (
 	"context"
 
+	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
+	appaudit "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/audit"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/outcome"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/lending"
 )
@@ -13,7 +14,7 @@ import (
 // 指定された項目だけを変更し、変更の成功は貸し手の操作として監査へ記録する。
 func (s *Service) Update(
 	ctx context.Context,
-	caller identity.Principal,
+	caller appactor.Principal,
 	id string,
 	command UpdateCommand,
 ) (View, error) {
@@ -30,7 +31,7 @@ func (s *Service) Update(
 		return View{}, err
 	}
 
-	identity.RecordRequestDecision(ctx, s.audit, s.clock, caller, identity.AuditDecision{
+	appaudit.RecordRequestDecision(ctx, s.audit, s.clock, caller, appaudit.Decision{
 		Action: "lending.update",
 		Target: id,
 		Result: outcome.Success(),

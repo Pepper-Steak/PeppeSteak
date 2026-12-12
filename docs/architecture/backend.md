@@ -15,7 +15,7 @@ API、Worker、照会専用入口、VM 向けの受付口、外部製品との�
 - VM 向けの受付口（借り手の VM からのホスト鍵の受け取りと、鍵の照会）
 
 照会専用入口と VM 向けの受付口は、管理 UI 向けの API とは別の listener で待ち受ける。そうすることで、踏み台や借り手の VM から他の API へ届かないようにする。
-依存の組み立ては `cmd/PeppeSteak` で行う。HTTP ルーティングは標準の `net/http` と oapi-codegen の生成コード（D-90）。
+依存の組み立ては `cmd/PeppeSteak` で行う。HTTP ルーティングは標準の `net/http` と oapi-codegen の生成コード（D-90）。既存の本文必須/null 検査は `api/openapi.yaml` から生成して埋め込んだ定義を kin-openapi で照合する（[API の入力規則](api.md#api-の責任)）。
 UI のビルド結果とマイグレーションの SQL はバイナリに埋め込み、管理 UI も同じプロセスから配る（D-52。実装は `internal/presentation/console`）。配置と更新は [インフラ構成](infrastructure.md#管理-vm-の配置と更新)。
 
 ## ログインと認可
@@ -112,6 +112,7 @@ GitHub の Org の同期は、Worker が10分ごとに行う（D-80）。
 ## API の責任
 
 - 上限・容量・公開名（形式・予約名・重複）・対象ポートを検証する。
+- 他コンテキストが貸出状態の意味や作業受付可否を判定するときは、`application/lending` が公開する `IsActiveStatus`・`IsTerminatedStatus`・`CanAcceptWork` を使う。
 - VM の作成・起動・停止・削除、公開・解除、貸出終了の依頼を Operation として保存し、ID を返す。
 - 依頼キーで再送を識別し、同じ依頼を二重に実行しない。
 - 一覧・詳細では、希望する状態と、観測した状態・取得時刻を分けて返す。
@@ -132,7 +133,7 @@ GitHub の Org の同期は、Worker が10分ごとに行う（D-80）。
 
 - 登録は、貸出・対象 VM・公開名を読み取ったトランザクションで確定する。公開名、必要な枠の予約、Endpoint、Operation、再送用の受付記録を一緒に保存する。保持済みの名前を同じ貸出で再利用するときは、すでに上限に数えた枠を使う（D-22）。
 - 上限と保留中の名前を含む使用量は割当の保存側から受け取る。上限が未設定なら登録できない。冷却中の名前は保存済みの冷却終了時刻に達してから再利用でき、終了時刻が不明な間は登録できない。上限と冷却期間の決定は [Issue #30](https://github.com/Pepper-Steak/PeppeSteak/issues/30) で扱う。
-- 登録受付時点では DNS・経路・TLS はすべて `pending` とする。保存アダプター、共通の受付記録、外部サービスとの照合は [Issue #10](https://github.com/Pepper-Steak/PeppeSteak/issues/10) で接続する。
+- 登録受付時点では DNS・経路・TLS はすべて `pending` とする。共通の受付記録は `application/processmanager` の契約を使い、保存アダプターと外部サービスとの照合は [Issue #10](https://github.com/Pepper-Steak/PeppeSteak/issues/10) で接続する。
 - 解除は保存済みの Endpoint の借り手を認可し、その Endpoint が属する貸出が有効かつ期限内で、進行中の Operation がない場合に受け付ける。一時停止と貸出終了時の外部処理は貸出側の Operation が行う（D-10、D-68）。
 - 解除受付では Endpoint の進行中 Operation と受付記録を一緒に保存し、Endpoint・観測状態・公開名・上限の枠を保持する。再送は元の借り手としての権限を確認してから受付時の応答を返す。
 - Worker は外部での解除完了を確認してから Endpoint を一覧・詳細から外し、貸出が続く間は公開名を同じ貸出の保留に移す。貸出終了時に公開名を冷却に移し、冷却終了時刻が未確定の間は再割り当てしない（D-22、[Issue #30](https://github.com/Pepper-Steak/PeppeSteak/issues/30)）。同じ VM・ポートを使う他の公開サービスが必要とする Firewall の許可は維持する。完了時の永続化と外部処理は [Issue #10](https://github.com/Pepper-Steak/PeppeSteak/issues/10) で接続する。
@@ -220,7 +221,8 @@ Operation はメモリだけに置かない。
 状態・段階・再試行の決定は [ADR](../adr/2026-11-20-operation-contract.md)、段階の名前と順序は [`api/openapi.yaml`](../../api/openapi.yaml) の `OperationStepName`。
 
 - Operation の保存は process manager（`application/processmanager`）が持つ。種類が lending・compute・publication にまたがるので、どのコンテキストの保存にも置かない。
-- 各コンテキストは、業務上の変更と同じトランザクションで Operation と依頼キーを登録する。登録の port は process manager が公開する。
+- 各コンテキストは、業務上の変更と同じトランザクションで Operation と依頼キーを登録する。登録の port、受付記録、JSON 配列として正規化した依頼内容の照合、表示 DTO は process manager が公開する。依頼キーは利用者単位で共有し、別コンテキストの依頼に使ったキーも同じ保存先で拒否する。
+- 現行の `lending_operation`・`lending_operation_receipts` は既存の貸出受付と Location の互換読取に限る。共通保存先への移行と Worker 接続は [Issue #10](https://github.com/Pepper-Steak/PeppeSteak/issues/10) で扱い、移行が完了するまでは `NewLegacyQueries` を使う。
 - 借り手の一覧と個別の進捗は process manager の照会 port から読む。照会は保存した借り手の種別と ID を使い、段階と更新日時は保存済みの値を返す。共通の保存先がつながるまでは、接続済みの貸出・VM・公開サービスの照会で受付時の Location を利用でき、一覧は `501 api.not_implemented` を返す。共通の保存先への移行は [Issue #10](https://github.com/Pepper-Steak/PeppeSteak/issues/10) で扱う。
 - 段階ごとに、状態・試行回数・外部タスク ID を保存する。
 - 段階の処理は、その資源を持つコンテキストの application が公開する。Worker は、種類に登録された処理を順に呼ぶ。

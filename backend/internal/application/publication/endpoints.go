@@ -4,8 +4,8 @@ import (
 	"context"
 	"time"
 
+	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/publication"
 )
 
@@ -14,7 +14,7 @@ type EndpointReader interface {
 	// ListEndpoints returns only records belonging to the specified borrower.
 	ListEndpoints(
 		ctx context.Context,
-		borrower identity.BorrowerReference,
+		borrower appactor.BorrowerReference,
 	) ([]domain.Endpoint, error)
 	// FindEndpoint reads the endpoint and its owner together, or returns NotFound.
 	FindEndpoint(ctx context.Context, id domain.EndpointID) (OwnedEndpoint, error)
@@ -23,7 +23,7 @@ type EndpointReader interface {
 // OwnedEndpoint associates the read model with the owner resolved from storage.
 type OwnedEndpoint struct {
 	Endpoint domain.Endpoint
-	Borrower identity.BorrowerReference
+	Borrower appactor.BorrowerReference
 }
 
 // EndpointView contains only the data exposed to the API.
@@ -36,8 +36,12 @@ type EndpointView struct {
 }
 
 // ListEndpoints returns the endpoints of an authorized borrower.
-func (q *Queries) ListEndpoints(ctx context.Context, borrowerID string) ([]EndpointView, error) {
-	borrower, err := q.authorizeBorrower(ctx, borrowerID)
+func (q *Queries) ListEndpoints(
+	ctx context.Context,
+	caller appactor.Principal,
+	borrowerID string,
+) ([]EndpointView, error) {
+	borrower, err := q.authorizeBorrower(ctx, caller, borrowerID)
 	if err != nil {
 		return nil, err
 	}
@@ -60,12 +64,11 @@ func (q *Queries) ListEndpoints(ctx context.Context, borrowerID string) ([]Endpo
 }
 
 // GetEndpoint verifies access using the borrower recorded with the endpoint.
-func (q *Queries) GetEndpoint(ctx context.Context, id string) (EndpointView, error) {
-	_, err := identity.PrincipalFromContext(ctx)
-	if err != nil {
-		return EndpointView{}, err
-	}
-
+func (q *Queries) GetEndpoint(
+	ctx context.Context,
+	caller appactor.Principal,
+	id string,
+) (EndpointView, error) {
 	if q.endpoints == nil {
 		return EndpointView{}, endpointInventoryUnavailable()
 	}
@@ -80,7 +83,7 @@ func (q *Queries) GetEndpoint(ctx context.Context, id string) (EndpointView, err
 		borrowerID = record.Borrower.OrganizationID
 	}
 
-	borrower, err := q.authorizeBorrower(ctx, borrowerID)
+	borrower, err := q.authorizeBorrower(ctx, caller, borrowerID)
 	if err != nil {
 		return EndpointView{}, hideEndpointNotFound(err)
 	}

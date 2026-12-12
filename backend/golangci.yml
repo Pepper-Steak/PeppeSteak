@@ -53,6 +53,19 @@ linters:
               desc: Configuration belongs to the composition root.
             - pkg: io
               desc: Use a storage port.
+        processmanager-shared-contract:
+          files:
+            - "**/internal/application/processmanager/**"
+          list-mode: lax
+          deny:
+            - pkg: github.com/Pepper-Steak/PeppeSteak/backend/internal/application/lending
+              desc: Operation contracts must not depend on a producing context.
+            - pkg: github.com/Pepper-Steak/PeppeSteak/backend/internal/application/compute
+              desc: Operation contracts must not depend on a producing context.
+            - pkg: github.com/Pepper-Steak/PeppeSteak/backend/internal/application/publication
+              desc: Operation contracts must not depend on a producing context.
+            - pkg: github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actionrequired
+              desc: Operation contracts must not depend on a consuming context.
         infrastructure:
           files:
             - "**/internal/infrastructure/**"
@@ -70,6 +83,10 @@ linters:
             - $gostd
             - github.com/Pepper-Steak/PeppeSteak/backend/internal/application
             - github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation
+            - github.com/getkin/kin-openapi/openapi3
+            - github.com/getkin/kin-openapi/openapi3filter
+            - github.com/getkin/kin-openapi/routers
+            - github.com/getkin/kin-openapi/routers/legacy
         identity-domain:
           files:
             - "**/internal/domain/identity/**"

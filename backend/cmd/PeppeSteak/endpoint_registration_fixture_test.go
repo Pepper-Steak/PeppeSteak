@@ -12,9 +12,10 @@ import (
 	"testing"
 	"time"
 
+	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
+	appclock "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/clock"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/lending"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/processmanager"
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/publication"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/publication"
@@ -31,11 +32,11 @@ type endpointRegistrationStore struct {
 }
 
 type endpointRegistrationTx struct {
-	lendings   map[identity.BorrowerReference]app.RegistrationLending
+	lendings   map[appactor.BorrowerReference]app.RegistrationLending
 	instances  map[string]app.RegistrationInstance
 	names      map[string]domain.NameClaim
-	receipts   map[[2]string]app.RegistrationReceipt
-	operations map[string]lending.OperationView
+	receipts   map[[2]string]processmanager.Receipt
+	operations map[string]processmanager.OperationView
 	endpoints  map[domain.EndpointID]app.RemovalEndpoint
 	sequence   int
 	failWrite  bool
@@ -75,7 +76,7 @@ func (s *endpointRegistrationStore) Transact(
 
 func (tx *endpointRegistrationTx) Lending(
 	_ context.Context,
-	borrower identity.BorrowerReference,
+	borrower appactor.BorrowerReference,
 ) (app.RegistrationLending, error) {
 	lease, found := tx.lendings[borrower]
 	if !found {
@@ -129,7 +130,7 @@ func (tx *endpointRegistrationTx) Name(_ context.Context, label string) (domain.
 func (tx *endpointRegistrationTx) FindReceipt(
 	_ context.Context,
 	actor, key string,
-) (app.RegistrationReceipt, bool, error) {
+) (processmanager.Receipt, bool, error) {
 	receipt, found := tx.receipts[[2]string{actor, key}]
 
 	return receipt, found, nil
@@ -150,26 +151,27 @@ func (tx *endpointRegistrationTx) NewID(kind string) string {
 	return fmt.Sprintf("%s-%d", kind, tx.sequence)
 }
 
-func (tx *endpointRegistrationTx) Register(_ context.Context, acceptance *app.Registration) error {
-	operation := acceptance.Receipt.Operation
+func (tx *endpointRegistrationTx) Register(
+	_ context.Context,
+	registration *app.Registration,
+) error {
+	endpoint := registration.Endpoint.Snapshot()
+	lendingID := tx.instances[endpoint.InstanceID].LendingID
 
-	claim, err := domain.RestoreNameClaim(acceptance.Name, operation.LendingID, time.Time{})
+	claim, err := domain.RestoreNameClaim(registration.Name, lendingID, time.Time{})
 	if err != nil {
 		return err
 	}
 
-	tx.names[acceptance.Name.Name()] = claim
-	endpoint := acceptance.Endpoint.Snapshot()
+	tx.names[registration.Name.Name()] = claim
 	tx.endpoints[endpoint.ID] = app.RemovalEndpoint{
-		Endpoint:  acceptance.Endpoint,
+		Endpoint:  registration.Endpoint,
 		Borrower:  tx.instances[endpoint.InstanceID].Borrower,
-		LendingID: operation.LendingID,
+		LendingID: lendingID,
 	}
-	tx.operations[operation.ID] = operation
-	tx.receipts[[2]string{operation.RequestedBy, acceptance.Key}] = acceptance.Receipt
 
-	if acceptance.ReserveQuota {
-		tx.reserveName(operation.LendingID)
+	if registration.ReserveQuota {
+		tx.reserveName(lendingID)
 	}
 
 	if tx.failWrite {
@@ -181,19 +183,26 @@ func (tx *endpointRegistrationTx) Register(_ context.Context, acceptance *app.Re
 
 func (tx *endpointRegistrationTx) ScheduleRemoval(
 	_ context.Context,
-	acceptance *app.EndpointRemoval,
+	removal *app.EndpointRemoval,
 ) error {
-	id := acceptance.Endpoint.Snapshot().ID
+	id := removal.Endpoint.Snapshot().ID
 	record := tx.endpoints[id]
-	record.Endpoint = acceptance.Endpoint
+	record.Endpoint = removal.Endpoint
 	tx.endpoints[id] = record
-	operation := acceptance.Receipt.Operation
-	tx.operations[operation.ID] = operation
-	tx.receipts[[2]string{operation.RequestedBy, acceptance.Key}] = acceptance.Receipt
 
 	if tx.failWrite {
 		return errPublicationWrite
 	}
+
+	return nil
+}
+
+func (tx *endpointRegistrationTx) AddReceipt(
+	_ context.Context,
+	receipt *processmanager.Receipt,
+) error {
+	tx.operations[receipt.Operation.ID] = receipt.Operation
+	tx.receipts[[2]string{receipt.ActorID, receipt.Key}] = *receipt
 
 	return nil
 }
@@ -221,35 +230,35 @@ func (a *endpointRegistrationAccess) ActingBorrower(
 	_ context.Context,
 	userID, borrowerID string,
 	now time.Time,
-) (identity.BorrowerReference, error) {
+) (appactor.BorrowerReference, error) {
 	if userID == borrowerID {
-		return identity.BorrowerReference{UserID: userID}, nil
+		return appactor.BorrowerReference{UserID: userID}, nil
 	}
 
 	if userID == "alice" && borrowerID == "team" && now.Before(a.memberUntil) {
-		return identity.BorrowerReference{OrganizationID: borrowerID}, nil
+		return appactor.BorrowerReference{OrganizationID: borrowerID}, nil
 	}
 
-	return identity.BorrowerReference{}, apperror.NotFound("borrower.not_found")
+	return appactor.BorrowerReference{}, apperror.NotFound("borrower.not_found")
 }
 
 func (*endpointRegistrationAccess) GetMe(
 	_ context.Context,
-	caller identity.Principal,
+	caller appactor.Principal,
 ) (identity.MeView, error) {
 	role := "borrower"
 	if caller.UserID == "owner" {
 		role = "owner"
 	}
 
-	return identity.MeView{Role: role}, nil
+	return identity.MeView{ID: caller.UserID, Role: role}, nil
 }
 
 func (*endpointRegistrationAccess) Authenticate(
 	_ context.Context,
 	token string,
-) (identity.Principal, error) {
-	return identity.Principal{UserID: token, Role: "borrower"}, nil
+) (appactor.Principal, error) {
+	return appactor.Principal{UserID: token, Role: "borrower"}, nil
 }
 
 type endpointRegistrationFixture struct {
@@ -263,10 +272,10 @@ func newEndpointRegistrationFixture(t *testing.T) endpointRegistrationFixture {
 	t.Helper()
 
 	now := time.Date(2026, time.December, 8, 1, 0, 0, 0, time.UTC)
-	alice := identity.BorrowerReference{UserID: "alice"}
-	team := identity.BorrowerReference{OrganizationID: "team"}
+	alice := appactor.BorrowerReference{UserID: "alice"}
+	team := appactor.BorrowerReference{OrganizationID: "team"}
 	store := &endpointRegistrationStore{data: endpointRegistrationTx{
-		lendings: map[identity.BorrowerReference]app.RegistrationLending{
+		lendings: map[appactor.BorrowerReference]app.RegistrationLending{
 			alice: {
 				ID:        "alice-lease",
 				Borrower:  alice,
@@ -287,26 +296,34 @@ func newEndpointRegistrationFixture(t *testing.T) endpointRegistrationFixture {
 			"team-vm":  {Borrower: team, LendingID: "team-lease"},
 			"old-vm":   {Borrower: alice, LendingID: "old-lease"},
 			"bob-vm": {
-				Borrower:  identity.BorrowerReference{UserID: "bob"},
+				Borrower:  appactor.BorrowerReference{UserID: "bob"},
 				LendingID: "alice-lease",
 			},
 		},
 		names:      make(map[string]domain.NameClaim),
-		receipts:   make(map[[2]string]app.RegistrationReceipt),
-		operations: make(map[string]lending.OperationView),
+		receipts:   make(map[[2]string]processmanager.Receipt),
+		operations: make(map[string]processmanager.OperationView),
 		endpoints:  make(map[domain.EndpointID]app.RemovalEndpoint),
 	}}
 	access := &endpointRegistrationAccess{memberUntil: now.Add(time.Hour)}
 	service := app.NewRegistrations(
 		store,
 		access,
-		func() time.Time { return now },
+		appclock.Func(func() time.Time { return now }),
 		[]string{"custom"},
 	)
-	operations := processmanager.NewLegacyQueries(access, func() time.Time { return now }, service)
-	server := httpapi.NewServer(nil, nil, nil, prescompute.Handler{}).
-		WithPublicationRegistrations(pres.NewRegistrationHandler(service)).
-		WithOperationQueries(presoperations.NewHandler(operations))
+	operations := processmanager.NewLegacyQueries(
+		access,
+		appclock.Func(func() time.Time { return now }),
+		service,
+	)
+	server := httpapi.NewServer(
+		httpapi.Handlers{
+			Instances:                prescompute.Handler{},
+			PublicationRegistrations: pres.NewRegistrationHandler(service),
+			OperationQueries:         presoperations.NewHandler(operations),
+		},
+	)
 	listener := httptest.NewServer(httpapi.NewHandler(httpapi.Config{
 		Server:        server,
 		Authenticator: access,

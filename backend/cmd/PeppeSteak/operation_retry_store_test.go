@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/processmanager"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/processmanager"
 )
@@ -31,7 +32,7 @@ type retryKey struct {
 
 type retryMemory struct {
 	jobs     map[string]retryJob
-	receipts map[retryKey]app.RetryReceipt
+	receipts map[retryKey]app.Receipt
 }
 
 type retryStore struct {
@@ -51,7 +52,7 @@ func newRetryStore(record *app.OperationView, now time.Time) *retryStore {
 				taskID: "external-task", confirmedResult: "vmid=100", attempts: 3,
 			},
 		},
-		receipts: make(map[retryKey]app.RetryReceipt),
+		receipts: make(map[retryKey]app.Receipt),
 	}
 
 	return &retryStore{
@@ -61,6 +62,14 @@ func newRetryStore(record *app.OperationView, now time.Time) *retryStore {
 }
 
 func (store *retryStore) FindOperation(
+	ctx context.Context,
+	_ appactor.Principal,
+	id string,
+) (app.OperationView, bool, error) {
+	return store.FindOperationRecord(ctx, id)
+}
+
+func (store *retryStore) FindOperationRecord(
 	_ context.Context,
 	id string,
 ) (app.OperationView, bool, error) {
@@ -135,10 +144,10 @@ func (tx *retryTransaction) LendingProgress(
 	return tx.store.lease, nil
 }
 
-func (tx *retryTransaction) FindRetryReceipt(
+func (tx *retryTransaction) FindReceipt(
 	_ context.Context,
 	actor, key string,
-) (app.RetryReceipt, bool, error) {
+) (app.Receipt, bool, error) {
 	receipt, found := tx.receipts[retryKey{actor: actor, key: key}]
 
 	return receipt, found, nil
@@ -171,16 +180,15 @@ func (tx *retryTransaction) UpdateRetry(_ context.Context, change app.RetryChang
 	return nil
 }
 
-func (tx *retryTransaction) AddRetryReceipt(
+func (tx *retryTransaction) AddReceipt(
 	_ context.Context,
-	actor, key string,
-	receipt *app.RetryReceipt,
+	receipt *app.Receipt,
 ) error {
 	if tx.store.writeError != nil {
 		return tx.store.writeError
 	}
 
-	entry := retryKey{actor: actor, key: key}
+	entry := retryKey{actor: receipt.ActorID, key: receipt.Key}
 	if _, found := tx.receipts[entry]; found {
 		return app.ErrRetryConflict
 	}

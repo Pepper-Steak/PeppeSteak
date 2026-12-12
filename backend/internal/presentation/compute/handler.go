@@ -3,6 +3,7 @@ package compute
 import (
 	"context"
 
+	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/compute"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/lending"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/openapi"
@@ -21,16 +22,21 @@ func (h Handler) CreateInstance(
 		return nil, payload.BodyRequired()
 	}
 
-	result, err := h.Service.Execute(
+	caller, err := appactor.PrincipalFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	operation, err := h.Service.CreateInstance(
 		ctx,
-		app.Command{
-			Action:        app.Create,
-			Target:        r.BorrowerId,
-			Key:           r.Params.IdempotencyKey,
-			Name:          r.Body.Name,
-			TemplateID:    r.Body.TemplateId,
-			SizeID:        r.Body.SizeId,
-			LookupEnabled: r.Body.KeyLookupEnabled == nil || *r.Body.KeyLookupEnabled,
+		caller,
+		app.CreateInstanceCommand{
+			BorrowerID:       r.BorrowerId,
+			IdempotencyKey:   r.Params.IdempotencyKey,
+			Name:             r.Body.Name,
+			TemplateID:       r.Body.TemplateId,
+			SizeID:           r.Body.SizeId,
+			KeyLookupEnabled: r.Body.KeyLookupEnabled == nil || *r.Body.KeyLookupEnabled,
 		},
 	)
 	if err != nil {
@@ -38,7 +44,7 @@ func (h Handler) CreateInstance(
 	}
 
 	return openapi.CreateInstance202JSONResponse{
-		AcceptedJSONResponse: lending.AcceptedOperation(&result.Operation),
+		AcceptedJSONResponse: lending.AcceptedOperation(&operation),
 	}, nil
 }
 
@@ -47,7 +53,9 @@ func (h Handler) StartInstance(
 	ctx context.Context,
 	r openapi.StartInstanceRequestObject,
 ) (openapi.StartInstanceResponseObject, error) {
-	accepted, err := h.change(ctx, r.InstanceId, r.Params.IdempotencyKey, app.Start)
+	accepted, err := h.changePowerState(
+		ctx, r.InstanceId, r.Params.IdempotencyKey, app.PowerStateRunning,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -62,7 +70,9 @@ func (h Handler) StopInstance(
 	ctx context.Context,
 	r openapi.StopInstanceRequestObject,
 ) (openapi.StopInstanceResponseObject, error) {
-	accepted, err := h.change(ctx, r.InstanceId, r.Params.IdempotencyKey, app.Stop)
+	accepted, err := h.changePowerState(
+		ctx, r.InstanceId, r.Params.IdempotencyKey, app.PowerStateStopped,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -77,13 +87,20 @@ func (h Handler) DeleteInstance(
 	ctx context.Context,
 	r openapi.DeleteInstanceRequestObject,
 ) (openapi.DeleteInstanceResponseObject, error) {
-	accepted, err := h.change(ctx, r.InstanceId, r.Params.IdempotencyKey, app.Delete)
+	caller, err := appactor.PrincipalFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	operation, err := h.Service.DeleteInstance(ctx, caller, app.DeleteInstanceCommand{
+		InstanceID: r.InstanceId, IdempotencyKey: r.Params.IdempotencyKey,
+	})
 	if err != nil {
 		return nil, err
 	}
 
 	return openapi.DeleteInstance202JSONResponse{
-		AcceptedJSONResponse: accepted,
+		AcceptedJSONResponse: lending.AcceptedOperation(&operation),
 	}, nil
 }
 
@@ -96,39 +113,42 @@ func (h Handler) UpdateInstance(
 		return nil, payload.BodyRequired()
 	}
 
-	result, err := h.Service.Execute(
+	caller, err := appactor.PrincipalFromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	view, err := h.Service.SetKeyLookup(
 		ctx,
-		app.Command{
-			Action: app.Lookup, Key: "", Name: "", TemplateID: "", SizeID: "",
-			Target:        r.InstanceId,
-			LookupEnabled: r.Body.KeyLookupEnabled,
+		caller,
+		app.SetKeyLookupCommand{
+			InstanceID: r.InstanceId,
+			Enabled:    r.Body.KeyLookupEnabled,
 		},
 	)
 	if err != nil {
 		return nil, err
 	}
 
-	return openapi.UpdateInstance200JSONResponse(instanceDTO(&result.Instance)), nil
+	return openapi.UpdateInstance200JSONResponse(instanceDTO(&view)), nil
 }
 
-func (h Handler) change(
+func (h Handler) changePowerState(
 	ctx context.Context,
-	id, key, action string,
+	id, key string,
+	state app.PowerState,
 ) (openapi.AcceptedJSONResponse, error) {
-	command := app.Command{
-		Action:        action,
-		Target:        id,
-		Key:           key,
-		Name:          "",
-		SizeID:        "",
-		TemplateID:    "",
-		LookupEnabled: false,
-	}
-
-	result, err := h.Service.Execute(ctx, command)
+	caller, err := appactor.PrincipalFromContext(ctx)
 	if err != nil {
 		return openapi.AcceptedJSONResponse{}, err
 	}
 
-	return lending.AcceptedOperation(&result.Operation), nil
+	operation, err := h.Service.ChangePowerState(ctx, caller, app.ChangePowerStateCommand{
+		InstanceID: id, IdempotencyKey: key, State: state,
+	})
+	if err != nil {
+		return openapi.AcceptedJSONResponse{}, err
+	}
+
+	return lending.AcceptedOperation(&operation), nil
 }

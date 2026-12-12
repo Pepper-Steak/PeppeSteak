@@ -5,10 +5,10 @@ import (
 	"context"
 	"errors"
 	"slices"
-	"time"
 
+	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/clock"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/processmanager"
 )
 
@@ -18,13 +18,13 @@ var errInvalidProgress = errors.New("operation has invalid stored progress")
 type Queries struct {
 	store  Store
 	access Access
-	now    func() time.Time
+	clock  clock.Clock
 	legacy []DetailReader
 }
 
 // NewQueries wires the shared read store and identity ports.
-func NewQueries(store Store, access Access, now func() time.Time) *Queries {
-	return &Queries{store: store, access: access, now: now, legacy: nil}
+func NewQueries(store Store, access Access, current clock.Clock) *Queries {
+	return &Queries{store: store, access: access, clock: current, legacy: nil}
 }
 
 // NewLegacyQueries preserves existing Location links until Issue #10 supplies a shared store.
@@ -32,22 +32,23 @@ func NewQueries(store Store, access Access, now func() time.Time) *Queries {
 // that a detail is missing. The list requires the shared store.
 func NewLegacyQueries(
 	access Access,
-	now func() time.Time,
+	current clock.Clock,
 	primary DetailReader,
 	others ...DetailReader,
 ) *Queries {
 	return &Queries{
-		store: nil, access: access, now: now,
+		store: nil, access: access, clock: current,
 		legacy: append(slices.Clone(others), primary),
 	}
 }
 
 // List returns only operations of the borrower the caller currently represents.
-func (q *Queries) List(ctx context.Context, borrowerID string) ([]OperationView, error) {
-	caller, err := identity.PrincipalFromContext(ctx)
-	if err != nil {
-		return nil, err
-	}
+func (q *Queries) List(
+	ctx context.Context,
+	caller appactor.Principal,
+	borrowerID string,
+) ([]OperationView, error) {
+	var err error
 
 	if q == nil || q.access == nil {
 		return nil, unavailable()
@@ -58,7 +59,7 @@ func (q *Queries) List(ctx context.Context, borrowerID string) ([]OperationView,
 		q.access,
 		caller.UserID,
 		borrowerID,
-		q.now(),
+		q.clock.Now(),
 		"borrower.not_found",
 	)
 	if err != nil {
@@ -101,21 +102,22 @@ func (q *Queries) List(ctx context.Context, borrowerID string) ([]OperationView,
 }
 
 // Get authorizes the saved borrower, or the current lender, before returning progress.
-func (q *Queries) Get(ctx context.Context, id string) (OperationView, error) {
-	caller, err := identity.PrincipalFromContext(ctx)
-	if err != nil {
-		return OperationView{}, err
-	}
+func (q *Queries) Get(
+	ctx context.Context,
+	caller appactor.Principal,
+	id string,
+) (OperationView, error) {
+	var err error
 
 	if q == nil {
 		return OperationView{}, unavailable()
 	}
 
 	if q.store == nil {
-		return q.getLegacy(ctx, id)
+		return q.getLegacy(ctx, caller, id)
 	}
 
-	view, found, err := q.store.FindOperation(ctx, id)
+	view, found, err := q.store.FindOperationRecord(ctx, id)
 	if err != nil {
 		return OperationView{}, err
 	}
@@ -124,7 +126,7 @@ func (q *Queries) Get(ctx context.Context, id string) (OperationView, error) {
 		return OperationView{}, apperror.NotFound("operation.not_found")
 	}
 
-	err = AuthorizeDetail(ctx, q.access, caller, view.Borrower, q.now())
+	err = AuthorizeDetail(ctx, q.access, caller, view.Borrower, q.clock.Now())
 	if err != nil {
 		return OperationView{}, err
 	}
@@ -134,13 +136,17 @@ func (q *Queries) Get(ctx context.Context, id string) (OperationView, error) {
 	return view, err
 }
 
-func (q *Queries) getLegacy(ctx context.Context, id string) (OperationView, error) {
+func (q *Queries) getLegacy(
+	ctx context.Context,
+	caller appactor.Principal,
+	id string,
+) (OperationView, error) {
 	for _, reader := range q.legacy {
 		if reader == nil {
 			return OperationView{}, unavailable()
 		}
 
-		view, found, err := reader.FindOperation(ctx, id)
+		view, found, err := reader.FindOperation(ctx, caller, id)
 		if err != nil {
 			return OperationView{}, err
 		}

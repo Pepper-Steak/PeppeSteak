@@ -16,11 +16,6 @@ type Migration struct {
 	Files fs.FS
 }
 
-// Migrate applies the pending SQL files for one migration scope.
-func Migrate(ctx context.Context, db *sql.DB, scope string, migrations fs.FS) error {
-	return MigrateAll(ctx, db, Migration{Scope: scope, Files: migrations})
-}
-
 // MigrateAll applies pending SQL files for every context wired by an entry point.
 // Each file runs in its own transaction and is recorded with its owning scope.
 func MigrateAll(ctx context.Context, db *sql.DB, migrations ...Migration) error {

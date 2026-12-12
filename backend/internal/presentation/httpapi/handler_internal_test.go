@@ -12,8 +12,9 @@ import (
 	"strings"
 	"testing"
 
+	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
+	appaudit "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/audit"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/outcome"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/httprequest"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/openapi"
@@ -33,16 +34,16 @@ func sessionCookie(value string) *http.Cookie {
 
 type testAuthenticator struct{}
 
-func (testAuthenticator) Authenticate(context.Context, string) (identity.Principal, error) {
-	return identity.Principal{UserID: "user-1", Role: "owner"}, nil
+func (testAuthenticator) Authenticate(context.Context, string) (appactor.Principal, error) {
+	return appactor.Principal{UserID: "user-1", Role: "owner"}, nil
 }
 
 type recordingAuditRecorder struct {
-	events []identity.AuditEvent
+	events []appaudit.Event
 	err    error
 }
 
-func (r *recordingAuditRecorder) Record(_ context.Context, event *identity.AuditEvent) error {
+func (r *recordingAuditRecorder) Record(_ context.Context, event *appaudit.Event) error {
 	r.events = append(r.events, *event)
 
 	return r.err
@@ -50,8 +51,8 @@ func (r *recordingAuditRecorder) Record(_ context.Context, event *identity.Audit
 
 type rejectingAuthenticator struct{}
 
-func (rejectingAuthenticator) Authenticate(context.Context, string) (identity.Principal, error) {
-	return identity.Principal{}, apperror.Unauthenticated()
+func (rejectingAuthenticator) Authenticate(context.Context, string) (appactor.Principal, error) {
+	return appactor.Principal{}, apperror.Unauthenticated()
 }
 
 type readTrackingBody struct{ reads int }
@@ -296,7 +297,7 @@ func TestHandlerDoesNotAuditMissingSession(t *testing.T) {
 	handler := NewHandler(Config{
 		Server:        openapi.Unimplemented{},
 		Authenticator: testAuthenticator{},
-		AuditLogger:   identity.NewAuditService(recorder, logger),
+		AuditLogger:   appaudit.NewService(recorder, logger),
 		AllowedOrigin: "https://ui.example.test",
 		Logger:        logger,
 	})
@@ -381,7 +382,7 @@ func TestHandlerUsesForwardedIPOnlyFromTrustedProxy(t *testing.T) {
 			handler := NewHandler(Config{
 				Server:         openapi.Unimplemented{},
 				Authenticator:  testAuthenticator{},
-				AuditLogger:    identity.NewAuditService(recorder, logger),
+				AuditLogger:    appaudit.NewService(recorder, logger),
 				AllowedOrigin:  "https://ui.example.test",
 				TrustedProxies: trustedProxies,
 				Logger:         logger,
@@ -421,7 +422,7 @@ func TestHandlerAuditsCSRFRefusalAndIgnoresAuditFailure(t *testing.T) {
 	handler := NewHandler(Config{
 		Server:        openapi.Unimplemented{},
 		Authenticator: testAuthenticator{},
-		AuditLogger:   identity.NewAuditService(recorder, logger),
+		AuditLogger:   appaudit.NewService(recorder, logger),
 		AllowedOrigin: "https://ui.example.test",
 		Logger:        logger,
 	})
@@ -469,7 +470,7 @@ func TestHandlerLogsInvalidSessionWithoutAuditingOrRecordingCookie(t *testing.T)
 	handler := NewHandler(Config{
 		Server:        openapi.Unimplemented{},
 		Authenticator: rejectingAuthenticator{},
-		AuditLogger:   identity.NewAuditService(recorder, logger),
+		AuditLogger:   appaudit.NewService(recorder, logger),
 		AllowedOrigin: "https://ui.example.test",
 		Logger:        logger,
 	})

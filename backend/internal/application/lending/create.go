@@ -4,7 +4,8 @@ import (
 	"context"
 	"strings"
 
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
+	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
+	appaudit "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/audit"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/outcome"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/lending"
 )
@@ -12,12 +13,12 @@ import (
 // Create は貸出だけを作る。外部操作がないため Operation は作らない。
 func (s *Service) Create(
 	ctx context.Context,
-	caller identity.Principal,
+	caller appactor.Principal,
 	command CreateCommand,
 ) (View, error) {
 	var (
 		result    View
-		reference identity.BorrowerReference
+		reference appactor.BorrowerReference
 	)
 
 	verifyBorrowerBeforeTransaction := func() error {
@@ -45,7 +46,7 @@ func (s *Service) Create(
 		return View{}, err
 	}
 
-	identity.RecordRequestDecision(ctx, s.audit, s.clock, caller, identity.AuditDecision{
+	appaudit.RecordRequestDecision(ctx, s.audit, s.clock, caller, appaudit.Decision{
 		Action: "lending.create",
 		Target: result.ID,
 		Result: outcome.Success(),
@@ -59,7 +60,7 @@ func (s *Service) createInTransaction(
 	ctx context.Context,
 	tx Transaction,
 	command CreateCommand,
-	reference identity.BorrowerReference,
+	reference appactor.BorrowerReference,
 ) (View, error) {
 	lending, err := s.newLending(command, reference)
 	if err != nil {
@@ -89,42 +90,42 @@ func (s *Service) createInTransaction(
 func (s *Service) verifyBorrower(
 	ctx context.Context,
 	borrower BorrowerData,
-) (identity.BorrowerReference, error) {
+) (appactor.BorrowerReference, error) {
 	reference, err := borrowerReference(borrower)
 	if err != nil {
-		return identity.BorrowerReference{}, err
+		return appactor.BorrowerReference{}, err
 	}
 
 	err = s.access.VerifyBorrower(ctx, reference)
 	if err != nil {
-		return identity.BorrowerReference{}, err
+		return appactor.BorrowerReference{}, err
 	}
 
 	return reference, nil
 }
 
-func borrowerReference(borrower BorrowerData) (identity.BorrowerReference, error) {
+func borrowerReference(borrower BorrowerData) (appactor.BorrowerReference, error) {
 	if strings.TrimSpace(borrower.ID) == "" {
-		return identity.BorrowerReference{}, invalidBorrower(
+		return appactor.BorrowerReference{}, invalidBorrower(
 			"borrower.id",
 			"borrower.id is required",
 		)
 	}
 
 	switch borrower.Kind {
-	case identity.BorrowerKindUser:
-		return identity.BorrowerReference{UserID: borrower.ID, OrganizationID: ""}, nil
-	case identity.BorrowerKindOrganization:
-		return identity.BorrowerReference{UserID: "", OrganizationID: borrower.ID}, nil
+	case appactor.BorrowerKindUser:
+		return appactor.BorrowerReference{UserID: borrower.ID, OrganizationID: ""}, nil
+	case appactor.BorrowerKindOrganization:
+		return appactor.BorrowerReference{UserID: "", OrganizationID: borrower.ID}, nil
 	default:
-		return identity.BorrowerReference{}, invalidBorrower(
+		return appactor.BorrowerReference{}, invalidBorrower(
 			"borrower.kind",
 			"borrower.kind must be user or organization",
 		)
 	}
 }
 
-func toBorrower(reference identity.BorrowerReference) (domain.Borrower, error) {
+func toBorrower(reference appactor.BorrowerReference) (domain.Borrower, error) {
 	return domain.NewBorrower(
 		domain.UserID(reference.UserID),
 		domain.OrganizationID(reference.OrganizationID),
@@ -133,7 +134,7 @@ func toBorrower(reference identity.BorrowerReference) (domain.Borrower, error) {
 
 func (s *Service) newLending(
 	command CreateCommand,
-	reference identity.BorrowerReference,
+	reference appactor.BorrowerReference,
 ) (domain.Lending, error) {
 	borrower, err := toBorrower(reference)
 	if err != nil {

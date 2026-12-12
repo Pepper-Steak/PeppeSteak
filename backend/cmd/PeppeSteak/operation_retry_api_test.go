@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
+	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/processmanager"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/processmanager"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/httpapi"
@@ -80,7 +80,7 @@ func TestRetryResumesExistingOperation(t *testing.T) {
 }
 
 func retryHistory(now time.Time) []app.OperationView {
-	history := operationHistory(app.BorrowerData{Kind: identity.BorrowerKindUser, ID: "alice"}, now)
+	history := operationHistory(app.BorrowerData{Kind: appactor.BorrowerKindUser, ID: "alice"}, now)
 	for index := range history {
 		history[index].UpdatedAt = now.Add(-time.Second)
 	}
@@ -224,10 +224,12 @@ func TestRetryReceiptReauthorizesAndPreservesSnapshot(t *testing.T) {
 
 	now := time.Unix(1000, 0).UTC()
 	record := retryHistory(now)[3]
-	record.Borrower = app.BorrowerData{Kind: identity.BorrowerKindOrganization, ID: "team"}
+	record.Borrower = app.BorrowerData{Kind: appactor.BorrowerKindOrganization, ID: "team"}
 	store := newRetryStore(&record, now)
-	store.receipts[retryKey{actor: "alice", key: "existing-01"}] = app.RetryReceipt{
-		Command: "stop_instance",
+	store.receipts[retryKey{actor: "alice", key: "existing-01"}] = app.Receipt{
+		ActorID: "alice",
+		Key:     "existing-01",
+		Request: app.NewRequestIdentity("stop_instance", record.ID),
 	}
 	access := operationAccess{membershipUntil: now.Add(time.Minute)}
 

@@ -12,10 +12,12 @@ import (
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity/identitytest"
+	presactions "github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/actionrequired"
 	prescompute "github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/compute"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/httpapi"
 	presentation "github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/identity"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/openapi"
+	presprocessmanager "github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/processmanager"
 )
 
 type managementAuth struct{ store *identitytest.Store }
@@ -53,12 +55,22 @@ func managementHTTP() (http.Handler, *identitytest.Store) {
 
 	return httpapi.NewHandler(
 		httpapi.Config{
-			Server: httpapi.NewServer(
-				presentation.NewHandlerWithManagement(nil, service),
-				nil,
-				nil,
-				prescompute.Handler{},
-			),
+			Server: httpapi.NewServer(httpapi.Handlers{
+				Identity: presentation.NewHandler(nil, presentation.ManagementServices{
+					Users: service,
+				}, true),
+				Lending:                  nil,
+				Compute:                  nil,
+				Instances:                prescompute.Handler{},
+				Hosts:                    nil,
+				TemplateAdmin:            nil,
+				VMQueries:                prescompute.QueryHandler{},
+				AdminInstances:           prescompute.AdminHandler{},
+				Publication:              nil,
+				PublicationRegistrations: nil,
+				OperationQueries:         presprocessmanager.Handler{},
+				ActionRequired:           presactions.Handler{},
+			}),
 			Authenticator:  managementAuth{store: store},
 			AuditLogger:    nil,
 			TrustedProxies: nil,
@@ -364,6 +376,29 @@ func TestManagementHTTPInvalidRequests(t *testing.T) {
 
 		if test.code != "" && !strings.Contains(response.Body.String(), `"code":"`+test.code+`"`) {
 			t.Fatalf("wrong code for %s %s: %s", test.method, test.path, response.Body)
+		}
+	}
+
+	for _, body := range []string{`{}`, `{"token":""}`} {
+		response := managementRequest(
+			t,
+			handler,
+			http.MethodPost,
+			"/invitations/accept",
+			body,
+			"owner",
+		)
+
+		var problem openapi.Problem
+
+		err := json.Unmarshal(response.Body.Bytes(), &problem)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if problem.Errors == nil || len(*problem.Errors) != 1 ||
+			(*problem.Errors)[0].Field != "token" {
+			t.Fatalf("problem fields = %+v, want token", problem.Errors)
 		}
 	}
 }

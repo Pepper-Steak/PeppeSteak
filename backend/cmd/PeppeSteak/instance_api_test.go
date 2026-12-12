@@ -15,9 +15,10 @@ import (
 	"testing"
 	"time"
 
+	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
+	appclock "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/clock"
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/compute"
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/lending"
 	appoperations "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/processmanager"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/compute"
@@ -38,8 +39,8 @@ type vmTx struct {
 	lease      app.Lease
 	offer      app.Offer
 	vm         domain.Snapshot
-	receipts   map[[2]string]app.Receipt
-	operations map[string]lending.OperationView
+	receipts   map[[2]string]appoperations.Receipt
+	operations map[string]appoperations.OperationView
 	keys       []string
 	count, seq int
 	fail       bool
@@ -99,7 +100,10 @@ func (s *vmTx) Save(state *domain.Snapshot) error {
 	return nil
 }
 
-func (s *vmTx) Receipt(actor, key string) (app.Receipt, bool, error) {
+func (s *vmTx) FindReceipt(
+	_ context.Context,
+	actor, key string,
+) (appoperations.Receipt, bool, error) {
 	r, ok := s.receipts[[2]string{actor, key}]
 
 	return r, ok, nil
@@ -124,15 +128,19 @@ func (*vmTx) IsOwner(id string) (bool, error) { return id == "owner", nil }
 
 var errVMWrite = errors.New("test write failure")
 
-func (s *vmTx) Accept(r *app.Receipt, keys []string) error {
+func (s *vmTx) AddReceipt(_ context.Context, receipt *appoperations.Receipt) error {
 	if s.fail {
 		return errVMWrite
 	}
 
-	s.receipts[[2]string{r.Operation.RequestedBy, r.Request.Key}] = *r
-	s.operations[r.Operation.ID] = r.Operation
+	s.receipts[[2]string{receipt.ActorID, receipt.Key}] = *receipt
+	s.operations[receipt.Operation.ID] = receipt.Operation
 
-	if r.Request.Action == app.Create {
+	return nil
+}
+
+func (s *vmTx) SaveOperationKeys(operationID string, keys []string) error {
+	if s.operations[operationID].Kind == app.Create {
 		s.keys = keys
 	}
 
@@ -147,8 +155,8 @@ func (s *vmTx) NewID(kind string) string {
 
 type vmSessions struct{}
 
-func (vmSessions) Authenticate(_ context.Context, token string) (identity.Principal, error) {
-	return identity.Principal{UserID: token, Role: "borrower"}, nil
+func (vmSessions) Authenticate(_ context.Context, token string) (appactor.Principal, error) {
+	return appactor.Principal{UserID: token, Role: "borrower"}, nil
 }
 
 const (
@@ -166,7 +174,7 @@ func newVMAPI() *vmAPI {
 	store := &vmStore{
 		data: vmTx{
 			scope: app.Scope{
-				Borrower: lending.BorrowerData{Kind: "organization", ID: "team"},
+				Borrower: appoperations.BorrowerData{Kind: "organization", ID: "team"},
 				Members:  []string{"alice", "bob"},
 			},
 			lease: app.Lease{
@@ -181,18 +189,16 @@ func newVMAPI() *vmAPI {
 				Size:    resources,
 				Hosts:   []app.Host{{ID: "host", Free: resources}},
 			},
-			receipts:   make(map[[2]string]app.Receipt),
-			operations: make(map[string]lending.OperationView),
+			receipts:   make(map[[2]string]appoperations.Receipt),
+			operations: make(map[string]appoperations.OperationView),
 		},
 	}
-	instances := app.NewService(store, time.Now)
-	operations := appoperations.NewLegacyQueries(nil, time.Now, nil, instances)
-	server := httpapi.NewServer(
-		nil,
-		nil,
-		nil,
-		pres.Handler{Service: instances},
-	).WithOperationQueries(presoperations.NewHandler(operations))
+	instances := app.NewService(store, appclock.Func(time.Now))
+	operations := appoperations.NewLegacyQueries(nil, appclock.Func(time.Now), nil, instances)
+	server := httpapi.NewServer(httpapi.Handlers{
+		Instances:        pres.Handler{Service: instances},
+		OperationQueries: presoperations.NewHandler(operations),
+	})
 
 	return &vmAPI{
 		store: store,
@@ -231,7 +237,7 @@ func TestOperationPollingWithoutStore(t *testing.T) {
 	t.Parallel()
 
 	for _, handler := range []*lendinghandler.Handler{nil, lendinghandler.NewHandler(nil)} {
-		server := httpapi.NewServer(nil, handler, nil, pres.Handler{})
+		server := httpapi.NewServer(httpapi.Handlers{Lending: handler, Instances: pres.Handler{}})
 		api := vmAPI{http: httpapi.NewHandler(httpapi.Config{
 			Server: server, Authenticator: vmSessions{}, Logger: slog.New(slog.DiscardHandler),
 			AllowedOrigin: testOrigin,
@@ -351,7 +357,7 @@ func testDeleteAfterCreation(t *testing.T, lifecycle, status string) {
 	creation := api.store.data.operations[instance.ActiveOperationID]
 	creation.Status = status
 
-	creation.Failure = &lending.OperationFailureView{
+	creation.Failure = &appoperations.OperationFailureView{
 		Step: "configure_cloud_init",
 		Code: "instance.test_failure",
 	}
@@ -719,7 +725,9 @@ func TestPersonalInstanceKeys(t *testing.T) {
 	t.Parallel()
 
 	api := newVMAPI()
-	api.store.data.scope = app.Scope{Borrower: lending.BorrowerData{ID: "alice", Kind: "user"}}
+	api.store.data.scope = app.Scope{
+		Borrower: appoperations.BorrowerData{ID: "alice", Kind: "user"},
+	}
 	path := "/api/v1/borrowers/alice/instances"
 	body := `{"name":"vm","sizeId":"size","templateId":"linux","keyLookupEnabled":false,"sshKeyIds":["not-my-key"]}`
 	create := func() *httptest.ResponseRecorder {

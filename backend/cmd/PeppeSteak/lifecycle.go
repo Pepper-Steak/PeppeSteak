@@ -8,14 +8,14 @@ import (
 	"log/slog"
 	"time"
 
-	appidentity "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
+	appaudit "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/audit"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/outcome"
 )
 
 // recordLifecycleAudit writes a system-initiated start or stop event to the audit log.
 func recordLifecycleAudit(
 	ctx context.Context,
-	auditLogger appidentity.AuditLogger,
+	auditLogger appaudit.Logger,
 	logger *slog.Logger,
 	action string,
 	result outcome.Result,
@@ -36,7 +36,7 @@ func recordLifecycleAudit(
 		return
 	}
 
-	event := appidentity.AuditEvent{
+	event := appaudit.Event{
 		OccurredAt: time.Now().UTC(),
 		RequestID:  requestID,
 		ActorID:    "system",

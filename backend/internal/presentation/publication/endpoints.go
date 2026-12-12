@@ -3,6 +3,7 @@ package publication
 import (
 	"context"
 
+	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/publication"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/openapi"
 )
@@ -12,11 +13,12 @@ func (h *Handler) ListEndpoints(
 	ctx context.Context,
 	request openapi.ListEndpointsRequestObject,
 ) (openapi.ListEndpointsResponseObject, error) {
-	if h == nil {
-		return nil, openapi.ErrNotImplemented
+	caller, err := appactor.PrincipalFromContext(ctx)
+	if err != nil {
+		return nil, err
 	}
 
-	views, err := h.queries.ListEndpoints(ctx, request.BorrowerId)
+	views, err := h.queries.ListEndpoints(ctx, caller, request.BorrowerId)
 	if err != nil {
 		return nil, err
 	}
@@ -34,11 +36,12 @@ func (h *Handler) GetEndpoint(
 	ctx context.Context,
 	request openapi.GetEndpointRequestObject,
 ) (openapi.GetEndpointResponseObject, error) {
-	if h == nil {
-		return nil, openapi.ErrNotImplemented
+	caller, err := appactor.PrincipalFromContext(ctx)
+	if err != nil {
+		return nil, err
 	}
 
-	view, err := h.queries.GetEndpoint(ctx, request.EndpointId)
+	view, err := h.queries.GetEndpoint(ctx, caller, request.EndpointId)
 	if err != nil {
 		return nil, err
 	}

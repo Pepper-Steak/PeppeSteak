@@ -4,9 +4,9 @@ import (
 	"context"
 	"errors"
 
+	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/idempotency"
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/lending"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/processmanager"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/retry"
@@ -18,14 +18,10 @@ const endpointNotFound = "endpoint.not_found"
 // Delete accepts removal of one of the caller's published services.
 func (s *Registrations) Delete(
 	ctx context.Context,
+	caller appactor.Principal,
 	key, endpointID string,
 ) (processmanager.OperationView, error) {
-	caller, err := identity.PrincipalFromContext(ctx)
-	if err != nil {
-		return processmanager.OperationView{}, err
-	}
-
-	err = idempotency.ValidateKey(key)
+	err := idempotency.ValidateKey(key)
 	if err != nil {
 		return processmanager.OperationView{}, err
 	}
@@ -41,7 +37,7 @@ func (s *Registrations) Delete(
 	attempt.key, attempt.actor = key, caller.UserID
 
 	return retry.OnConflict(ErrConcurrentUpdate, func() (processmanager.OperationView, error) {
-		attempt.now = s.now().UTC()
+		attempt.now = s.clock.Now().UTC()
 
 		return s.deleteOnce(ctx, &attempt, endpointID)
 	})
@@ -52,7 +48,7 @@ func (s *Registrations) deleteOnce(
 	attempt *registrationAttempt,
 	endpointID string,
 ) (processmanager.OperationView, error) {
-	var owner lending.BorrowerData
+	var owner processmanager.BorrowerData
 
 	err := s.store.Transact(ctx, func(tx RegistrationTx) error {
 		target, readErr := findRemovalTarget(ctx, tx, attempt, endpointID)
@@ -90,7 +86,7 @@ func (s *Registrations) deleteOnce(
 }
 
 type removalTarget struct {
-	owner    lending.BorrowerData
+	owner    processmanager.BorrowerData
 	endpoint *RemovalEndpoint
 	replay   *processmanager.OperationView
 }
@@ -107,9 +103,13 @@ func findRemovalTarget(
 	}
 
 	if found {
-		if receipt.Operation.Kind != deleteEndpointKind ||
-			receipt.Operation.TargetID != endpointID {
-			return removalTarget{}, idempotencyMismatch()
+		err = processmanager.ValidateReplay(
+			&receipt,
+			removalRequestIdentity(endpointID),
+			"key was used for a different request",
+		)
+		if err != nil {
+			return removalTarget{}, err
 		}
 
 		return removalTarget{
@@ -210,13 +210,20 @@ func scheduleRemoval(
 		"remove_route", "delete_dns_record", "revoke_port",
 	)
 
-	var noBody CreateEndpointCommand
+	err = tx.ScheduleRemoval(ctx, &EndpointRemoval{Endpoint: record.Endpoint})
+	if err != nil {
+		return processmanager.OperationView{}, err
+	}
 
-	err = tx.ScheduleRemoval(ctx, &EndpointRemoval{
-		Key:      attempt.key,
-		Receipt:  RegistrationReceipt{Command: noBody, Operation: operation},
-		Endpoint: record.Endpoint,
-	})
+	receipt := processmanager.Receipt{
+		ActorID: attempt.actor, Key: attempt.key,
+		Request: removalRequestIdentity(endpointID), Operation: operation,
+	}
+	err = tx.AddReceipt(ctx, &receipt)
 
 	return operation, err
+}
+
+func removalRequestIdentity(endpointID string) processmanager.RequestIdentity {
+	return processmanager.NewRequestIdentity("publication", deleteEndpointKind, endpointID)
 }

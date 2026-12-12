@@ -9,12 +9,9 @@ import (
 
 // ManagementService implements user administration and invitation acceptance.
 type ManagementService struct {
-	store               ManagementStore
-	clock               Clock
-	secrets             InvitationSecrets
-	audit               AuditLogger
-	githubUsers         GitHubUsers
-	githubInstallations GitHubInstallations
+	*managementCore
+
+	invitations invitationSupport
 }
 
 // NewManagementService injects ports; no database or external SDK is required.
@@ -25,12 +22,8 @@ func NewManagementService(
 	audit AuditLogger,
 ) *ManagementService {
 	return &ManagementService{
-		store:               store,
-		clock:               clock,
-		secrets:             secrets,
-		audit:               audit,
-		githubUsers:         nil,
-		githubInstallations: nil,
+		managementCore: newManagementCore(store, clock, audit),
+		invitations:    invitationSupport{secrets: secrets},
 	}
 }
 
@@ -79,7 +72,11 @@ func (s *ManagementService) CreateUser(
 		"users",
 		"owner",
 		func(tx ManagementTransaction) error {
-			user, err := domain.NewUser(domain.UserID(s.secrets.NewID()), name, domain.RoleBorrower)
+			user, err := domain.NewUser(
+				domain.UserID(s.invitations.secrets.NewID()),
+				name,
+				domain.RoleBorrower,
+			)
 			if err != nil {
 				return err
 			}
@@ -91,7 +88,7 @@ func (s *ManagementService) CreateUser(
 				return err
 			}
 
-			invite, err = s.issuePersonalInvitation(ctx, tx, user.ID())
+			invite, err = s.invitations.issuePersonalInvitation(ctx, tx, s.clock.Now(), user.ID())
 			view = managementUserView(user)
 
 			return err
@@ -124,7 +121,7 @@ func (s *ManagementService) InviteUser(
 				return err
 			}
 
-			invite, err = s.issuePersonalInvitation(ctx, tx, user.ID())
+			invite, err = s.invitations.issuePersonalInvitation(ctx, tx, s.clock.Now(), user.ID())
 
 			return err
 		},
