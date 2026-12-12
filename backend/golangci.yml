@@ -28,6 +28,8 @@ linters:
           deny:
             - pkg: database
               desc: Domain must not depend on persistence.
+            - pkg: database/sql
+              desc: Domain must not import the SQL persistence adapter.
             - pkg: net
               desc: Domain must not depend on transport.
             - pkg: os
@@ -47,6 +49,8 @@ linters:
           deny:
             - pkg: database
               desc: Use a repository or transaction port.
+            - pkg: database/sql
+              desc: Application must not import the SQL persistence adapter.
             - pkg: net
               desc: Use an external-service port.
             - pkg: os
@@ -273,7 +277,7 @@ linters:
           - revive
         text: "^(cognitive-complexity|cyclomatic|function-length):"
     # 標準ヘッダー（Code generated ... DO NOT EDIT.）を持つ生成ファイルだけを外す。
-    # 生成スクリプトの出力には標準ヘッダーを付ける。手書きの Ent schema は検査する。
+    # 生成スクリプトの出力には標準ヘッダーを付ける。SQL migration と schema 生成ツールは検査する。
     generated: strict
 
 formatters:

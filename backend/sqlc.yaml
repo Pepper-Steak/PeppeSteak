@@ -1,0 +1,38 @@
+version: "2"
+sql:
+  - name: identity
+    engine: sqlite
+    schema: internal/infrastructure/identity/sqlc/schema.sql
+    queries: internal/infrastructure/identity/queries
+    database:
+      managed: true
+    gen:
+      go:
+        package: sqlc
+        out: internal/infrastructure/identity/sqlc
+        emit_empty_slices: true
+        overrides:
+          - column: identity_organization_memberships.verified_at
+            go_type: database/sql.NullTime
+  - name: lending
+    engine: sqlite
+    schema: internal/infrastructure/lending/sqlc/schema.sql
+    queries: internal/infrastructure/lending/queries
+    database:
+      managed: true
+    gen:
+      go:
+        package: sqlc
+        out: internal/infrastructure/lending/sqlc
+        emit_empty_slices: true
+  - name: compute
+    engine: sqlite
+    schema: internal/infrastructure/compute/sqlc/schema.sql
+    queries: internal/infrastructure/compute/queries
+    database:
+      managed: true
+    gen:
+      go:
+        package: sqlc
+        out: internal/infrastructure/compute/sqlc
+        emit_empty_slices: true
