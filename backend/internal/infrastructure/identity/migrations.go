@@ -13,7 +13,7 @@ var migrationFiles embed.FS
 const MigrationScope = "identity"
 
 // Migrations は identity のテーブル用のバージョン付き SQL ファイルを返す。
-// ファイルは Ent スキーマから生成し、Git の差分で確認する（D-34）。
+// SQL ファイルを schema の正本とし、生成 query の検査に使う snapshot は runner で作る。
 func Migrations() (fs.FS, error) {
 	files, err := fs.Sub(migrationFiles, "migrations")
 	if err != nil {

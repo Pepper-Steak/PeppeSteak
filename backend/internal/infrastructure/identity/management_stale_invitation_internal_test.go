@@ -34,7 +34,7 @@ func TestStaleInvitationConsumptionRollsBackIdentity(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	store := NewManagementStore(NewClient(db))
+	store := NewManagementStore(db)
 	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 
 	user, err := domain.NewUser("alice", "Alice", domain.RoleBorrower)

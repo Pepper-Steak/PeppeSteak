@@ -9,12 +9,10 @@ import (
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/lending"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/lending"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/database"
+	lendingsql "github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/lending/sqlc"
 	"modernc.org/sqlite"
 	sqlite3 "modernc.org/sqlite/lib"
 )
-
-const lendingColumns = `id, borrower_kind, borrower_id, expires_at, cpu_cores,
-	memory_mib, storage_gib, instance_count, public_name_count, status, version`
 
 // Store implements lending persistence with short SQLite transactions.
 type Store struct {
@@ -27,7 +25,7 @@ func NewStore(db *sql.DB) *Store { return &Store{db: db} }
 // Transact runs a callback in one SQLite transaction and rolls it back on failure.
 func (s *Store) Transact(ctx context.Context, fn func(app.Transaction) error) error {
 	err := database.Transact(ctx, s.db, func(tx *sql.Tx) error {
-		return fn(&transaction{tx: tx})
+		return fn(&transaction{queries: lendingsql.New(tx)})
 	})
 	if err != nil {
 		return mapBusyError(fmt.Errorf("lending transaction: %w", err))
@@ -37,47 +35,42 @@ func (s *Store) Transact(ctx context.Context, fn func(app.Transaction) error) er
 }
 
 type transaction struct {
-	tx *sql.Tx
+	queries *lendingsql.Queries
 }
 
 func (t *transaction) List(ctx context.Context) ([]domain.Lending, error) {
-	query := "SELECT " + lendingColumns + " FROM lending_lendings ORDER BY id"
-
-	rows, err := t.tx.QueryContext(ctx, query)
+	rows, err := t.queries.ListLendings(ctx)
 	if err != nil {
 		return nil, mapBusyError(fmt.Errorf("list lendings: %w", err))
 	}
-	defer rows.Close() //nolint:errcheck // rows.Err reports iteration failures below
 
 	lendings := make([]domain.Lending, 0)
 
-	for rows.Next() {
-		lending, scanErr := scanLending(rows)
-		if scanErr != nil {
-			return nil, fmt.Errorf("scan lending: %w", scanErr)
+	for i := range rows {
+		lending, restoreErr := restoreLending(&rows[i])
+		if restoreErr != nil {
+			return nil, restoreErr
 		}
 
 		lendings = append(lendings, lending)
-	}
-
-	err = rows.Err()
-	if err != nil {
-		return nil, mapBusyError(fmt.Errorf("iterate lendings: %w", err))
 	}
 
 	return lendings, nil
 }
 
 func (t *transaction) Find(ctx context.Context, id domain.ID) (domain.Lending, error) {
-	query := "SELECT " + lendingColumns + " FROM lending_lendings WHERE id = ?"
-
-	lending, err := scanLending(t.tx.QueryRowContext(ctx, query, string(id)))
+	row, err := t.queries.FindLending(ctx, string(id))
 	if errors.Is(err, sql.ErrNoRows) {
 		return domain.Lending{}, domain.ErrNotFound
 	}
 
 	if err != nil {
 		return domain.Lending{}, mapBusyError(fmt.Errorf("find lending: %w", err))
+	}
+
+	lending, err := restoreLending(&row)
+	if err != nil {
+		return domain.Lending{}, err
 	}
 
 	return lending, nil
@@ -95,15 +88,21 @@ func (t *transaction) Add(ctx context.Context, lending domain.Lending) error {
 		return domain.ErrDuplicate
 	}
 
-	_, err = t.tx.ExecContext(ctx, `INSERT INTO lending_lendings (
-		id, borrower_kind, borrower_id, expires_at, cpu_cores, memory_mib, storage_gib,
-		instance_count, public_name_count, status, version
-	) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		string(lending.ID()), borrower.kind, borrower.id, formatTime(lending.ExpiresAt()),
-		lending.Limits().CPUCores(), lending.Limits().MemoryMiB(), lending.Limits().StorageGiB(),
-		lending.Limits().InstanceCount(), lending.Limits().PublicNameCount(),
-		lending.Status().String(), lending.Version(),
-	)
+	err = t.queries.AddLending(ctx, lendingsql.AddLendingParams{
+		ID:           string(lending.ID()),
+		BorrowerKind: borrower.kind,
+		BorrowerID:   borrower.id,
+		ExpiresAt:    formatTime(lending.ExpiresAt()),
+		CpuCores:     int64(lending.Limits().CPUCores()),
+		MemoryMib: int64(
+			lending.Limits().MemoryMiB(),
+		),
+		StorageGib:      int64(lending.Limits().StorageGiB()),
+		InstanceCount:   int64(lending.Limits().InstanceCount()),
+		PublicNameCount: int64(lending.Limits().PublicNameCount()),
+		Status:          lending.Status().String(),
+		Version:         int64(lending.Version()),
+	})
 	if err != nil {
 		if isConstraintError(err) {
 			return t.mapAddConstraintError(ctx, borrower.kind, borrower.id)
@@ -118,38 +117,36 @@ func (t *transaction) Add(ctx context.Context, lending domain.Lending) error {
 func (t *transaction) Save(ctx context.Context, lending domain.Lending) error {
 	borrower := borrowerColumns(lending.Borrower())
 
-	result, err := t.tx.ExecContext(ctx, `UPDATE lending_lendings SET
-		borrower_kind = ?, borrower_id = ?, expires_at = ?, cpu_cores = ?, memory_mib = ?,
-		storage_gib = ?, instance_count = ?, public_name_count = ?, status = ?, version = version + 1
-		WHERE id = ? AND version = ?`,
-		borrower.kind, borrower.id, formatTime(lending.ExpiresAt()),
-		lending.Limits().CPUCores(), lending.Limits().MemoryMiB(), lending.Limits().StorageGiB(),
-		lending.Limits().InstanceCount(), lending.Limits().PublicNameCount(),
-		lending.Status().String(), string(lending.ID()), lending.Version(),
-	)
+	rows, err := t.queries.UpdateLending(ctx, lendingsql.UpdateLendingParams{
+		BorrowerKind: borrower.kind,
+		BorrowerID:   borrower.id,
+		ExpiresAt:    formatTime(lending.ExpiresAt()),
+		CpuCores:     int64(lending.Limits().CPUCores()),
+		MemoryMib: int64(
+			lending.Limits().MemoryMiB(),
+		),
+		StorageGib:      int64(lending.Limits().StorageGiB()),
+		InstanceCount:   int64(lending.Limits().InstanceCount()),
+		PublicNameCount: int64(lending.Limits().PublicNameCount()),
+		Status: lending.Status().
+			String(),
+		ID:      string(lending.ID()),
+		Version: int64(lending.Version()),
+	})
 	if err != nil {
 		return mapBusyError(fmt.Errorf("save lending: %w", err))
-	}
-
-	rows, err := result.RowsAffected()
-	if err != nil {
-		return fmt.Errorf("count saved lendings: %w", err)
 	}
 
 	if rows == 1 {
 		return nil
 	}
 
-	var exists int
-
-	err = t.tx.QueryRowContext(ctx,
-		"SELECT EXISTS (SELECT 1 FROM lending_lendings WHERE id = ?)", string(lending.ID()),
-	).Scan(&exists)
+	exists, err := t.queries.LendingExists(ctx, string(lending.ID()))
 	if err != nil {
 		return mapBusyError(fmt.Errorf("check lending after failed save: %w", err))
 	}
 
-	if exists == 0 {
+	if !exists {
 		return domain.ErrNotFound
 	}
 
@@ -198,15 +195,12 @@ func (t *transaction) borrowerHasOpenLending(
 	ctx context.Context,
 	kind, id string,
 ) (bool, error) {
-	var exists int
-
-	err := t.tx.QueryRowContext(ctx, `SELECT EXISTS (
-		SELECT 1 FROM lending_lendings
-		WHERE borrower_kind = ? AND borrower_id = ? AND status <> 'terminated'
-	)`, kind, id).Scan(&exists)
+	exists, err := t.queries.HasOpenLendingForBorrower(ctx,
+		lendingsql.HasOpenLendingForBorrowerParams{BorrowerKind: kind, BorrowerID: id},
+	)
 	if err != nil {
 		return false, mapBusyError(fmt.Errorf("check active lending borrower: %w", err))
 	}
 
-	return exists == 1, nil
+	return exists, nil
 }

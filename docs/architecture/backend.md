@@ -319,9 +319,9 @@ D-73〜D-76。置き場と保存期間は [インフラ構成](infrastructure.md
 | Operation | 依頼者（Worker が始めたものは無し）、種類、対象、借り手と貸出、状態、段階ごとの状態・試行回数・外部タスク ID、止まった段階と理由、依頼キー |
 | Session | 利用者、識別子、検証子の SHA-256、作成時刻、最後に操作した時刻（D-57） |
 | AuditRecord | 時刻、利用者か system、送信元の IP、操作、対象、結果、リクエスト ID（D-73） |
-- 管理 DB は SQLite とし、スキーマ定義とクエリには Ent を使う（D-34）。ドライバは pure Go の `modernc.org/sqlite` とし、CGO なしでビルドする（D-53）。具体的な schema は #23。
-- Ent の生成型・Client・Tx は `infrastructure` の adapter の中に閉じ込め、`domain` と `application` へ持ち込まない。
-- 集約をまたぐ `Edge` は張らず、ID のフィールドで参照する（D-34）。集約間の JOIN が自動導出されないようにし、1集約1トランザクションの境界を守る。
+- 管理 DB は SQLite とし、クエリは sqlc で型付き Go コードを生成する（[ADR](../adr/2026-12-11-persistence-strategy.md)）。ドライバは pure Go の `modernc.org/sqlite` とし、CGO なしでビルドする（D-53）。具体的な schema は #23。
+- sqlc の生成型・Queries は各コンテキストの `infrastructure` adapter の中に閉じ込め、`domain` と `application` へ持ち込まない。
+- コンテキストと集約を分けた query package を使い、集約をまたぐ JOIN を避ける。1集約1トランザクションの境界を守る。
 - `AllocationLedger` の版番号の検査では、`UpdateOneID` ではなく `WHERE` 条件に現在の版番号を含めて更新し、更新件数が 0 件なら競合として扱う。
-- マイグレーションは Ent のスキーマから golang-migrate の形式の SQL ファイルを生成して版管理し、導出された DDL を確認できるようにする（D-34）。ファイルはバイナリに埋め込み、起動時に適用する。適用の規則は [インフラ構成](infrastructure.md#マイグレーション)（D-53）。
+- マイグレーションは SQL ファイルを正本として版管理し、sqlc の schema 入力は実際の migration runner で一時 DB に適用した結果から生成する。ファイルはバイナリに埋め込み、起動時に適用する。適用の規則は [インフラ構成](infrastructure.md#マイグレーション)（D-53）。
 - Repository のテストでは実 SQLite（`:memory:` 等）を使い、導出された SQL が制約・楽観ロック・対象分離を満たすことを検証する。

@@ -37,7 +37,7 @@ func TestManagementTransactionRollbackAndConcurrentConsumption(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	store := NewManagementStore(NewClient(db))
+	store := NewManagementStore(db)
 
 	account, err := domain.NewUser("alice", "Alice", domain.RoleBorrower)
 	if err != nil {

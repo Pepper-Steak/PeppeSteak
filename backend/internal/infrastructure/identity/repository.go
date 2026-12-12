@@ -2,52 +2,50 @@ package identity
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
-	"slices"
 	"strings"
 
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/identity"
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/identity/ent"
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/identity/ent/sshkey"
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/identity/ent/user"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/database"
+	identitysql "github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/identity/sqlc"
 	"modernc.org/sqlite"
 	sqlite3 "modernc.org/sqlite/lib"
 )
 
-// Repository は Ent を使って User 集約を SQLite に保存する。
-// Ent の型はこのパッケージ内に閉じ、呼び出し元にはドメインの型だけを返す。
+// Repository は sqlc で生成した query を使って User 集約を SQLite に保存する。
 type Repository struct {
-	client *ent.Client
+	db *sql.DB
 }
 
-// NewRepository は Ent クライアントを受け取って Repository を作る。
-func NewRepository(client *ent.Client) *Repository {
-	return &Repository{client: client}
-}
+// NewRepository は開いている SQLite データベースから Repository を作る。
+func NewRepository(db *sql.DB) *Repository { return &Repository{db: db} }
 
 // Add は新しい利用者と公開鍵を1つのトランザクションで保存する。
 func (r *Repository) Add(ctx context.Context, account domain.User) error {
-	return r.inTx(ctx, func(tx *ent.Tx) error {
-		_, err := tx.User.Create().
-			SetID(string(account.ID())).
-			SetDisplayName(account.DisplayName()).
-			SetRole(string(account.Role())).
-			SetPersonalInvite(account.PersonallyInvited()).
-			SetVersion(account.Version()).
-			Save(ctx)
+	return r.inTx(ctx, func(queries *identitysql.Queries) error {
+		err := queries.AddUser(ctx, identitysql.AddUserParams{
+			ID: string(
+				account.ID(),
+			),
+			DisplayName:    account.DisplayName(),
+			Role:           string(account.Role()),
+			PersonalInvite: account.PersonallyInvited(),
+			Version:        int64(account.Version()),
+		})
 		if err != nil {
 			return fmt.Errorf("insert user: %w", err)
 		}
 
-		return insertKeys(ctx, tx, account.ID(), account.SSHKeys())
+		return insertKeys(ctx, queries, account.ID(), account.SSHKeys())
 	})
 }
 
 // FindByID は利用者とその公開鍵を読み込む。
 func (r *Repository) FindByID(ctx context.Context, id domain.UserID) (domain.User, error) {
-	row, err := r.client.User.Get(ctx, string(id))
-	if ent.IsNotFound(err) {
+	row, err := identitysql.New(r.db).GetUser(ctx, string(id))
+	if errors.Is(err, sql.ErrNoRows) {
 		return domain.User{}, domain.ErrUserNotFound
 	}
 
@@ -55,17 +53,13 @@ func (r *Repository) FindByID(ctx context.Context, id domain.UserID) (domain.Use
 		return domain.User{}, fmt.Errorf("get user: %w", err)
 	}
 
-	keys, err := r.loadSSHKeys(ctx, id)
+	keys, err := loadSSHKeys(ctx, identitysql.New(r.db), domain.UserID(row.ID))
 	if err != nil {
 		return domain.User{}, err
 	}
 
 	account := domain.RestoreUser(
-		domain.UserID(row.ID),
-		row.DisplayName,
-		domain.Role(row.Role),
-		keys,
-		row.Version,
+		domain.UserID(row.ID), row.DisplayName, domain.Role(row.Role), keys, int(row.Version),
 	)
 	if row.PersonalInvite {
 		account = account.WithPersonalInvitation()
@@ -75,14 +69,13 @@ func (r *Repository) FindByID(ctx context.Context, id domain.UserID) (domain.Use
 }
 
 // Save は保存済みのバージョンが account.Version() と一致する場合に変更を保存する。
-// WHERE 句でバージョンを比較するため、2つの書き込みが両方成功することはない。
 func (r *Repository) Save(ctx context.Context, account domain.User) error {
-	return r.inTx(ctx, func(tx *ent.Tx) error {
-		updated, err := tx.User.Update().
-			Where(user.ID(string(account.ID())), user.Version(account.Version())).
-			SetDisplayName(account.DisplayName()).
-			SetVersion(account.Version() + 1).
-			Save(ctx)
+	return r.inTx(ctx, func(queries *identitysql.Queries) error {
+		updated, err := queries.UpdateUser(ctx, identitysql.UpdateUserParams{
+			DisplayName: account.DisplayName(),
+			ID:          string(account.ID()),
+			Version:     int64(account.Version()),
+		})
 		if err != nil {
 			return fmt.Errorf("update user: %w", err)
 		}
@@ -91,76 +84,54 @@ func (r *Repository) Save(ctx context.Context, account domain.User) error {
 			return domain.ErrVersionConflict
 		}
 
-		storedIDs, err := tx.SSHKey.Query().Where(sshkey.UserID(string(account.ID()))).IDs(ctx)
-		if err != nil {
-			return fmt.Errorf("list stored ssh keys: %w", err)
-		}
-
-		keys := account.SSHKeys()
-		keepIDs := make([]string, 0, len(keys))
-		added := make([]domain.SSHKey, 0, len(keys))
-
-		for _, key := range keys {
-			keepIDs = append(keepIDs, string(key.ID()))
-
-			if !slices.Contains(storedIDs, string(key.ID())) {
-				added = append(added, key)
-			}
-		}
-
-		_, err = tx.SSHKey.Delete().
-			Where(sshkey.UserID(string(account.ID())), sshkey.IDNotIn(keepIDs...)).
-			Exec(ctx)
+		err = queries.DeleteUserSSHKeys(ctx, string(account.ID()))
 		if err != nil {
 			return fmt.Errorf("delete ssh keys: %w", err)
 		}
 
-		return insertKeys(ctx, tx, account.ID(), added)
+		return insertKeys(ctx, queries, account.ID(), account.SSHKeys())
 	})
 }
 
-func (r *Repository) loadSSHKeys(ctx context.Context, id domain.UserID) ([]domain.SSHKey, error) {
-	keyRows, err := r.client.SSHKey.Query().
-		Where(sshkey.UserID(string(id))).
-		Order(ent.Asc(sshkey.FieldCreatedAt), ent.Asc(sshkey.FieldID)).
-		All(ctx)
+func loadSSHKeys(
+	ctx context.Context,
+	queries *identitysql.Queries,
+	id domain.UserID,
+) ([]domain.SSHKey, error) {
+	keyRows, err := queries.ListUserSSHKeys(ctx, string(id))
 	if err != nil {
 		return nil, fmt.Errorf("list ssh keys: %w", err)
 	}
 
 	keys := make([]domain.SSHKey, 0, len(keyRows))
+	for i := range keyRows {
+		keyRow := &keyRows[i]
 
-	for _, keyRow := range keyRows {
 		publicKey, err := domain.NewSSHPublicKey(keyRow.Algorithm, keyRow.KeyData)
 		if err != nil {
 			return nil, fmt.Errorf("stored ssh key %s is invalid: %w", keyRow.ID, err)
 		}
 
-		keys = append(
-			keys,
-			domain.RestoreSSHKey(
-				domain.SSHKeyID(keyRow.ID),
-				keyRow.Name,
-				publicKey,
-				keyRow.CreatedAt,
-			),
-		)
+		keys = append(keys, domain.RestoreSSHKey(
+			domain.SSHKeyID(keyRow.ID), keyRow.Name, publicKey, keyRow.CreatedAt,
+		))
 	}
 
 	return keys, nil
 }
 
-func insertKeys(ctx context.Context, tx *ent.Tx, owner domain.UserID, keys []domain.SSHKey) error {
+func insertKeys(
+	ctx context.Context,
+	queries *identitysql.Queries,
+	owner domain.UserID,
+	keys []domain.SSHKey,
+) error {
 	for _, key := range keys {
-		_, err := tx.SSHKey.Create().
-			SetID(string(key.ID())).
-			SetUserID(string(owner)).
-			SetName(key.Name()).
-			SetAlgorithm(key.PublicKey().Algorithm()).
-			SetKeyData(key.PublicKey().Blob()).
-			SetFingerprint(key.PublicKey().Fingerprint()).
-			SetCreatedAt(key.CreatedAt()).
-			Save(ctx)
+		err := queries.AddSSHKey(ctx, identitysql.AddSSHKeyParams{
+			ID: string(key.ID()), UserID: string(owner), Name: key.Name(),
+			Algorithm: key.PublicKey().Algorithm(), KeyData: key.PublicKey().Blob(),
+			Fingerprint: key.PublicKey().Fingerprint(), CreatedAt: key.CreatedAt(),
+		})
 		if isFingerprintUniqueConstraint(err) {
 			return domain.ErrFingerprintTaken
 		}
@@ -174,7 +145,7 @@ func insertKeys(ctx context.Context, tx *ent.Tx, owner domain.UserID, keys []dom
 }
 
 func isFingerprintUniqueConstraint(err error) bool {
-	if !ent.IsConstraintError(err) {
+	if !isIdentityConstraintError(err) {
 		return false
 	}
 
@@ -186,30 +157,21 @@ func isFingerprintUniqueConstraint(err error) bool {
 	return strings.Contains(sqliteError.Error(), "identity_ssh_keys.fingerprint")
 }
 
-// inTx は fn をトランザクション内で実行し、成功した場合だけコミットする。
-func (r *Repository) inTx(ctx context.Context, fn func(*ent.Tx) error) error {
-	tx, err := r.client.Tx(ctx)
-	if err != nil {
-		return fmt.Errorf("begin transaction: %w", err)
+func isIdentityConstraintError(err error) bool {
+	var sqliteError *sqlite.Error
+	if !errors.As(err, &sqliteError) {
+		return false
 	}
 
-	err = fn(tx)
-	if err != nil {
-		return errors.Join(err, rollback(tx))
-	}
-
-	err = tx.Commit()
-	if err != nil {
-		return fmt.Errorf("commit transaction: %w", err)
-	}
-
-	return nil
+	return sqliteError.Code()&0xff == sqlite3.SQLITE_CONSTRAINT
 }
 
-func rollback(tx *ent.Tx) error {
-	err := tx.Rollback()
+func (r *Repository) inTx(ctx context.Context, fn func(*identitysql.Queries) error) error {
+	err := database.Transact(ctx, r.db, func(tx *sql.Tx) error {
+		return fn(identitysql.New(tx))
+	})
 	if err != nil {
-		return fmt.Errorf("rollback transaction: %w", err)
+		return err
 	}
 
 	return nil

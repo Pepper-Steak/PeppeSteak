@@ -2,20 +2,15 @@ package identity
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
-	"slices"
 	"time"
 
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/identity"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/database"
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/identity/ent"
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/identity/ent/externalidentity"
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/identity/ent/invitation"
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/identity/ent/organization"
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/identity/ent/sshkey"
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/identity/ent/user"
+	identitysql "github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/identity/sqlc"
 )
 
 var errManagementUnavailable = errors.New(
@@ -23,33 +18,21 @@ var errManagementUnavailable = errors.New(
 )
 
 // ManagementStore persists identity changes in a single SQLite transaction.
-type ManagementStore struct{ client *ent.Client }
+type ManagementStore struct{ db *sql.DB }
 
 // NewManagementStore creates an identity management store.
-func NewManagementStore(
-	client *ent.Client,
-) *ManagementStore {
-	return &ManagementStore{client: client}
-}
+func NewManagementStore(db *sql.DB) *ManagementStore { return &ManagementStore{db: db} }
 
 // Transact executes a management operation atomically.
 func (s *ManagementStore) Transact(
 	ctx context.Context,
 	fn func(app.ManagementTransaction) error,
 ) error {
-	tx, err := s.client.Tx(ctx)
+	err := database.Transact(ctx, s.db, func(tx *sql.Tx) error {
+		return fn(&managementTransaction{queries: identitysql.New(tx)})
+	})
 	if err != nil {
-		return fmt.Errorf("begin management transaction: %w", err)
-	}
-
-	err = fn(&managementTransaction{tx: tx})
-	if err != nil {
-		return errors.Join(managementConflict(err), rollback(tx))
-	}
-
-	err = tx.Commit()
-	if err != nil {
-		return managementConflict(fmt.Errorf("commit management transaction: %w", err))
+		return managementConflict(err)
 	}
 
 	return nil
@@ -64,14 +47,14 @@ func managementConflict(err error) error {
 	return err
 }
 
-type managementTransaction struct{ tx *ent.Tx }
+type managementTransaction struct{ queries *identitysql.Queries }
 
 func (m *managementTransaction) FindUser(
 	ctx context.Context,
 	id domain.UserID,
 ) (domain.User, error) {
-	row, err := m.tx.User.Get(ctx, string(id))
-	if ent.IsNotFound(err) {
+	row, err := m.queries.GetUser(ctx, string(id))
+	if errors.Is(err, sql.ErrNoRows) {
 		return domain.User{}, domain.ErrUserNotFound
 	}
 
@@ -79,36 +62,25 @@ func (m *managementTransaction) FindUser(
 		return domain.User{}, fmt.Errorf("get user: %w", err)
 	}
 
-	keyRows, err := m.tx.SSHKey.Query().Where(sshkey.UserIDEQ(string(id))).All(ctx)
+	keys, err := loadSSHKeys(ctx, m.queries, id)
 	if err != nil {
-		return domain.User{}, fmt.Errorf("list keys: %w", err)
+		return domain.User{}, err
 	}
 
-	keys := make([]domain.SSHKey, 0, len(keyRows))
-	for _, key := range keyRows {
-		publicKey, keyErr := domain.NewSSHPublicKey(key.Algorithm, key.KeyData)
-		if keyErr != nil {
-			return domain.User{}, fmt.Errorf("restore key: %w", keyErr)
-		}
-
-		keys = append(
-			keys,
-			domain.RestoreSSHKey(domain.SSHKeyID(key.ID), key.Name, publicKey, key.CreatedAt),
-		)
-	}
-
-	links, err := loadExternalIdentities(ctx, m.tx, id)
+	links, err := loadExternalIdentities(ctx, m.queries, id)
 	if err != nil {
 		return domain.User{}, err
 	}
 
 	account := domain.RestoreUserWithIdentities(
-		id,
+		domain.UserID(
+			row.ID,
+		),
 		row.DisplayName,
 		domain.Role(row.Role),
 		keys,
 		links,
-		row.Version,
+		int(row.Version),
 	)
 	if row.PersonalInvite {
 		account = account.WithPersonalInvitation()
@@ -118,14 +90,14 @@ func (m *managementTransaction) FindUser(
 }
 
 func (m *managementTransaction) ListUsers(ctx context.Context) ([]domain.User, error) {
-	ids, err := m.tx.User.Query().Order(ent.Asc(user.FieldID)).IDs(ctx)
+	rows, err := m.queries.ListUsers(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("list users: %w", err)
 	}
 
-	users := make([]domain.User, 0, len(ids))
-	for _, id := range ids {
-		account, findErr := m.FindUser(ctx, domain.UserID(id))
+	users := make([]domain.User, 0, len(rows))
+	for _, row := range rows {
+		account, findErr := m.FindUser(ctx, domain.UserID(row.ID))
 		if findErr != nil {
 			return nil, findErr
 		}
@@ -137,14 +109,11 @@ func (m *managementTransaction) ListUsers(ctx context.Context) ([]domain.User, e
 }
 
 func (m *managementTransaction) AddUser(ctx context.Context, account domain.User) error {
-	_, err := m.tx.User.Create().
-		SetID(string(account.ID())).
-		SetDisplayName(account.DisplayName()).
-		SetRole(string(account.Role())).
-		SetPersonalInvite(account.PersonallyInvited()).
-		SetVersion(account.Version()).
-		Save(ctx)
-	if ent.IsConstraintError(err) {
+	err := m.queries.AddUser(ctx, identitysql.AddUserParams{
+		ID: string(account.ID()), DisplayName: account.DisplayName(), Role: string(account.Role()),
+		PersonalInvite: account.PersonallyInvited(), Version: int64(account.Version()),
+	})
+	if isIdentityConstraintError(err) {
 		return domain.ErrVersionConflict
 	}
 
@@ -152,13 +121,13 @@ func (m *managementTransaction) AddUser(ctx context.Context, account domain.User
 		return fmt.Errorf("insert user: %w", err)
 	}
 
-	err = insertKeys(ctx, m.tx, account.ID(), account.SSHKeys())
+	err = insertKeys(ctx, m.queries, account.ID(), account.SSHKeys())
 	if err != nil {
 		return err
 	}
 
 	for _, link := range account.ExternalIdentities() {
-		err = insertExternalIdentity(ctx, m.tx, account.ID(), link)
+		err = insertExternalIdentity(ctx, m.queries, account.ID(), link)
 		if err != nil {
 			return err
 		}
@@ -168,11 +137,11 @@ func (m *managementTransaction) AddUser(ctx context.Context, account domain.User
 }
 
 func (m *managementTransaction) SaveUser(ctx context.Context, account domain.User) error {
-	updated, err := m.tx.User.Update().
-		Where(user.ID(string(account.ID())), user.Version(account.Version())).
-		SetDisplayName(account.DisplayName()).
-		SetVersion(account.Version() + 1).
-		Save(ctx)
+	updated, err := m.queries.UpdateUser(ctx, identitysql.UpdateUserParams{
+		DisplayName: account.DisplayName(),
+		ID:          string(account.ID()),
+		Version:     int64(account.Version()),
+	})
 	if err != nil {
 		return fmt.Errorf("update user: %w", err)
 	}
@@ -181,36 +150,15 @@ func (m *managementTransaction) SaveUser(ctx context.Context, account domain.Use
 		return domain.ErrVersionConflict
 	}
 
-	existing, err := loadExternalIdentities(ctx, m.tx, account.ID())
-	if err != nil {
-		return err
-	}
-
-	links := account.ExternalIdentities()
-
-	keep := make([]string, 0, len(links))
-	for _, link := range links {
-		keep = append(keep, string(link.ID()))
-	}
-
-	_, err = m.tx.ExternalIdentity.Delete().
-		Where(externalidentity.UserIDEQ(string(account.ID())), externalidentity.IDNotIn(keep...)).
-		Exec(ctx)
+	err = m.queries.DeleteUserExternalIdentities(ctx, string(account.ID()))
 	if err != nil {
 		return fmt.Errorf("delete external identities: %w", err)
 	}
 
-	for _, link := range links {
-		if slices.ContainsFunc(
-			existing,
-			func(old domain.ExternalIdentity) bool { return old.ID() == link.ID() },
-		) {
-			continue
-		}
-
-		insertErr := insertExternalIdentity(ctx, m.tx, account.ID(), link)
-		if insertErr != nil {
-			return insertErr
+	for _, link := range account.ExternalIdentities() {
+		err = insertExternalIdentity(ctx, m.queries, account.ID(), link)
+		if err != nil {
+			return err
 		}
 	}
 
@@ -221,18 +169,20 @@ func (m *managementTransaction) FindInvitation(
 	ctx context.Context,
 	digest string,
 ) (domain.Invitation, error) {
-	return findInvitation(ctx, m.tx, digest)
+	return findInvitation(ctx, m.queries, digest)
 }
 
-func (m *managementTransaction) SaveInvitation(ctx context.Context, value domain.Invitation) error {
+func (m *managementTransaction) SaveInvitation(
+	ctx context.Context,
+	value domain.Invitation,
+) error {
 	if !value.Consumed() {
-		return insertInvitation(ctx, m.tx, value)
+		return insertInvitation(ctx, m.queries, value)
 	}
 
-	count, err := m.tx.Invitation.Update().
-		Where(invitation.IDEQ(string(value.ID())), invitation.DigestEQ(value.Digest()), invitation.ConsumedEQ(false)).
-		SetConsumed(true).
-		Save(ctx)
+	count, err := m.queries.ConsumeInvitation(ctx, identitysql.ConsumeInvitationParams{
+		ID: string(value.ID()), Digest: value.Digest(),
+	})
 	if err != nil {
 		return fmt.Errorf("consume invitation: %w", err)
 	}
@@ -248,10 +198,10 @@ func (m *managementTransaction) FindUserByExternalIdentity(
 	ctx context.Context,
 	issuer, subject string,
 ) (domain.User, error) {
-	row, err := m.tx.ExternalIdentity.Query().
-		Where(externalidentity.IssuerEQ(issuer), externalidentity.SubjectEQ(subject)).
-		Only(ctx)
-	if ent.IsNotFound(err) {
+	row, err := m.queries.FindExternalIdentityByIssuerSubject(ctx,
+		identitysql.FindExternalIdentityByIssuerSubjectParams{Issuer: issuer, Subject: subject},
+	)
+	if errors.Is(err, sql.ErrNoRows) {
 		return domain.User{}, domain.ErrUserNotFound
 	}
 
@@ -266,28 +216,27 @@ func (m *managementTransaction) FindOrganization(
 	ctx context.Context,
 	id domain.OrganizationID,
 ) (domain.Organization, error) {
-	return txTables(m.tx).find(ctx, id)
+	return queryTables(m.queries).find(ctx, id)
 }
 
 func (m *managementTransaction) ListOrganizations(
 	ctx context.Context,
 ) ([]domain.Organization, error) {
-	return txTables(m.tx).list(ctx)
+	return queryTables(m.queries).list(ctx)
 }
 
 func (m *managementTransaction) ListOrganizationsForUser(
-	ctx context.Context, id domain.UserID,
+	ctx context.Context,
+	id domain.UserID,
 ) ([]domain.Organization, error) {
-	return txTables(m.tx).listForUser(ctx, id)
+	return queryTables(m.queries).listForUser(ctx, id)
 }
 
 func (m *managementTransaction) HasPendingOrganizationApplication(
-	ctx context.Context, id domain.UserID,
+	ctx context.Context,
+	id domain.UserID,
 ) (bool, error) {
-	exists, err := m.tx.Organization.Query().Where(
-		organization.ApplicantIDEQ(string(id)),
-		organization.StatusEQ(string(domain.OrganizationStatusPending)),
-	).Exist(ctx)
+	exists, err := m.queries.HasPendingOrganizationApplication(ctx, string(id))
 	if err != nil {
 		return false, fmt.Errorf("find pending organization application: %w", err)
 	}
@@ -299,21 +248,21 @@ func (m *managementTransaction) AddOrganization(
 	ctx context.Context,
 	value *domain.Organization,
 ) error {
-	return insertOrganization(ctx, m.tx, value)
+	return insertOrganization(ctx, m.queries, value)
 }
 
 func (m *managementTransaction) SaveOrganization(
 	ctx context.Context,
 	value *domain.Organization,
 ) error {
-	return saveOrganization(ctx, m.tx, value)
+	return saveOrganization(ctx, m.queries, value)
 }
 
 func (m *managementTransaction) DeleteOrganization(
 	ctx context.Context,
 	id domain.OrganizationID,
 ) error {
-	return deleteOrganization(ctx, m.tx, id)
+	return deleteOrganization(ctx, m.queries, id)
 }
 
 func (m *managementTransaction) UnusedInvitationIDs(
@@ -321,14 +270,14 @@ func (m *managementTransaction) UnusedInvitationIDs(
 	id domain.OrganizationID,
 	now time.Time,
 ) ([]string, error) {
-	return unusedInvitationIDs(ctx, m.tx, id, now)
+	return unusedInvitationIDs(ctx, m.queries, id, now)
 }
 
 func (m *managementTransaction) DeleteUnusedInvitations(
 	ctx context.Context,
 	id domain.OrganizationID,
 ) error {
-	return deleteUnusedInvitations(ctx, m.tx, id)
+	return deleteUnusedInvitations(ctx, m.queries, id)
 }
 
 func (*managementTransaction) RevokeSession(context.Context, string) error {

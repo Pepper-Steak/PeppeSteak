@@ -315,7 +315,7 @@ D-52・D-53 に従う。本番の管理 VM は、貸し手が自宅 LAN から�
 
 ### マイグレーション
 
-Ent のスキーマから golang-migrate の形式で SQL を生成し、バイナリに埋め込む。起動時、受け付けを始める前に次の順で進める。
+番号付きの SQL migration を正本として版管理し、バイナリに埋め込む。sqlc の schema snapshot は migration runner で一時 DB に適用した結果から生成する。起動時、受け付けを始める前に次の順で進める。
 
 1. DB がバイナリの知らない版のときと、適用に失敗した印が残っているときは、何もせずに起動を止める。
 2. 未適用のものがあり、その更新の前の複製がまだないときだけ、[`VACUUM INTO`](https://www.sqlite.org/lang_vacuum.html#vacuuminto) で管理 DB を `/var/lib/peppesteak/` に複製する。既にある複製は上書きしない。`Restart=on-failure` で起動が繰り返されても、途中まで適用した状態で複製を置き換えないため。

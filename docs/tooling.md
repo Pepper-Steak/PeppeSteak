@@ -19,6 +19,8 @@ D-14（[ADR](adr/d-14.md)）に従う。
 版の正本は `package.json`・`pnpm-lock.yaml`・`backend/go.mod`。それ以外に入れるツールは [セットアップ](setup.md)。
 `tools/api/package.json` は、型生成 CLI を TypeScript 5 で固定し、ルートの TypeScript 7 と分ける。
 
+Go の SQL query は sqlc v1.31.1 で型付きコードを生成する。設定は `backend/sqlc.yaml`、生成確認は `make -C backend check-generated` で行う。schema 入力は番号付き SQL migration を実際の runner で再生して生成する。適用済み migration は編集しない。
+
 ## Biome
 
 - nursery 以外の7群は `"error"` で全ルールが有効になる。nursery のうち domain に属するルールは群の指定では有効にならないため、スキーマの `$defs.Nursery` の全ルールを名前で並べる。版を上げたら、この一覧と domain をスキーマから作り直す。
