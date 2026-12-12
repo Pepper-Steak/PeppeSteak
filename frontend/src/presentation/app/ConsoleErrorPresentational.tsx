@@ -10,6 +10,7 @@ type Props =
       readonly kind: "forbidden" | "notfound";
       readonly backTo: string;
       readonly backLabel: string;
+      readonly detail?: string | undefined;
     };
 
 const copy = {
@@ -36,12 +37,20 @@ const ErrorAction = (props: Props): ReactElement => {
   return <ButtonLink to={props.backTo}>{props.backLabel}</ButtonLink>;
 };
 
+const errorDetail = (props: Props): string => {
+  const defaultDetail = copy[props.kind].detail;
+  if (props.kind === "session") {
+    return defaultDetail;
+  }
+  return props.detail ?? defaultDetail;
+};
+
 export const ConsoleErrorPresentational = (props: Props): ReactElement => {
-  const { detail, title } = copy[props.kind];
+  const { title } = copy[props.kind];
   return (
     <main className="ps-standalone">
       <PageHeader title={title} />
-      <Notice title={detail} tone="error" />
+      <Notice title={errorDetail(props)} tone="error" />
       <ErrorAction {...props} />
     </main>
   );

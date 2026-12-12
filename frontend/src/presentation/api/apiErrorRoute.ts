@@ -6,7 +6,8 @@ const notFound = 404;
 
 export type ApiErrorState =
   | { readonly kind: "session"; readonly returnTo: string }
-  | { readonly kind: "forbidden" | "notfound" };
+  | { readonly kind: "forbidden" }
+  | { readonly kind: "notfound"; readonly back?: "borrowers" };
 
 export interface ApiErrorRoute {
   readonly to: "/error";
