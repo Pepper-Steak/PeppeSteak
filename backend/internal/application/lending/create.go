@@ -32,7 +32,7 @@ func (s *Service) Create(
 	err := s.transactPrepared(
 		ctx,
 		caller,
-		"owner",
+		lenderRequired,
 		verifyBorrowerBeforeTransaction,
 		func(tx Transaction) error {
 			var txErr error

@@ -27,7 +27,7 @@ func (s *ManagementService) AcceptInvitation(ctx context.Context, token string) 
 		Principal{UserID: session.UserID, Role: ""},
 		"invitation.accept",
 		"invitation",
-		"",
+		managementAuthorizationNone,
 		func(tx ManagementTransaction) error {
 			invitation, err := tx.FindInvitation(ctx, s.invitations.secrets.Digest(token))
 			if err != nil {

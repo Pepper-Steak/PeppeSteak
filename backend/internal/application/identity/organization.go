@@ -23,14 +23,21 @@ func (s *organizationSupport) organizationTransact(
 	action, target string,
 	fn func(tx ManagementTransaction, actor organizationActor, now time.Time) error,
 ) error {
-	return s.transact(ctx, caller, action, target, "", func(tx ManagementTransaction) error {
-		actor, err := loadOrganizationActor(ctx, tx, caller)
-		if err != nil {
-			return err
-		}
+	return s.transact(
+		ctx,
+		caller,
+		action,
+		target,
+		managementAuthorizationNone,
+		func(tx ManagementTransaction) error {
+			actor, err := loadOrganizationActor(ctx, tx, caller)
+			if err != nil {
+				return err
+			}
 
-		return fn(tx, actor, s.clock.Now())
-	})
+			return fn(tx, actor, s.clock.Now())
+		},
+	)
 }
 
 func loadOrganizationActor(

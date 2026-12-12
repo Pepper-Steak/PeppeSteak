@@ -24,7 +24,7 @@ func (s *Service) RequestStateChange(
 
 	created := false
 
-	err := s.transact(ctx, caller, "owner", func(tx Transaction) error {
+	err := s.transact(ctx, caller, lenderRequired, func(tx Transaction) error {
 		created = false
 
 		err := idempotency.ValidateKey(idempotencyKey)
