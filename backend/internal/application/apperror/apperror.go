@@ -2,7 +2,9 @@
 // ユースケースが返す *Error を presentation が HTTP の問題応答へ変換する。
 package apperror
 
-import "errors"
+import (
+	"errors"
+)
 
 // Kind は通信方式に依存せずエラーを分類する。
 type Kind int
@@ -88,4 +90,32 @@ func As(err error) (*Error, bool) {
 	ok := errors.As(err, &target)
 
 	return target, ok
+}
+
+// Mapping associates a domain error with its stable application error contract.
+type Mapping struct {
+	Target  error
+	Kind    Kind
+	Code    string
+	Field   string
+	Message string
+}
+
+// Map returns the first matching application error, or the original error when unmapped.
+func Map(err error, mappings []Mapping) error {
+	for _, mapping := range mappings {
+		if !errors.Is(err, mapping.Target) {
+			continue
+		}
+
+		if mapping.Kind == KindNotFound {
+			return NotFound(mapping.Code)
+		}
+
+		return &Error{
+			Kind: mapping.Kind, Code: mapping.Code, Field: mapping.Field, Message: mapping.Message,
+		}
+	}
+
+	return err
 }

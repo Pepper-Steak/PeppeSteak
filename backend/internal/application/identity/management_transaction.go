@@ -10,16 +10,23 @@ import (
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/identity"
 )
 
+type managementAuthorization int
+
+const (
+	managementAuthorizationNone managementAuthorization = iota
+	managementAuthorizationOwner
+)
+
 func (s *managementCore) transact(
 	ctx context.Context,
 	caller Principal,
 	action, target string,
-	requiredRole string,
+	authorization managementAuthorization,
 	fn func(ManagementTransaction) error,
 ) error {
 	err := retry.Run(domain.ErrVersionConflict, func() error {
 		return s.store.Transact(ctx, func(tx ManagementTransaction) error {
-			if requiredRole != "" {
+			if authorization == managementAuthorizationOwner {
 				authErr := managementOwner(ctx, tx, caller)
 				if authErr != nil {
 					return authErr
