@@ -76,6 +76,14 @@ func ConcurrentUpdate() *Error {
 	return New(KindConflict, codeConcurrentUpdate, "the data changed while saving; try again")
 }
 
+// ConcurrentUpdateMapping maps a domain conflict to the canonical concurrent-update contract.
+func ConcurrentUpdateMapping(target error) Mapping {
+	return Mapping{
+		Target: target, Kind: KindConflict, Code: codeConcurrentUpdate,
+		Field: "", Message: "the data changed while saving; try again",
+	}
+}
+
 // IsConcurrentUpdate は err が ConcurrentUpdate のエラーかどうかを返す。
 func IsConcurrentUpdate(err error) bool {
 	problem, ok := As(err)

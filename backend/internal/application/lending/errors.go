@@ -102,13 +102,7 @@ var lendingErrors = []apperror.Mapping{
 		Field:   "",
 		Message: "usage exceeds the lending quota",
 	},
-	{
-		Target:  domain.ErrVersionConflict,
-		Kind:    apperror.KindConflict,
-		Code:    "request.concurrent_update",
-		Field:   "",
-		Message: "the data changed while saving; try again",
-	},
+	apperror.ConcurrentUpdateMapping(domain.ErrVersionConflict),
 }
 
 func toError(err error) error { return apperror.Map(err, lendingErrors) }

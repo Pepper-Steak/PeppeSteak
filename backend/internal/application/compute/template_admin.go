@@ -418,11 +418,5 @@ var templateErrors = []apperror.Mapping{
 		Field:   "",
 		Message: "a template is already registered at the host and VMID",
 	},
-	{
-		Target:  ErrConcurrentUpdate,
-		Kind:    apperror.KindConflict,
-		Code:    "request.concurrent_update",
-		Field:   "",
-		Message: "the data changed while saving; try again",
-	},
+	apperror.ConcurrentUpdateMapping(ErrConcurrentUpdate),
 }
