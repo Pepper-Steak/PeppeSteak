@@ -116,35 +116,39 @@ func TestHostListReportsStatusAndAllocation(t *testing.T) {
 func TestHostAuthorization(t *testing.T) {
 	t.Parallel()
 
-	env := newHostFixture(t)
-	command := capacityCommand(8, 8192, 100)
-
 	tests := []struct {
 		name   string
 		caller appactor.Principal
 		code   string
 	}{
 		{"unauthenticated", appactor.Principal{}, "auth.unauthenticated"},
-		{"borrower", env.alice, "auth.owner_required"},
+		{"borrower", appactor.Principal{UserID: "alice", Role: "borrower"}, "auth.owner_required"},
 		{"unknown user", appactor.Principal{UserID: "ghost"}, "auth.unauthenticated"},
 	}
 
 	for _, test := range tests {
-		_, err := env.service.List(t.Context(), test.caller)
-		assertCode(t, err, test.code)
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
 
-		_, err = env.service.Update(t.Context(), test.caller, "host-1", command)
-		assertCode(t, err, test.code)
-	}
+			env := newHostFixture(t)
+			command := capacityCommand(8, 8192, 100)
 
-	if env.store.Hosts["host-1"].Version() != 1 {
-		t.Fatal("unauthorized update changed the host")
-	}
+			_, err := env.service.List(t.Context(), test.caller)
+			assertCode(t, err, test.code)
 
-	for _, event := range *env.events {
-		if event.Result == outcome.Success() {
-			t.Fatalf("success audit for a denied request: %+v", event)
-		}
+			_, err = env.service.Update(t.Context(), test.caller, "host-1", command)
+			assertCode(t, err, test.code)
+
+			if env.store.Hosts["host-1"].Version() != 1 {
+				t.Fatal("unauthorized update changed the host")
+			}
+
+			for _, event := range *env.events {
+				if event.Result == outcome.Success() {
+					t.Fatalf("success audit for a denied request: %+v", event)
+				}
+			}
+		})
 	}
 }
 

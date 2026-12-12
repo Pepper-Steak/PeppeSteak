@@ -170,10 +170,14 @@ func TestStatusFor(t *testing.T) {
 	}
 
 	for _, test := range tests {
-		got := host.SetMaintenance(test.maintenance).StatusFor(test.observation)
-		if got != test.want {
-			t.Errorf("%s: status = %s, want %s", test.name, got, test.want)
-		}
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			got := host.SetMaintenance(test.maintenance).StatusFor(test.observation)
+			if got != test.want {
+				t.Errorf("status = %s, want %s", got, test.want)
+			}
+		})
 	}
 
 	if lending.HostStatus(0).String() != "" {
