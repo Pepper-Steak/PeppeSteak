@@ -16,67 +16,99 @@ func invalidBorrower(field, message string) error {
 	return apperror.Invalid(field, "lending.invalid_borrower", message)
 }
 
-func toError(err error) error {
-	switch {
-	case errors.Is(err, domain.ErrNotFound):
-		return apperror.NotFound("lending.not_found")
-	case errors.Is(err, ErrOperationNotFound):
-		return apperror.NotFound("operation.not_found")
-	case errors.Is(err, domain.ErrInvalidBorrower):
-		return invalidBorrower("borrower", "specify one registered borrower")
-	case errors.Is(err, domain.ErrInvalidExpiry):
-		return apperror.Invalid(
-			"expiresAt",
-			"lending.invalid_expiry",
-			"expiry must be a future RFC 3339 date",
-		)
-	case errors.Is(err, domain.ErrInvalidResources):
-		return apperror.Invalid(
-			"limits",
-			"lending.invalid_limits",
-			"resource limits must be positive; publicNameCount may be zero",
-		)
-	case errors.Is(err, domain.ErrDuplicate):
-		return apperror.New(
-			apperror.KindConflict,
-			"lending.already_exists",
-			"borrower already has an unfinished lending",
-		)
-	case errors.Is(err, domain.ErrExpired):
-		return apperror.New(apperror.KindConflict, "lending.expired", "lending has expired")
-	case errors.Is(err, domain.ErrInvalidTransition):
-		return apperror.New(
-			apperror.KindConflict,
-			"lending.invalid_transition",
-			"operation is not allowed in this state",
-		)
-	case errors.Is(err, domain.ErrNotModifiable):
-		return apperror.New(
-			apperror.KindConflict,
-			"lending.not_modifiable",
-			"lending is terminating or terminated",
-		)
-	case errors.Is(err, domain.ErrExpiryNotFuture):
-		return apperror.Invalid(
-			"expiresAt",
-			"lending.expires_at_not_future",
-			"expiry must be in the future",
-		)
-	case errors.Is(err, domain.ErrLimitsBelowUsage):
-		return apperror.New(
-			apperror.KindConflict,
-			"lending.limits_below_usage",
-			"limits are below the current usage",
-		)
-	case errors.Is(err, domain.ErrQuotaExceeded):
-		return apperror.New(
-			apperror.KindConflict,
-			"lending.quota_exceeded",
-			"usage exceeds the lending quota",
-		)
-	case errors.Is(err, domain.ErrVersionConflict):
-		return apperror.ConcurrentUpdate()
-	default:
-		return err
-	}
+//nolint:gochecknoglobals // immutable domain-to-API error lookup table
+var lendingErrors = []apperror.Mapping{
+	{
+		Target:  domain.ErrNotFound,
+		Kind:    apperror.KindNotFound,
+		Code:    "lending.not_found",
+		Field:   "",
+		Message: "",
+	},
+	{
+		Target:  ErrOperationNotFound,
+		Kind:    apperror.KindNotFound,
+		Code:    "operation.not_found",
+		Field:   "",
+		Message: "",
+	},
+	{
+		Target:  domain.ErrInvalidBorrower,
+		Kind:    apperror.KindInvalid,
+		Code:    "lending.invalid_borrower",
+		Field:   "borrower",
+		Message: "specify one registered borrower",
+	},
+	{
+		Target:  domain.ErrInvalidExpiry,
+		Kind:    apperror.KindInvalid,
+		Code:    "lending.invalid_expiry",
+		Field:   "expiresAt",
+		Message: "expiry must be a future RFC 3339 date",
+	},
+	{
+		Target:  domain.ErrInvalidResources,
+		Kind:    apperror.KindInvalid,
+		Code:    "lending.invalid_limits",
+		Field:   "limits",
+		Message: "resource limits must be positive; publicNameCount may be zero",
+	},
+	{
+		Target:  domain.ErrDuplicate,
+		Kind:    apperror.KindConflict,
+		Code:    "lending.already_exists",
+		Field:   "",
+		Message: "borrower already has an unfinished lending",
+	},
+	{
+		Target:  domain.ErrExpired,
+		Kind:    apperror.KindConflict,
+		Code:    "lending.expired",
+		Field:   "",
+		Message: "lending has expired",
+	},
+	{
+		Target:  domain.ErrInvalidTransition,
+		Kind:    apperror.KindConflict,
+		Code:    "lending.invalid_transition",
+		Field:   "",
+		Message: "operation is not allowed in this state",
+	},
+	{
+		Target:  domain.ErrNotModifiable,
+		Kind:    apperror.KindConflict,
+		Code:    "lending.not_modifiable",
+		Field:   "",
+		Message: "lending is terminating or terminated",
+	},
+	{
+		Target:  domain.ErrExpiryNotFuture,
+		Kind:    apperror.KindInvalid,
+		Code:    "lending.expires_at_not_future",
+		Field:   "expiresAt",
+		Message: "expiry must be in the future",
+	},
+	{
+		Target:  domain.ErrLimitsBelowUsage,
+		Kind:    apperror.KindConflict,
+		Code:    "lending.limits_below_usage",
+		Field:   "",
+		Message: "limits are below the current usage",
+	},
+	{
+		Target:  domain.ErrQuotaExceeded,
+		Kind:    apperror.KindConflict,
+		Code:    "lending.quota_exceeded",
+		Field:   "",
+		Message: "usage exceeds the lending quota",
+	},
+	{
+		Target:  domain.ErrVersionConflict,
+		Kind:    apperror.KindConflict,
+		Code:    "request.concurrent_update",
+		Field:   "",
+		Message: "the data changed while saving; try again",
+	},
 }
+
+func toError(err error) error { return apperror.Map(err, lendingErrors) }

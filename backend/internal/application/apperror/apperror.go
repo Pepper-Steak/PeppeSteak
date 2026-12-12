@@ -103,19 +103,29 @@ type Mapping struct {
 
 // Map returns the first matching application error, or the original error when unmapped.
 func Map(err error, mappings []Mapping) error {
+	ok, mapped := Convert(err, mappings)
+	if ok {
+		return mapped
+	}
+
+	return err
+}
+
+// Convert maps err and reports whether a mapping matched.
+func Convert(err error, mappings []Mapping) (bool, error) {
 	for _, mapping := range mappings {
 		if !errors.Is(err, mapping.Target) {
 			continue
 		}
 
 		if mapping.Kind == KindNotFound {
-			return NotFound(mapping.Code)
+			return true, NotFound(mapping.Code)
 		}
 
-		return &Error{
+		return true, &Error{
 			Kind: mapping.Kind, Code: mapping.Code, Field: mapping.Field, Message: mapping.Message,
 		}
 	}
 
-	return err
+	return false, err
 }
