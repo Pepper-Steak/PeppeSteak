@@ -11,13 +11,8 @@ import (
 	appcompute "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/compute"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/compute"
+	computesql "github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/compute/sqlc"
 )
-
-const instanceColumns = `id, name, borrower_kind, borrower_id, lending_id, template_id, size_id,
-	ip_address, lifecycle, desired_state, observed_state, observed_at, active_operation_id,
-	key_lookup_enabled, created_at`
-
-const connectionColumns = "ip_address, lifecycle, login_user, host_key_fingerprint"
 
 var errUnknownBorrowerKind = errors.New("unknown borrower kind")
 
@@ -31,7 +26,7 @@ type BastionSettings struct {
 
 // InstanceReader は VM 台帳を読む。確認済みの削除は台帳から外れたものとして返さない。
 type InstanceReader struct {
-	db      *sql.DB
+	queries *computesql.Queries
 	bastion BastionSettings
 }
 
@@ -39,7 +34,7 @@ var _ appcompute.InstanceReader = (*InstanceReader)(nil)
 
 // NewInstanceReader は管理 DB と踏み台の設定から読み取りを組み立てる。
 func NewInstanceReader(db *sql.DB, bastion BastionSettings) *InstanceReader {
-	return &InstanceReader{db: db, bastion: bastion}
+	return &InstanceReader{queries: computesql.New(db), bastion: bastion}
 }
 
 // ListInstances は借り手の VM を作成順に返す。なければ空の一覧を返す。
@@ -48,30 +43,33 @@ func (r *InstanceReader) ListInstances(
 	borrower identity.BorrowerReference,
 ) ([]appcompute.InstanceView, error) {
 	key := borrowerKeyOf(borrower)
-	query := "SELECT " + instanceColumns + ` FROM compute_instances
-		WHERE borrower_kind = ? AND borrower_id = ? AND deleted_at IS NULL
-		ORDER BY created_at, id`
 
-	rows, err := r.db.QueryContext(ctx, query, key.kind, key.id)
+	rows, err := r.queries.ListInstancesByBorrower(ctx, computesql.ListInstancesByBorrowerParams{
+		BorrowerKind: key.kind,
+		BorrowerID:   key.id,
+	})
 	if err != nil {
 		return nil, fmt.Errorf("list instances: %w", err)
 	}
-	defer rows.Close() //nolint:errcheck // rows.Err reports iteration failures below
 
 	views := make([]appcompute.InstanceView, 0)
 
-	for rows.Next() {
-		view, scanErr := scanInstance(rows)
-		if scanErr != nil {
-			return nil, fmt.Errorf("scan instance: %w", scanErr)
+	for i := range rows {
+		row := &rows[i]
+
+		view, err := restoreInstance(&instanceFields{
+			id: row.ID, name: row.Name, borrowerKind: row.BorrowerKind,
+			borrowerID: row.BorrowerID, lendingID: row.LendingID, templateID: row.TemplateID,
+			sizeID: row.SizeID, ipAddress: row.IpAddress, lifecycle: row.Lifecycle,
+			desiredState: row.DesiredState, observedState: row.ObservedState,
+			observedAt: row.ObservedAt, activeOperationID: row.ActiveOperationID,
+			keyLookupEnabled: row.KeyLookupEnabled, createdAt: row.CreatedAt,
+		})
+		if err != nil {
+			return nil, fmt.Errorf("restore instance: %w", err)
 		}
 
 		views = append(views, view)
-	}
-
-	err = rows.Err()
-	if err != nil {
-		return nil, fmt.Errorf("iterate instances: %w", err)
 	}
 
 	return views, nil
@@ -82,16 +80,25 @@ func (r *InstanceReader) FindInstance(
 	ctx context.Context,
 	id string,
 ) (appcompute.InstanceView, error) {
-	query := "SELECT " + instanceColumns +
-		" FROM compute_instances WHERE id = ? AND deleted_at IS NULL"
-
-	view, err := scanInstance(r.db.QueryRowContext(ctx, query, id))
+	row, err := r.queries.FindInstance(ctx, id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return appcompute.InstanceView{}, apperror.NotFound("instance.not_found")
 	}
 
 	if err != nil {
 		return appcompute.InstanceView{}, fmt.Errorf("find instance: %w", err)
+	}
+
+	view, err := restoreInstance(&instanceFields{
+		id: row.ID, name: row.Name, borrowerKind: row.BorrowerKind,
+		borrowerID: row.BorrowerID, lendingID: row.LendingID, templateID: row.TemplateID,
+		sizeID: row.SizeID, ipAddress: row.IpAddress, lifecycle: row.Lifecycle,
+		desiredState: row.DesiredState, observedState: row.ObservedState,
+		observedAt: row.ObservedAt, activeOperationID: row.ActiveOperationID,
+		keyLookupEnabled: row.KeyLookupEnabled, createdAt: row.CreatedAt,
+	})
+	if err != nil {
+		return appcompute.InstanceView{}, fmt.Errorf("restore instance: %w", err)
 	}
 
 	return view, nil
@@ -103,12 +110,7 @@ func (r *InstanceReader) ReadConnection(
 	ctx context.Context,
 	id string,
 ) (domain.ConnectionDetails, error) {
-	query := "SELECT " + connectionColumns +
-		" FROM compute_instances WHERE id = ? AND deleted_at IS NULL"
-
-	var address, lifecycle, loginUser, fingerprint string
-
-	err := r.db.QueryRowContext(ctx, query, id).Scan(&address, &lifecycle, &loginUser, &fingerprint)
+	row, err := r.queries.FindInstanceConnection(ctx, id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return domain.ConnectionDetails{}, apperror.NotFound("instance.not_found")
 	}
@@ -117,8 +119,9 @@ func (r *InstanceReader) ReadConnection(
 		return domain.ConnectionDetails{}, fmt.Errorf("read instance connection: %w", err)
 	}
 
-	if lifecycle != domain.LifecycleAwaitingFirstBoot && lifecycle != domain.LifecycleReady {
-		address = ""
+	if row.Lifecycle != domain.LifecycleAwaitingFirstBoot &&
+		row.Lifecycle != domain.LifecycleReady {
+		row.IpAddress = ""
 	}
 
 	return domain.ConnectionDetails{
@@ -126,9 +129,9 @@ func (r *InstanceReader) ReadConnection(
 		BastionPort:         r.bastion.Port,
 		BastionUser:         r.bastion.User,
 		BastionFingerprint:  r.bastion.Fingerprint,
-		InstanceAddress:     address,
-		InstanceUser:        loginUser,
-		InstanceFingerprint: fingerprint,
+		InstanceAddress:     row.IpAddress,
+		InstanceUser:        row.LoginUser,
+		InstanceFingerprint: row.HostKeyFingerprint,
 	}, nil
 }
 
@@ -144,42 +147,55 @@ func borrowerKeyOf(borrower identity.BorrowerReference) borrowerKey {
 	return borrowerKey{kind: identity.BorrowerKindUser, id: borrower.UserID}
 }
 
-func scanInstance(scanner interface{ Scan(dest ...any) error }) (appcompute.InstanceView, error) {
-	var (
-		view                     appcompute.InstanceView
-		borrowerKind, borrowerID string
-		createdAt                string
-		observedAt               sql.NullString
-		keyLookupEnabled         int
-	)
+type instanceFields struct {
+	id, name, borrowerKind, borrowerID, lendingID, templateID, sizeID, ipAddress string
+	lifecycle, desiredState, observedState                                       string
+	observedAt                                                                   sql.NullString
+	activeOperationID                                                            string
+	keyLookupEnabled                                                             int64
+	createdAt                                                                    string
+}
 
-	err := scanner.Scan(
-		&view.ID, &view.Name, &borrowerKind, &borrowerID, &view.LendingID, &view.TemplateID,
-		&view.SizeID, &view.IPAddress, &view.Lifecycle, &view.DesiredState, &view.ObservedState,
-		&observedAt, &view.ActiveOperationID, &keyLookupEnabled, &createdAt,
-	)
-	if err != nil {
-		return appcompute.InstanceView{}, err
+func restoreInstance(fields *instanceFields) (appcompute.InstanceView, error) {
+	view := appcompute.InstanceView{
+		ID:                fields.id,
+		Name:              fields.name,
+		LendingID:         fields.lendingID,
+		TemplateID:        fields.templateID,
+		SizeID:            fields.sizeID,
+		Borrower:          identity.BorrowerReference{UserID: "", OrganizationID: ""},
+		Lifecycle:         fields.lifecycle,
+		DesiredState:      fields.desiredState,
+		ObservedState:     fields.observedState,
+		IPAddress:         fields.ipAddress,
+		ActiveOperationID: fields.activeOperationID,
+		KeyLookupEnabled:  fields.keyLookupEnabled == 1,
+		CreatedAt:         time.Time{},
+		ObservedAt:        time.Time{},
 	}
 
-	switch borrowerKind {
+	switch fields.borrowerKind {
 	case identity.BorrowerKindUser:
-		view.Borrower = identity.BorrowerReference{UserID: borrowerID, OrganizationID: ""}
+		view.Borrower = identity.BorrowerReference{UserID: fields.borrowerID, OrganizationID: ""}
 	case identity.BorrowerKindOrganization:
-		view.Borrower = identity.BorrowerReference{UserID: "", OrganizationID: borrowerID}
+		view.Borrower = identity.BorrowerReference{UserID: "", OrganizationID: fields.borrowerID}
 	default:
-		return appcompute.InstanceView{}, fmt.Errorf("%w: %q", errUnknownBorrowerKind, borrowerKind)
+		return appcompute.InstanceView{}, fmt.Errorf(
+			"%w: %q",
+			errUnknownBorrowerKind,
+			fields.borrowerKind,
+		)
 	}
 
-	view.KeyLookupEnabled = keyLookupEnabled == 1
-
-	view.CreatedAt, err = parseTime(createdAt)
+	created, err := parseTime(fields.createdAt)
 	if err != nil {
 		return appcompute.InstanceView{}, fmt.Errorf("parse instance created_at: %w", err)
 	}
 
-	if observedAt.Valid {
-		view.ObservedAt, err = parseTime(observedAt.String)
+	view.CreatedAt = created
+
+	if fields.observedAt.Valid {
+		view.ObservedAt, err = parseTime(fields.observedAt.String)
 		if err != nil {
 			return appcompute.InstanceView{}, fmt.Errorf("parse instance observed_at: %w", err)
 		}
