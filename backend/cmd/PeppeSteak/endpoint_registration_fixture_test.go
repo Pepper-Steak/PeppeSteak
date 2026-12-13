@@ -13,7 +13,6 @@ import (
 	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
 	appclock "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/clock"
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/processmanager"
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/publication"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/publication"
@@ -240,16 +239,11 @@ func (a *endpointRegistrationAccess) ActingBorrower(
 	return appactor.BorrowerReference{}, apperror.NotFound("borrower.not_found")
 }
 
-func (*endpointRegistrationAccess) GetMe(
+func (*endpointRegistrationAccess) IsLender(
 	_ context.Context,
 	caller appactor.Principal,
-) (identity.MeView, error) {
-	role := "borrower"
-	if caller.UserID == "owner" {
-		role = "owner"
-	}
-
-	return identity.MeView{ID: caller.UserID, Role: role}, nil
+) (bool, error) {
+	return caller.UserID == "owner", nil
 }
 
 func (*endpointRegistrationAccess) Authenticate(

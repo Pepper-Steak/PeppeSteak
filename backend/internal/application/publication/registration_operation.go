@@ -6,7 +6,6 @@ import (
 
 	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/processmanager"
 )
 
@@ -102,7 +101,7 @@ func (s *Registrations) authorizeOperation(
 	caller appactor.Principal,
 	owner processmanager.BorrowerData,
 ) error {
-	lender, err := identity.IsLender(ctx, s.access, caller)
+	lender, err := s.access.IsLender(ctx, caller)
 	if err != nil || lender {
 		return err
 	}

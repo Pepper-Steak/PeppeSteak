@@ -8,7 +8,6 @@ import (
 	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
 	appaudit "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/audit"
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/outcome"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/retry"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/lending"
@@ -42,7 +41,7 @@ type UpdateHostCommand struct {
 // HostService は提供ホストの照会と、貸出容量・保守中の変更を貸し手に提供する。
 type HostService struct {
 	store  HostStore
-	access identity.LendingAccess
+	access Access
 	clock  Clock
 	audit  appaudit.Logger
 }
@@ -50,7 +49,7 @@ type HostService struct {
 // NewHostService は保存・認可の port を受け取り、提供ホストの Service を作る。
 func NewHostService(
 	store HostStore,
-	access identity.LendingAccess,
+	access Access,
 	clock Clock,
 	audit appaudit.Logger,
 ) *HostService {

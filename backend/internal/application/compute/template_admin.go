@@ -10,7 +10,8 @@ import (
 	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
 	appaudit "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/audit"
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/authorization"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/clock"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/outcome"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/compute"
 )
@@ -87,7 +88,7 @@ type TemplateAdmin struct {
 	reader TemplateSourceReader
 	access LenderAccess
 	ids    TemplateIDGenerator
-	clock  identity.Clock
+	clock  clock.Clock
 	audit  appaudit.Logger
 }
 
@@ -97,7 +98,7 @@ func NewTemplateAdmin(
 	reader TemplateSourceReader,
 	access LenderAccess,
 	ids TemplateIDGenerator,
-	clock identity.Clock,
+	current clock.Clock,
 	audit appaudit.Logger,
 ) *TemplateAdmin {
 	return &TemplateAdmin{
@@ -105,7 +106,7 @@ func NewTemplateAdmin(
 		reader: reader,
 		access: access,
 		ids:    ids,
-		clock:  clock,
+		clock:  current,
 		audit:  audit,
 	}
 }
@@ -286,7 +287,7 @@ func (s *TemplateAdmin) authorize(ctx context.Context, caller appactor.Principal
 		return unavailable()
 	}
 
-	err := identity.RequireLender(ctx, s.access, s.clock, s.audit, caller, "template")
+	err := authorization.RequireLender(ctx, s.access, s.clock, s.audit, caller, "template")
 	if err != nil {
 		return err
 	}

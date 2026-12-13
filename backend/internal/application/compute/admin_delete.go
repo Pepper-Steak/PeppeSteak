@@ -7,8 +7,8 @@ import (
 	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
 	appaudit "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/audit"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/clock"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/idempotency"
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/lending"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/outcome"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/processmanager"
@@ -32,17 +32,17 @@ const (
 // 行う（D-46、#10）。Operation の受付と冪等性は借り手の削除と同じ Store・Receipt を使う。
 type AdminDeletion struct {
 	store Store
-	clock identity.Clock
+	clock clock.Clock
 	audit appaudit.Logger
 }
 
 // NewAdminDeletion は削除の保存先、時計、監査の記録先を受け取る。
 func NewAdminDeletion(
 	store Store,
-	clock identity.Clock,
+	current clock.Clock,
 	audit appaudit.Logger,
 ) *AdminDeletion {
-	return &AdminDeletion{store: store, clock: clock, audit: audit}
+	return &AdminDeletion{store: store, clock: current, audit: audit}
 }
 
 // Delete は貸し手の依頼を認可し、VM を deleting にして delete_instance の Operation を受け付ける。

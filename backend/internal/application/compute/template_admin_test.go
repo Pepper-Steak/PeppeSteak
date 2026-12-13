@@ -129,16 +129,13 @@ func (f *templateFixture) Now() time.Time {
 	return time.Date(2030, 1, 1, 0, 0, f.nextID, 0, time.UTC)
 }
 
-func (f *templateFixture) GetMe(
-	_ context.Context,
-	caller appactor.Principal,
-) (identity.MeView, error) {
+func (f *templateFixture) IsLender(_ context.Context, caller appactor.Principal) (bool, error) {
 	profile, found := f.profiles[caller.UserID]
 	if !found {
-		return identity.MeView{}, apperror.Unauthenticated()
+		return false, apperror.Unauthenticated()
 	}
 
-	return profile, nil
+	return identity.ProfileIsLender(&profile, caller)
 }
 
 func (f *templateFixture) Record(_ context.Context, event *appaudit.Event) {

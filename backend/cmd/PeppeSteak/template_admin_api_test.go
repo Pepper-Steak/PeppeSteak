@@ -13,7 +13,6 @@ import (
 
 	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/compute"
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/compute"
 	pres "github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/compute"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/httpapi"
@@ -89,11 +88,8 @@ func (*templateRegistryFake) Now() time.Time {
 	return time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC)
 }
 
-func (*templateRegistryFake) GetMe(
-	_ context.Context,
-	caller appactor.Principal,
-) (identity.MeView, error) {
-	return identity.MeView{ID: caller.UserID, Role: caller.Role}, nil
+func (*templateRegistryFake) IsLender(_ context.Context, caller appactor.Principal) (bool, error) {
+	return caller.Role == "owner", nil
 }
 
 // ListTemplates は公開カタログが同じ登録簿を読む様子を再現する。

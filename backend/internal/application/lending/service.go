@@ -7,7 +7,7 @@ import (
 	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
 	appaudit "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/audit"
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/authorization"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/retry"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/lending"
 )
@@ -24,7 +24,7 @@ const (
 // Service は要求ごとの認可とトランザクションを管理する。
 type Service struct {
 	store  Store
-	access identity.LendingAccess
+	access Access
 	clock  Clock
 	ids    IDGenerator
 	audit  appaudit.Logger
@@ -33,7 +33,7 @@ type Service struct {
 // NewService は保存・所属照会の port を受け取り、貸出の Service を作る。
 func NewService(
 	store Store,
-	access identity.LendingAccess,
+	access Access,
 	clock Clock,
 	ids IDGenerator,
 	audit appaudit.Logger,
@@ -213,7 +213,7 @@ func (s *Service) authorize(
 
 // authorizer は認可の判定に使う port。拒否した記録の対象名は target に書く。
 type authorizer struct {
-	access identity.LendingAccess
+	access Access
 	clock  Clock
 	audit  appaudit.Logger
 	target string
@@ -230,17 +230,13 @@ func authorizeCaller(
 	}
 
 	if requirement == lenderRequired {
-		return identity.RequireLender(ctx, auth.access, auth.clock, auth.audit, caller, auth.target)
+		return authorization.RequireLender(
+			ctx, auth.access, auth.clock, auth.audit, caller, auth.target,
+		)
 	}
 
-	profile, err := auth.access.GetMe(ctx, caller)
-	if err != nil {
-		return err
-	}
+	// 貸し手でなくてよい操作でも、保存された利用者が本人であることは確かめる。
+	_, err := auth.access.IsLender(ctx, caller)
 
-	if profile.ID != caller.UserID {
-		return apperror.Unauthenticated()
-	}
-
-	return nil
+	return err
 }

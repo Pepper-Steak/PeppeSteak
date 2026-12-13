@@ -50,6 +50,16 @@ func (a *LendingAccess) GetMe(
 	return appidentity.NewMeView(&user, organizations, a.clock.Now()), nil
 }
 
+// IsLender satisfies authorization.Lenders with the current persisted role.
+func (a *LendingAccess) IsLender(ctx context.Context, caller appidentity.Principal) (bool, error) {
+	profile, err := a.GetMe(ctx, caller)
+	if err != nil {
+		return false, err
+	}
+
+	return appidentity.ProfileIsLender(&profile, caller)
+}
+
 // VerifyBorrower accepts a registered individual or an approved organization (D-79).
 func (a *LendingAccess) VerifyBorrower(
 	ctx context.Context,

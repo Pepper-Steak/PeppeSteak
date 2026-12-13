@@ -7,7 +7,6 @@ import (
 	"time"
 
 	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/lending"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/lending/lendingtest"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/lending"
@@ -38,15 +37,12 @@ type connectionAccess struct {
 	store *connectionStore
 }
 
-func (a connectionAccess) GetMe(
-	ctx context.Context,
-	caller appactor.Principal,
-) (identity.MeView, error) {
+func (a connectionAccess) IsLender(ctx context.Context, caller appactor.Principal) (bool, error) {
 	if a.store.held {
-		return identity.MeView{}, errConnectionHeld
+		return false, errConnectionHeld
 	}
 
-	return a.Access.GetMe(ctx, caller)
+	return a.Access.IsLender(ctx, caller)
 }
 
 func (a connectionAccess) VerifyBorrower(

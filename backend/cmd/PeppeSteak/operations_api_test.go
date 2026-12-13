@@ -12,7 +12,6 @@ import (
 	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
 	appclock "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/clock"
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/processmanager"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/compute"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/httpapi"
@@ -63,16 +62,8 @@ type operationAccess struct {
 	err             error
 }
 
-func (access operationAccess) GetMe(
-	_ context.Context,
-	caller appactor.Principal,
-) (identity.MeView, error) {
-	role := "borrower"
-	if caller.UserID == "owner" {
-		role = "owner"
-	}
-
-	return identity.MeView{ID: caller.UserID, Role: role}, access.err
+func (access operationAccess) IsLender(_ context.Context, caller appactor.Principal) (bool, error) {
+	return caller.UserID == "owner", access.err
 }
 
 func (access operationAccess) ActingBorrower(

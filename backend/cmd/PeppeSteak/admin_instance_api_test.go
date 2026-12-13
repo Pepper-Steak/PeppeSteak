@@ -14,7 +14,6 @@ import (
 	appaudit "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/audit"
 	appclock "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/clock"
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/compute"
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/processmanager"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/unavailable"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/compute"
@@ -68,13 +67,8 @@ func (r adminReader) ListLendingInstances(
 
 type adminAccess struct{}
 
-func (adminAccess) GetMe(_ context.Context, caller appactor.Principal) (identity.MeView, error) {
-	role := "borrower"
-	if caller.UserID == "owner" {
-		role = "owner"
-	}
-
-	return identity.MeView{ID: caller.UserID, Role: role}, nil
+func (adminAccess) IsLender(_ context.Context, caller appactor.Principal) (bool, error) {
+	return caller.UserID == "owner", nil
 }
 
 type fixedClock struct{}
