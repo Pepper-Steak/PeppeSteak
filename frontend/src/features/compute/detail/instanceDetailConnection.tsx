@@ -1,4 +1,5 @@
 import type { ReactElement } from "react";
+import type { InstanceConnection } from "../../../api/compute.ts";
 import { Button, ButtonLink } from "../../../components/ui/Button/Button.tsx";
 import { Card, CardRow, Section } from "../../../components/ui/Card/Card.tsx";
 import { CodeBlock } from "../../../components/ui/CodeBlock/CodeBlock.tsx";
@@ -8,7 +9,6 @@ import { StatusPill } from "../../../components/ui/StatusPill/StatusPill.tsx";
 import { Switch } from "../../../components/ui/Switch/Switch.tsx";
 import { Text } from "../../../components/ui/Text/Text.tsx";
 import type { PublicationEndpoint } from "../../publication/public.ts";
-import type { InstanceConnection } from "../instances.ts";
 import { instanceDetailCopy as copy } from "./instanceDetailCopy.ts";
 import type { ReadyInstanceDetailProps } from "./instanceDetailTypes.ts";
 

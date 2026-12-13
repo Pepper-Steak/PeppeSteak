@@ -1,10 +1,14 @@
 import { type QueryKey, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { useNavigate } from "react-router";
+import { instanceApi } from "../../../api/compute.ts";
 import type { BorrowerOwner } from "../../identity/public.ts";
 import type { SubmitOperation } from "../../operation/public.ts";
-import { pollOperation, useOperationPolling } from "../../operation/public.ts";
-import { compute } from "../instances.ts";
+import {
+  generateIdempotencyKey,
+  pollOperation,
+  useOperationPolling,
+} from "../../operation/public.ts";
 import type { InstanceDetailActions } from "./instanceDetailActionHandlers.ts";
 import {
   type ActionKind,
@@ -76,7 +80,15 @@ const useInstanceDetailActions = (options: UseDetailActionsOptions): InstanceDet
   const client = useQueryClient();
   const navigate = useNavigate();
   const state = useActionState();
-  return createActionHandlers({ ...options, client, compute, navigate, poll, state });
+  return createActionHandlers({
+    ...options,
+    client,
+    compute: instanceApi,
+    generateKey: generateIdempotencyKey,
+    navigate,
+    poll,
+    state,
+  });
 };
 
 export type { InstanceDetailActions } from "./instanceDetailActionHandlers.ts";

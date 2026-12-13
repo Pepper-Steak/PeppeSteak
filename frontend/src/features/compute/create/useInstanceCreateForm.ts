@@ -2,15 +2,16 @@ import { useMutation } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { isDefinitiveApiRejection, unwrapApiResult } from "../../../api/apiErrors.ts";
+import {
+  type CreateInstanceInput,
+  type InstanceSize,
+  type InstanceTemplate,
+  instanceApi,
+} from "../../../api/compute.ts";
 import type { copyText } from "../../../lib/copyText.ts";
 import type { BorrowerOwner } from "../../identity/public.ts";
 import type { SubmitOperation } from "../../operation/public.ts";
-import type {
-  ComputeUseCases,
-  CreateInstanceInput,
-  InstanceSize,
-  InstanceTemplate,
-} from "../instances.ts";
+import { generateIdempotencyKey, prepareOperationSubmission } from "../../operation/public.ts";
 
 const selectId = (selectedId: string, firstId: string | undefined): string => {
   if (selectedId.length > 0) {
@@ -100,7 +101,6 @@ const useCreateErrorCopy = (
 
 interface UseCreateFormOptions {
   readonly owner: BorrowerOwner;
-  readonly compute: ComputeUseCases;
   readonly templates: readonly InstanceTemplate[] | undefined;
   readonly sizes: readonly InstanceSize[] | undefined;
   readonly clipboard: typeof copyText;
@@ -127,9 +127,13 @@ const createInputHandlers = (options: {
   return { onNameChange, onSizeChange, onTemplateChange };
 };
 
+const prepareCreate = (borrowerId: string, input: CreateInstanceInput): SubmitOperation =>
+  prepareOperationSubmission(generateIdempotencyKey, (key) =>
+    instanceApi.createInstance(borrowerId, input, key),
+  );
+
 const useCreateForm = ({
   owner,
-  compute,
   templates,
   sizes,
   clipboard,
@@ -142,14 +146,13 @@ const useCreateForm = ({
   const errorCopy = useCreateErrorCopy(clipboard, values.name, error);
   const mutation = useMutation({
     mutationFn: async (): Promise<string> => {
-      const borrowerId = owner.id;
       const input: CreateInstanceInput = {
         keyLookupEnabled: true,
         name: values.name.trim(),
         sizeId: selectId(values.sizeId, sizes?.[0]?.id),
         templateId: selectId(values.templateId, templates?.[0]?.id),
       };
-      const send = submission ?? compute.createInstance(borrowerId, input);
+      const send = submission ?? prepareCreate(owner.id, input);
       setSubmission(send);
       const operation = unwrapApiResult(await send());
       return operation.target.id;

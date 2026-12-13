@@ -1,5 +1,6 @@
 import { type UseQueryResult, useQuery } from "@tanstack/react-query";
 import type { ReactElement } from "react";
+import type { ComputeInstance } from "../../../api/compute.ts";
 import { instancesOptions } from "../../../api/compute.ts";
 import { lendingOptions } from "../../../api/lending.ts";
 import { useNow } from "../../../components/ui/DateTime/useNow.ts";
@@ -7,7 +8,6 @@ import { ApiReadFeedback } from "../../../shell/errors/ApiReadFeedback.tsx";
 import { useOwnedConsoleScope } from "../../../shell/layouts/consoleScope.ts";
 import type { BorrowerOwner } from "../../identity/public.ts";
 import type { Lending } from "../../lending/public.ts";
-import type { ComputeInstance } from "../instances.ts";
 import { InstanceListPresentational } from "./InstanceListPresentational.tsx";
 
 const refreshIntervalMs = 3000;

@@ -1,11 +1,11 @@
 import { type ReactElement, useState } from "react";
 import { Navigate, useParams } from "react-router";
+import type { ComputeInstance } from "../../../api/compute.ts";
 import { useNow } from "../../../components/ui/DateTime/useNow.ts";
 import { ApiReadFeedback } from "../../../shell/errors/ApiReadFeedback.tsx";
 import { useOwnedConsoleScope } from "../../../shell/layouts/consoleScope.ts";
 import type { Lending } from "../../lending/public.ts";
 import type { PublicationEndpoint } from "../../publication/public.ts";
-import type { ComputeInstance } from "../instances.ts";
 import { InstanceDetailPresentational } from "./InstanceDetailPresentational.tsx";
 import type { InstanceDetailState } from "./instanceDetailTypes.ts";
 import { isInstanceForOwner } from "./instanceDetailTypes.ts";

@@ -1,4 +1,5 @@
 import type { ReactElement } from "react";
+import type { ComputeInstance } from "../../../api/compute.ts";
 import { Button } from "../../../components/ui/Button/Button.tsx";
 import { Card, Section } from "../../../components/ui/Card/Card.tsx";
 import { ConfirmPanel } from "../../../components/ui/ConfirmPanel/ConfirmPanel.tsx";
@@ -14,7 +15,6 @@ import {
   instancePowerLabel,
   instancePowerTone,
 } from "../instanceLabels.ts";
-import type { ComputeInstance } from "../instances.ts";
 import {
   ConnectionSection,
   EndpointSection,

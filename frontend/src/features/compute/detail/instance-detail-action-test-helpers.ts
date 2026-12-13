@@ -1,7 +1,7 @@
 import { QueryClient, type QueryKey } from "@tanstack/react-query";
 import type { NavigateFunction } from "react-router";
 import type { ApiResult } from "../../../api/client.ts";
-import type { ComputeInstance } from "../../../api/compute.ts";
+import type { ComputeInstance, instanceApi } from "../../../api/compute.ts";
 import type { BorrowerOwner } from "../../identity/public.ts";
 import type {
   Operation,
@@ -9,14 +9,6 @@ import type {
   SubmitOperation,
   useOperationPolling,
 } from "../../operation/public.ts";
-import {
-  type ComputePort,
-  type ComputeUseCases,
-  createComputeUseCases,
-  type InstanceConnection,
-  type InstanceSize,
-  type InstanceTemplate,
-} from "../instances.ts";
 import type { ActionKind, ActionState } from "./instanceDetailActionHandlers.ts";
 import { createActionHandlers } from "./instanceDetailActionHandlers.ts";
 
@@ -136,7 +128,8 @@ type PollingRun = ReturnType<typeof useOperationPolling>;
 type PollingArguments = Parameters<PollingRun>;
 
 const createHandlers = (
-  compute: ComputeUseCases,
+  compute: typeof instanceApi,
+  generateKey: () => string,
   poll: PollingRun,
   state: MutableState,
 ): ReturnType<typeof createActionHandlers> => {
@@ -144,6 +137,7 @@ const createHandlers = (
   return createActionHandlers({
     client: new QueryClient(),
     compute,
+    generateKey,
     instanceId: "vm-1",
     instanceKey: ["compute", "instances", owner.id, "vm-1"] satisfies QueryKey,
     navigate,
@@ -171,43 +165,14 @@ const instanceFixture: ComputeInstance = {
   sizeId: "small",
   templateId: "linux",
 };
-const connectionFixture: InstanceConnection = {
-  bastionHost: "bastion.example.test",
-  bastionHostKeyFingerprint: "SHA256:bastion",
-  bastionPort: 2222,
-  bastionUser: "alice",
-  instanceAddress: "192.0.2.10",
-  instanceHostKeyFingerprint: "SHA256:vm",
-  instanceUser: "ubuntu",
-  status: "ready",
-};
-const templateFixture: InstanceTemplate = { id: "linux", name: "Linux" };
-const sizeFixture: InstanceSize = {
-  cpuCores: 2,
-  id: "small",
-  memoryMiB: 2048,
-  name: "Small",
-  storageGiB: 20,
-};
-
 const createPort = (
   sentKeys: string[],
   operationResponses: ApiResult<Operation>[] = [],
-): ComputePort => ({
+): typeof instanceApi => ({
   createInstance: (): Promise<ApiResult<Operation>> =>
     Promise.resolve(successResult(runningOperation)),
   deleteInstance: (): Promise<ApiResult<Operation>> =>
     Promise.resolve(operationResponses.shift() ?? successResult(runningOperation)),
-  getConnection: (): Promise<ApiResult<InstanceConnection>> =>
-    Promise.resolve(successResult(connectionFixture)),
-  getInstance: (): Promise<ApiResult<ComputeInstance>> =>
-    Promise.resolve(successResult(instanceFixture)),
-  listInstances: (): Promise<ApiResult<readonly ComputeInstance[]>> =>
-    Promise.resolve(successResult([])),
-  listSizes: (): Promise<ApiResult<readonly InstanceSize[]>> =>
-    Promise.resolve(successResult([sizeFixture])),
-  listTemplates: (): Promise<ApiResult<readonly InstanceTemplate[]>> =>
-    Promise.resolve(successResult([templateFixture])),
   startInstance: (_instanceId: string, key: string): Promise<ApiResult<Operation>> => {
     sentKeys.push(key);
     return Promise.resolve(successResult(runningOperation));
@@ -253,12 +218,17 @@ const createActionScenario = (
 ): ActionScenario => {
   let nextKey = 0;
   const sentKeys: string[] = [];
-  const compute = createComputeUseCases(createPort(sentKeys, operationResponses), (): string => {
+  const generateKey = (): string => {
     nextKey += 1;
     return `request-${String(nextKey)}`;
-  });
+  };
   const state = mutableState();
-  const handlers = createHandlers(compute, poll, state);
+  const handlers = createHandlers(
+    createPort(sentKeys, operationResponses),
+    generateKey,
+    poll,
+    state,
+  );
   return { handlers, nextKey: () => nextKey, sentKeys, state };
 };
 

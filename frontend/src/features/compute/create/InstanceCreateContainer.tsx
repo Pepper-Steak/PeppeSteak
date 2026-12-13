@@ -1,5 +1,6 @@
 import { type UseQueryResult, useQuery } from "@tanstack/react-query";
 import type { ReactElement } from "react";
+import type { InstanceSize, InstanceTemplate } from "../../../api/compute.ts";
 import { sizeCatalogOptions, templateCatalogOptions } from "../../../api/compute.ts";
 import { lendingOptions } from "../../../api/lending.ts";
 import { copyText as clipboard } from "../../../lib/copyText.ts";
@@ -8,8 +9,6 @@ import { useOwnedConsoleScope } from "../../../shell/layouts/consoleScope.ts";
 import type { BorrowerOwner } from "../../identity/public.ts";
 import type { Lending } from "../../lending/public.ts";
 import { instanceCreationAvailability } from "../../lending/public.ts";
-import type { InstanceSize, InstanceTemplate } from "../instances.ts";
-import { compute } from "../instances.ts";
 import { InstanceCreatePresentational } from "./InstanceCreatePresentational.tsx";
 import type { CreateFormState } from "./useInstanceCreateForm.ts";
 import { useCreateForm } from "./useInstanceCreateForm.ts";
@@ -103,7 +102,6 @@ export const InstanceCreateContainer = (): ReactElement => {
   const reads = useCreationReads(owner);
   const form = useCreateForm({
     clipboard,
-    compute,
     owner,
     sizes: reads.sizes.data,
     templates: reads.templates.data,

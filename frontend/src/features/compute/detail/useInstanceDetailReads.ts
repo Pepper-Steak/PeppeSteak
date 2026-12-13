@@ -1,11 +1,11 @@
 import { type QueryKey, type UseQueryResult, useQuery } from "@tanstack/react-query";
+import type { ComputeInstance, InstanceConnection } from "../../../api/compute.ts";
 import { connectionOptions, instanceOptions } from "../../../api/compute.ts";
 import { lendingOptions } from "../../../api/lending.ts";
 import { endpointsOptions } from "../../../api/publication.ts";
 import type { BorrowerOwner } from "../../identity/public.ts";
 import type { Lending } from "../../lending/public.ts";
 import type { PublicationEndpoint } from "../../publication/public.ts";
-import type { ComputeInstance, InstanceConnection } from "../instances.ts";
 
 const refreshIntervalMs = 3000;
 

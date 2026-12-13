@@ -2,10 +2,10 @@ import { setupServer } from "msw/node";
 import createClient from "openapi-fetch";
 import { describe, expect, it, vi } from "vitest";
 import { apiBasePath, createApiClient } from "../api/client.ts";
-import { instancePower } from "../api/compute.ts";
+import { instanceApi } from "../api/compute.ts";
 import { createGetOperation, toOperation } from "../api/operation.ts";
 import type { paths } from "../api/schema.gen.ts";
-import { createPrepareInstanceStart } from "../features/compute/instancePower.ts";
+
 import { browserPollingClock } from "../features/operation/browserOperationPorts.ts";
 import { createOperationPoller, type PollingResult } from "../features/operation/pollOperation.ts";
 import { mockApiJson, mockApiOrigin } from "./mockApi.ts";
@@ -19,8 +19,7 @@ const idempotencyKey = "key-1";
 
 const startAndPoll = async (): Promise<PollingResult> => {
   const api = createApiClient(mockApiOrigin);
-  const prepare = createPrepareInstanceStart(instancePower, () => idempotencyKey);
-  const response = await prepare(operation.target.id)();
+  const response = await instanceApi.startInstance(operation.target.id, idempotencyKey);
   if (response.kind !== "success") {
     throw new Error("受付失敗");
   }

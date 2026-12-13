@@ -1,6 +1,6 @@
 import type { QueryClient, QueryKey } from "@tanstack/react-query";
 import { unwrapApiResult } from "../../../api/apiErrors.ts";
-import type { ComputeUseCases } from "../instances.ts";
+import type { instanceApi } from "../../../api/compute.ts";
 
 interface KeyLookupState {
   readonly canBeginKeyLookupUpdate: () => boolean;
@@ -10,7 +10,7 @@ interface KeyLookupState {
 
 interface KeyLookupDependencies {
   readonly client: QueryClient;
-  readonly compute: ComputeUseCases;
+  readonly compute: Pick<typeof instanceApi, "updateKeyLookup">;
   readonly instanceId: string;
   readonly instanceKey: QueryKey;
   readonly state: KeyLookupState;

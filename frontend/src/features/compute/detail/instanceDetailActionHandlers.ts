@@ -1,13 +1,17 @@
 import type { QueryClient, QueryKey } from "@tanstack/react-query";
 import type { NavigateFunction } from "react-router";
+import type { instanceApi } from "../../../api/compute.ts";
 import type { BorrowerOwner } from "../../identity/public.ts";
 import type {
+  GenerateIdempotencyKey,
   PollingResult,
   SubmitOperation,
   useOperationPolling,
 } from "../../operation/public.ts";
-import { runOperation as followOperation } from "../../operation/public.ts";
-import type { ComputeUseCases } from "../instances.ts";
+import {
+  runOperation as followOperation,
+  prepareOperationSubmission,
+} from "../../operation/public.ts";
 import { affectedQueryKeys } from "./affectedInstanceQueries.ts";
 import { updateInstanceKeyLookup } from "./instanceDetailKeyLookup.ts";
 import type { ReadyInstanceDetailProps } from "./instanceDetailTypes.ts";
@@ -35,7 +39,8 @@ interface ActionDependencies {
   readonly owner: BorrowerOwner;
   readonly instanceId: string;
   readonly instanceKey: QueryKey;
-  readonly compute: ComputeUseCases;
+  readonly compute: typeof instanceApi;
+  readonly generateKey: GenerateIdempotencyKey;
   readonly poll: ReturnType<typeof useOperationPolling>;
   readonly client: QueryClient;
   readonly navigate: NavigateFunction;
@@ -221,12 +226,30 @@ const createActionHandlers = (dependencies: ActionDependencies): InstanceDetailA
   const run = createRunOperation(dependencies);
   const start = async (): Promise<void> => {
     dependencies.state.setStopped(false);
-    await run(() => dependencies.compute.startInstance(dependencies.instanceId), "start");
+    await run(
+      () =>
+        prepareOperationSubmission(dependencies.generateKey, (key) =>
+          dependencies.compute.startInstance(dependencies.instanceId, key),
+        ),
+      "start",
+    );
   };
   const stop = (): Promise<void> =>
-    run(() => dependencies.compute.stopInstance(dependencies.instanceId), "stop");
+    run(
+      () =>
+        prepareOperationSubmission(dependencies.generateKey, (key) =>
+          dependencies.compute.stopInstance(dependencies.instanceId, key),
+        ),
+      "stop",
+    );
   const remove = (): Promise<void> =>
-    run(() => dependencies.compute.deleteInstance(dependencies.instanceId), "delete");
+    run(
+      () =>
+        prepareOperationSubmission(dependencies.generateKey, (key) =>
+          dependencies.compute.deleteInstance(dependencies.instanceId, key),
+        ),
+      "delete",
+    );
   const cancelDelete = (): void => dependencies.state.setConfirmingDelete(false);
   const beginDelete = (): void => dependencies.state.setConfirmingDelete(true);
   return {

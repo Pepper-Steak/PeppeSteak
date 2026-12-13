@@ -43,10 +43,6 @@ interface HostAdmin {
   readonly updateTemplate: (id: string, enabled: boolean) => Promise<ApiResult<AdminTemplate>>;
 }
 
-interface InstancePowerPort {
-  readonly start: (instanceId: string, key: string) => Promise<ApiResult<Operation>>;
-}
-
 type ComputeInstance = Omit<
   components["schemas"]["Instance"],
   "borrower" | "activeOperationId" | "ipAddress"
@@ -55,26 +51,6 @@ type ComputeInstance = Omit<
   readonly activeOperationId: string | undefined;
   readonly ipAddress: string | undefined;
 };
-
-interface ComputePort {
-  readonly listTemplates: () => Promise<ApiResult<readonly InstanceTemplate[]>>;
-  readonly listSizes: () => Promise<ApiResult<readonly InstanceSize[]>>;
-  readonly listInstances: (borrowerId: string) => Promise<ApiResult<readonly ComputeInstance[]>>;
-  readonly getInstance: (instanceId: string) => Promise<ApiResult<ComputeInstance>>;
-  readonly getConnection: (instanceId: string) => Promise<ApiResult<InstanceConnection>>;
-  readonly createInstance: (
-    borrowerId: string,
-    input: CreateInstanceInput,
-    key: string,
-  ) => Promise<ApiResult<Operation>>;
-  readonly startInstance: (instanceId: string, key: string) => Promise<ApiResult<Operation>>;
-  readonly stopInstance: (instanceId: string, key: string) => Promise<ApiResult<Operation>>;
-  readonly deleteInstance: (instanceId: string, key: string) => Promise<ApiResult<Operation>>;
-  readonly updateKeyLookup: (
-    instanceId: string,
-    enabled: boolean,
-  ) => Promise<ApiResult<ComputeInstance>>;
-}
 
 interface InstanceTemplate {
   readonly id: string;
@@ -138,11 +114,6 @@ const hostAdmin: HostAdmin = {
     ),
 };
 
-const instancePower: InstancePowerPort = {
-  start: (instanceId: string, key: string): Promise<ApiResult<Operation>> =>
-    startInstance(browserApiClient, instanceId, key),
-};
-
 type WireInstance = components["schemas"]["Instance"];
 
 const toInstance = ({
@@ -157,33 +128,24 @@ const toInstance = ({
   ipAddress,
 });
 
-const instanceApi: ComputePort = {
+const instanceApi = {
   createInstance: (
     borrowerId: string,
     input: CreateInstanceInput,
     key: string,
-  ): ReturnType<ComputePort["createInstance"]> =>
-    createInstance(browserApiClient, borrowerId, input, key),
-  deleteInstance: (instanceId: string, key: string): ReturnType<ComputePort["deleteInstance"]> =>
+  ): Promise<ApiResult<Operation>> => createInstance(browserApiClient, borrowerId, input, key),
+  deleteInstance: (instanceId: string, key: string): Promise<ApiResult<Operation>> =>
     deleteInstance(browserApiClient, instanceId, key),
-  getConnection: (instanceId: string): ReturnType<ComputePort["getConnection"]> =>
-    getConnection(browserApiClient, instanceId),
-  getInstance: (instanceId: string): ReturnType<ComputePort["getInstance"]> =>
-    getInstance(browserApiClient, instanceId),
-  listInstances: (borrowerId: string): ReturnType<ComputePort["listInstances"]> =>
-    listInstances(browserApiClient, borrowerId),
-  listSizes: (): ReturnType<ComputePort["listSizes"]> => listSizes(browserApiClient),
-  listTemplates: (): ReturnType<ComputePort["listTemplates"]> => listTemplates(browserApiClient),
-  startInstance: (instanceId: string, key: string): ReturnType<ComputePort["startInstance"]> =>
+  startInstance: (instanceId: string, key: string): Promise<ApiResult<Operation>> =>
     startInstance(browserApiClient, instanceId, key),
-  stopInstance: (instanceId: string, key: string): ReturnType<ComputePort["stopInstance"]> =>
+  stopInstance: (instanceId: string, key: string): Promise<ApiResult<Operation>> =>
     stopInstance(browserApiClient, instanceId, key),
   updateKeyLookup: (
     instanceId: string,
     isKeyLookupEnabled: boolean,
-  ): ReturnType<ComputePort["updateKeyLookup"]> =>
+  ): Promise<ApiResult<ComputeInstance>> =>
     updateKeyLookup(browserApiClient, instanceId, isKeyLookupEnabled),
-};
+} as const;
 
 const createInstance = (
   client: ApiClient,
@@ -364,13 +326,11 @@ export type {
   AdminTemplate,
   ComputeHost,
   ComputeInstance,
-  ComputePort,
   CreateInstanceInput,
   HostAdmin,
   HostResources,
   InstanceConnection,
   InstanceLifecycle,
-  InstancePowerPort,
   InstanceSize,
   InstanceTemplate,
   ObservedPowerState,
@@ -385,7 +345,6 @@ export {
   hostsOptions,
   instanceApi,
   instanceOptions,
-  instancePower,
   instancesOptions,
   sizeCatalogOptions,
   templateCatalogOptions,

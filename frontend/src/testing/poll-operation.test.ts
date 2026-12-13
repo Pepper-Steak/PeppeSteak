@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
 import type { ApiResult } from "../api/client.ts";
-import { createPrepareInstanceStart } from "../features/compute/instancePower.ts";
 import type { PollingClock } from "../features/operation/browserOperationPorts.ts";
 import {
   type Operation,
@@ -64,7 +63,8 @@ describe("新しい依頼の送信", () => {
       (_id: string, _key: string): Promise<ApiResult<Operation>> =>
         Promise.resolve({ data: snapshot("pending"), kind: "success" }),
     );
-    const prepare = createPrepareInstanceStart({ start }, generate);
+    const prepare = (id: string): ReturnType<typeof prepareOperationSubmission> =>
+      prepareOperationSubmission(generate, (key) => start(id, key));
     await prepare("vm-1")();
     await prepare("vm-2")();
     expect(start).toHaveBeenNthCalledWith(1, "vm-1", "key-1");

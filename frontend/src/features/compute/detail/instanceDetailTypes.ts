@@ -1,8 +1,8 @@
 import type { ReactElement } from "react";
+import type { ComputeInstance, InstanceConnection } from "../../../api/compute.ts";
 import type { BorrowerOwner } from "../../identity/public.ts";
 import type { Lending } from "../../lending/public.ts";
 import type { PublicationEndpoint } from "../../publication/public.ts";
-import type { ComputeInstance, InstanceConnection } from "../instances.ts";
 
 export const isInstanceForOwner = (
   instance: Pick<ComputeInstance, "borrowerId">,

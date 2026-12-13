@@ -1,4 +1,4 @@
-import type { ComputeInstance } from "./instances.ts";
+import type { ComputeInstance } from "../../api/compute.ts";
 
 export type InstanceLifecycleLabel = "作成中" | "初回起動待ち" | "削除中" | "利用可能";
 export type InstancePowerLabel = "稼働中" | "停止中" | "不明";
