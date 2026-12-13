@@ -1,7 +1,7 @@
 // biome-ignore-all lint/security/noSecrets: 合成の応答と日本語のテスト名を使う。
 import { screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { listenConsole, mockMe, mockSshKeys, ok } from "./consoleFixtures.ts";
+import { listenConsole, mockMe, mockSshKeys, ok, personalLending } from "./consoleFixtures.ts";
 import { mockApiJson } from "./mockApi.ts";
 import { renderConsole } from "./renderApiContainer.tsx";
 
@@ -31,14 +31,7 @@ describe("読み込みエラーの画面遷移", () => {
         },
       }),
       mockSshKeys(),
-      mockApiJson("get", lending, notFound, {
-        body: {
-          code: "lending.not_found",
-          status: notFound,
-          title: "Not found",
-          type: "about:blank",
-        },
-      }),
+      mockApiJson("get", lending, ok, { body: personalLending }),
       mockApiJson("get", instances, ok, { body: { items: [] } }),
       mockApiJson("get", operations, ok, { body: { items: [] } }),
       mockApiJson("get", endpoints, ok, { body: { items: [] } }),
