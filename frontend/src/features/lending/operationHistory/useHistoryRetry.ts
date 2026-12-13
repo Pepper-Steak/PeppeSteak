@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRef } from "react";
 import { isRetryableApiFailure, unwrapApiResult } from "../../../api/apiErrors.ts";
-import { adminOperationKey } from "../../../api/operation.ts";
+import { operationKeys } from "../../../api/operation.ts";
 import type { Operation, SubmitOperation } from "../../operation/public.ts";
 import { operationHistory, type QueryOwner } from "../../operation/public.ts";
 
@@ -43,7 +43,7 @@ export const useHistoryRetry = (
       inFlightRef.current.active = false;
     },
     onSuccess: async (operation: Operation): Promise<void> => {
-      client.setQueryData(adminOperationKey(owner, operation.id), operation);
+      client.setQueryData(operationKeys.adminDetail(owner, operation.id), operation);
       onDetail(operation.id);
       await client.invalidateQueries({ queryKey: listKey });
     },

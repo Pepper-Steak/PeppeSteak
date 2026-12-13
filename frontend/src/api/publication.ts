@@ -2,7 +2,7 @@ import type { QueryKey } from "@tanstack/react-query";
 import type { ApiResult } from "./client.ts";
 import { type ApiClient, browserApiClient, sendApiRequest } from "./client.ts";
 import { type Operation, toOperation } from "./operation.ts";
-import { ownerId, type QueryOwner, scopedKey } from "./queryKeys.ts";
+import { ownerQueryKey, type QueryOwner } from "./queryKeys.ts";
 import { type ApiQueryOptions, apiQueryOptions } from "./queryOptions.ts";
 import type { components } from "./schema.gen.ts";
 
@@ -120,18 +120,22 @@ const createPublicationActionApi = (api: ApiClient): PublicationActionPort => ({
     ),
 });
 
-const endpointsKey = (owner: QueryOwner | undefined): QueryKey =>
-  scopedKey("publication", owner, "endpoints");
-const publicNamesKey = (owner: QueryOwner): QueryKey => scopedKey("publication", owner, "names");
+const endpointsKey = (owner: QueryOwner): QueryKey =>
+  ownerQueryKey("publication", owner, "endpoints");
+const publicNamesKey = (owner: QueryOwner): QueryKey =>
+  ownerQueryKey("publication", owner, "names");
 const publicationActionApi = createPublicationActionApi(browserApiClient);
 
-const endpointsOptions = (
-  owner: QueryOwner | undefined,
-): ApiQueryOptions<readonly PublicationEndpoint[]> =>
-  apiQueryOptions(endpointsKey(owner), () => publication.listEndpoints(ownerId(owner)));
+const endpointsOptions = (owner: QueryOwner): ApiQueryOptions<readonly PublicationEndpoint[]> =>
+  apiQueryOptions(endpointsKey(owner), () => publication.listEndpoints(owner.id));
 
 const publicNamesOptions = (owner: QueryOwner): ApiQueryOptions<readonly PublicName[]> =>
   apiQueryOptions(publicNamesKey(owner), () => publicationActionApi.names(owner.id));
+
+const publicationKeys = {
+  endpoints: endpointsKey,
+  names: publicNamesKey,
+} as const;
 
 export type {
   PartState,
@@ -147,9 +151,8 @@ export type {
 export {
   createPublicationActionApi,
   createPublicationApi,
-  endpointsKey,
   endpointsOptions,
   publication,
-  publicNamesKey,
+  publicationKeys,
   publicNamesOptions,
 };

@@ -9,10 +9,9 @@ import { type ReactElement, useState } from "react";
 import { ApiQueryError, unwrapApiResult } from "../../../api/apiErrors.ts";
 import {
   adminTemplatesOptions,
+  computeKeys,
   hostAdmin,
-  hostKey,
   hostsOptions,
-  templateKey,
 } from "../../../api/compute.ts";
 import { useNow } from "../../../components/ui/DateTime/useNow.ts";
 import { ApiErrorRedirect } from "../../../shell/errors/ApiErrorRedirect.tsx";
@@ -78,9 +77,9 @@ const perform = async (api: HostAdmin, update: Update): Promise<ComputeHost | Ad
 
 const hostOrTemplateKey = (update: Update): readonly string[] => {
   if (update.kind === "capacity" || update.kind === "maintenance") {
-    return hostKey;
+    return computeKeys.hosts;
   }
-  return templateKey;
+  return computeKeys.adminTemplates;
 };
 
 interface HostData {

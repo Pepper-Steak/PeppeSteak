@@ -3,7 +3,7 @@ import type { QueryKey } from "@tanstack/react-query";
 import type { ApiResponse, ApiResult } from "./client.ts";
 import { type ApiClient, browserApiClient, sendApiRequest } from "./client.ts";
 import { type Operation, toOperation } from "./operation.ts";
-import { ownerId, type QueryOwner, scopedKey } from "./queryKeys.ts";
+import { ownerQueryKey, type QueryOwner } from "./queryKeys.ts";
 import { type ApiQueryOptions, apiQueryOptions } from "./queryOptions.ts";
 import type { components, paths } from "./schema.gen.ts";
 
@@ -351,14 +351,13 @@ const requestSizes = (
   ApiResponse<paths["/catalog/sizes"]["get"]["responses"][200]["content"]["application/json"]>
 > => client.request("get", "/catalog/sizes");
 
-const instancesKey = (owner: QueryOwner | undefined): QueryKey =>
-  scopedKey("compute", owner, "instances");
-const instanceKey = (owner: QueryOwner | undefined, instanceId: string): QueryKey => [
+const instancesKey = (owner: QueryOwner): QueryKey => ownerQueryKey("compute", owner, "instances");
+const instanceKey = (owner: QueryOwner, instanceId: string): QueryKey => [
   ...instancesKey(owner),
   instanceId,
 ];
-const connectionKey = (owner: QueryOwner | undefined, instanceId: string): QueryKey => [
-  ...scopedKey("compute", owner, "connection"),
+const connectionKey = (owner: QueryOwner, instanceId: string): QueryKey => [
+  ...ownerQueryKey("compute", owner, "connection"),
   instanceId,
 ];
 const templateCatalogKey = ["compute", "catalog", "templates"] as const;
@@ -366,19 +365,14 @@ const sizeCatalogKey = ["compute", "catalog", "sizes"] as const;
 const hostKey = ["compute", "admin-hosts"] as const;
 const templateKey = ["compute", "admin-templates"] as const;
 
-const instancesOptions = (
-  owner: QueryOwner | undefined,
-): ApiQueryOptions<readonly ComputeInstance[]> =>
-  apiQueryOptions(instancesKey(owner), () => listInstances(browserApiClient, ownerId(owner)));
+const instancesOptions = (owner: QueryOwner): ApiQueryOptions<readonly ComputeInstance[]> =>
+  apiQueryOptions(instancesKey(owner), () => listInstances(browserApiClient, owner.id));
 
-const instanceOptions = (
-  owner: QueryOwner | undefined,
-  instanceId: string,
-): ApiQueryOptions<ComputeInstance> =>
+const instanceOptions = (owner: QueryOwner, instanceId: string): ApiQueryOptions<ComputeInstance> =>
   apiQueryOptions(instanceKey(owner, instanceId), () => getInstance(browserApiClient, instanceId));
 
 const connectionOptions = (
-  owner: QueryOwner | undefined,
+  owner: QueryOwner,
   instanceId: string,
 ): ApiQueryOptions<InstanceConnection> =>
   apiQueryOptions(connectionKey(owner, instanceId), () =>
@@ -397,6 +391,16 @@ const hostsOptions = (): ApiQueryOptions<readonly ComputeHost[]> =>
 const adminTemplatesOptions = (): ApiQueryOptions<readonly AdminTemplate[]> =>
   apiQueryOptions(templateKey, () => hostAdmin.listTemplates());
 
+const computeKeys = {
+  instances: instancesKey,
+  instance: instanceKey,
+  connection: connectionKey,
+  templateCatalog: templateCatalogKey,
+  sizeCatalog: sizeCatalogKey,
+  hosts: hostKey,
+  adminTemplates: templateKey,
+} as const;
+
 export type {
   AdminTemplate,
   ComputeHost,
@@ -414,21 +418,15 @@ export type {
 
 export {
   adminTemplatesOptions,
-  connectionKey,
+  computeKeys,
   connectionOptions,
   createHostAdmin,
   createInstancePowerApi,
   createInstancesApi,
   hostAdmin,
-  hostKey,
   hostsOptions,
-  instanceKey,
   instanceOptions,
-  instancesKey,
   instancesOptions,
-  sizeCatalogKey,
   sizeCatalogOptions,
-  templateCatalogKey,
   templateCatalogOptions,
-  templateKey,
 };

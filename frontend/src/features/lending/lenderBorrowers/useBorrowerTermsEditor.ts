@@ -1,7 +1,7 @@
 import { type UseMutationResult, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { ApiQueryError, unwrapApiResult } from "../../../api/apiErrors.ts";
-import { adminLendingKey as detailKey, adminLendingsKey as listKey } from "../../../api/lending.ts";
+import { lendingKeys } from "../../../api/lending.ts";
 import type { BorrowerLending, GuardedTermsUpdate } from "../lenderBorrowers.ts";
 import { lenderBorrowers } from "../lenderBorrowers.ts";
 import {
@@ -25,8 +25,8 @@ const useChangeTerms = (id: string): UseMutationResult<BorrowerLending, Error, C
     mutationFn: async (change: Change): Promise<BorrowerLending> =>
       unwrapApiResult(await lenderBorrowers.updateTerms(change)),
     onSuccess: (updated: BorrowerLending): void => {
-      cache.setQueryData(detailKey(id), updated);
-      cache.invalidateQueries({ queryKey: listKey }).catch(() => undefined);
+      cache.setQueryData(lendingKeys.adminDetail(id), updated);
+      cache.invalidateQueries({ queryKey: lendingKeys.adminList }).catch(() => undefined);
     },
   });
 };
@@ -121,7 +121,9 @@ const useBorrowerTermsEditor = (lending: BorrowerLending): Editor => {
   const refresh = (): void => {
     form.clear();
     changes.reset();
-    cache.invalidateQueries({ queryKey: detailKey(lending.id) }).catch(() => undefined);
+    cache
+      .invalidateQueries({ queryKey: lendingKeys.adminDetail(lending.id) })
+      .catch(() => undefined);
   };
   const failure = asFailure(changes.error);
   return {

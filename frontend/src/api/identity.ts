@@ -2,7 +2,7 @@
 import type { QueryKey } from "@tanstack/react-query";
 import type { ApiResponse, ApiResult } from "./client.ts";
 import { type ApiClient, browserApiClient, sendApiRequest, sendEmptyApiRequest } from "./client.ts";
-import { scopedKey } from "./queryKeys.ts";
+import { ownerQueryKey } from "./queryKeys.ts";
 import { type ApiQueryOptions, apiQueryOptions } from "./queryOptions.ts";
 import type { components, paths } from "./schema.gen.ts";
 
@@ -536,14 +536,14 @@ const adminOrganizationsKey = ["identity", "admin", "organizations"] as const;
 const installationsKey = ["identity", "admin", "github-installations"] as const;
 const sshKeysKey = (viewerId: string | undefined): QueryKey => {
   if (viewerId === undefined) {
-    return scopedKey("identity", undefined, "ssh-keys");
+    return ["identity", "signed-out", "ssh-keys"];
   }
-  return scopedKey("identity", { id: viewerId, kind: "user" }, "ssh-keys");
+  return ownerQueryKey("identity", { id: viewerId, kind: "user" }, "ssh-keys");
 };
 const organizationsKey = (viewerId: string): QueryKey =>
-  scopedKey("identity", { id: viewerId, kind: "user" }, "organizations");
+  ownerQueryKey("identity", { id: viewerId, kind: "user" }, "organizations");
 const membersKey = (organizationId: string): QueryKey =>
-  scopedKey("identity", { id: organizationId, kind: "organization" }, "members");
+  ownerQueryKey("identity", { id: organizationId, kind: "organization" }, "members");
 const organizationApi = createOrganizationApi(browserApiClient);
 const adminOrganizationApi = createLenderOrganizationApi(browserApiClient);
 const sessionApi = createSessionApi(browserApiClient);
@@ -570,6 +570,17 @@ const conversionPreviewOptions = (id: string): ApiQueryOptions<GitHubConversionP
   apiQueryOptions([...adminOrganizationsKey, id, "github-conversion"], () =>
     adminOrganizationApi.previewConversion(id),
   );
+
+const identityKeys = {
+  all: identityKey,
+  session: sessionKey,
+  adminUsers: adminUsersKey,
+  adminOrganizations: adminOrganizationsKey,
+  installations: installationsKey,
+  sshKeys: sshKeysKey,
+  organizations: organizationsKey,
+  members: membersKey,
+} as const;
 
 export type {
   AdminUser,
@@ -601,7 +612,6 @@ export type {
 };
 
 export {
-  adminOrganizationsKey,
   adminOrganizationsOptions,
   adminUsersOptions,
   conversionPreviewOptions,
@@ -609,18 +619,13 @@ export {
   createOrganizationApi,
   createSessionApi,
   createSshKeyApi,
-  identityKey,
-  installationsKey,
+  identityKeys,
   installationsOptions,
-  membersKey,
   membersOptions,
   organizationApi,
-  organizationsKey,
   organizationsOptions,
   sessionApi,
-  sessionKey,
   sessionOptions,
   sshKeys,
-  sshKeysKey,
   sshKeysOptions,
 };

@@ -2,7 +2,7 @@ import { type UseMutationResult, useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { ApiQueryError, isRetryableApiFailure, unwrapApiResult } from "../../../api/apiErrors.ts";
 import type { ApiFailure } from "../../../api/client.ts";
-import { adminLendingKey as detailKey, adminLendingsKey as listKey } from "../../../api/lending.ts";
+import { lendingKeys } from "../../../api/lending.ts";
 import type {
   Operation,
   PollingResult,
@@ -47,7 +47,10 @@ const useFollowAction = (
   const poll = useOperationPolling(poller);
   return useMutation({
     mutationFn: (operation: Operation): Promise<PollingResult> =>
-      poll(operation, { intervalMs, timeoutMs }, [listKey, detailKey(id)]),
+      poll(operation, { intervalMs, timeoutMs }, [
+        lendingKeys.adminList,
+        lendingKeys.adminDetail(id),
+      ]),
   });
 };
 

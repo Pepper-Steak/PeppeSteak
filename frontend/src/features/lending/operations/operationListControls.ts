@@ -1,9 +1,9 @@
 import type { QueryKey } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { isDefinitiveApiRejection, unwrapApiResult } from "../../../api/apiErrors.ts";
-import { instancesKey } from "../../../api/compute.ts";
-import { lendingKey } from "../../../api/lending.ts";
-import { operationsKey } from "../../../api/operation.ts";
+import { computeKeys } from "../../../api/compute.ts";
+import { lendingKeys } from "../../../api/lending.ts";
+import { operationKeys } from "../../../api/operation.ts";
 import { browserCopyText as clipboard } from "../../../lib/browserCopyText.ts";
 import type { CopyTextPort } from "../../../lib/copyText.ts";
 import type { BorrowerOwner } from "../../identity/public.ts";
@@ -46,7 +46,7 @@ const retryAffectedKeys = (owner: BorrowerOwner | undefined): readonly QueryKey[
   if (owner === undefined) {
     return [];
   }
-  return [operationsKey(owner), instancesKey(owner), lendingKey(owner)];
+  return [operationKeys.borrower(owner), computeKeys.instances(owner), lendingKeys.borrower(owner)];
 };
 
 const retryResultMessage = (result: PollingResult): RetryResultMessage => {

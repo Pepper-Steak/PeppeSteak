@@ -3,8 +3,8 @@ import { type ReactElement, useState } from "react";
 import { ApiQueryError, problemMessage } from "../../../api/apiErrors.ts";
 import {
   adminOperationOptions,
-  adminOperationsKey,
   adminOperationsOptions,
+  operationKeys,
 } from "../../../api/operation.ts";
 import { useNow } from "../../../components/ui/DateTime/useNow.ts";
 import { ApiErrorRedirect } from "../../../shell/errors/ApiErrorRedirect.tsx";
@@ -129,7 +129,7 @@ const useHistoryQueries = (
   const { data: me } = useMe();
   const owner = { id: me?.id ?? "", kind: "user" } as const;
   const isOwner = me?.role === "owner";
-  const listKey = adminOperationsKey(owner);
+  const listKey = operationKeys.adminList(owner);
   const query = useQuery({
     ...adminOperationsOptions(owner, filters),
     enabled: isOwner,

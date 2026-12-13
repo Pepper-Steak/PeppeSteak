@@ -1,8 +1,8 @@
 // biome-ignore-all lint/security/noSecrets: Japanese application copy does not contain secrets.
 import { type ReactElement, useState } from "react";
 import { ApiQueryError } from "../../../api/apiErrors.ts";
-import { instancesKey } from "../../../api/compute.ts";
-import { endpointsKey, publicNamesKey } from "../../../api/publication.ts";
+import { computeKeys } from "../../../api/compute.ts";
+import { publicationKeys } from "../../../api/publication.ts";
 import { ApiErrorRedirect } from "../../../shell/errors/ApiErrorRedirect.tsx";
 import { apiErrorRoute, isUnauthenticated } from "../../../shell/errors/apiErrorRoute.ts";
 import { useOwnedConsoleScope } from "../../../shell/layouts/consoleScope.ts";
@@ -143,7 +143,7 @@ const OwnerPublications = ({
   const operation = usePublicationOperations(
     owner,
     publicationActions,
-    [endpointsKey(owner), publicNamesKey(owner), instancesKey(owner)],
+    [publicationKeys.endpoints(owner), publicationKeys.names(owner), computeKeys.instances(owner)],
     pollOperation,
   );
   const screen = screenProps(reads, operation);

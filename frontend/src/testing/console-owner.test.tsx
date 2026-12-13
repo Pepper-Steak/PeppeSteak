@@ -2,7 +2,7 @@
 import { fireEvent, screen } from "@testing-library/react";
 import { HttpResponse, http } from "msw/http";
 import { describe, expect, it } from "vitest";
-import { ownerQueryKey } from "../api/queryKeys.ts";
+import { lendingOptions } from "../api/lending.ts";
 import type { components } from "../api/schema.gen.ts";
 import { ownerChoices } from "../features/identity/owner.ts";
 import { ownerKey, selectOwner } from "../features/identity/ownerSelection.ts";
@@ -16,9 +16,13 @@ type ConsoleQueryClient = ReturnType<typeof renderConsole>["queryClient"];
 const cachedLendingStatus = (
   queryClient: ConsoleQueryClient,
   borrower: typeof personal | typeof organization,
-): string | undefined =>
-  queryClient.getQueryData<{ readonly status: string }>(ownerQueryKey("lending", borrower, "home"))
-    ?.status;
+): string | undefined => {
+  const lending = queryClient.getQueryData(lendingOptions(borrower).queryKey);
+  if (lending?.kind === "present") {
+    return lending.status;
+  }
+  return undefined;
+};
 
 const limits = {
   cpuCores: 2,

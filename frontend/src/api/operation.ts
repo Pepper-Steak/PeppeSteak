@@ -2,7 +2,7 @@ import type { QueryKey } from "@tanstack/react-query";
 import type { WaitSignal } from "../lib/wait.ts";
 import type { ApiResult } from "./client.ts";
 import { type ApiClient, browserApiClient, sendApiRequest } from "./client.ts";
-import { ownerId, type QueryOwner, scopedKey } from "./queryKeys.ts";
+import { ownerQueryKey, type QueryOwner } from "./queryKeys.ts";
 import { type ApiQueryOptions, apiQueryOptions } from "./queryOptions.ts";
 import type { components } from "./schema.gen.ts";
 
@@ -185,17 +185,17 @@ const getOperation = (
   );
 };
 
-const operationsKey = (owner: QueryOwner | undefined): QueryKey =>
-  scopedKey("lending", owner, "operations");
+const operationsKey = (owner: QueryOwner): QueryKey =>
+  ownerQueryKey("operation", owner, "operations");
 const adminOperationsKey = (owner: QueryOwner): QueryKey =>
-  scopedKey("lending", owner, "admin-operations");
+  ownerQueryKey("operation", owner, "admin-operations");
 const adminOperationKey = (owner: QueryOwner, operationId: string): QueryKey => [
-  ...scopedKey("lending", owner, "admin-operation"),
+  ...ownerQueryKey("operation", owner, "admin-operation"),
   operationId,
 ];
 
-const operationsOptions = (owner: QueryOwner | undefined): ApiQueryOptions<readonly Operation[]> =>
-  apiQueryOptions(operationsKey(owner), () => listOperations(browserApiClient, ownerId(owner)));
+const operationsOptions = (owner: QueryOwner): ApiQueryOptions<readonly Operation[]> =>
+  apiQueryOptions(operationsKey(owner), () => listOperations(browserApiClient, owner.id));
 
 const adminOperationsOptions = (
   owner: QueryOwner,
@@ -207,6 +207,12 @@ const adminOperationsOptions = (
 
 const adminOperationOptions = (owner: QueryOwner, id: string): ApiQueryOptions<Operation> =>
   apiQueryOptions(adminOperationKey(owner, id), () => getOperation(browserApiClient, id));
+
+const operationKeys = {
+  borrower: operationsKey,
+  adminList: adminOperationsKey,
+  adminDetail: adminOperationKey,
+} as const;
 
 export type {
   ActionNotice,
@@ -225,14 +231,12 @@ export type {
 };
 
 export {
-  adminOperationKey,
   adminOperationOptions,
-  adminOperationsKey,
   adminOperationsOptions,
   createGetOperation,
   createOperationHistoryApi,
   createOperationReadsApi,
-  operationsKey,
+  operationKeys,
   operationsOptions,
   toOperation,
 };

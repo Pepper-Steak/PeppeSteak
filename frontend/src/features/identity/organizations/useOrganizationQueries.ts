@@ -8,7 +8,7 @@ import {
 } from "@tanstack/react-query";
 import { unwrapApiResult } from "../../../api/apiErrors.ts";
 import {
-  identityKey,
+  identityKeys,
   membersOptions,
   organizationApi,
   organizationsOptions,
@@ -28,7 +28,7 @@ interface AdminChange {
 
 /** 組織の変更の後は、一覧・メンバー・GET /me（持ち主と組織の管理者）を取り直す。 */
 const refreshOrganizations = async (client: QueryClient): Promise<void> => {
-  await client.invalidateQueries({ queryKey: identityKey });
+  await client.invalidateQueries({ queryKey: identityKeys.all });
 };
 
 const useMyOrganizations = (viewerId: string): UseQueryResult<readonly Organization[]> =>

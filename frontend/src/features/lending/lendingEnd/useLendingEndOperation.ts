@@ -2,7 +2,7 @@ import { useMutation } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { unwrapApiResult } from "../../../api/apiErrors.ts";
 import type { ApiFailure } from "../../../api/client.ts";
-import { adminLendingsKey } from "../../../api/lending.ts";
+import { lendingKeys } from "../../../api/lending.ts";
 import type {
   Operation,
   PollingResult,
@@ -46,7 +46,7 @@ const useEndProgress = (
     setResult(undefined);
     setOperation(initial);
     const polled = await poll(initial, { intervalMs, onProgress: setOperation, timeoutMs }, [
-      adminLendingsKey,
+      lendingKeys.adminList,
     ]);
     if (polled.kind !== "aborted") {
       setOperation(polled.operation);

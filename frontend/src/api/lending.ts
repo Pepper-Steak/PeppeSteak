@@ -3,7 +3,7 @@ import type { QueryKey } from "@tanstack/react-query";
 import type { ApiResponse, ApiResult } from "./client.ts";
 import { type ApiClient, browserApiClient, sendApiRequest } from "./client.ts";
 import { type ActionNotice as LenderAction, type Operation, toOperation } from "./operation.ts";
-import { ownerId, type QueryOwner, scopedKey } from "./queryKeys.ts";
+import { ownerQueryKey, type QueryOwner } from "./queryKeys.ts";
 import { type ApiQueryOptions, apiQueryOptions } from "./queryOptions.ts";
 import type { components, paths } from "./schema.gen.ts";
 
@@ -413,7 +413,7 @@ const requestLendingEndpoints = (
     params: { path: { lendingId } },
   });
 
-const lendingKey = (owner: QueryOwner | undefined): QueryKey => scopedKey("lending", owner, "home");
+const lendingKey = (owner: QueryOwner): QueryKey => ownerQueryKey("lending", owner, "home");
 const adminLendingsKey = ["lending", "admin-lendings"] as const;
 const adminLendingKey = (id: string): readonly [...typeof adminLendingsKey, "detail", string] => [
   ...adminLendingsKey,
@@ -428,13 +428,11 @@ const adminLendingInstancesKey = (
 ];
 const lenderBorrowerApi = createLenderBorrowersApi(browserApiClient);
 
-const lendingOptions = (
-  owner: QueryOwner | undefined,
-): ApiQueryOptions<ConsoleLending | NoConsoleLending> =>
-  apiQueryOptions(lendingKey(owner), () => consoleReads.getLending(ownerId(owner)));
+const lendingOptions = (owner: QueryOwner): ApiQueryOptions<ConsoleLending | NoConsoleLending> =>
+  apiQueryOptions(lendingKey(owner), () => consoleReads.getLending(owner.id));
 
 const lenderActionsOptions = (viewerId: string): ApiQueryOptions<readonly LenderAction[]> =>
-  apiQueryOptions(scopedKey("lending", { id: viewerId, kind: "user" }, "action-required"), () =>
+  apiQueryOptions(ownerQueryKey("lending", { id: viewerId, kind: "user" }, "action-required"), () =>
     listActions(browserApiClient),
   );
 
@@ -464,6 +462,13 @@ const requestCreateLending = (
   terms: LendingTerms,
 ): Promise<ApiResponse<components["schemas"]["Lending"]>> =>
   client.request("post", "/admin/lendings", { body: { borrower, ...terms } });
+
+const lendingKeys = {
+  borrower: lendingKey,
+  adminList: adminLendingsKey,
+  adminDetail: adminLendingKey,
+  adminInstances: adminLendingInstancesKey,
+} as const;
 
 export type {
   AdminLendingInstance,
@@ -495,11 +500,8 @@ export type {
 
 export {
   adminLendingEndpointsOptions,
-  adminLendingInstancesKey,
   adminLendingInstancesOptions,
-  adminLendingKey,
   adminLendingOptions,
-  adminLendingsKey,
   adminLendingsOptions,
   consoleReads,
   createBorrowerRegistrationApi,
@@ -509,7 +511,7 @@ export {
   createLendingEndApi,
   lenderActionsOptions,
   lendingAdmin,
-  lendingKey,
+  lendingKeys,
   lendingOptions,
   toDeadlines,
 };

@@ -1,7 +1,7 @@
 import type { QueryKey } from "@tanstack/react-query";
-import { instancesKey } from "../../../api/compute.ts";
-import { lendingKey } from "../../../api/lending.ts";
-import { operationsKey } from "../../../api/operation.ts";
+import { computeKeys } from "../../../api/compute.ts";
+import { lendingKeys } from "../../../api/lending.ts";
+import { operationKeys } from "../../../api/operation.ts";
 import type { BorrowerOwner } from "../../identity/public.ts";
 
 export const affectedQueryKeys = (
@@ -10,9 +10,9 @@ export const affectedQueryKeys = (
   isDeleting: boolean,
 ): readonly QueryKey[] => {
   const ownerKeys: readonly QueryKey[] = [
-    instancesKey(owner),
-    operationsKey(owner),
-    lendingKey(owner),
+    computeKeys.instances(owner),
+    operationKeys.borrower(owner),
+    lendingKeys.borrower(owner),
   ];
   if (isDeleting) {
     return ownerKeys;

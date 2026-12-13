@@ -8,14 +8,12 @@ import {
 } from "@tanstack/react-query";
 import { unwrapApiResult } from "../../../api/apiErrors.ts";
 import {
-  adminOrganizationsKey,
   adminOrganizationsOptions,
   conversionPreviewOptions,
-  installationsKey,
+  identityKeys,
   installationsOptions,
-  sessionKey,
 } from "../../../api/identity.ts";
-import { adminLendingsKey, adminLendingsOptions } from "../../../api/lending.ts";
+import { adminLendingsOptions, lendingKeys } from "../../../api/lending.ts";
 import type { LendingSummary, LendingTerms } from "../../lending/public.ts";
 import type {
   ApprovalOutcome,
@@ -46,10 +44,10 @@ interface ConvertInput {
 
 const refresh = async (client: QueryClient): Promise<void> => {
   await Promise.all([
-    client.invalidateQueries({ queryKey: sessionKey }),
-    client.invalidateQueries({ queryKey: adminOrganizationsKey }),
-    client.invalidateQueries({ queryKey: adminLendingsKey }),
-    client.invalidateQueries({ queryKey: installationsKey }),
+    client.invalidateQueries({ queryKey: identityKeys.session }),
+    client.invalidateQueries({ queryKey: identityKeys.adminOrganizations }),
+    client.invalidateQueries({ queryKey: lendingKeys.adminList }),
+    client.invalidateQueries({ queryKey: identityKeys.installations }),
   ]);
 };
 
