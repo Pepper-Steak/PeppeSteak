@@ -265,7 +265,7 @@ func TestFindInstanceHidesMissingAndDeleted(t *testing.T) {
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
-			_, err = reader.FindInstance(context.Background(), testCase.id)
+			_, err := reader.FindInstance(context.Background(), testCase.id)
 			requireNotFound(t, err)
 
 			_, err = reader.ReadConnection(context.Background(), testCase.id)
