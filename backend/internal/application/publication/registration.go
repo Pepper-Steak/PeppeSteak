@@ -73,12 +73,6 @@ func (s *Registrations) Create(
 			return processmanager.OperationView{}, err
 		}
 
-		if s.store == nil {
-			return processmanager.OperationView{}, apperror.NotImplemented(
-				"publication persistence is unavailable",
-			)
-		}
-
 		attempt := registrationAttempt{key: key, actor: caller.UserID, borrower: borrower, now: now}
 
 		var accepted processmanager.OperationView

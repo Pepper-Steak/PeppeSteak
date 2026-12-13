@@ -391,10 +391,6 @@ func (s *organizationSupport) authorizeOrganization(
 func (s *OrganizationMemberService) findGitHubUser(
 	find func(GitHubUsers) (GitHubAccount, error),
 ) (GitHubAccount, error) {
-	if s.githubUsers == nil {
-		return GitHubAccount{}, githubNotConnected()
-	}
-
 	account, err := find(s.githubUsers)
 	if errors.Is(err, ErrGitHubUserNotFound) {
 		return GitHubAccount{}, apperror.NotFound("github_user.not_found")

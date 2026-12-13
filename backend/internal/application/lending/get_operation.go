@@ -35,12 +35,6 @@ func (s *Service) FindOperation(
 	caller appactor.Principal,
 	id string,
 ) (processmanager.OperationView, bool, error) {
-	if s == nil || s.store == nil {
-		return processmanager.OperationView{}, false, apperror.NotImplemented(
-			"lending operation store is unavailable",
-		)
-	}
-
 	return s.readAuthorizedOperation(ctx, caller, id)
 }
 

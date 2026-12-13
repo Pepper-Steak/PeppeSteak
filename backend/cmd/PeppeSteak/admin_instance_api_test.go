@@ -16,6 +16,7 @@ import (
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/compute"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/processmanager"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/unavailable"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/compute"
 	pres "github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/compute"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/httpapi"
@@ -344,8 +345,17 @@ func TestAdminInstancesWithoutStore(t *testing.T) {
 
 	api := newVMAPIWithServer(t, newVMStore(), httpapi.NewServer(
 		httpapi.Handlers{Instances: pres.Handler{}, AdminInstances: pres.NewAdminHandler(
-			app.NewAdminInstanceQueries(nil, adminAccess{}, fixedClock{}, nil),
-			app.NewAdminDeletion(nil, fixedClock{}, nil),
+			app.NewAdminInstanceQueries(
+				app.UnavailableInventory{},
+				adminAccess{},
+				fixedClock{},
+				nil,
+			),
+			app.NewAdminDeletion(
+				unavailable.Store[app.Tx]{Reason: "VM persistence is unavailable"},
+				fixedClock{},
+				nil,
+			),
 		)},
 	))
 
@@ -353,6 +363,12 @@ func TestAdminInstancesWithoutStore(t *testing.T) {
 		t,
 		api.call(t, "owner", http.MethodGet, adminLendingPath, "", ""),
 		http.StatusNotImplemented,
+	)
+	// 台帳が未接続でも、貸し手でない利用者には 501 ではなく 403 を返す（認可が先）。
+	expectVMStatus(
+		t,
+		api.call(t, "alice", http.MethodGet, adminLendingPath, "", ""),
+		http.StatusForbidden,
 	)
 	expectVMStatus(
 		t,

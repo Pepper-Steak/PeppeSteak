@@ -52,10 +52,6 @@ func (c *Catalog) ListTemplates(
 
 	views := make([]TemplateView, 0)
 
-	if c.templates == nil {
-		return views, nil
-	}
-
 	templates, err := c.templates.ListTemplates(ctx)
 	if err != nil {
 		return nil, err

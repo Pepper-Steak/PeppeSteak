@@ -82,7 +82,7 @@ func TestGitHubNotConnected(t *testing.T) {
 
 	store := identitytest.NewStore()
 	deps := &identitytest.Dependencies{}
-	service := app.NewOrganizationAdminService(store, deps, deps, nil, nil)
+	service := app.NewOrganizationAdminService(store, deps, deps, nil, app.GitHubNotConnected{})
 
 	_, err := service.AdminListGitHubInstallations(
 		t.Context(),

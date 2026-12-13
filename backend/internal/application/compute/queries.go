@@ -79,10 +79,6 @@ func (q *InstanceQueries) List(
 		return nil, err
 	}
 
-	if q.reader == nil {
-		return nil, inventoryUnavailable()
-	}
-
 	return q.reader.ListInstances(ctx, borrower)
 }
 
@@ -92,10 +88,6 @@ func (q *InstanceQueries) Get(
 	caller appactor.Principal,
 	id string,
 ) (InstanceView, error) {
-	if q.reader == nil {
-		return InstanceView{}, inventoryUnavailable()
-	}
-
 	view, err := q.reader.FindInstance(ctx, id)
 	if isNotFound(err) {
 		return InstanceView{}, apperror.NotFound(apperror.CodeInstanceNotFound)

@@ -26,12 +26,6 @@ func (s *Registrations) Delete(
 		return processmanager.OperationView{}, err
 	}
 
-	if s.store == nil {
-		return processmanager.OperationView{}, apperror.NotImplemented(
-			"publication persistence is unavailable",
-		)
-	}
-
 	var attempt registrationAttempt
 
 	attempt.key, attempt.actor = key, caller.UserID

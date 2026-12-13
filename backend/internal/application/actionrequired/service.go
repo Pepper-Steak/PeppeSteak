@@ -12,7 +12,10 @@ import (
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/actionrequired"
 )
 
-var errSnapshotRead = errors.New("could not read action required sources")
+var (
+	errSnapshotRead = errors.New("could not read action required sources")
+	errUnavailable  = apperror.NotImplemented("action required data is unavailable")
+)
 
 // Store reads current observations across contexts. A source failure or missing connection
 // returns an error, even when other sources are available. An empty snapshot means no findings.
@@ -59,24 +62,16 @@ func (s *Service) List(ctx context.Context, caller appactor.Principal) ([]ItemVi
 
 	var err error
 
-	if s == nil || s.access == nil {
-		return nil, unavailable()
-	}
-
 	err = s.access.RequireOwner(ctx, caller)
 	if err != nil {
 		return nil, err
-	}
-
-	if s.store == nil {
-		return nil, unavailable()
 	}
 
 	now := s.clock.Now()
 
 	snapshot, err := s.store.Load(ctx, now)
 	if err != nil {
-		return nil, errSnapshotRead
+		return nil, snapshotError(err)
 	}
 
 	if snapshot == nil {
@@ -105,6 +100,14 @@ func (s *Service) List(ctx context.Context, caller appactor.Principal) ([]ItemVi
 	return views, nil
 }
 
-func unavailable() error {
-	return apperror.NotImplemented("action required data is unavailable")
+// snapshotError は未接続を 501 のまま返し、それ以外の読み取りの失敗は詳細を隠して 500 にする。
+// 依存先の apperror には外部の値が含まれうるため、そのまま返さない。
+func snapshotError(err error) error {
+	if errors.Is(err, errUnavailable) {
+		return err
+	}
+
+	return errSnapshotRead
 }
+
+func unavailable() error { return errUnavailable }

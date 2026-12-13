@@ -47,10 +47,6 @@ func (q *AdminInstanceQueries) ListByLending(
 ) ([]InstanceView, error) {
 	var err error
 
-	if q.reader == nil {
-		return nil, inventoryUnavailable()
-	}
-
 	err = identity.RequireLender(ctx, q.access, q.clock, q.audit, caller, "instance")
 	if err != nil {
 		return nil, err

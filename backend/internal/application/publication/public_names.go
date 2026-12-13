@@ -64,10 +64,6 @@ func (q *Queries) ListPublicNames(
 		return nil, err
 	}
 
-	if q.publicNames == nil {
-		return nil, apperror.NotImplemented("public name inventory is unavailable")
-	}
-
 	names, err := q.publicNames.ListPublicNames(ctx, borrower)
 	if err != nil {
 		return nil, err

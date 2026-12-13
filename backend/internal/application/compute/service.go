@@ -170,10 +170,6 @@ func (s *Service) SetKeyLookup(
 	caller appactor.Principal,
 	command SetKeyLookupCommand,
 ) (InstanceView, error) {
-	if s == nil || s.store == nil {
-		return InstanceView{}, apperror.NotImplemented("VM persistence is unavailable")
-	}
-
 	return retry.InTransaction(
 		ctx,
 		s.store,
@@ -229,12 +225,6 @@ func (s *Service) submitOperation(
 	err := idempotency.ValidateKey(key)
 	if err != nil {
 		return processmanager.OperationView{}, err
-	}
-
-	if s == nil || s.store == nil {
-		return processmanager.OperationView{}, apperror.NotImplemented(
-			"VM persistence is unavailable",
-		)
 	}
 
 	return retry.InTransaction(
