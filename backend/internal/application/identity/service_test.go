@@ -241,6 +241,7 @@ func newFixture(t *testing.T, parser fakeParser) fixture {
 	return fixture{
 		service: app.NewService(
 			repo,
+			app.NoOrganizations{},
 			parser,
 			clock,
 			&sequentialIDs{next: 0},
@@ -309,6 +310,7 @@ func TestRegisterSSHKeyReturnsSavedKeyAfterConcurrentDeletion(t *testing.T) {
 	env := newFixture(t, parser)
 	service := app.NewService(
 		deleteKeyAfterSaveRepository{Repository: env.repo, keyID: "key-1"},
+		app.NoOrganizations{},
 		parser,
 		fixedClock{now: time.Date(2026, 10, 26, 9, 0, 0, 0, time.UTC)},
 		&sequentialIDs{},

@@ -18,18 +18,7 @@ import (
 type Server struct {
 	openapi.Unimplemented
 
-	instances     computehandler.Handler
-	identity      *identityhandler.Handler
-	lending       *lendinghandler.Handler
-	hosts         *lendinghandler.HostHandler
-	compute       *computehandler.CatalogHandler
-	templateAdmin *computehandler.TemplateAdminHandler
-	vmQueries     computehandler.QueryHandler
-	adminVMs      computehandler.AdminHandler
-	publication   *publicationhandler.Handler
-	registrations *publicationhandler.RegistrationHandler
-	operations    processmanager.Handler
-	actions       actionhandler.Handler
+	handlers Handlers
 }
 
 // Handlers contains each context handler connected to the API server.
@@ -50,21 +39,7 @@ type Handlers struct {
 
 // NewServer collects the context handlers.
 func NewServer(handlers Handlers) Server {
-	return Server{
-		Unimplemented: openapi.Unimplemented{},
-		instances:     handlers.Instances,
-		identity:      handlers.Identity,
-		lending:       handlers.Lending,
-		hosts:         handlers.Hosts,
-		compute:       handlers.Compute,
-		templateAdmin: handlers.TemplateAdmin,
-		vmQueries:     handlers.VMQueries,
-		adminVMs:      handlers.AdminInstances,
-		publication:   handlers.Publication,
-		registrations: handlers.PublicationRegistrations,
-		operations:    handlers.OperationQueries,
-		actions:       handlers.ActionRequired,
-	}
+	return Server{Unimplemented: openapi.Unimplemented{}, handlers: handlers}
 }
 
 // AdminListActionRequired forwards the lender's action list query.
@@ -72,7 +47,7 @@ func (s Server) AdminListActionRequired(
 	ctx context.Context,
 	_ openapi.AdminListActionRequiredRequestObject,
 ) (openapi.AdminListActionRequiredResponseObject, error) {
-	return s.actions.List(ctx)
+	return s.handlers.ActionRequired.List(ctx)
 }
 
 // ListTemplates forwards the authenticated catalog request.
@@ -80,7 +55,7 @@ func (s Server) ListTemplates(
 	ctx context.Context,
 	request openapi.ListTemplatesRequestObject,
 ) (openapi.ListTemplatesResponseObject, error) {
-	return s.compute.ListTemplates(ctx, request)
+	return s.handlers.Compute.ListTemplates(ctx, request)
 }
 
 // ListSizes forwards the authenticated catalog request.
@@ -88,7 +63,7 @@ func (s Server) ListSizes(
 	ctx context.Context,
 	request openapi.ListSizesRequestObject,
 ) (openapi.ListSizesResponseObject, error) {
-	return s.compute.ListSizes(ctx, request)
+	return s.handlers.Compute.ListSizes(ctx, request)
 }
 
 // CreateInstance routes the VM request to the compute context.
@@ -96,7 +71,7 @@ func (s Server) CreateInstance(
 	ctx context.Context,
 	r openapi.CreateInstanceRequestObject,
 ) (openapi.CreateInstanceResponseObject, error) {
-	return s.instances.CreateInstance(ctx, r)
+	return s.handlers.Instances.CreateInstance(ctx, r)
 }
 
 // StartInstance routes the VM request to the compute context.
@@ -104,7 +79,7 @@ func (s Server) StartInstance(
 	ctx context.Context,
 	r openapi.StartInstanceRequestObject,
 ) (openapi.StartInstanceResponseObject, error) {
-	return s.instances.StartInstance(ctx, r)
+	return s.handlers.Instances.StartInstance(ctx, r)
 }
 
 // StopInstance routes the VM request to the compute context.
@@ -112,7 +87,7 @@ func (s Server) StopInstance(
 	ctx context.Context,
 	r openapi.StopInstanceRequestObject,
 ) (openapi.StopInstanceResponseObject, error) {
-	return s.instances.StopInstance(ctx, r)
+	return s.handlers.Instances.StopInstance(ctx, r)
 }
 
 // DeleteInstance routes the VM request to the compute context.
@@ -120,7 +95,7 @@ func (s Server) DeleteInstance(
 	ctx context.Context,
 	r openapi.DeleteInstanceRequestObject,
 ) (openapi.DeleteInstanceResponseObject, error) {
-	return s.instances.DeleteInstance(ctx, r)
+	return s.handlers.Instances.DeleteInstance(ctx, r)
 }
 
 // UpdateInstance routes the VM request to the compute context.
@@ -128,7 +103,7 @@ func (s Server) UpdateInstance(
 	ctx context.Context,
 	r openapi.UpdateInstanceRequestObject,
 ) (openapi.UpdateInstanceResponseObject, error) {
-	return s.instances.UpdateInstance(ctx, r)
+	return s.handlers.Instances.UpdateInstance(ctx, r)
 }
 
 // AdminListLendingInstances forwards to the compute admin handler.
@@ -136,7 +111,7 @@ func (s Server) AdminListLendingInstances(
 	ctx context.Context,
 	request openapi.AdminListLendingInstancesRequestObject,
 ) (openapi.AdminListLendingInstancesResponseObject, error) {
-	return s.adminVMs.AdminListLendingInstances(ctx, request)
+	return s.handlers.AdminInstances.AdminListLendingInstances(ctx, request)
 }
 
 // AdminDeleteInstance forwards to the compute admin handler.
@@ -144,7 +119,7 @@ func (s Server) AdminDeleteInstance(
 	ctx context.Context,
 	request openapi.AdminDeleteInstanceRequestObject,
 ) (openapi.AdminDeleteInstanceResponseObject, error) {
-	return s.adminVMs.AdminDeleteInstance(ctx, request)
+	return s.handlers.AdminInstances.AdminDeleteInstance(ctx, request)
 }
 
 // templatesOrUnwired returns a handler without a use case when none is connected, which answers 501.
@@ -163,7 +138,7 @@ func (s Server) AdminListTemplates(
 	ctx context.Context,
 	request openapi.AdminListTemplatesRequestObject,
 ) (openapi.AdminListTemplatesResponseObject, error) {
-	return templatesOrUnwired(s.templateAdmin).AdminListTemplates(ctx, request)
+	return templatesOrUnwired(s.handlers.TemplateAdmin).AdminListTemplates(ctx, request)
 }
 
 // AdminRegisterTemplate forwards to the template management handler.
@@ -171,7 +146,7 @@ func (s Server) AdminRegisterTemplate(
 	ctx context.Context,
 	request openapi.AdminRegisterTemplateRequestObject,
 ) (openapi.AdminRegisterTemplateResponseObject, error) {
-	return templatesOrUnwired(s.templateAdmin).AdminRegisterTemplate(ctx, request)
+	return templatesOrUnwired(s.handlers.TemplateAdmin).AdminRegisterTemplate(ctx, request)
 }
 
 // AdminUpdateTemplate forwards to the template management handler.
@@ -179,7 +154,7 @@ func (s Server) AdminUpdateTemplate(
 	ctx context.Context,
 	request openapi.AdminUpdateTemplateRequestObject,
 ) (openapi.AdminUpdateTemplateResponseObject, error) {
-	return templatesOrUnwired(s.templateAdmin).AdminUpdateTemplate(ctx, request)
+	return templatesOrUnwired(s.handlers.TemplateAdmin).AdminUpdateTemplate(ctx, request)
 }
 
 // AdminListComputeHosts forwards to the compute host handler.
@@ -187,7 +162,7 @@ func (s Server) AdminListComputeHosts(
 	ctx context.Context,
 	request openapi.AdminListComputeHostsRequestObject,
 ) (openapi.AdminListComputeHostsResponseObject, error) {
-	return s.hosts.AdminListComputeHosts(ctx, request)
+	return s.handlers.Hosts.AdminListComputeHosts(ctx, request)
 }
 
 // AdminUpdateComputeHost forwards to the compute host handler.
@@ -195,7 +170,7 @@ func (s Server) AdminUpdateComputeHost(
 	ctx context.Context,
 	request openapi.AdminUpdateComputeHostRequestObject,
 ) (openapi.AdminUpdateComputeHostResponseObject, error) {
-	return s.hosts.AdminUpdateComputeHost(ctx, request)
+	return s.handlers.Hosts.AdminUpdateComputeHost(ctx, request)
 }
 
 // ListInstances forwards to the compute query handler.
@@ -203,7 +178,7 @@ func (s Server) ListInstances(
 	ctx context.Context,
 	request openapi.ListInstancesRequestObject,
 ) (openapi.ListInstancesResponseObject, error) {
-	return s.vmQueries.ListInstances(ctx, request)
+	return s.handlers.VMQueries.ListInstances(ctx, request)
 }
 
 // GetInstance forwards to the compute query handler.
@@ -211,7 +186,7 @@ func (s Server) GetInstance(
 	ctx context.Context,
 	request openapi.GetInstanceRequestObject,
 ) (openapi.GetInstanceResponseObject, error) {
-	return s.vmQueries.GetInstance(ctx, request)
+	return s.handlers.VMQueries.GetInstance(ctx, request)
 }
 
 // GetInstanceConnection forwards to the compute query handler.
@@ -219,7 +194,7 @@ func (s Server) GetInstanceConnection(
 	ctx context.Context,
 	request openapi.GetInstanceConnectionRequestObject,
 ) (openapi.GetInstanceConnectionResponseObject, error) {
-	return s.vmQueries.GetInstanceConnection(ctx, request)
+	return s.handlers.VMQueries.GetInstanceConnection(ctx, request)
 }
 
 // ListPublicNames forwards to the publication handler.
@@ -227,7 +202,7 @@ func (s Server) ListPublicNames(
 	ctx context.Context,
 	request openapi.ListPublicNamesRequestObject,
 ) (openapi.ListPublicNamesResponseObject, error) {
-	return s.publication.ListPublicNames(ctx, request)
+	return s.handlers.Publication.ListPublicNames(ctx, request)
 }
 
 // ListEndpoints forwards the published service list to the publication handler.
@@ -235,7 +210,7 @@ func (s Server) ListEndpoints(
 	ctx context.Context,
 	request openapi.ListEndpointsRequestObject,
 ) (openapi.ListEndpointsResponseObject, error) {
-	return s.publication.ListEndpoints(ctx, request)
+	return s.handlers.Publication.ListEndpoints(ctx, request)
 }
 
 // GetEndpoint forwards the published service detail to the publication handler.
@@ -243,7 +218,7 @@ func (s Server) GetEndpoint(
 	ctx context.Context,
 	request openapi.GetEndpointRequestObject,
 ) (openapi.GetEndpointResponseObject, error) {
-	return s.publication.GetEndpoint(ctx, request)
+	return s.handlers.Publication.GetEndpoint(ctx, request)
 }
 
 // CreateEndpoint forwards a Web publication request to the publication handler.
@@ -251,7 +226,7 @@ func (s Server) CreateEndpoint(
 	ctx context.Context,
 	request openapi.CreateEndpointRequestObject,
 ) (openapi.CreateEndpointResponseObject, error) {
-	return s.registrations.CreateEndpoint(ctx, request)
+	return s.handlers.PublicationRegistrations.CreateEndpoint(ctx, request)
 }
 
 // DeleteEndpoint forwards a Web publication removal request to the publication handler.
@@ -259,7 +234,7 @@ func (s Server) DeleteEndpoint(
 	ctx context.Context,
 	request openapi.DeleteEndpointRequestObject,
 ) (openapi.DeleteEndpointResponseObject, error) {
-	return s.registrations.DeleteEndpoint(ctx, request)
+	return s.handlers.PublicationRegistrations.DeleteEndpoint(ctx, request)
 }
 
 // GetBorrowerLending forwards to the lending handler.
@@ -267,7 +242,7 @@ func (s Server) GetBorrowerLending(
 	ctx context.Context,
 	request openapi.GetBorrowerLendingRequestObject,
 ) (openapi.GetBorrowerLendingResponseObject, error) {
-	return s.lending.GetBorrowerLending(ctx, request)
+	return s.handlers.Lending.GetBorrowerLending(ctx, request)
 }
 
 // AdminListLendings forwards to the lending handler.
@@ -275,7 +250,7 @@ func (s Server) AdminListLendings(
 	ctx context.Context,
 	request openapi.AdminListLendingsRequestObject,
 ) (openapi.AdminListLendingsResponseObject, error) {
-	return s.lending.AdminListLendings(ctx, request)
+	return s.handlers.Lending.AdminListLendings(ctx, request)
 }
 
 // AdminGetLending forwards to the lending handler.
@@ -283,7 +258,7 @@ func (s Server) AdminGetLending(
 	ctx context.Context,
 	request openapi.AdminGetLendingRequestObject,
 ) (openapi.AdminGetLendingResponseObject, error) {
-	return s.lending.AdminGetLending(ctx, request)
+	return s.handlers.Lending.AdminGetLending(ctx, request)
 }
 
 // AdminCreateLending forwards to the lending handler.
@@ -291,7 +266,7 @@ func (s Server) AdminCreateLending(
 	ctx context.Context,
 	request openapi.AdminCreateLendingRequestObject,
 ) (openapi.AdminCreateLendingResponseObject, error) {
-	return s.lending.AdminCreateLending(ctx, request)
+	return s.handlers.Lending.AdminCreateLending(ctx, request)
 }
 
 // AdminUpdateLending forwards to the lending handler.
@@ -299,7 +274,7 @@ func (s Server) AdminUpdateLending(
 	ctx context.Context,
 	request openapi.AdminUpdateLendingRequestObject,
 ) (openapi.AdminUpdateLendingResponseObject, error) {
-	return s.lending.AdminUpdateLending(ctx, request)
+	return s.handlers.Lending.AdminUpdateLending(ctx, request)
 }
 
 // AdminPauseLending forwards to the lending handler.
@@ -307,7 +282,7 @@ func (s Server) AdminPauseLending(
 	ctx context.Context,
 	request openapi.AdminPauseLendingRequestObject,
 ) (openapi.AdminPauseLendingResponseObject, error) {
-	return s.lending.AdminPauseLending(ctx, request)
+	return s.handlers.Lending.AdminPauseLending(ctx, request)
 }
 
 // AdminResumeLending forwards to the lending handler.
@@ -315,7 +290,7 @@ func (s Server) AdminResumeLending(
 	ctx context.Context,
 	request openapi.AdminResumeLendingRequestObject,
 ) (openapi.AdminResumeLendingResponseObject, error) {
-	return s.lending.AdminResumeLending(ctx, request)
+	return s.handlers.Lending.AdminResumeLending(ctx, request)
 }
 
 // AdminTerminateLending forwards to the lending handler.
@@ -323,7 +298,7 @@ func (s Server) AdminTerminateLending(
 	ctx context.Context,
 	request openapi.AdminTerminateLendingRequestObject,
 ) (openapi.AdminTerminateLendingResponseObject, error) {
-	return s.lending.AdminTerminateLending(ctx, request)
+	return s.handlers.Lending.AdminTerminateLending(ctx, request)
 }
 
 // ListOperations forwards the borrower history request.
@@ -331,7 +306,7 @@ func (s Server) ListOperations(
 	ctx context.Context,
 	request openapi.ListOperationsRequestObject,
 ) (openapi.ListOperationsResponseObject, error) {
-	return s.operations.ListOperations(ctx, request)
+	return s.handlers.OperationQueries.ListOperations(ctx, request)
 }
 
 // GetOperation forwards the shared polling request.
@@ -339,7 +314,7 @@ func (s Server) GetOperation(
 	ctx context.Context,
 	request openapi.GetOperationRequestObject,
 ) (openapi.GetOperationResponseObject, error) {
-	return s.operations.GetOperation(ctx, request)
+	return s.handlers.OperationQueries.GetOperation(ctx, request)
 }
 
 // RetryOperation forwards the retry request to the process manager.
@@ -347,7 +322,7 @@ func (s Server) RetryOperation(
 	ctx context.Context,
 	request openapi.RetryOperationRequestObject,
 ) (openapi.RetryOperationResponseObject, error) {
-	return s.operations.RetryOperation(ctx, request)
+	return s.handlers.OperationQueries.RetryOperation(ctx, request)
 }
 
 // GetMe forwards to the identity handler.
@@ -355,7 +330,7 @@ func (s Server) GetMe(
 	ctx context.Context,
 	request openapi.GetMeRequestObject,
 ) (openapi.GetMeResponseObject, error) {
-	return s.identity.GetMe(ctx, request)
+	return s.handlers.Identity.GetMe(ctx, request)
 }
 
 // ListSSHKeys forwards to the identity handler.
@@ -363,7 +338,7 @@ func (s Server) ListSSHKeys(
 	ctx context.Context,
 	request openapi.ListSSHKeysRequestObject,
 ) (openapi.ListSSHKeysResponseObject, error) {
-	return s.identity.ListSSHKeys(ctx, request)
+	return s.handlers.Identity.ListSSHKeys(ctx, request)
 }
 
 // RegisterSSHKey forwards to the identity handler.
@@ -371,7 +346,7 @@ func (s Server) RegisterSSHKey(
 	ctx context.Context,
 	request openapi.RegisterSSHKeyRequestObject,
 ) (openapi.RegisterSSHKeyResponseObject, error) {
-	return s.identity.RegisterSSHKey(ctx, request)
+	return s.handlers.Identity.RegisterSSHKey(ctx, request)
 }
 
 // DeleteSSHKey forwards to the identity handler.
@@ -379,5 +354,5 @@ func (s Server) DeleteSSHKey(
 	ctx context.Context,
 	request openapi.DeleteSSHKeyRequestObject,
 ) (openapi.DeleteSSHKeyResponseObject, error) {
-	return s.identity.DeleteSSHKey(ctx, request)
+	return s.handlers.Identity.DeleteSSHKey(ctx, request)
 }

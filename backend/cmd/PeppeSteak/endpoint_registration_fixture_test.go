@@ -313,7 +313,7 @@ func newEndpointRegistrationFixture(t *testing.T) endpointRegistrationFixture {
 		httpapi.Handlers{
 			Instances:                prescompute.Handler{},
 			PublicationRegistrations: pres.NewRegistrationHandler(service),
-			OperationQueries:         presoperations.NewHandler(operations),
+			OperationQueries:         presoperations.NewHandler(operations, nil),
 		},
 	)
 	client := newTestAPI(t, withAPI(server, access))

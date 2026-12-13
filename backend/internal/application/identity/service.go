@@ -26,6 +26,7 @@ type Service struct {
 // NewService はユースケースに必要な port を渡して Service を作る。
 func NewService(
 	users domain.Repository,
+	organizations domain.OrganizationReader,
 	parser KeyParser,
 	clock Clock,
 	ids IDGenerator,
@@ -37,7 +38,7 @@ func NewService(
 		clock:         clock,
 		ids:           ids,
 		audit:         audit,
-		organizations: nil,
+		organizations: organizations,
 	}
 }
 

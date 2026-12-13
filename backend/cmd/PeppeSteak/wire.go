@@ -72,11 +72,11 @@ func newHandlerWithLending(
 		return nil, nil, err
 	}
 
+	clock := system.Clock{}
 	users := infraidentity.NewRepository(db)
-	borrowerAccess := infraidentity.NewLendingAccess(users, users, system.Clock{})
+	borrowerAccess := infraidentity.NewLendingAccess(users, users, clock)
 	auditRecorder := infraidentity.NewAuditRecorder(db)
 	auditLogger := appaudit.NewService(auditRecorder, logger)
-	clock := system.Clock{}
 
 	if hosts == nil {
 		// 提供ホストの保存先は #209 で接続する。
@@ -92,11 +92,12 @@ func newHandlerWithLending(
 
 	identityService := appidentity.NewService(
 		users,
+		users,
 		infraidentity.SSHKeyParser{},
 		clock,
 		infraidentity.RandomIDs{},
 		auditLogger,
-	).WithOrganizations(users)
+	)
 	if lendings == nil {
 		lendings = applending.NewService(
 			infralending.NewStore(db),
@@ -111,15 +112,15 @@ func newHandlerWithLending(
 	sessions := infraidentity.NewDevSessions(users, httpapi.SessionCookieName, cfg.allowedOrigin)
 	root := http.NewServeMux()
 	root.Handle("/api/v1/", httpapi.NewHandler(httpapi.Config{
-		Server: newAPIServer(
-			db,
-			identityService,
-			lendings,
-			hosts,
-			borrowerAccess,
-			clock,
-			auditLogger,
-		),
+		Server: newAPIServer(&apiDependencies{
+			db:       db,
+			identity: identityService,
+			lendings: lendings,
+			hosts:    hosts,
+			access:   borrowerAccess,
+			clock:    clock,
+			audit:    auditLogger,
+		}),
 		Authenticator:  sessions,
 		AuditLogger:    auditLogger,
 		TrustedProxies: cfg.trustedProxies,
@@ -169,160 +170,117 @@ func migrateDatabase(ctx context.Context, db *sql.DB) error {
 	return nil
 }
 
-func newAPIServer(
-	db *sql.DB,
-	identity *appidentity.Service,
-	lendings *applending.Service,
-	hosts *applending.HostService,
-	borrowerAccess *infraidentity.LendingAccess,
-	current appclock.Clock,
-	audit *appaudit.Service,
-) httpapi.Server {
-	identityHandlers := wireIdentity(db, identity, audit)
-	lendingHandlers := wireLending(lendings, hosts)
-	computeHandlers := wireCompute(db, borrowerAccess, current, audit)
-	publicationHandlers := wirePublication(borrowerAccess, current)
-	processHandlers := wireProcessManager(borrowerAccess, current, lendings)
-	actionHandlers := wireActionRequired(identity, current)
-
-	return httpapi.NewServer(httpapi.Handlers{
-		Identity:                 identityHandlers.Identity,
-		Lending:                  lendingHandlers.Lending,
-		Hosts:                    lendingHandlers.Hosts,
-		Compute:                  computeHandlers.Compute,
-		Instances:                computeHandlers.Instances,
-		TemplateAdmin:            computeHandlers.TemplateAdmin,
-		VMQueries:                computeHandlers.VMQueries,
-		AdminInstances:           computeHandlers.AdminInstances,
-		Publication:              publicationHandlers.Publication,
-		PublicationRegistrations: publicationHandlers.PublicationRegistrations,
-		OperationQueries:         processHandlers.OperationQueries,
-		ActionRequired:           actionHandlers.ActionRequired,
-	})
+// apiDependencies は API の各コンテキストが共有する、組み立て済みの依存。
+type apiDependencies struct {
+	db       *sql.DB
+	identity *appidentity.Service
+	lendings *applending.Service
+	hosts    *applending.HostService
+	access   *infraidentity.LendingAccess
+	clock    appclock.Clock
+	audit    *appaudit.Service
 }
 
-func wireIdentity(
-	db *sql.DB,
-	service *appidentity.Service,
-	audit *appaudit.Service,
-) httpapi.Handlers {
+// newAPIServer は各コンテキストの handler を組み立てる。wireXxx はそれぞれ担当の handler だけを埋める。
+func newAPIServer(deps *apiDependencies) httpapi.Server {
 	var handlers httpapi.Handlers
 
-	handlers.Identity = presidentity.NewHandler(service, newManagementServices(db, audit), false)
+	wireIdentity(deps, &handlers)
+	wireLending(deps, &handlers)
+	wireCompute(deps, &handlers)
+	wirePublication(deps, &handlers)
+	wireProcessManager(deps, &handlers)
+	wireActionRequired(deps, &handlers)
 
-	return handlers
+	return httpapi.NewServer(handlers)
 }
 
-func wireLending(lendings *applending.Service, hosts *applending.HostService) httpapi.Handlers {
-	var handlers httpapi.Handlers
-
-	handlers.Lending = preslending.NewHandler(lendings)
-	handlers.Hosts = preslending.NewHostHandler(hosts)
-
-	return handlers
+func wireIdentity(deps *apiDependencies, handlers *httpapi.Handlers) {
+	handlers.Identity = presidentity.NewHandler(
+		deps.identity,
+		newManagementServices(deps.db, deps.audit),
+		false,
+	)
 }
 
-func wireCompute(
-	db *sql.DB,
-	access *infraidentity.LendingAccess,
-	current appclock.Clock,
-	audit *appaudit.Service,
-) httpapi.Handlers {
+func wireLending(deps *apiDependencies, handlers *httpapi.Handlers) {
+	handlers.Lending = preslending.NewHandler(deps.lendings)
+	handlers.Hosts = preslending.NewHostHandler(deps.hosts)
+}
+
+func wireCompute(deps *apiDependencies, handlers *httpapi.Handlers) {
 	vmQueries := appcompute.NewInstanceQueries(
 		infracompute.NewInstanceReader(
-			db,
+			deps.db,
 			infracompute.BastionSettings{Host: "", Port: 0, User: "", Fingerprint: ""},
 		),
-		access,
-		current,
+		deps.access,
+		deps.clock,
 	)
 	// VM の保存先とテンプレートの登録先は #209 で接続する。
 	vmStore := unavailable.Store[appcompute.Tx]{Reason: "VM persistence is unavailable"}
 	adminQueries := appcompute.NewAdminInstanceQueries(
 		appcompute.UnavailableInventory{},
-		access,
-		system.Clock{},
-		audit,
+		deps.access,
+		deps.clock,
+		deps.audit,
 	)
-	adminDeletion := appcompute.NewAdminDeletion(vmStore, system.Clock{}, audit)
+	adminDeletion := appcompute.NewAdminDeletion(vmStore, deps.clock, deps.audit)
 	// テンプレートの管理は保存先・Proxmox の読み取り・ID の生成がそろって初めて動くため、
 	// TemplateAdmin は3つのどれかが nil なら、貸し手の確認の後に 501 を返す。
 	templateAdmin := appcompute.NewTemplateAdmin(
 		nil,
 		nil,
-		access,
+		deps.access,
 		nil,
-		system.Clock{},
-		audit,
+		deps.clock,
+		deps.audit,
 	)
 
-	var handlers httpapi.Handlers
-
 	handlers.Compute = prescompute.NewHandler(appcompute.NewCatalog(appcompute.NoTemplates{}, nil))
-	handlers.Instances = prescompute.Handler{Service: appcompute.NewService(vmStore, current)}
+	handlers.Instances = prescompute.Handler{Service: appcompute.NewService(vmStore, deps.clock)}
 	handlers.TemplateAdmin = prescompute.NewTemplateAdminHandler(templateAdmin)
 	handlers.VMQueries = prescompute.NewQueryHandler(vmQueries)
 	handlers.AdminInstances = prescompute.NewAdminHandler(adminQueries, adminDeletion)
-
-	return handlers
 }
 
-func wirePublication(
-	access *infraidentity.LendingAccess,
-	current appclock.Clock,
-) httpapi.Handlers {
+func wirePublication(deps *apiDependencies, handlers *httpapi.Handlers) {
 	// Web 公開の保存先は #211 で接続する。
 	queries := apppublication.NewQueries(
 		apppublication.UnavailablePublicNames{},
 		apppublication.UnavailableEndpoints{},
-		access,
-		current,
+		deps.access,
+		deps.clock,
 	)
 	registrations := apppublication.NewRegistrations(
 		unavailable.Store[apppublication.RegistrationTx]{
 			Reason: "publication persistence is unavailable",
 		},
-		access,
-		current,
+		deps.access,
+		deps.clock,
 		nil,
 	)
 
-	var handlers httpapi.Handlers
-
 	handlers.Publication = prespublication.NewHandler(queries)
 	handlers.PublicationRegistrations = prespublication.NewRegistrationHandler(registrations)
-
-	return handlers
 }
 
-func wireProcessManager(
-	access *infraidentity.LendingAccess,
-	current appclock.Clock,
-	lendings *applending.Service,
-) httpapi.Handlers {
+func wireProcessManager(deps *apiDependencies, handlers *httpapi.Handlers) {
 	// Web 公開の Operation は、保存先を接続したとき（#211）に照会へ加える。
-	operations := appprocessmanager.NewLegacyQueries(access, current, lendings)
+	operations := appprocessmanager.NewLegacyQueries(deps.access, deps.clock, deps.lendings)
 	operationRetry := appprocessmanager.NewRetrier(
 		appprocessmanager.UnavailableRetryStore{},
-		access,
-		current,
+		deps.access,
+		deps.clock,
 	)
 
-	var handlers httpapi.Handlers
-
-	handlers.OperationQueries = presprocessmanager.NewHandler(operations).WithRetry(operationRetry)
-
-	return handlers
+	handlers.OperationQueries = presprocessmanager.NewHandler(operations, operationRetry)
 }
 
-func wireActionRequired(identity *appidentity.Service, current appclock.Clock) httpapi.Handlers {
-	var handlers httpapi.Handlers
-
+func wireActionRequired(deps *apiDependencies, handlers *httpapi.Handlers) {
 	handlers.ActionRequired = presactions.NewHandler(
-		appactions.NewService(appactions.UnavailableStore{}, identity, current),
+		appactions.NewService(appactions.UnavailableStore{}, deps.identity, deps.clock),
 	)
-
-	return handlers
 }
 
 // newConsoleHandler gives the console the same request ID, source IP and access log as the API,

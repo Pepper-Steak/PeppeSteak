@@ -207,7 +207,7 @@ func newVMAPI(t *testing.T) *vmAPI {
 	operations := appoperations.NewLegacyQueries(nil, appclock.Func(time.Now), nil, instances)
 	server := httpapi.NewServer(httpapi.Handlers{
 		Instances:        pres.Handler{Service: instances},
-		OperationQueries: presoperations.NewHandler(operations),
+		OperationQueries: presoperations.NewHandler(operations, nil),
 	})
 
 	return newVMAPIWithServer(t, store, server)

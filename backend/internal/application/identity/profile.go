@@ -63,13 +63,6 @@ func NewMeView(user *domain.User, organizations []domain.Organization, now time.
 	}
 }
 
-// WithOrganizations は所属の判定に使う組織の読み取りをつなぐ。
-func (s *Service) WithOrganizations(organizations domain.OrganizationReader) *Service {
-	s.organizations = organizations
-
-	return s
-}
-
 // GetMe は呼び出し元のプロフィールを返す。
 func (s *Service) GetMe(ctx context.Context, caller Principal) (MeView, error) {
 	user, err := s.loadCaller(ctx, caller)
@@ -77,13 +70,9 @@ func (s *Service) GetMe(ctx context.Context, caller Principal) (MeView, error) {
 		return MeView{}, err
 	}
 
-	var organizations []domain.Organization
-
-	if s.organizations != nil {
-		organizations, err = s.organizations.ListOrganizationsForUser(ctx, user.ID())
-		if err != nil {
-			return MeView{}, err
-		}
+	organizations, err := s.organizations.ListOrganizationsForUser(ctx, user.ID())
+	if err != nil {
+		return MeView{}, err
 	}
 
 	return NewMeView(&user, organizations, s.clock.Now()), nil
