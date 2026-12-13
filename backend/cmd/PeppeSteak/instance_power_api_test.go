@@ -15,7 +15,9 @@ func TestInstancePowerAlreadyAtTarget(t *testing.T) {
 	t.Parallel()
 
 	for _, testCase := range []struct {
-		action, power, kind, step string
+		action     string
+		power      domain.PowerState
+		kind, step string
 	}{
 		{"start", domain.PowerRunning, app.Start, "power_on"},
 		{"stop", domain.PowerStopped, app.Stop, "power_off"},

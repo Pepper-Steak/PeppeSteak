@@ -13,7 +13,7 @@ func TestCheckAdminDeletion(t *testing.T) {
 	for _, testCase := range []struct {
 		name      string
 		lending   compute.LendingProgress
-		lifecycle string
+		lifecycle compute.Lifecycle
 		want      error
 	}{
 		{"terminated ready", compute.LendingEnded, compute.LifecycleReady, nil},

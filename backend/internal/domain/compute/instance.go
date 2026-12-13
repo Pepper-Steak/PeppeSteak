@@ -16,16 +16,41 @@ const (
 	Lookup = "update_key_lookup"
 )
 
-// Lifecycle and power values used in persisted VM snapshots.
+// Lifecycle は VM の作成から削除までの段階。API と保存で同じ表記を使う。
+type Lifecycle string
+
+// VM の段階。
 const (
-	LifecycleCreating          = "creating"
-	LifecycleAwaitingFirstBoot = "awaiting_first_boot"
-	LifecycleReady             = "ready"
-	LifecycleDeleting          = "deleting"
-	PowerRunning               = "running"
-	PowerStopped               = "stopped"
-	PowerUnknown               = "unknown"
+	LifecycleCreating          Lifecycle = "creating"
+	LifecycleAwaitingFirstBoot Lifecycle = "awaiting_first_boot"
+	LifecycleReady             Lifecycle = "ready"
+	LifecycleDeleting          Lifecycle = "deleting"
 )
+
+// PowerState は VM の電源の状態。希望する状態と、Worker が観測した状態の両方に使う。
+type PowerState string
+
+// 電源の状態。PowerUnknown は観測した状態だけに使う。
+const (
+	PowerRunning PowerState = "running"
+	PowerStopped PowerState = "stopped"
+	PowerUnknown PowerState = "unknown"
+)
+
+// Connectable は利用者に接続先の IP を見せられる段階かを返す。予約しただけの IP は見せない。
+func (l Lifecycle) Connectable() bool {
+	return l == LifecycleAwaitingFirstBoot || l == LifecycleReady
+}
+
+// manageable は借り手が設定や電源、削除を依頼できる段階かを返す。
+func (l Lifecycle) manageable() bool {
+	return l == LifecycleCreating || l == LifecycleAwaitingFirstBoot || l == LifecycleReady
+}
+
+// beforeFirstUse は作成の Operation がまだ終わっていない段階かを返す。
+func (l Lifecycle) beforeFirstUse() bool {
+	return l == LifecycleCreating || l == LifecycleAwaitingFirstBoot
+}
 
 // PowerTarget selects the desired power state accepted by a VM.
 type PowerTarget uint8
@@ -47,28 +72,54 @@ var (
 type Snapshot struct {
 	ID, Name, BorrowerID, BorrowerKind, LendingID, TemplateID, SizeID string
 	HostID, IPAddress, ActiveOperationID                              string
-	Lifecycle, Desired, Observed                                      string
+	Lifecycle                                                         Lifecycle
+	Desired, Observed                                                 PowerState
 	LookupEnabled                                                     bool
 	CreatedAt, ObservedAt                                             time.Time
+}
+
+// Creation は借り手が依頼した VM の作成の内容。割当て（ホストと IP）は受付の後で決まる。
+type Creation struct {
+	ID, Name, TemplateID, SizeID        string
+	BorrowerID, BorrowerKind, LendingID string
+	OperationID                         string
+	LookupEnabled                       bool
+	CreatedAt                           time.Time
 }
 
 // Instance guards lifecycle and power transitions.
 type Instance struct{ state Snapshot }
 
+// maxNameLength は VM の名前の最大の文字数。ホスト名に使えるラベルの長さに合わせる。
+const maxNameLength = 63
+
 // CreateVM begins provisioning. Only the worker can report observed power.
-func CreateVM(initial *Snapshot) (Instance, error) {
-	state := *initial
-	if strings.TrimSpace(state.Name) == "" || utf8.RuneCountInString(state.Name) > 63 ||
-		state.TemplateID == "" ||
-		state.SizeID == "" {
+func CreateVM(creation *Creation) (Instance, error) {
+	if strings.TrimSpace(creation.Name) == "" ||
+		utf8.RuneCountInString(creation.Name) > maxNameLength ||
+		creation.TemplateID == "" ||
+		creation.SizeID == "" {
 		return Instance{}, ErrInvalid
 	}
 
-	state.Lifecycle = LifecycleCreating
-	state.Desired = PowerRunning
-	state.Observed = PowerUnknown
-
-	return Instance{state: state}, nil
+	return Instance{state: Snapshot{
+		ID:                creation.ID,
+		Name:              creation.Name,
+		BorrowerID:        creation.BorrowerID,
+		BorrowerKind:      creation.BorrowerKind,
+		LendingID:         creation.LendingID,
+		TemplateID:        creation.TemplateID,
+		SizeID:            creation.SizeID,
+		HostID:            "",
+		IPAddress:         "",
+		ActiveOperationID: creation.OperationID,
+		Lifecycle:         LifecycleCreating,
+		Desired:           PowerRunning,
+		Observed:          PowerUnknown,
+		LookupEnabled:     creation.LookupEnabled,
+		CreatedAt:         creation.CreatedAt,
+		ObservedAt:        time.Time{},
+	}}, nil
 }
 
 // Restore reconstructs the state recorded by the adapter.
@@ -77,11 +128,34 @@ func Restore(state *Snapshot) Instance { return Instance{state: *state} }
 // Snapshot returns a copy suitable for persistence.
 func (i *Instance) Snapshot() Snapshot { return i.state }
 
+// ID は VM の ID を返す。
+func (i *Instance) ID() string { return i.state.ID }
+
+// AssignPlacement は割当台帳で予約したホストと IP を、作成中の VM に記録する。
+func (i *Instance) AssignPlacement(hostID, ipAddress string) error {
+	if i.state.Lifecycle != LifecycleCreating || hostID == "" || ipAddress == "" {
+		return ErrState
+	}
+
+	i.state.HostID, i.state.IPAddress = hostID, ipAddress
+
+	return nil
+}
+
+// ActiveCreation は作成の Operation が終わっていなければ、その ID を返す。
+// この間の削除は、止まった作成を置き換える DeleteAfterInterruptedCreation で受け付ける。
+func (i *Instance) ActiveCreation() (string, bool) {
+	if !i.state.Lifecycle.beforeFirstUse() || i.state.ActiveOperationID == "" {
+		return "", false
+	}
+
+	return i.state.ActiveOperationID, true
+}
+
 // SetKeyLookupEnabled changes SSH key lookup when the instance can still be managed.
 func (i *Instance) SetKeyLookupEnabled(enabled bool) error {
 	state := &i.state
-	if state.Lifecycle != LifecycleCreating && state.Lifecycle != LifecycleAwaitingFirstBoot &&
-		state.Lifecycle != LifecycleReady {
+	if !state.Lifecycle.manageable() {
 		return ErrState
 	}
 
@@ -93,8 +167,7 @@ func (i *Instance) SetKeyLookupEnabled(enabled bool) error {
 // ChangePowerState accepts a power operation without anticipating its completion.
 func (i *Instance) ChangePowerState(target PowerTarget, operationID string) error {
 	state := &i.state
-	if state.Lifecycle != LifecycleCreating && state.Lifecycle != LifecycleAwaitingFirstBoot &&
-		state.Lifecycle != LifecycleReady {
+	if !state.Lifecycle.manageable() {
 		return ErrState
 	}
 
@@ -123,8 +196,7 @@ func (i *Instance) ChangePowerState(target PowerTarget, operationID string) erro
 // RequestDeletion marks a manageable VM for asynchronous deletion.
 func (i *Instance) RequestDeletion(operationID string) error {
 	state := &i.state
-	if state.Lifecycle != LifecycleCreating && state.Lifecycle != LifecycleAwaitingFirstBoot &&
-		state.Lifecycle != LifecycleReady {
+	if !state.Lifecycle.manageable() {
 		return ErrState
 	}
 
@@ -143,7 +215,7 @@ func (i *Instance) DeleteAfterInterruptedCreation(
 	creationID, creationStatus, deletionID string,
 ) error {
 	state := &i.state
-	if state.Lifecycle != LifecycleCreating && state.Lifecycle != LifecycleAwaitingFirstBoot {
+	if !state.Lifecycle.beforeFirstUse() {
 		return ErrState
 	}
 

@@ -119,8 +119,7 @@ func (r *InstanceReader) ReadConnection(
 		return domain.ConnectionDetails{}, fmt.Errorf("read instance connection: %w", err)
 	}
 
-	if row.Lifecycle != domain.LifecycleAwaitingFirstBoot &&
-		row.Lifecycle != domain.LifecycleReady {
+	if !domain.Lifecycle(row.Lifecycle).Connectable() {
 		row.IpAddress = ""
 	}
 

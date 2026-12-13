@@ -110,9 +110,11 @@ func TestDeleteRejectedForUnavailableLending(t *testing.T) {
 func TestDeleteAfterInterruptedCreation(t *testing.T) {
 	t.Parallel()
 
-	for _, lifecycle := range []string{domain.LifecycleCreating, domain.LifecycleAwaitingFirstBoot} {
+	for _, lifecycle := range []domain.Lifecycle{
+		domain.LifecycleCreating, domain.LifecycleAwaitingFirstBoot,
+	} {
 		for _, status := range []string{"failed", "waiting_for_input", "pending", "running"} {
-			t.Run(lifecycle+"/"+status, func(t *testing.T) {
+			t.Run(string(lifecycle)+"/"+status, func(t *testing.T) {
 				t.Parallel()
 				testDeleteAfterCreation(t, lifecycle, status)
 			})

@@ -181,13 +181,15 @@ func acceptAdminDelete(
 
 	err = instance.CheckAdminDeletion(lendingProgress(lease.Status))
 	if err == nil {
-		err = deleteInstance(tx, &state, tx.NewID("operation"), now)
+		err = deleteInstance(tx, &instance, tx.NewID("operation"), now)
 	}
 
 	err = mapAdminDeleteError(err)
 	if err != nil {
 		return empty, false, err
 	}
+
+	state = instance.Snapshot()
 
 	err = tx.Save(&state)
 	if err != nil {

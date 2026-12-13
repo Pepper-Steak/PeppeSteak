@@ -115,8 +115,8 @@ func newAdminFixture(t *testing.T, lendingStatus string) *adminFixture {
 	views := []app.InstanceView{{
 		ID: "vm-1", Name: "demo", LendingID: "lease", TemplateID: "linux", SizeID: "size",
 		Borrower:  appactor.BorrowerReference{OrganizationID: "team"},
-		Lifecycle: domain.LifecycleReady, DesiredState: domain.PowerRunning,
-		ObservedState: domain.PowerRunning, IPAddress: "192.0.2.10", KeyLookupEnabled: true,
+		Lifecycle: string(domain.LifecycleReady), DesiredState: string(domain.PowerRunning),
+		ObservedState: string(domain.PowerRunning), IPAddress: "192.0.2.10", KeyLookupEnabled: true,
 		CreatedAt: time.Unix(1_700_000_000, 0).UTC(),
 	}}
 	clock := fixedClock{}
