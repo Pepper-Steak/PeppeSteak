@@ -1,10 +1,12 @@
 import type { ReactElement } from "react";
+import type { InstanceLifecycle, ObservedPowerState } from "../../../api/compute.ts";
+import type { LendingStatus } from "../../lending/public.ts";
 
 interface InstanceListItem {
   readonly id: string;
   readonly name: string;
-  readonly lifecycle: "creating" | "awaiting_first_boot" | "ready" | "deleting";
-  readonly observedState: "running" | "stopped" | "unknown";
+  readonly lifecycle: InstanceLifecycle;
+  readonly observedState: ObservedPowerState;
   readonly observedAt: string | null;
 }
 
@@ -14,7 +16,7 @@ type InstanceListLending =
       readonly kind: "present";
       readonly limits: { readonly instanceCount: number };
       readonly usage: { readonly instanceCount: number };
-      readonly status: "active" | "paused" | "terminating" | "terminated";
+      readonly status: LendingStatus;
     };
 
 interface CommonProps {

@@ -1,4 +1,5 @@
 import type { ReactElement } from "react";
+import type { LendingStatus } from "../../lending/public.ts";
 
 interface InstanceTemplateOption {
   readonly id: string;
@@ -22,7 +23,7 @@ type InstanceCreateLending =
   | { readonly kind: "none" }
   | {
       readonly kind: "present";
-      readonly status: "active" | "paused" | "terminating" | "terminated";
+      readonly status: LendingStatus;
       readonly limits: InstanceResourceLimit;
       readonly usage: InstanceResourceLimit;
     };

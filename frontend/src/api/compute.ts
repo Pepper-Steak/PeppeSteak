@@ -19,7 +19,7 @@ type TemplateSource = components["schemas"]["TemplateSource"];
 interface ComputeHost {
   readonly id: string;
   readonly name: string;
-  readonly status: "online" | "maintenance" | "unreachable";
+  readonly status: HostStatus;
   readonly capacity: HostResources;
   readonly allocated: HostResources;
   readonly storageUsagePercent?: number | null | undefined;
@@ -28,6 +28,7 @@ interface ComputeHost {
 }
 
 type HostResources = components["schemas"]["ComputeResources"];
+type HostStatus = components["schemas"]["ComputeHostStatus"];
 
 interface HostAdmin {
   readonly listHosts: () => Promise<ApiResult<readonly ComputeHost[]>>;
@@ -329,6 +330,7 @@ export type {
   CreateInstanceInput,
   HostAdmin,
   HostResources,
+  HostStatus,
   InstanceConnection,
   InstanceLifecycle,
   InstanceSize,

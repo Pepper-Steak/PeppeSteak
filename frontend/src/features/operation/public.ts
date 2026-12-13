@@ -18,7 +18,11 @@ export type {
   OperationStatus,
   SubmitOperation,
 } from "./operation.ts";
-export { canRetryOperation, prepareOperationSubmission } from "./operation.ts";
+export {
+  canRetryOperation,
+  isOperationInProgress,
+  prepareOperationSubmission,
+} from "./operation.ts";
 export type { PollingResult, PollOperation } from "./pollOperation.ts";
 export { pollOperation } from "./pollOperation.ts";
 export type { OperationInput } from "./useOperationMutation.ts";

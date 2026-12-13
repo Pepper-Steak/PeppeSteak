@@ -11,7 +11,11 @@ import { ApiReadFeedback } from "../../../shell/errors/ApiReadFeedback.tsx";
 import { useOwnedConsoleScope } from "../../../shell/layouts/consoleScope.ts";
 import type { CurrentUser } from "../../identity/public.ts";
 import { type BorrowerOwner, useMe } from "../../identity/public.ts";
-import { canRetryOperation, type Operation } from "../../operation/public.ts";
+import {
+  canRetryOperation,
+  isOperationInProgress,
+  type Operation,
+} from "../../operation/public.ts";
 import { OperationListPresentational } from "./OperationListPresentational.tsx";
 import { useOperationControls } from "./operationListControls.ts";
 import type { OperationListItem } from "./operationListTypes.ts";
@@ -29,9 +33,7 @@ interface OperationReads {
 }
 
 const hasRunningOperations = ({ state }: QuerySnapshot<readonly Operation[]>): boolean =>
-  state.data?.some(
-    (operation: Operation) => operation.status === "pending" || operation.status === "running",
-  ) === true;
+  state.data?.some(isOperationInProgress) === true;
 
 const refreshWhileRunning = (snapshot: QuerySnapshot<readonly Operation[]>): RefreshSchedule => {
   if (hasRunningOperations(snapshot)) {

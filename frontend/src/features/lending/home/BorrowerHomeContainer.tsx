@@ -12,7 +12,7 @@ import { useOwnedConsoleScope } from "../../../shell/layouts/consoleScope.ts";
 import type { ComputeInstance } from "../../compute/public.ts";
 import type { CurrentUser, SshKey } from "../../identity/public.ts";
 import { type BorrowerOwner, useMe } from "../../identity/public.ts";
-import type { Operation } from "../../operation/public.ts";
+import { isOperationInProgress, type Operation } from "../../operation/public.ts";
 import { BorrowerHomePresentational } from "./BorrowerHomePresentational.tsx";
 import { borrowerHomeExpiry } from "./borrowerHomeExpiry.ts";
 import { borrowerHomeNextAction } from "./borrowerHomeNextAction.ts";
@@ -47,9 +47,7 @@ const hasActiveInstanceOperation = ({
   true;
 
 const hasRunningOperation = ({ state }: QuerySnapshot<readonly Operation[]>): boolean =>
-  state.data?.some(
-    (operation: Operation) => operation.status === "pending" || operation.status === "running",
-  ) === true;
+  state.data?.some(isOperationInProgress) === true;
 
 const refreshWhenActive = (hasActive: boolean): RefreshSchedule => {
   if (hasActive) {

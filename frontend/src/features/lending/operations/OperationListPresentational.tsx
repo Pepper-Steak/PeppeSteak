@@ -10,6 +10,7 @@ import type { StepState } from "../../../components/ui/Stepper/Stepper.tsx";
 import { Stepper } from "../../../components/ui/Stepper/Stepper.tsx";
 import { Text } from "../../../components/ui/Text/Text.tsx";
 import { ConsolePagePresentational } from "../../../shell/ConsolePagePresentational.tsx";
+import { isOperationInProgress } from "../../operation/public.ts";
 import {
   operationStatusLabel,
   operationStatusTone,
@@ -157,7 +158,7 @@ const OperationRowNotices = ({
   readonly retryError: string | undefined;
 }): ReactElement => {
   let waitingNotice: ReactElement | undefined;
-  if (operation.status === "pending" || operation.status === "running") {
+  if (isOperationInProgress(operation)) {
     waitingNotice = <Text>{copy.waiting}</Text>;
   }
   let failureNotice: ReactElement | undefined;
