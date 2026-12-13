@@ -20,7 +20,7 @@ func (s *Service) Update(
 ) (View, error) {
 	var result View
 
-	err := s.transact(ctx, caller, "owner", func(tx Transaction) error {
+	err := s.transact(ctx, caller, lenderRequired, func(tx Transaction) error {
 		var txErr error
 
 		result, txErr = s.updateInTransaction(ctx, tx, id, command)

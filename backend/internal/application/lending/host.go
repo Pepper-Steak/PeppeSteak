@@ -228,7 +228,7 @@ func (s *HostService) transact(
 	return retry.Run(domain.ErrVersionConflict, func() error {
 		err := authorizeCaller(ctx, authorizer{
 			access: s.access, clock: s.clock, audit: s.audit, target: "compute_host",
-		}, caller, "owner")
+		}, caller, lenderRequired)
 		if err != nil {
 			return err
 		}
@@ -247,22 +247,35 @@ func (s *HostService) transact(
 }
 
 func toHostError(err error) error {
-	switch {
-	case errors.Is(err, domain.ErrHostNotFound):
-		return apperror.NotFound("compute_host.not_found")
-	case errors.Is(err, domain.ErrInvalidHostResources):
-		return apperror.Invalid(
-			"capacity",
-			"compute_host.invalid_capacity",
-			"capacity values must be zero or greater",
-		)
-	case errors.Is(err, domain.ErrCapacityBelowAllocated):
-		return apperror.New(
-			apperror.KindConflict,
-			"compute_host.capacity_below_allocated",
-			"capacity is below the allocated and reserved total",
-		)
-	default:
-		return toError(err)
+	ok, mapped := apperror.Convert(err, hostErrors)
+	if ok {
+		return mapped
 	}
+
+	return toError(err)
+}
+
+//nolint:gochecknoglobals // immutable domain-to-API error lookup table
+var hostErrors = []apperror.Mapping{
+	{
+		Target:  domain.ErrHostNotFound,
+		Kind:    apperror.KindNotFound,
+		Code:    "compute_host.not_found",
+		Field:   "",
+		Message: "",
+	},
+	{
+		Target:  domain.ErrInvalidHostResources,
+		Kind:    apperror.KindInvalid,
+		Code:    "compute_host.invalid_capacity",
+		Field:   "capacity",
+		Message: "capacity values must be zero or greater",
+	},
+	{
+		Target:  domain.ErrCapacityBelowAllocated,
+		Kind:    apperror.KindConflict,
+		Code:    "compute_host.capacity_below_allocated",
+		Field:   "",
+		Message: "capacity is below the allocated and reserved total",
+	},
 }

@@ -54,7 +54,7 @@ func (s *Service) readAuthorizedOperation(
 		found  bool
 	)
 
-	err := s.transact(ctx, caller, "", func(tx Transaction) error {
+	err := s.transact(ctx, caller, noLenderRequirement, func(tx Transaction) error {
 		found = false
 
 		record, err := tx.FindOperation(ctx, id)

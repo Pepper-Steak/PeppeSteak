@@ -35,7 +35,7 @@ func (s *ManagementService) ListUsers(ctx context.Context, caller Principal) ([]
 		caller,
 		"user.list",
 		"users",
-		"owner",
+		managementAuthorizationOwner,
 		func(tx ManagementTransaction) error {
 			users, err := tx.ListUsers(ctx)
 			if err != nil {
@@ -70,7 +70,7 @@ func (s *ManagementService) CreateUser(
 		caller,
 		"user.create",
 		"users",
-		"owner",
+		managementAuthorizationOwner,
 		func(tx ManagementTransaction) error {
 			user, err := domain.NewUser(
 				domain.UserID(s.invitations.secrets.NewID()),
@@ -114,7 +114,7 @@ func (s *ManagementService) InviteUser(
 		caller,
 		"invitation.issue",
 		id,
-		"owner",
+		managementAuthorizationOwner,
 		func(tx ManagementTransaction) error {
 			user, err := tx.FindUser(ctx, domain.UserID(id))
 			if err != nil {
@@ -144,7 +144,7 @@ func (s *ManagementService) UnlinkExternalIdentity(
 		caller,
 		"external_identity.unlink",
 		userID,
-		"owner",
+		managementAuthorizationOwner,
 		func(tx ManagementTransaction) error {
 			user, err := tx.FindUser(ctx, domain.UserID(userID))
 			if err != nil {
@@ -178,7 +178,7 @@ func (s *ManagementService) Logout(ctx context.Context) error {
 		Principal{UserID: session.UserID, Role: ""},
 		"auth.logout",
 		"session",
-		"",
+		managementAuthorizationNone,
 		func(tx ManagementTransaction) error { return tx.RevokeSession(ctx, session.Reference) },
 	)
 }

@@ -14,6 +14,13 @@ import (
 
 const auditReasonNormal = "normal"
 
+type authorizationRequirement int
+
+const (
+	noLenderRequirement authorizationRequirement = iota
+	lenderRequired
+)
+
 // Service は要求ごとの認可とトランザクションを管理する。
 type Service struct {
 	store  Store
@@ -54,16 +61,22 @@ func (s *Service) GetForBorrower(
 		return err
 	}
 
-	err := s.transactPrepared(ctx, caller, "", prepare, func(tx Transaction) error {
-		borrower, err := toBorrower(reference)
-		if err != nil {
+	err := s.transactPrepared(
+		ctx,
+		caller,
+		noLenderRequirement,
+		prepare,
+		func(tx Transaction) error {
+			borrower, err := toBorrower(reference)
+			if err != nil {
+				return err
+			}
+
+			result, err = readBorrowerLending(ctx, tx, borrower)
+
 			return err
-		}
-
-		result, err = readBorrowerLending(ctx, tx, borrower)
-
-		return err
-	})
+		},
+	)
 	if err != nil {
 		return View{}, toError(err)
 	}
@@ -94,7 +107,7 @@ func readBorrowerLending(
 func (s *Service) List(ctx context.Context, caller appactor.Principal) ([]View, error) {
 	var result []View
 
-	err := s.transact(ctx, caller, "owner", func(tx Transaction) error {
+	err := s.transact(ctx, caller, lenderRequired, func(tx Transaction) error {
 		lendings, err := tx.List(ctx)
 		if err != nil {
 			return err
@@ -123,7 +136,7 @@ func (s *Service) List(ctx context.Context, caller appactor.Principal) ([]View, 
 func (s *Service) Get(ctx context.Context, caller appactor.Principal, id string) (View, error) {
 	var result View
 
-	err := s.transact(ctx, caller, "owner", func(tx Transaction) error {
+	err := s.transact(ctx, caller, lenderRequired, func(tx Transaction) error {
 		lending, err := tx.Find(ctx, domain.ID(id))
 		if err != nil {
 			return err
@@ -152,10 +165,10 @@ func readView(ctx context.Context, tx Transaction, lending domain.Lending) (View
 func (s *Service) transact(
 	ctx context.Context,
 	caller appactor.Principal,
-	requiredRole string,
+	requirement authorizationRequirement,
 	fn func(Transaction) error,
 ) error {
-	return s.transactPrepared(ctx, caller, requiredRole, func() error { return nil }, fn)
+	return s.transactPrepared(ctx, caller, requirement, func() error { return nil }, fn)
 }
 
 // transactPrepared は各試行で認可と identity の読み取りを終えてから transaction を開始する。
@@ -164,12 +177,12 @@ func (s *Service) transact(
 func (s *Service) transactPrepared(
 	ctx context.Context,
 	caller appactor.Principal,
-	requiredRole string,
+	requirement authorizationRequirement,
 	prepare func() error,
 	fn func(Transaction) error,
 ) error {
 	return retry.Run(domain.ErrVersionConflict, func() error {
-		err := s.authorize(ctx, caller, requiredRole)
+		err := s.authorize(ctx, caller, requirement)
 		if err != nil {
 			return err
 		}
@@ -195,11 +208,11 @@ func (s *Service) transactPrepared(
 func (s *Service) authorize(
 	ctx context.Context,
 	caller appactor.Principal,
-	requiredRole string,
+	requirement authorizationRequirement,
 ) error {
 	return authorizeCaller(ctx, authorizer{
 		access: s.access, clock: s.clock, audit: s.audit, target: "lending",
-	}, caller, requiredRole)
+	}, caller, requirement)
 }
 
 // authorizer は認可の判定に使う port。拒否した記録の対象名は target に書く。
@@ -214,13 +227,13 @@ func authorizeCaller(
 	ctx context.Context,
 	auth authorizer,
 	caller appactor.Principal,
-	requiredRole string,
+	requirement authorizationRequirement,
 ) error {
 	if caller.UserID == "" {
 		return apperror.Unauthenticated()
 	}
 
-	if requiredRole == "owner" {
+	if requirement == lenderRequired {
 		return identity.RequireLender(ctx, auth.access, auth.clock, auth.audit, caller, auth.target)
 	}
 
