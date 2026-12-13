@@ -1,5 +1,4 @@
 import type { ReactElement, ReactNode } from "react";
-import { ConsolePagePresentational } from "../../../app/ConsolePagePresentational.tsx";
 import { ButtonLink } from "../../../components/ui/Button/Button.tsx";
 import { Card, Section } from "../../../components/ui/Card/Card.tsx";
 import { type DataColumn, DataTable } from "../../../components/ui/DataTable/DataTable.tsx";
@@ -8,6 +7,7 @@ import { ListState } from "../../../components/ui/ListState/ListState.tsx";
 import { Notice } from "../../../components/ui/Notice/Notice.tsx";
 import { StatusPill } from "../../../components/ui/StatusPill/StatusPill.tsx";
 import { UsageBar } from "../../../components/ui/UsageBar/UsageBar.tsx";
+import { ConsolePagePresentational } from "../../../shell/ConsolePagePresentational.tsx";
 import {
   instanceLifecycleLabel,
   instanceLifecycleTone,

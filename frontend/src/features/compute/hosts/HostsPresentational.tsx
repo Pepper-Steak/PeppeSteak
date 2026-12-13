@@ -1,5 +1,4 @@
 import type { ReactElement, ReactNode } from "react";
-import { ConsolePagePresentational } from "../../../app/ConsolePagePresentational.tsx";
 import { Button } from "../../../components/ui/Button/Button.tsx";
 import { Card, Section } from "../../../components/ui/Card/Card.tsx";
 import { ConfirmPanel } from "../../../components/ui/ConfirmPanel/ConfirmPanel.tsx";
@@ -10,6 +9,7 @@ import { Stack } from "../../../components/ui/Stack/Stack.tsx";
 import { StatusPill } from "../../../components/ui/StatusPill/StatusPill.tsx";
 import { Text } from "../../../components/ui/Text/Text.tsx";
 import { UsageBar } from "../../../components/ui/UsageBar/UsageBar.tsx";
+import { ConsolePagePresentational } from "../../../shell/ConsolePagePresentational.tsx";
 import { hostStatusPresentation } from "../hostStatus.ts";
 import { CapacityForm, TemplateForm } from "./hostForms.tsx";
 import { hostMemoryGiB } from "./hostMemory.ts";

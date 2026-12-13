@@ -22,7 +22,8 @@ Frontend は domain・application・infrastructure・presentation の層分け�
 frontend/
   main.tsx
   src/
-    app/                       # アプリ全体の枠、routes、layouts、errors
+    app/                       # Provider、ルート、レイアウト
+    shell/                     # ページの枠、持ち主の参照、API エラー表示
     api/                       # Backend 通信、生成型、コンテキスト別 API
     features/
       <context>/
@@ -55,8 +56,9 @@ frontend/
 以下の依存方向を守り、dependency-cruiser で検査する。
 
 - `*Presentational.tsx` は `api/`、react-router、TanStack Query、Container、`use*` を import しない。
-- `components/ui/` は `features/`・`api/`・`app/` を import しない。
-- `api/` は `features/`・`app/` を import しない。
+- `components/ui/` は `features/`・`api/`・`app/`・`shell/` を import しない。
+- `api/` は `features/`・`app/`・`shell/` を import しない。
+- `app/` は画面を組み立てる。機能は共通の枠を `shell/` から使い、`app/` への依存を持たない。`shell/` は特定の機能に依存しない。
 - `features/<A>/` は `features/<B>/` の内部を直接 import しない。コンテキスト間で共有する機能は `features/<B>/public.ts` から公開する。
 - `lib/` は他のアプリ領域を import しない。
 

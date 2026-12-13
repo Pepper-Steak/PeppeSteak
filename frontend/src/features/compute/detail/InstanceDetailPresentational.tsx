@@ -1,6 +1,6 @@
 import type { ReactElement } from "react";
-import { ConsolePagePresentational } from "../../../app/ConsolePagePresentational.tsx";
 import { Notice } from "../../../components/ui/Notice/Notice.tsx";
+import { ConsolePagePresentational } from "../../../shell/ConsolePagePresentational.tsx";
 import { InstanceDetailActions } from "./InstanceDetailActions.tsx";
 import { instanceDetailCopy as copy } from "./instanceDetailCopy.ts";
 import type { InstanceDetailState } from "./instanceDetailTypes.ts";

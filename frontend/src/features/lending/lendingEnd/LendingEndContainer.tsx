@@ -1,11 +1,11 @@
 import type { ReactElement } from "react";
 import { Navigate, useNavigate, useParams } from "react-router";
 import { ApiQueryError } from "../../../api/apiErrors.ts";
-import { ConsolePagePresentational } from "../../../app/ConsolePagePresentational.tsx";
-import { ApiErrorRedirect } from "../../../app/errors/ApiErrorRedirect.tsx";
-import { ApiReadFeedback } from "../../../app/errors/ApiReadFeedback.tsx";
-import { type ApiErrorState, apiErrorRoute } from "../../../app/errors/apiErrorRoute.ts";
 import { Notice } from "../../../components/ui/Notice/Notice.tsx";
+import { ConsolePagePresentational } from "../../../shell/ConsolePagePresentational.tsx";
+import { ApiErrorRedirect } from "../../../shell/errors/ApiErrorRedirect.tsx";
+import { ApiReadFeedback } from "../../../shell/errors/ApiReadFeedback.tsx";
+import { type ApiErrorState, apiErrorRoute } from "../../../shell/errors/apiErrorRoute.ts";
 import type { LendingEndImpact } from "../lendingEnd.ts";
 import { LendingEndPresentational } from "./LendingEndPresentational.tsx";
 import { confirmationFacts } from "./lendingEndView.ts";

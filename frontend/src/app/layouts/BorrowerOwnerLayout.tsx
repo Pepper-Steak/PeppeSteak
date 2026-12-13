@@ -1,7 +1,7 @@
 import type { ReactElement } from "react";
 import { Outlet } from "react-router";
 import { Notice } from "../../components/ui/Notice/Notice.tsx";
-import { useConsoleScope } from "./consoleScope.ts";
+import { useConsoleScope } from "../../shell/layouts/consoleScope.ts";
 
 export const BorrowerOwnerLayout = (): ReactElement => {
   const scope = useConsoleScope();

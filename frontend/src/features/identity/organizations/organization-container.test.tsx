@@ -4,7 +4,7 @@ import { fireEvent, screen, within } from "@testing-library/react";
 import { type HttpHandler, HttpResponse, http } from "msw/http";
 import { describe, expect, it } from "vitest";
 import type { components } from "../../../api/schema.gen.ts";
-import { browserOwnerPreference } from "../../../app/layouts/consolePreferences.ts";
+import { browserOwnerPreference } from "../../../shell/layouts/consolePreferences.ts";
 import { listenConsole, ok, organization, personal } from "../../../testing/consoleFixtures.ts";
 import { mockApiJson, mockApiOrigin } from "../../../testing/mockApi.ts";
 import { renderConsole } from "../../../testing/renderApiContainer.tsx";

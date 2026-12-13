@@ -6,9 +6,9 @@ import {
 } from "@tanstack/react-query";
 import type { ReactElement } from "react";
 import { operationsOptions } from "../../../api/operation.ts";
-import { ApiReadFeedback } from "../../../app/errors/ApiReadFeedback.tsx";
-import { useOwnedConsoleScope } from "../../../app/layouts/consoleScope.ts";
 import { useNow } from "../../../components/ui/DateTime/useNow.ts";
+import { ApiReadFeedback } from "../../../shell/errors/ApiReadFeedback.tsx";
+import { useOwnedConsoleScope } from "../../../shell/layouts/consoleScope.ts";
 import type { CurrentUser } from "../../identity/public.ts";
 import { type BorrowerOwner, useMe } from "../../identity/public.ts";
 import { canRetryOperation, type Operation } from "../../operation/public.ts";

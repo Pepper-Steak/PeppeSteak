@@ -1,5 +1,4 @@
 import type { ReactElement } from "react";
-import { ConsolePagePresentational } from "../../../app/ConsolePagePresentational.tsx";
 import { Button } from "../../../components/ui/Button/Button.tsx";
 import { Card, Section } from "../../../components/ui/Card/Card.tsx";
 import { Field } from "../../../components/ui/Field/Field.tsx";
@@ -9,6 +8,7 @@ import { Notice } from "../../../components/ui/Notice/Notice.tsx";
 import { Row, Stack } from "../../../components/ui/Stack/Stack.tsx";
 import { Text } from "../../../components/ui/Text/Text.tsx";
 import { UsageBar } from "../../../components/ui/UsageBar/UsageBar.tsx";
+import { ConsolePagePresentational } from "../../../shell/ConsolePagePresentational.tsx";
 import type {
   InstanceCreateLending,
   InstanceCreateProps,

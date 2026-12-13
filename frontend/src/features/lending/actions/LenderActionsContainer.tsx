@@ -1,6 +1,6 @@
 import type { ReactElement } from "react";
-import { ApiErrorRedirect } from "../../../app/errors/ApiErrorRedirect.tsx";
 import { useNow } from "../../../components/ui/DateTime/useNow.ts";
+import { ApiErrorRedirect } from "../../../shell/errors/ApiErrorRedirect.tsx";
 import { actionsState, requiresRedirect } from "../lenderOverviewState.ts";
 import { useLenderActions } from "../useLenderOverview.ts";
 import { LenderActionsPresentational } from "./LenderActionsPresentational.tsx";

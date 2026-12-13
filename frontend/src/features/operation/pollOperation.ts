@@ -1,3 +1,4 @@
+import { apiReadRetryLimit, isRetryableApiFailure } from "../../api/apiErrors.ts";
 import type { ApiFailure, ApiResult } from "../../api/client.ts";
 import { browserApiClient } from "../../api/client.ts";
 import type {
@@ -5,7 +6,6 @@ import type {
   PollingSignal as ApiPollingSignal,
 } from "../../api/operation.ts";
 import { createGetOperation } from "../../api/operation.ts";
-import { apiReadRetryLimit, isRetryableApiFailure } from "../../api/readRetryPolicy.ts";
 import { browserPollingClock, type PollingClock } from "./browserOperationPorts.ts";
 import type { Operation } from "./operation.ts";
 

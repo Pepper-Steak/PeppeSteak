@@ -1,6 +1,6 @@
 import type { UseQueryResult } from "@tanstack/react-query";
 import { ApiQueryError } from "../../api/apiErrors.ts";
-import { apiErrorRoute } from "../../app/errors/apiErrorRoute.ts";
+import { apiErrorRoute } from "../../shell/errors/apiErrorRoute.ts";
 import type { LenderAction } from "../operation/public.ts";
 import { prioritizeActions } from "../operation/public.ts";
 import type { ActionState, OverviewState } from "./overviewViewModel.ts";

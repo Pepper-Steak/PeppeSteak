@@ -3,9 +3,8 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import type { ReactElement } from "react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { describe, expect, it, vi } from "vitest";
-import { ApiQueryError } from "../../api/apiErrors.ts";
+import { ApiQueryError, isDefinitiveApiRejection } from "../../api/apiErrors.ts";
 import { ApiReadFeedback } from "./ApiReadFeedback.tsx";
-import { isDefinitiveApiRejection } from "./apiErrors.ts";
 
 const unauthorized = 401;
 const forbidden = 403;

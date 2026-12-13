@@ -2,7 +2,7 @@ import type { ReactElement } from "react";
 import { Button, ButtonLink } from "../../components/ui/Button/Button.tsx";
 import { Notice } from "../../components/ui/Notice/Notice.tsx";
 import { PageHeader } from "../../components/ui/PageHeader/PageHeader.tsx";
-import "../app.css";
+import "../../shell/app.css";
 
 type Props =
   | { readonly kind: "session"; readonly onLogin: () => void }

@@ -1,6 +1,6 @@
 import type { ReactElement } from "react";
-import { ApiErrorRedirect } from "../../../app/errors/ApiErrorRedirect.tsx";
-import { apiErrorRoute } from "../../../app/errors/apiErrorRoute.ts";
+import { ApiErrorRedirect } from "../../../shell/errors/ApiErrorRedirect.tsx";
+import { apiErrorRoute } from "../../../shell/errors/apiErrorRoute.ts";
 import type { BorrowerLending } from "../lenderBorrowers.ts";
 import { BorrowerTermsEditor } from "./BorrowerTermsEditor.tsx";
 import { useBorrowerTermsEditor } from "./useBorrowerTermsEditor.ts";

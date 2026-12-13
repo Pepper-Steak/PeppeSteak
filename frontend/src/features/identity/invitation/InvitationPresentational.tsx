@@ -4,7 +4,7 @@ import { Notice } from "../../../components/ui/Notice/Notice.tsx";
 import { PageHeader } from "../../../components/ui/PageHeader/PageHeader.tsx";
 import { Stack } from "../../../components/ui/Stack/Stack.tsx";
 import { Text } from "../../../components/ui/Text/Text.tsx";
-import "../../../app/app.css";
+import "../../../shell/app.css";
 
 interface ActiveActions {
   readonly onGoogle: () => void;

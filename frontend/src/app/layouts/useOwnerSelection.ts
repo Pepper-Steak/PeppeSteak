@@ -7,8 +7,8 @@ import {
   selectOwner,
 } from "../../features/identity/ownerSelection.ts";
 import type { CurrentUser } from "../../features/identity/session.ts";
-import { browserOwnerPreference as ownerPreference } from "./consolePreferences.ts";
-import type { ConsoleScope } from "./consoleScope.ts";
+import { browserOwnerPreference as ownerPreference } from "../../shell/layouts/consolePreferences.ts";
+import type { ConsoleScope } from "../../shell/layouts/consoleScope.ts";
 
 interface OwnerSelection {
   readonly scope: ConsoleScope;

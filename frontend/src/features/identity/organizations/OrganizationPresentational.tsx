@@ -1,9 +1,9 @@
 import type { ReactElement } from "react";
-import { ConsolePagePresentational } from "../../../app/ConsolePagePresentational.tsx";
 import { Card, Section } from "../../../components/ui/Card/Card.tsx";
 import { type ListError, ListState } from "../../../components/ui/ListState/ListState.tsx";
 import { Notice } from "../../../components/ui/Notice/Notice.tsx";
 import { Stack } from "../../../components/ui/Stack/Stack.tsx";
+import { ConsolePagePresentational } from "../../../shell/ConsolePagePresentational.tsx";
 import { ApplicationFormPresentational } from "./ApplicationFormPresentational.tsx";
 import { MemberRemovalConfirm, MemberTablePresentational } from "./MemberTablePresentational.tsx";
 import { MemberToolsPresentational } from "./MemberToolsPresentational.tsx";

@@ -1,5 +1,4 @@
 import type { ReactElement, ReactNode } from "react";
-import { ConsolePagePresentational } from "../../../app/ConsolePagePresentational.tsx";
 import { ButtonLink } from "../../../components/ui/Button/Button.tsx";
 import { Card, Section } from "../../../components/ui/Card/Card.tsx";
 import { type DataColumn, DataTable } from "../../../components/ui/DataTable/DataTable.tsx";
@@ -9,6 +8,7 @@ import { Columns, Row } from "../../../components/ui/Stack/Stack.tsx";
 import { StatusPill } from "../../../components/ui/StatusPill/StatusPill.tsx";
 import { Text } from "../../../components/ui/Text/Text.tsx";
 import { UsageBar } from "../../../components/ui/UsageBar/UsageBar.tsx";
+import { ConsolePagePresentational } from "../../../shell/ConsolePagePresentational.tsx";
 import { hostStatusPresentation } from "../../compute/public.ts";
 import { ActionListPresentational } from "../ActionListPresentational.tsx";
 import type { ActionState } from "../overviewViewModel.ts";

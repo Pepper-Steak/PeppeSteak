@@ -1,6 +1,6 @@
 import type { ReactElement } from "react";
-import { ConsolePagePresentational } from "../../../app/ConsolePagePresentational.tsx";
 import { Notice } from "../../../components/ui/Notice/Notice.tsx";
+import { ConsolePagePresentational } from "../../../shell/ConsolePagePresentational.tsx";
 import { ReadyHome } from "./borrowerHomeSections.tsx";
 import type { BorrowerHomeProps } from "./borrowerHomeTypes.ts";
 

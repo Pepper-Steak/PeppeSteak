@@ -1,6 +1,5 @@
 // biome-ignore-all lint/security/noSecrets: 画面に出す文言で、秘密情報ではない。
 import type { ReactElement } from "react";
-import { ConsolePagePresentational } from "../../../app/ConsolePagePresentational.tsx";
 import { Button } from "../../../components/ui/Button/Button.tsx";
 import { Section } from "../../../components/ui/Card/Card.tsx";
 import { type DataColumn, DataTable } from "../../../components/ui/DataTable/DataTable.tsx";
@@ -9,6 +8,7 @@ import { ListState } from "../../../components/ui/ListState/ListState.tsx";
 import { Notice } from "../../../components/ui/Notice/Notice.tsx";
 import { Row, Stack } from "../../../components/ui/Stack/Stack.tsx";
 import { StatusPill } from "../../../components/ui/StatusPill/StatusPill.tsx";
+import { ConsolePagePresentational } from "../../../shell/ConsolePagePresentational.tsx";
 import { googleText, kindText, memberCountText } from "../organizations/organizationLabels.ts";
 import {
   ConversionPanelPresentational,

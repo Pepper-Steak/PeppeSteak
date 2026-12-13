@@ -1,6 +1,6 @@
 import type { ReactElement } from "react";
-import { ApiErrorRedirect } from "../../../app/errors/ApiErrorRedirect.tsx";
 import { useNow } from "../../../components/ui/DateTime/useNow.ts";
+import { ApiErrorRedirect } from "../../../shell/errors/ApiErrorRedirect.tsx";
 import { type HostCapacity, nearestDeadlines } from "../lenderOverview.ts";
 import { actionsState, listState, requiresRedirect } from "../lenderOverviewState.ts";
 import {

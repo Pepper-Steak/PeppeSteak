@@ -1,6 +1,6 @@
 import { type ReactElement, useState } from "react";
-import { useConsoleScope } from "../../../app/layouts/consoleScope.ts";
 import { useNow } from "../../../components/ui/DateTime/useNow.ts";
+import { useConsoleScope } from "../../../shell/layouts/consoleScope.ts";
 import type { BorrowerOwner } from "../ownerSelection.ts";
 import type { CurrentUser } from "../session.ts";
 import { useMe } from "../useMe.ts";

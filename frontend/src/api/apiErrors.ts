@@ -65,6 +65,10 @@ const messages = new Map<string, string>([
   ["ssh_key.unsupported_type", "Ed25519 の公開鍵を入力してください。"],
 ]);
 
+const firstServerError = 500;
+const lastServerError = 599;
+const notImplemented = 501;
+const firstClientErrorStatus = 400;
 export const problemMessage = (code: string): string =>
   messages.get(code) ?? "処理を完了できませんでした。";
 
@@ -103,4 +107,27 @@ export const unwrapApiResult = <T>(result: ApiResult<T>): T => {
     return result.data;
   }
   throw new ApiQueryError(result);
+};
+
+export const apiReadRetryLimit = 2;
+
+export const isRetryableApiFailure = (failure: ApiFailure): boolean => {
+  if (failure.kind === "network") {
+    return true;
+  }
+  const { status } = failure;
+  return (
+    status !== undefined &&
+    status >= firstServerError &&
+    status <= lastServerError &&
+    status !== notImplemented
+  );
+};
+
+export const isDefinitiveApiRejection = (error: unknown): boolean => {
+  if (!(error instanceof ApiQueryError) || error.failure.kind === "network") {
+    return false;
+  }
+  const { status } = error.failure;
+  return status !== undefined && status >= firstClientErrorStatus && status < firstServerError;
 };

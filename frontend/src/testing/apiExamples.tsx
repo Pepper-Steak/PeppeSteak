@@ -3,8 +3,8 @@ import type { ReactElement } from "react";
 import { useLocation } from "react-router";
 import { ApiQueryError, fieldErrorMessages, unwrapApiResult } from "../api/apiErrors.ts";
 import { sshKeys } from "../api/identity.ts";
-import { ApiErrorRedirect } from "../app/errors/ApiErrorRedirect.tsx";
 import { useSshKeys } from "../features/identity/sshKeys/useSshKeys.ts";
+import { ApiErrorRedirect } from "../shell/errors/ApiErrorRedirect.tsx";
 
 const registerLabel = "登録";
 

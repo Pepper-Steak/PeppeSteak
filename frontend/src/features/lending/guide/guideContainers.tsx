@@ -1,5 +1,5 @@
 import type { ReactElement } from "react";
-import { useConsoleScope } from "../../../app/layouts/consoleScope.ts";
+import { useConsoleScope } from "../../../shell/layouts/consoleScope.ts";
 import { UsageGuidePresentational } from "./UsageGuidePresentational.tsx";
 
 const BorrowerGuideContainer = (): ReactElement => {

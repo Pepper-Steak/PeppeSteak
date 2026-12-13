@@ -16,12 +16,12 @@ import { Stack } from "../../components/ui/Stack/Stack.tsx";
 import { ownerKey } from "../../features/identity/ownerSelection.ts";
 import type { ConsoleRole, CurrentUser } from "../../features/identity/session.ts";
 import { useMe } from "../../features/identity/useMe.ts";
-import { ApiReadFeedback } from "../errors/ApiReadFeedback.tsx";
+import { ApiReadFeedback } from "../../shell/errors/ApiReadFeedback.tsx";
+import { browserLoginReturn as loginReturn } from "../../shell/layouts/consolePreferences.ts";
 import { ConsoleLayoutPresentational } from "./ConsoleLayoutPresentational.tsx";
 import { consoleNav } from "./consoleMenu.ts";
-import { browserLoginReturn as loginReturn } from "./consolePreferences.ts";
 import { useOwnerSelection } from "./useOwnerSelection.ts";
-import "../app.css";
+import "../../shell/app.css";
 
 const menuLabels = { borrower: "借り手のメニュー", owner: "貸し手のメニュー" };
 

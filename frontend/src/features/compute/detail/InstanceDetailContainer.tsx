@@ -1,8 +1,8 @@
 import { type ReactElement, useState } from "react";
 import { Navigate, useParams } from "react-router";
-import { ApiReadFeedback } from "../../../app/errors/ApiReadFeedback.tsx";
-import { useOwnedConsoleScope } from "../../../app/layouts/consoleScope.ts";
 import { useNow } from "../../../components/ui/DateTime/useNow.ts";
+import { ApiReadFeedback } from "../../../shell/errors/ApiReadFeedback.tsx";
+import { useOwnedConsoleScope } from "../../../shell/layouts/consoleScope.ts";
 import type { Lending } from "../../lending/public.ts";
 import type { PublicationEndpoint } from "../../publication/public.ts";
 import type { ComputeInstance } from "../instances.ts";

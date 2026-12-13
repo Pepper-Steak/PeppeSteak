@@ -6,11 +6,11 @@ import { Notice } from "../components/ui/Notice/Notice.tsx";
 import { LoginPresentational } from "../features/identity/login/LoginPresentational.tsx";
 import type { CurrentUser } from "../features/identity/session.ts";
 import { useMe } from "../features/identity/useMe.ts";
+import { ApiReadFeedback } from "../shell/errors/ApiReadFeedback.tsx";
+import { isUnauthenticated } from "../shell/errors/apiErrorRoute.ts";
+import { browserLoginReturn as loginReturn } from "../shell/layouts/consolePreferences.ts";
 import { resumeConsole, safeConsoleReturn } from "./consoleReturn.ts";
-import { ApiReadFeedback } from "./errors/ApiReadFeedback.tsx";
-import { isUnauthenticated } from "./errors/apiErrorRoute.ts";
-import { browserLoginReturn as loginReturn } from "./layouts/consolePreferences.ts";
-import "./app.css";
+import "../shell/app.css";
 
 type FailedMe = Extract<UseQueryResult<CurrentUser>, { isError: true }>;
 

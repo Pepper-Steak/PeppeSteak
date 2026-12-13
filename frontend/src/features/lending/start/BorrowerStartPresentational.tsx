@@ -1,10 +1,10 @@
 import type { ReactElement } from "react";
-import { ConsolePagePresentational } from "../../../app/ConsolePagePresentational.tsx";
 import { ButtonLink } from "../../../components/ui/Button/Button.tsx";
 import { Card, Section } from "../../../components/ui/Card/Card.tsx";
 import { Notice } from "../../../components/ui/Notice/Notice.tsx";
 import { Stack } from "../../../components/ui/Stack/Stack.tsx";
 import { Stepper } from "../../../components/ui/Stepper/Stepper.tsx";
+import { ConsolePagePresentational } from "../../../shell/ConsolePagePresentational.tsx";
 
 const copy = {
   firstStep: "接続の鍵を登録",

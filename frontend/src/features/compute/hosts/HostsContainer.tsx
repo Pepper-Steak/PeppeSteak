@@ -14,9 +14,9 @@ import {
   hostsOptions,
   templateKey,
 } from "../../../api/compute.ts";
-import { ApiErrorRedirect } from "../../../app/errors/ApiErrorRedirect.tsx";
-import { apiErrorRoute } from "../../../app/errors/apiErrorRoute.ts";
 import { useNow } from "../../../components/ui/DateTime/useNow.ts";
+import { ApiErrorRedirect } from "../../../shell/errors/ApiErrorRedirect.tsx";
+import { apiErrorRoute } from "../../../shell/errors/apiErrorRoute.ts";
 import type { AdminTemplate, ComputeHost, HostAdmin } from "../hostAdmin.ts";
 import { HostsPresentational } from "./HostsPresentational.tsx";
 import type { DisableConfirmation, Listing, Update } from "./hostTypes.ts";

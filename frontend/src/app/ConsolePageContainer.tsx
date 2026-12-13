@@ -1,8 +1,8 @@
 import type { ReactElement } from "react";
 import { Card } from "../components/ui/Card/Card.tsx";
 import { Text } from "../components/ui/Text/Text.tsx";
-import { ConsolePagePresentational } from "./ConsolePagePresentational.tsx";
-import { useConsoleScope } from "./layouts/consoleScope.ts";
+import { ConsolePagePresentational } from "../shell/ConsolePagePresentational.tsx";
+import { useConsoleScope } from "../shell/layouts/consoleScope.ts";
 
 const comingSoon = "この機能は準備中です。";
 

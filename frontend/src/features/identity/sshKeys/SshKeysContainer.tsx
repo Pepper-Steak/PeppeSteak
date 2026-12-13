@@ -1,6 +1,6 @@
 import { type ReactElement, useState } from "react";
-import { ConsolePagePresentational } from "../../../app/ConsolePagePresentational.tsx";
 import { Notice } from "../../../components/ui/Notice/Notice.tsx";
+import { ConsolePagePresentational } from "../../../shell/ConsolePagePresentational.tsx";
 import { ownerCaption } from "../ownerCaption.ts";
 import type { SshKey, SshPublicKeyFile } from "../sshKeys.ts";
 import { useMe } from "../useMe.ts";

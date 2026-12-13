@@ -4,7 +4,7 @@ import { Card, Section } from "../../../components/ui/Card/Card.tsx";
 import { PageHeader } from "../../../components/ui/PageHeader/PageHeader.tsx";
 import { Stack } from "../../../components/ui/Stack/Stack.tsx";
 import { Text } from "../../../components/ui/Text/Text.tsx";
-import "../../../app/app.css";
+import "../../../shell/app.css";
 
 const fee = "利用料金：メンバーに昼飯1回おごり";
 const logIn = "ログイン";

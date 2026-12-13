@@ -1,8 +1,8 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { type ReactElement, useEffect } from "react";
 import { useLocation, useNavigate } from "react-router";
+import { browserLoginReturn as loginReturn } from "../../shell/layouts/consolePreferences.ts";
 import { safeConsoleReturn } from "../consoleReturn.ts";
-import { browserLoginReturn as loginReturn } from "../layouts/consolePreferences.ts";
 import { ConsoleErrorPresentational } from "./ConsoleErrorPresentational.tsx";
 
 const SessionExpired = ({ returnTo }: { readonly returnTo: string | undefined }): ReactElement => {

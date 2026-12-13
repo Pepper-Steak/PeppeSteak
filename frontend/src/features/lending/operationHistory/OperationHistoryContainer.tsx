@@ -6,9 +6,9 @@ import {
   adminOperationsKey,
   adminOperationsOptions,
 } from "../../../api/operation.ts";
-import { ApiErrorRedirect } from "../../../app/errors/ApiErrorRedirect.tsx";
-import { apiErrorRoute } from "../../../app/errors/apiErrorRoute.ts";
 import { useNow } from "../../../components/ui/DateTime/useNow.ts";
+import { ApiErrorRedirect } from "../../../shell/errors/ApiErrorRedirect.tsx";
+import { apiErrorRoute } from "../../../shell/errors/apiErrorRoute.ts";
 import { useMe } from "../../identity/public.ts";
 import type { OperationFilters } from "../../operation/public.ts";
 import { canRetryOperation, type Operation } from "../../operation/public.ts";

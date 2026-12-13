@@ -3,7 +3,7 @@ import { ButtonLink } from "../../components/ui/Button/Button.tsx";
 import { PageHeader } from "../../components/ui/PageHeader/PageHeader.tsx";
 import { Stack } from "../../components/ui/Stack/Stack.tsx";
 import { Text } from "../../components/ui/Text/Text.tsx";
-import "../app.css";
+import "../../shell/app.css";
 
 const text = {
   back: {

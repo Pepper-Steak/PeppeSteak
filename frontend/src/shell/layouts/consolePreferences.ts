@@ -1,10 +1,9 @@
-import type { LoginReturn, OwnerPreference } from "../../features/identity/session.ts";
 import { readStoredValue, storeValue } from "../../lib/browserStorage.ts";
 
 const returnKey = "peppesteak:login-return";
 const ownerKey = (viewerId: string): string => `peppesteak:owner:${viewerId}`;
 
-export const browserOwnerPreference: OwnerPreference = {
+export const browserOwnerPreference = {
   read: (viewerId: string): string | undefined =>
     readStoredValue("localStorage", ownerKey(viewerId)),
   save: (viewerId: string, key: string): void => {
@@ -12,7 +11,7 @@ export const browserOwnerPreference: OwnerPreference = {
   },
 };
 
-export const browserLoginReturn: LoginReturn = {
+export const browserLoginReturn = {
   clear: (): void => {
     storeValue("sessionStorage", returnKey);
   },

@@ -1,5 +1,4 @@
 import type { ReactElement, ReactNode } from "react";
-import { ConsolePagePresentational } from "../../../app/ConsolePagePresentational.tsx";
 import { Button, ButtonLink } from "../../../components/ui/Button/Button.tsx";
 import { Card, CardRow, Section } from "../../../components/ui/Card/Card.tsx";
 import { ConfirmPanel } from "../../../components/ui/ConfirmPanel/ConfirmPanel.tsx";
@@ -7,6 +6,7 @@ import { type ListError, ListState } from "../../../components/ui/ListState/List
 import { Notice } from "../../../components/ui/Notice/Notice.tsx";
 import { Stack } from "../../../components/ui/Stack/Stack.tsx";
 import { Text } from "../../../components/ui/Text/Text.tsx";
+import { ConsolePagePresentational } from "../../../shell/ConsolePagePresentational.tsx";
 import { SshKeyGenerationGuide } from "./sshKeyGenerationGuide.tsx";
 import { KeyRegistrationForm } from "./sshKeyRegistrationForm.tsx";
 import type {

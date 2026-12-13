@@ -1,10 +1,9 @@
 import type { QueryKey } from "@tanstack/react-query";
 import { useRef, useState } from "react";
-import { unwrapApiResult } from "../../../api/apiErrors.ts";
+import { isDefinitiveApiRejection, unwrapApiResult } from "../../../api/apiErrors.ts";
 import { instancesKey } from "../../../api/compute.ts";
 import { lendingKey } from "../../../api/lending.ts";
 import { operationsKey } from "../../../api/operation.ts";
-import { isDefinitiveApiRejection } from "../../../app/errors/apiErrors.ts";
 import { browserCopyText as clipboard } from "../../../lib/browserCopyText.ts";
 import type { CopyTextPort } from "../../../lib/copyText.ts";
 import type { BorrowerOwner } from "../../identity/public.ts";

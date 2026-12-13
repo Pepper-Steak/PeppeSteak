@@ -1,9 +1,8 @@
 import { type UseMutationResult, useMutation } from "@tanstack/react-query";
 import { useState } from "react";
-import { ApiQueryError, unwrapApiResult } from "../../../api/apiErrors.ts";
+import { ApiQueryError, isRetryableApiFailure, unwrapApiResult } from "../../../api/apiErrors.ts";
 import type { ApiFailure } from "../../../api/client.ts";
 import { adminLendingKey as detailKey, adminLendingsKey as listKey } from "../../../api/lending.ts";
-import { isRetryableApiFailure } from "../../../api/readRetryPolicy.ts";
 import type {
   Operation,
   PollingResult,

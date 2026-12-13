@@ -1,10 +1,10 @@
 import type { UseQueryResult } from "@tanstack/react-query";
 import { type ReactElement, useState } from "react";
 import { ApiQueryError } from "../../../api/apiErrors.ts";
-import { ConsolePagePresentational } from "../../../app/ConsolePagePresentational.tsx";
-import { ApiErrorRedirect } from "../../../app/errors/ApiErrorRedirect.tsx";
-import { apiErrorRoute } from "../../../app/errors/apiErrorRoute.ts";
 import { useNow } from "../../../components/ui/DateTime/useNow.ts";
+import { ConsolePagePresentational } from "../../../shell/ConsolePagePresentational.tsx";
+import { ApiErrorRedirect } from "../../../shell/errors/ApiErrorRedirect.tsx";
+import { apiErrorRoute } from "../../../shell/errors/apiErrorRoute.ts";
 import type { BorrowerLending } from "../lenderBorrowers.ts";
 import { useNamedLendings } from "../useNamedLendings.ts";
 import { BorrowerDetailsContainer } from "./BorrowerDetailsContainer.tsx";

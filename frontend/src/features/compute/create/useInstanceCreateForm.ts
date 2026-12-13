@@ -1,8 +1,7 @@
 import { useMutation } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { useNavigate } from "react-router";
-import { unwrapApiResult } from "../../../api/apiErrors.ts";
-import { isDefinitiveApiRejection } from "../../../app/errors/apiErrors.ts";
+import { isDefinitiveApiRejection, unwrapApiResult } from "../../../api/apiErrors.ts";
 import type { CopyTextPort } from "../../../lib/copyText.ts";
 import type { BorrowerOwner } from "../../identity/public.ts";
 import type { SubmitOperation } from "../../operation/public.ts";

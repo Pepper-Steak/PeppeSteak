@@ -1,5 +1,4 @@
 import type { ReactElement } from "react";
-import { ConsolePagePresentational } from "../../../app/ConsolePagePresentational.tsx";
 import { Button, ButtonLink } from "../../../components/ui/Button/Button.tsx";
 import { Card, CardRow } from "../../../components/ui/Card/Card.tsx";
 import { DateTime } from "../../../components/ui/DateTime/DateTime.tsx";
@@ -10,6 +9,7 @@ import { StatusPill } from "../../../components/ui/StatusPill/StatusPill.tsx";
 import type { StepState } from "../../../components/ui/Stepper/Stepper.tsx";
 import { Stepper } from "../../../components/ui/Stepper/Stepper.tsx";
 import { Text } from "../../../components/ui/Text/Text.tsx";
+import { ConsolePagePresentational } from "../../../shell/ConsolePagePresentational.tsx";
 import {
   operationStatusLabel,
   operationStatusTone,

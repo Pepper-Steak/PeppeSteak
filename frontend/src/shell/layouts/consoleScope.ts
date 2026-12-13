@@ -1,5 +1,7 @@
 import { useOutletContext } from "react-router";
-import type { BorrowerOwner } from "../../features/identity/ownerSelection.ts";
+import type { CurrentUser } from "../../api/identity.ts";
+
+type BorrowerOwner = CurrentUser["borrowers"][number];
 
 interface ConsoleScope {
   readonly owner: BorrowerOwner | undefined;

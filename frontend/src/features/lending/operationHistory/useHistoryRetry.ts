@@ -1,8 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRef } from "react";
-import { unwrapApiResult } from "../../../api/apiErrors.ts";
+import { isRetryableApiFailure, unwrapApiResult } from "../../../api/apiErrors.ts";
 import { adminOperationKey } from "../../../api/operation.ts";
-import { isRetryableApiFailure } from "../../../api/readRetryPolicy.ts";
 import type { Operation, SubmitOperation } from "../../operation/public.ts";
 import { operationHistory, type QueryOwner } from "../../operation/public.ts";
 
