@@ -1,3 +1,4 @@
+import type { Organization as OrganizationValue } from "../../../api/identity.ts";
 import type {
   LendingTermsInput,
   OngoingLendingStatus,
@@ -8,7 +9,6 @@ import type {
   GitHubInstallation as Installation,
 } from "../lenderOrganizations.ts";
 import type { GoogleAccountMode as AccountMode } from "../organization.ts";
-import type { Organization as OrganizationValue } from "../organizations.ts";
 
 /** プレゼンテーショナル部品が使う値。application の DTO と同じ形。 */
 type Organization = OrganizationValue;

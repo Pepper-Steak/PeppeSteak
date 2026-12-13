@@ -357,6 +357,9 @@ const computeKeys = {
   adminTemplates: templateKey,
 } as const;
 
+type InstanceLifecycle = ComputeInstance["lifecycle"];
+type ObservedPowerState = ComputeInstance["observedState"];
+
 export type {
   AdminTemplate,
   ComputeHost,
@@ -366,9 +369,11 @@ export type {
   HostAdmin,
   HostResources,
   InstanceConnection,
+  InstanceLifecycle,
   InstancePowerPort,
   InstanceSize,
   InstanceTemplate,
+  ObservedPowerState,
   TemplateSource,
 };
 

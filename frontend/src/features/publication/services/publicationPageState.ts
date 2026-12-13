@@ -1,8 +1,8 @@
 // biome-ignore-all lint/security/noSecrets: Japanese application copy does not contain secrets.
 
+import type { PublicationEndpoint } from "../../../api/publication.ts";
 import type { SelectOption } from "../../../components/ui/Field/Select.tsx";
 import type { ComputeInstance } from "../../compute/public.ts";
-import type { PublicationEndpoint } from "../endpoints.ts";
 import { inspectReadiness } from "../publications.ts";
 import type { PublicationList, PublicationNotice, PublicationRow } from "./publicationProps.ts";
 import type { PublicationOperations } from "./usePublicationOperations.ts";

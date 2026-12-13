@@ -7,19 +7,19 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { unwrapApiResult } from "../../../api/apiErrors.ts";
-import {
-  identityKeys,
-  membersOptions,
-  organizationApi,
-  organizationsOptions,
-} from "../../../api/identity.ts";
 import type {
   GitHubUser,
   IssuedInvitation,
   Organization,
   OrganizationApplication,
   OrganizationMember,
-} from "../organizations.ts";
+} from "../../../api/identity.ts";
+import {
+  identityKeys,
+  membersOptions,
+  organizationApi,
+  organizationsOptions,
+} from "../../../api/identity.ts";
 
 interface AdminChange {
   readonly userId: string;

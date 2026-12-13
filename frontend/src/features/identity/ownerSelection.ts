@@ -1,4 +1,4 @@
-import type { CurrentUser } from "./session.ts";
+import type { CurrentUser } from "../../api/identity.ts";
 
 export type BorrowerOwner = CurrentUser["borrowers"][number];
 

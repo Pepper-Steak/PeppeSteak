@@ -3,8 +3,7 @@ import { useRef, useState } from "react";
 import { computeKeys } from "../../../api/compute.ts";
 import { lendingKeys } from "../../../api/lending.ts";
 import { operationKeys } from "../../../api/operation.ts";
-import { browserCopyText as clipboard } from "../../../lib/browserCopyText.ts";
-import type { CopyTextPort } from "../../../lib/copyText.ts";
+import { copyText as clipboard } from "../../../lib/copyText.ts";
 import type { BorrowerOwner } from "../../identity/public.ts";
 import type {
   Operation,
@@ -162,12 +161,12 @@ const retryOperation = async (options: {
 const copyOperation = async (
   operation: Operation,
   now: Date,
-  clipboardApi: CopyTextPort,
+  clipboardApi: typeof clipboard,
   setCopyFeedback: OperationControlState["setCopyFeedback"],
 ): Promise<void> => {
   setCopyFeedback(undefined);
   try {
-    await clipboardApi.copy(
+    await clipboardApi(
       `画面: ${globalThis.location.href}\n時刻: ${now.toISOString()}\n操作 ID: ${operation.id}\n種類: ${operation.kind}\n状態: ${operation.status}\n失敗箇所: ${operation.failure?.step ?? "なし"}`,
     );
     setCopyFeedback({ message: "相談用の情報をコピーしました。", tone: "success" });

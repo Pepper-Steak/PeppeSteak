@@ -1,5 +1,6 @@
 import type { UseMutationResult } from "@tanstack/react-query";
 import { useState } from "react";
+import type { Organization } from "../../../api/identity.ts";
 import {
   type LendingLimits,
   type LendingTermsInput,
@@ -7,7 +8,6 @@ import {
 } from "../../lending/public.ts";
 import type { ApprovalOutcome } from "../lenderOrganizations.ts";
 import type { GoogleAccountMode } from "../organization.ts";
-import type { Organization } from "../organizations.ts";
 import type {
   GoogleSettings,
   LendingTermsFormProps,

@@ -10,8 +10,8 @@ import {
   Server,
   Users,
 } from "lucide-react";
+import type { ConsoleRole } from "../../api/identity.ts";
 import type { NavItem } from "../../components/ui/AppShell/NavRail.tsx";
-import type { ConsoleRole } from "../../features/identity/session.ts";
 
 interface MenuPage {
   readonly path: string;

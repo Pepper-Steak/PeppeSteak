@@ -1,4 +1,9 @@
-import type { AdminTemplate, ComputeHost, HostResources, TemplateSource } from "../hostAdmin.ts";
+import type {
+  AdminTemplate,
+  ComputeHost,
+  HostResources,
+  TemplateSource,
+} from "../../../api/compute.ts";
 
 export type HostRow = ComputeHost;
 export type TemplateRow = AdminTemplate;

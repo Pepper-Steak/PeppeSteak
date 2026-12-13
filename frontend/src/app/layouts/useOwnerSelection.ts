@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import type { CurrentUser } from "../../api/identity.ts";
 import type { NavOwnerSwitch } from "../../components/ui/AppShell/NavRail.tsx";
 import { ownerCaption } from "../../features/identity/ownerCaption.ts";
 import {
@@ -6,7 +7,6 @@ import {
   ownerKey,
   selectOwner,
 } from "../../features/identity/ownerSelection.ts";
-import type { CurrentUser } from "../../features/identity/session.ts";
 import { browserOwnerPreference as ownerPreference } from "../../shell/layouts/consolePreferences.ts";
 import type { ConsoleScope } from "../../shell/layouts/consoleScope.ts";
 

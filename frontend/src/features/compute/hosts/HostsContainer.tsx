@@ -7,6 +7,7 @@ import {
 } from "@tanstack/react-query";
 import { type ReactElement, useState } from "react";
 import { ApiQueryError, unwrapApiResult } from "../../../api/apiErrors.ts";
+import type { AdminTemplate, ComputeHost, HostAdmin } from "../../../api/compute.ts";
 import {
   adminTemplatesOptions,
   computeKeys,
@@ -16,7 +17,6 @@ import {
 import { useNow } from "../../../components/ui/DateTime/useNow.ts";
 import { ApiErrorRedirect } from "../../../shell/errors/ApiErrorRedirect.tsx";
 import { apiErrorRoute } from "../../../shell/errors/apiErrorRoute.ts";
-import type { AdminTemplate, ComputeHost, HostAdmin } from "../hostAdmin.ts";
 import { HostsPresentational } from "./HostsPresentational.tsx";
 import type { DisableConfirmation, Listing, Update } from "./hostTypes.ts";
 

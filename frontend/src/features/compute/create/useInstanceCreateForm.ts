@@ -2,7 +2,7 @@ import { useMutation } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { isDefinitiveApiRejection, unwrapApiResult } from "../../../api/apiErrors.ts";
-import type { CopyTextPort } from "../../../lib/copyText.ts";
+import type { copyText } from "../../../lib/copyText.ts";
 import type { BorrowerOwner } from "../../identity/public.ts";
 import type { SubmitOperation } from "../../operation/public.ts";
 import type {
@@ -77,7 +77,7 @@ interface CreateErrorCopy {
 }
 
 const useCreateErrorCopy = (
-  clipboard: CopyTextPort,
+  clipboard: typeof copyText,
   name: string,
   error: string | undefined,
 ): CreateErrorCopy => {
@@ -88,9 +88,7 @@ const useCreateErrorCopy = (
     }
     setFeedback(undefined);
     try {
-      await clipboard.copy(
-        `画面: ${globalThis.location.href}\nVM 名: ${name.trim()}\nエラー: ${error}`,
-      );
+      await clipboard(`画面: ${globalThis.location.href}\nVM 名: ${name.trim()}\nエラー: ${error}`);
       setFeedback("相談用の情報をコピーしました。");
     } catch {
       setFeedback("情報をコピーできませんでした。");
@@ -105,7 +103,7 @@ interface UseCreateFormOptions {
   readonly compute: ComputeUseCases;
   readonly templates: readonly InstanceTemplate[] | undefined;
   readonly sizes: readonly InstanceSize[] | undefined;
-  readonly clipboard: CopyTextPort;
+  readonly clipboard: typeof copyText;
 }
 
 const createInputHandlers = (options: {

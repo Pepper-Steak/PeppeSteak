@@ -8,13 +8,13 @@ import {
 import type { ReactElement } from "react";
 import { Navigate, Outlet, useNavigate } from "react-router";
 import { unwrapApiResult } from "../../api/apiErrors.ts";
+import type { ConsoleRole, CurrentUser } from "../../api/identity.ts";
 import { sessionApi } from "../../api/identity.ts";
 import { lenderActionsOptions } from "../../api/lending.ts";
 import type { ActionNotice } from "../../api/operation.ts";
 import { Notice } from "../../components/ui/Notice/Notice.tsx";
 import { Stack } from "../../components/ui/Stack/Stack.tsx";
 import { ownerKey } from "../../features/identity/ownerSelection.ts";
-import type { ConsoleRole, CurrentUser } from "../../features/identity/session.ts";
 import { useMe } from "../../features/identity/useMe.ts";
 import { ApiReadFeedback } from "../../shell/errors/ApiReadFeedback.tsx";
 import { browserLoginReturn as loginReturn } from "../../shell/layouts/consolePreferences.ts";

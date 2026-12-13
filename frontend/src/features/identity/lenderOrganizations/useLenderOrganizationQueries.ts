@@ -7,6 +7,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { unwrapApiResult } from "../../../api/apiErrors.ts";
+import type { Organization } from "../../../api/identity.ts";
 import {
   adminOrganizationsOptions,
   conversionPreviewOptions,
@@ -23,7 +24,6 @@ import type {
   OrganizationSettingsUpdate,
 } from "../lenderOrganizations.ts";
 import { lenderOrganizations } from "../lenderOrganizations.ts";
-import type { Organization } from "../organizations.ts";
 
 interface ApproveInput {
   readonly organizationId: string;
@@ -55,10 +55,7 @@ const useAdminOrganizations = (): UseQueryResult<readonly Organization[]> =>
   useQuery(adminOrganizationsOptions());
 
 const useAdminLendings = (): UseQueryResult<readonly LendingSummary[]> =>
-  useQuery({
-    ...adminLendingsOptions(),
-    select: (lendings: readonly LendingSummary[]): readonly LendingSummary[] => lendings,
-  });
+  useQuery(adminLendingsOptions());
 
 const useInstallations = (): UseQueryResult<readonly GitHubInstallation[]> =>
   useQuery({

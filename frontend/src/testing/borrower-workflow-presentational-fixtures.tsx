@@ -2,11 +2,11 @@
 import { render } from "@testing-library/react";
 import type { ComponentProps, ReactElement } from "react";
 import { MemoryRouter } from "react-router";
+import type { ComputeInstance } from "../api/compute.ts";
+import type { ConsoleLending } from "../api/lending.ts";
 import type { InstanceCreatePresentational } from "../features/compute/create/InstanceCreatePresentational.tsx";
 import type { ReadyInstanceDetailProps } from "../features/compute/detail/instanceDetailTypes.ts";
-import type { ComputeInstance } from "../features/compute/instance.ts";
 import type { InstanceConnection } from "../features/compute/instances.ts";
-import type { ConsoleLending } from "../features/lending/consoleReads.ts";
 import { instanceCreationAvailability } from "../features/lending/instanceCreationAvailability.ts";
 import type { Operation } from "../features/operation/operation.ts";
 

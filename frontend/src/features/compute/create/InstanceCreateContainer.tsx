@@ -2,7 +2,7 @@ import { type UseQueryResult, useQuery } from "@tanstack/react-query";
 import type { ReactElement } from "react";
 import { sizeCatalogOptions, templateCatalogOptions } from "../../../api/compute.ts";
 import { lendingOptions } from "../../../api/lending.ts";
-import { browserCopyText as clipboard } from "../../../lib/browserCopyText.ts";
+import { copyText as clipboard } from "../../../lib/copyText.ts";
 import { ApiReadFeedback } from "../../../shell/errors/ApiReadFeedback.tsx";
 import { useOwnedConsoleScope } from "../../../shell/layouts/consoleScope.ts";
 import type { BorrowerOwner } from "../../identity/public.ts";

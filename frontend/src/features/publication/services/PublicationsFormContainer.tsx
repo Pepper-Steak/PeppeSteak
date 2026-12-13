@@ -1,6 +1,5 @@
 import { type ReactElement, useState } from "react";
-import { browserCopyText as clipboard } from "../../../lib/browserCopyText.ts";
-import type { CopyTextPort } from "../../../lib/copyText.ts";
+import { copyText as clipboard } from "../../../lib/copyText.ts";
 import { checkPublicName } from "../publications.ts";
 import { PublicationsPresentational } from "./PublicationsPresentational.tsx";
 import type {
@@ -58,7 +57,7 @@ const visibleErrors = (
 };
 
 const useCopyNotice = (
-  clipboardApi: CopyTextPort,
+  clipboardApi: typeof clipboard,
 ): {
   readonly copy: (url: string) => void;
   readonly copyNotice: Props["notice"];
@@ -69,7 +68,7 @@ const useCopyNotice = (
   const copy = (url: string): void => {
     const write = async (): Promise<void> => {
       try {
-        await clipboardApi.copy(url);
+        await clipboardApi(url);
         setCopyNotice({ kind: "success", title: "URL をコピーしました。" });
       } catch {
         setCopyNotice({

@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import type { Organization } from "../organizations.ts";
+import type { Organization } from "../../../api/identity.ts";
 import { LenderOrganizationsPresentational } from "./LenderOrganizationsPresentational.tsx";
 import type {
   ConversionPanel,

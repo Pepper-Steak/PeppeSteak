@@ -1,8 +1,8 @@
 import type { UseQueryResult } from "@tanstack/react-query";
 import { type ReactElement, useState } from "react";
+import type { Organization } from "../../../api/identity.ts";
 import { useNow } from "../../../components/ui/DateTime/useNow.ts";
 import { type LendingSummary, organizationLendingStatuses } from "../../lending/public.ts";
-import type { Organization } from "../organizations.ts";
 import { LenderOrganizationsPresentational } from "./LenderOrganizationsPresentational.tsx";
 import type {
   InstallationsState,

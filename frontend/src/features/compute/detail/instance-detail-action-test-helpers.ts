@@ -2,6 +2,7 @@
 import { QueryClient, type QueryKey } from "@tanstack/react-query";
 import type { NavigateFunction } from "react-router";
 import type { ApiResult } from "../../../api/client.ts";
+import type { ComputeInstance } from "../../../api/compute.ts";
 import type { BorrowerOwner } from "../../identity/public.ts";
 import type {
   Operation,
@@ -9,7 +10,6 @@ import type {
   SubmitOperation,
   useOperationPolling,
 } from "../../operation/public.ts";
-import type { ComputeInstance } from "../instance.ts";
 import {
   type ComputePort,
   type ComputeUseCases,

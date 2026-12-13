@@ -1,5 +1,5 @@
+import type { ComputeHost } from "../../api/compute.ts";
 import type { StatusPillProps } from "../../components/ui/StatusPill/StatusPill.tsx";
-import type { ComputeHost } from "./hostAdmin.ts";
 
 const hostStatusPresentation: Readonly<Record<ComputeHost["status"], StatusPillProps>> = {
   maintenance: { label: "保守中", tone: "warn" },

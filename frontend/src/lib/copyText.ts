@@ -1,3 +1,1 @@
-export interface CopyTextPort {
-  readonly copy: (text: string) => Promise<void>;
-}
+export const copyText = (text: string): Promise<void> => navigator.clipboard.writeText(text);

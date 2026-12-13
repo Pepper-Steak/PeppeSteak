@@ -1,7 +1,7 @@
 import type { ReactElement } from "react";
+import type { Lending } from "../../../api/lending.ts";
 import type { ComputeInstance } from "../../compute/public.ts";
 import type { Operation } from "../../operation/public.ts";
-import type { Lending } from "../consoleReads.ts";
 import type { ExpiryStage } from "../expiryStage.ts";
 
 export type DoneKind = "none" | "created" | "published" | "failed";

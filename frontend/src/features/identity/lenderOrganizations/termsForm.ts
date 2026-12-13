@@ -1,4 +1,5 @@
 import { apiFailureMessage } from "../../../api/apiErrors.ts";
+import type { Organization } from "../../../api/identity.ts";
 import type {
   LendingTermsErrors,
   LendingTermsField,
@@ -7,7 +8,6 @@ import type {
 } from "../../lending/public.ts";
 import type { ApprovalOutcome, OrganizationSettingsUpdate } from "../lenderOrganizations.ts";
 import { type GoogleAccountMode, toGoogleAccounts, validateApplication } from "../organization.ts";
-import type { Organization } from "../organizations.ts";
 import type { OutcomeNotice } from "./lenderOrganizationTypes.ts";
 
 interface GoogleInput {

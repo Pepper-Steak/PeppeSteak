@@ -1,14 +1,14 @@
 import type {
+  GitHubUser,
+  OrganizationMember,
+  Organization as OrganizationValue,
+} from "../../../api/identity.ts";
+import type {
   GoogleAccountMode as AccountMode,
   ApplicationDraft,
   ApplicationField,
   MemberRemoval as Removal,
 } from "../organization.ts";
-import type {
-  GitHubUser,
-  OrganizationMember,
-  Organization as OrganizationValue,
-} from "../organizations.ts";
 
 /** プレゼンテーショナル部品が使う組織の値。application の DTO と同じ形。 */
 type Organization = OrganizationValue;

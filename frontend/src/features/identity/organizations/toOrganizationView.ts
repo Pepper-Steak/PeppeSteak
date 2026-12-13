@@ -1,7 +1,6 @@
 import type { UseQueryResult } from "@tanstack/react-query";
-import type { Organization, OrganizationMember } from "../organizations.ts";
+import type { CurrentUser, Organization, OrganizationMember } from "../../../api/identity.ts";
 import type { BorrowerOwner } from "../ownerSelection.ts";
-import type { CurrentUser } from "../session.ts";
 import type {
   ApplicationFormProps,
   GitHubTool,

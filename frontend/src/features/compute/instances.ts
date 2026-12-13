@@ -13,7 +13,7 @@ export type {
   ComputeInstance,
   InstanceLifecycle,
   ObservedPowerState,
-} from "./instance.ts";
+} from "../../api/compute.ts";
 
 export type InstanceTemplate = ApiInstanceTemplate;
 

@@ -1,5 +1,5 @@
+import type { OrganizationMember } from "../../../api/identity.ts";
 import { hasAdminRole, memberRemoval, type OrganizationKind } from "../organization.ts";
-import type { OrganizationMember } from "../organizations.ts";
 import type { AdminAction, MemberRow } from "./organizationTypes.ts";
 
 interface MemberRowContext {

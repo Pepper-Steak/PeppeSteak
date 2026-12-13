@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import type { Organization, OrganizationMember } from "../organizations.ts";
+import type { Organization, OrganizationMember } from "../../../api/identity.ts";
 import { OrganizationPresentational } from "./OrganizationPresentational.tsx";
 import type {
   ApplicationFormProps,

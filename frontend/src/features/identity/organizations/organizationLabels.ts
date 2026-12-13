@@ -1,5 +1,5 @@
+import type { OrganizationMember } from "../../../api/identity.ts";
 import type { GoogleAccounts, MembershipRoute, OrganizationKind } from "../organization.ts";
-import type { OrganizationMember } from "../organizations.ts";
 
 const routeLabels: ReadonlyMap<MembershipRoute, string> = new Map<MembershipRoute, string>([
   ["github_org", "GitHub の Org"],

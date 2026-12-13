@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { OrganizationMember } from "../organizations.ts";
+import type { OrganizationMember } from "../../../api/identity.ts";
 import { toMemberRows } from "./toMemberRows.ts";
 
 describe("所属が切れたメンバーの管理者操作", () => {

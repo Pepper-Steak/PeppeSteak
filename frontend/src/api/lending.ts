@@ -408,6 +408,8 @@ const lendingKeys = {
   adminInstances: adminLendingInstancesKey,
 } as const;
 
+type Lending = ConsoleLending | NoConsoleLending;
+
 export type {
   AdminLendingInstance,
   BorrowerInstance,
@@ -418,6 +420,7 @@ export type {
   ConsoleReads,
   IssuedInvitation,
   LenderBorrowersPort,
+  Lending,
   LendingAction,
   LendingAdminPort,
   LendingDeadline,

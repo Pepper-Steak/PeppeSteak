@@ -1,5 +1,5 @@
+import type { Lending } from "../../api/lending.ts";
 import type { InstanceSize } from "../compute/public.ts";
-import type { Lending } from "./consoleReads.ts";
 import {
   type InstanceCreationBlockReason,
   instanceCreationBlockReason,

@@ -1,12 +1,12 @@
 // biome-ignore-all lint/security/noSecrets: 日本語のテスト名と合成の値を使う。
 import { describe, expect, it, vi } from "vitest";
 import type { ApiResult } from "../../../api/client.ts";
+import type { Organization } from "../../../api/identity.ts";
 import type { LendingSummary, LendingTerms } from "../../../api/lending.ts";
 import {
   createLenderOrganizationUseCases,
   type LenderOrganizationPort,
 } from "../lenderOrganizations.ts";
-import type { Organization } from "../organizations.ts";
 
 const conflict = 409;
 const organization: Organization = {

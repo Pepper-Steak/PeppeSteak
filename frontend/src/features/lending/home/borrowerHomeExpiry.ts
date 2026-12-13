@@ -1,4 +1,4 @@
-import type { Lending } from "../consoleReads.ts";
+import type { Lending } from "../../../api/lending.ts";
 import { type ExpiryStage, expiryStage } from "../expiryStage.ts";
 
 export const borrowerHomeExpiry = (lending: Lending, now: Date): ExpiryStage | undefined => {

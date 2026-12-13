@@ -1,4 +1,5 @@
 import type { ReactElement } from "react";
+import type { ConsoleLending, Lending } from "../../../api/lending.ts";
 import { ButtonLink } from "../../../components/ui/Button/Button.tsx";
 import { Card, Section } from "../../../components/ui/Card/Card.tsx";
 import { DateTime } from "../../../components/ui/DateTime/DateTime.tsx";
@@ -6,7 +7,6 @@ import { Notice } from "../../../components/ui/Notice/Notice.tsx";
 import { Row, Stack } from "../../../components/ui/Stack/Stack.tsx";
 import { Text } from "../../../components/ui/Text/Text.tsx";
 import { UsageBar } from "../../../components/ui/UsageBar/UsageBar.tsx";
-import type { ConsoleLending, Lending } from "../consoleReads.ts";
 import type { ExpiryStage } from "../expiryStage.ts";
 import type { DoneKind, NextAction } from "./borrowerHomeTypes.ts";
 

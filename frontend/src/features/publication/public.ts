@@ -1,3 +1,1 @@
-import type { PublicationEndpoint as ApiPublicationEndpoint } from "./endpoints.ts";
-
-export type PublicationEndpoint = ApiPublicationEndpoint;
+export type { PublicationEndpoint } from "../../api/publication.ts";

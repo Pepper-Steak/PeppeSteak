@@ -1,8 +1,8 @@
 import { type ReactElement, useState } from "react";
+import type { CurrentUser } from "../../../api/identity.ts";
 import { useNow } from "../../../components/ui/DateTime/useNow.ts";
 import { useConsoleScope } from "../../../shell/layouts/consoleScope.ts";
 import type { BorrowerOwner } from "../ownerSelection.ts";
-import type { CurrentUser } from "../session.ts";
 import { useMe } from "../useMe.ts";
 import { OrganizationPresentational } from "./OrganizationPresentational.tsx";
 import type { WithdrawalState } from "./organizationTypes.ts";

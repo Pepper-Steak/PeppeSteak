@@ -1,4 +1,4 @@
-import type { ConsoleRole } from "../features/identity/session.ts";
+import type { ConsoleRole } from "../api/identity.ts";
 import { roleHome } from "./layouts/consoleMenu.ts";
 
 const consoleOrigin = "https://console.invalid";
