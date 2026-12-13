@@ -2,8 +2,11 @@ package identity_test
 
 import (
 	"context"
+	"database/sql"
+	"io/fs"
 	"path/filepath"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	appaudit "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/audit"
@@ -11,6 +14,49 @@ import (
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/database"
 	infra "github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/identity"
 )
+
+func openDatabaseBeforeRetentionMigration(t *testing.T) *sql.DB {
+	t.Helper()
+
+	db, err := database.Open(context.Background(), filepath.Join(t.TempDir(), "legacy-audit.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() { _ = db.Close() })
+
+	allMigrations, err := infra.Migrations()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	legacyMigrations := fstest.MapFS{}
+
+	for _, name := range []string{
+		"0001_init.sql",
+		"0002_ssh_key_owner.sql",
+		"0003_identity_audit_records.sql",
+		"0004_identity_audit_record_retention.sql",
+	} {
+		contents, readErr := fs.ReadFile(allMigrations, name)
+		if readErr != nil {
+			t.Fatal(readErr)
+		}
+
+		legacyMigrations[name] = &fstest.MapFile{Data: contents}
+	}
+
+	err = database.MigrateAll(
+		context.Background(),
+		db,
+		database.Migration{Scope: infra.MigrationScope, Files: legacyMigrations},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return db
+}
 
 func TestAuditRecorderPersistsRecordsAndEnforcesRetention(t *testing.T) {
 	t.Parallel()
