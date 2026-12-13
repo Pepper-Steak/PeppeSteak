@@ -9,7 +9,6 @@ import (
 	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
 	appaudit "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/audit"
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/lending"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/lending/lendingtest"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/lending"
@@ -36,9 +35,9 @@ func (a *auditCollector) Record(_ context.Context, event *appaudit.Event) {
 func newFixture() fixture {
 	store := lendingtest.NewStore()
 	access := &lendingtest.Access{
-		Profiles: map[string]identity.MeView{
-			"owner": {ID: "owner", Role: "owner"}, "alice": {ID: "alice", Role: "borrower"},
-			"bob": {ID: "bob", Role: "borrower"}, "owner2": {ID: "owner2", Role: "owner"},
+		Roles: map[string]string{
+			"owner": "owner", "alice": "borrower",
+			"bob": "borrower", "owner2": "owner",
 		},
 		Borrowers: map[string]appactor.BorrowerReference{
 			"alice": {UserID: "alice"}, "bob": {UserID: "bob"}, "lab": {OrganizationID: "lab"},

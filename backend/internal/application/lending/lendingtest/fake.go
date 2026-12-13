@@ -13,7 +13,6 @@ import (
 
 	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/lending"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/processmanager"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/lending"
@@ -228,7 +227,8 @@ type Membership struct {
 
 // Access は認証後のプロフィールと借り手・所属照会の fake。
 type Access struct {
-	Profiles    map[string]identity.MeView
+	// Roles は利用者 ID ごとの保存済みの役割（"owner" が貸し手）。ない利用者は未認証として扱う。
+	Roles       map[string]string
 	Borrowers   map[string]appactor.BorrowerReference
 	Memberships map[string][]Membership
 	Failure     error
@@ -236,8 +236,8 @@ type Access struct {
 
 // IsLender はリクエストで渡した Role を信用せず保存済みプロフィールを使う。
 func (a *Access) IsLender(_ context.Context, caller appactor.Principal) (bool, error) {
-	profile, found := a.Profiles[caller.UserID]
-	if !found {
+	role, found := a.Roles[caller.UserID]
+	if !found || caller.UserID == "" {
 		return false, apperror.Unauthenticated()
 	}
 
@@ -245,7 +245,7 @@ func (a *Access) IsLender(_ context.Context, caller appactor.Principal) (bool, e
 		return false, a.Failure
 	}
 
-	return identity.ProfileIsLender(&profile, caller)
+	return role == "owner", nil
 }
 
 // VerifyBorrower は登録された個人・承認済み組織だけを受け入れる。

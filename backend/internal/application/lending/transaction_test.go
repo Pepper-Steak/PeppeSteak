@@ -9,7 +9,6 @@ import (
 	"testing"
 
 	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/lending"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/processmanager"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/lending"
@@ -61,7 +60,7 @@ func TestRetryRevalidates(t *testing.T) {
 		{name: "success", edit: func(*fixture, string) {}},
 		{name: "expiry", edit: func(f *fixture, _ string) { f.clock.Time = f.command.ExpiresAt }, code: "lending.expired"},
 		{name: "role", edit: func(f *fixture, _ string) {
-			f.access.Profiles["owner"] = identity.MeView{ID: "owner", Role: "borrower"}
+			f.access.Roles["owner"] = "borrower"
 		}, code: "auth.owner_required"},
 		{
 			name: "state",

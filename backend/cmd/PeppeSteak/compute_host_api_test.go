@@ -7,7 +7,6 @@ import (
 	"time"
 
 	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/lending"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/lending/lendingtest"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/lending"
@@ -57,9 +56,9 @@ func newComputeHostAPI(t *testing.T) computeHostAPI {
 	}
 
 	access := &lendingtest.Access{
-		Profiles: map[string]identity.MeView{
-			"dev-owner": {ID: "dev-owner", Role: "owner"},
-			"dev-alice": {ID: "dev-alice", Role: "borrower"},
+		Roles: map[string]string{
+			"dev-owner": "owner",
+			"dev-alice": "borrower",
 		},
 		Borrowers:   map[string]appactor.BorrowerReference{},
 		Memberships: map[string][]lendingtest.Membership{},

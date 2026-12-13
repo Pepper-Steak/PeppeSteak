@@ -7,7 +7,6 @@ import (
 	"time"
 
 	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/lending"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/lending/lendingtest"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/processmanager"
@@ -106,7 +105,7 @@ func TestOperationReplayAndConflict(t *testing.T) {
 		})
 	}
 
-	env.access.Profiles["owner"] = identity.MeView{ID: "owner", Role: "borrower"}
+	env.access.Roles["owner"] = "borrower"
 	_, err = env.service.RequestStateChange(t.Context(), env.owner, view.ID, "pause-key", app.Pause)
 	assertCode(t, err, "auth.owner_required")
 }

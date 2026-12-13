@@ -147,9 +147,7 @@ func TestCreateRetryRechecksOwner(t *testing.T) {
 	store := guardConnection(&env)
 	env.store.FailAt, env.store.Failure, env.store.FailuresLeft = "commit", domain.ErrVersionConflict, 1
 	env.store.OnFailure = func() {
-		profile := env.access.Profiles["owner"]
-		profile.Role = "borrower"
-		env.access.Profiles["owner"] = profile
+		env.access.Roles["owner"] = "borrower"
 	}
 
 	_, err := env.service.Create(t.Context(), env.owner, env.command)
