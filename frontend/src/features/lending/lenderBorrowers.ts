@@ -1,14 +1,13 @@
 import type { ApiResult } from "../../api/client.ts";
-import { browserApiClient } from "../../api/client.ts";
 import type {
   BorrowerInstance as ApiBorrowerInstance,
   BorrowerLending as ApiBorrowerLending,
   LenderBorrowersPort as ApiLenderBorrowersPort,
   LendingAction as ApiLendingAction,
   LendingStatus as ApiLendingStatus,
-  Quota as ApiQuota,
+  LendingLimits,
 } from "../../api/lending.ts";
-import { createLenderBorrowersApi } from "../../api/lending.ts";
+import { lenderBorrowerApi } from "../../api/lending.ts";
 import {
   type GenerateIdempotencyKey,
   generateIdempotencyKey,
@@ -18,7 +17,6 @@ import {
 import type { LendingTermsPatch } from "./lendingTerms.ts";
 
 type LendingStatus = ApiLendingStatus;
-type Quota = ApiQuota;
 type BorrowerLending = ApiBorrowerLending;
 type BorrowerInstance = ApiBorrowerInstance;
 type LendingAction = ApiLendingAction;
@@ -33,7 +31,7 @@ interface LenderBorrowers extends Omit<LenderBorrowersPort, "act" | "updateTerms
   readonly prepare: (action: LendingAction) => SubmitOperation;
 }
 
-const areLimitsEqual = (a: Quota, b: Quota): boolean =>
+const areLimitsEqual = (a: LendingLimits, b: LendingLimits): boolean =>
   a.cpuCores === b.cpuCores &&
   a.memoryMiB === b.memoryMiB &&
   a.storageGiB === b.storageGiB &&
@@ -77,11 +75,7 @@ export type {
   LenderBorrowersPort,
   LendingAction,
   LendingStatus,
-  Quota,
 };
 export { createLenderBorrowers };
 
-export const lenderBorrowers = createLenderBorrowers(
-  createLenderBorrowersApi(browserApiClient),
-  generateIdempotencyKey,
-);
+export const lenderBorrowers = createLenderBorrowers(lenderBorrowerApi, generateIdempotencyKey);

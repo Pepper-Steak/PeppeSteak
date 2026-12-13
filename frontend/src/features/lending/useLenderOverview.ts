@@ -1,9 +1,9 @@
 import { type UseQueryResult, useQuery } from "@tanstack/react-query";
 import { hostsOptions } from "../../api/compute.ts";
-import { lenderActionsOptions, toDeadlines } from "../../api/lending.ts";
+import { lenderActionsOptions } from "../../api/lending.ts";
 import { useMe } from "../identity/public.ts";
 import type { LenderAction } from "../operation/public.ts";
-import type { HostCapacity, LendingDeadline } from "./lenderOverview.ts";
+import { type HostCapacity, type LendingDeadline, toDeadlines } from "./lenderOverview.ts";
 import { type LendingRead, useNamedLendings } from "./useNamedLendings.ts";
 
 const useLenderActions = (): UseQueryResult<readonly LenderAction[]> => {

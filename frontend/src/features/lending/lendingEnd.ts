@@ -1,9 +1,8 @@
-import { browserApiClient } from "../../api/client.ts";
 import type {
   LendingEndImpact as ApiLendingEndImpact,
   LendingEndPort as ApiLendingEndPort,
 } from "../../api/lending.ts";
-import { createLendingEndApi } from "../../api/lending.ts";
+import { lendingEndApi } from "../../api/lending.ts";
 import {
   type GenerateIdempotencyKey,
   generateIdempotencyKey,
@@ -30,7 +29,4 @@ const createLendingEndUseCases = (
 export type { LendingEndImpact, LendingEndPort, LendingEndUseCases };
 export { createLendingEndUseCases };
 
-export const lendingEnd = createLendingEndUseCases(
-  createLendingEndApi(browserApiClient),
-  generateIdempotencyKey,
-);
+export const lendingEnd = createLendingEndUseCases(lendingEndApi, generateIdempotencyKey);

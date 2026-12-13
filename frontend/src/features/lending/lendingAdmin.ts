@@ -14,7 +14,7 @@ export type LendingTerms = ApiLendingTerms;
 /** 貸し手が貸出を一覧し、借り手に貸出を付ける API（`/admin/lendings`）。 */
 export type LendingAdminPort = ApiLendingAdminPort;
 
-export type OngoingLendingStatus = Exclude<LendingStatus, "terminated">;
+export type OngoingLendingStatus = LendingStatus;
 
 /** 終了していない貸出の状態を組織ごとに返す。 */
 export const organizationLendingStatuses = (

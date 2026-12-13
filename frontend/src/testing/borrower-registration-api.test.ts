@@ -2,10 +2,9 @@
 import type { HttpHandler } from "msw/http";
 import { setupServer } from "msw/node";
 import { describe, expect, it, vi } from "vitest";
-import { createApiClient } from "../api/client.ts";
-import { createBorrowerRegistrationApi } from "../api/lending.ts";
+import { borrowerRegistrationApi } from "../api/lending.ts";
 import { createBorrowerRegistration } from "../features/lending/registerBorrower.ts";
-import { mockApiJson, mockApiNetworkError, mockApiOrigin } from "./mockApi.ts";
+import { mockApiJson, mockApiNetworkError } from "./mockApi.ts";
 
 const created = 201;
 const invalid = 422;
@@ -42,9 +41,7 @@ const issueMock = (inspect: (request: Request) => void): HttpHandler =>
     inspect,
   });
 
-const registration = createBorrowerRegistration(
-  createBorrowerRegistrationApi(createApiClient(mockApiOrigin)),
-);
+const registration = createBorrowerRegistration(borrowerRegistrationApi);
 
 type Rejected = Parameters<typeof registration.retryRejectedLending>[0];
 

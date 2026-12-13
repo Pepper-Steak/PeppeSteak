@@ -1,5 +1,4 @@
 import type { ApiFailure } from "../../api/client.ts";
-import { browserApiClient } from "../../api/client.ts";
 import type {
   GitHubConversionPreview as ApiGitHubConversionPreview,
   GitHubInstallation as ApiGitHubInstallation,
@@ -7,7 +6,7 @@ import type {
   OrganizationApproval as ApiOrganizationApproval,
   OrganizationSettingsUpdate as ApiOrganizationSettingsUpdate,
 } from "../../api/identity.ts";
-import { createLenderOrganizationApi } from "../../api/identity.ts";
+import { adminOrganizationApi } from "../../api/identity.ts";
 import { lendingAdmin } from "../../api/lending.ts";
 import type { LendingAdminPort, LendingTerms } from "../lending/public.ts";
 
@@ -68,6 +67,6 @@ export const createLenderOrganizationUseCases = (
 };
 
 export const lenderOrganizations = createLenderOrganizationUseCases(
-  createLenderOrganizationApi(browserApiClient),
+  adminOrganizationApi,
   lendingAdmin,
 );

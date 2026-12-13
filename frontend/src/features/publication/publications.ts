@@ -1,4 +1,3 @@
-import { browserApiClient } from "../../api/client.ts";
 import type {
   PublicationActionPort as ApiPublicationActionPort,
   PublicationDetails as ApiPublicationDetails,
@@ -6,7 +5,7 @@ import type {
   PublicEndpointDetail as ApiPublicEndpointDetail,
   PublicName as ApiPublicName,
 } from "../../api/publication.ts";
-import { createPublicationActionApi } from "../../api/publication.ts";
+import { publicationActionApi } from "../../api/publication.ts";
 import {
   type GenerateIdempotencyKey,
   generateIdempotencyKey,
@@ -79,6 +78,6 @@ export type {
 export { checkPublicName, createPublicationActionUseCases, inspectProgress, inspectReadiness };
 
 export const publicationActions = createPublicationActionUseCases(
-  createPublicationActionApi(browserApiClient),
+  publicationActionApi,
   generateIdempotencyKey,
 );

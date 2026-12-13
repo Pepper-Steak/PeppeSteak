@@ -1,21 +1,14 @@
 import type { QueryKey } from "@tanstack/react-query";
 import type { ApiResult } from "./client.ts";
-import { type ApiClient, browserApiClient, sendApiRequest } from "./client.ts";
+import { browserApiClient, sendApiRequest } from "./client.ts";
 import { type Operation, toOperation } from "./operation.ts";
 import { ownerQueryKey, type QueryOwner } from "./queryKeys.ts";
 import { type ApiQueryOptions, apiQueryOptions } from "./queryOptions.ts";
 import type { components } from "./schema.gen.ts";
 
-interface PublicationEndpoint {
-  readonly id: string;
-  readonly publicName: string;
-  readonly instanceId: string;
-  readonly port: number;
-  readonly dns: "pending" | "ready" | "failed";
-  readonly route: "pending" | "ready" | "failed";
-  readonly tls: "pending" | "ready" | "failed";
+type PublicationEndpoint = Omit<WireEndpoint, "activeOperationId" | "observedAt"> & {
   readonly activeOperationId: string | undefined;
-}
+};
 
 interface PublicationPort {
   readonly listEndpoints: (
@@ -37,10 +30,7 @@ interface PublicationDetails {
   readonly get: (id: string) => Promise<ApiResult<PublicEndpointDetail>>;
 }
 
-interface PublicName {
-  readonly name: string;
-  readonly status: "held" | "in_use";
-}
+type PublicName = components["schemas"]["PublicName"];
 
 interface PublicEndpointDetail extends PublicationInput {
   readonly id: string;
@@ -49,41 +39,33 @@ interface PublicEndpointDetail extends PublicationInput {
   readonly tls: PartState;
 }
 
-interface PublicationInput {
-  readonly publicName: string;
-  readonly instanceId: string;
-  readonly port: number;
-}
+type PublicationInput = components["schemas"]["CreateEndpointRequest"];
 
-type PartState = "pending" | "ready" | "failed";
+type PartState = components["schemas"]["EndpointPartState"];
 
 type WireEndpoint = components["schemas"]["Endpoint"];
 
-const toEndpoint = (wire: WireEndpoint): PublicationEndpoint => ({
-  activeOperationId: wire.activeOperationId ?? undefined,
-  dns: wire.dns,
-  id: wire.id,
-  instanceId: wire.instanceId,
-  port: wire.port,
-  publicName: wire.publicName,
-  route: wire.route,
-  tls: wire.tls,
+const toEndpoint = ({
+  activeOperationId,
+  observedAt: _observedAt,
+  ...wire
+}: WireEndpoint): PublicationEndpoint => ({
+  ...wire,
+  activeOperationId: activeOperationId ?? undefined,
 });
 
-const createPublicationApi = (client: ApiClient): PublicationPort => ({
+const publication: PublicationPort = {
   listEndpoints: (borrowerId: string): ReturnType<PublicationPort["listEndpoints"]> =>
     sendApiRequest(
       () =>
-        client.request("get", "/borrowers/{borrowerId}/endpoints", {
+        browserApiClient.request("get", "/borrowers/{borrowerId}/endpoints", {
           params: { path: { borrowerId } },
         }),
       ({ items }) => items.map(toEndpoint),
     ),
-});
+};
 
-const publication = createPublicationApi(browserApiClient);
-
-const createPublicationActionApi = (api: ApiClient): PublicationActionPort => ({
+const publicationActionApi: PublicationActionPort = {
   create: (
     borrowerId: string,
     body: PublicationInput,
@@ -91,7 +73,7 @@ const createPublicationActionApi = (api: ApiClient): PublicationActionPort => ({
   ): Promise<ApiResult<Operation>> =>
     sendApiRequest(
       () =>
-        api.request("post", "/borrowers/{borrowerId}/endpoints", {
+        browserApiClient.request("post", "/borrowers/{borrowerId}/endpoints", {
           body,
           params: { header: { "Idempotency-Key": key }, path: { borrowerId } },
         }),
@@ -99,13 +81,16 @@ const createPublicationActionApi = (api: ApiClient): PublicationActionPort => ({
     ),
   get: (endpointId: string): Promise<ApiResult<PublicEndpointDetail>> =>
     sendApiRequest(
-      () => api.request("get", "/endpoints/{endpointId}", { params: { path: { endpointId } } }),
+      () =>
+        browserApiClient.request("get", "/endpoints/{endpointId}", {
+          params: { path: { endpointId } },
+        }),
       toEndpoint,
     ),
   names: (borrowerId: string): Promise<ApiResult<readonly PublicName[]>> =>
     sendApiRequest(
       () =>
-        api.request("get", "/borrowers/{borrowerId}/public-names", {
+        browserApiClient.request("get", "/borrowers/{borrowerId}/public-names", {
           params: { path: { borrowerId } },
         }),
       ({ items }) => items.map(({ name, status }) => ({ name, status })),
@@ -113,18 +98,17 @@ const createPublicationActionApi = (api: ApiClient): PublicationActionPort => ({
   remove: (endpointId: string, key: string): Promise<ApiResult<Operation>> =>
     sendApiRequest(
       () =>
-        api.request("delete", "/endpoints/{endpointId}", {
+        browserApiClient.request("delete", "/endpoints/{endpointId}", {
           params: { header: { "Idempotency-Key": key }, path: { endpointId } },
         }),
       toOperation,
     ),
-});
+};
 
 const endpointsKey = (owner: QueryOwner): QueryKey =>
   ownerQueryKey("publication", owner, "endpoints");
 const publicNamesKey = (owner: QueryOwner): QueryKey =>
   ownerQueryKey("publication", owner, "names");
-const publicationActionApi = createPublicationActionApi(browserApiClient);
 
 const endpointsOptions = (owner: QueryOwner): ApiQueryOptions<readonly PublicationEndpoint[]> =>
   apiQueryOptions(endpointsKey(owner), () => publication.listEndpoints(owner.id));
@@ -148,11 +132,4 @@ export type {
   PublicName,
 };
 
-export {
-  createPublicationActionApi,
-  createPublicationApi,
-  endpointsOptions,
-  publication,
-  publicationKeys,
-  publicNamesOptions,
-};
+export { endpointsOptions, publication, publicationActionApi, publicationKeys, publicNamesOptions };

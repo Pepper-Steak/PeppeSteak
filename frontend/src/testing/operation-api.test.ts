@@ -4,7 +4,7 @@ import { setupServer } from "msw/node";
 import createClient from "openapi-fetch";
 import { describe, expect, it, vi } from "vitest";
 import { apiBasePath, createApiClient } from "../api/client.ts";
-import { createInstancePowerApi } from "../api/compute.ts";
+import { instancePower } from "../api/compute.ts";
 import { createGetOperation, toOperation } from "../api/operation.ts";
 import type { paths } from "../api/schema.gen.ts";
 import { createPrepareInstanceStart } from "../features/compute/instancePower.ts";
@@ -21,7 +21,7 @@ const idempotencyKey = "key-1";
 
 const startAndPoll = async (): Promise<PollingResult> => {
   const api = createApiClient(mockApiOrigin);
-  const prepare = createPrepareInstanceStart(createInstancePowerApi(api), () => idempotencyKey);
+  const prepare = createPrepareInstanceStart(instancePower, () => idempotencyKey);
   const response = await prepare(operation.target.id)();
   if (response.kind !== "success") {
     throw new Error("受付失敗");

@@ -1,4 +1,3 @@
-import { browserApiClient } from "../../api/client.ts";
 import type {
   HistoryLending as ApiHistoryLending,
   HistoryResourceKind as ApiHistoryResourceKind,
@@ -7,7 +6,7 @@ import type {
   OperationHistoryPort as ApiOperationHistoryPort,
   OperationKind as ApiOperationKind,
 } from "../../api/operation.ts";
-import { createOperationHistoryApi } from "../../api/operation.ts";
+import { operationHistoryApi } from "../../api/operation.ts";
 import { generateIdempotencyKey } from "./browserOperationPorts.ts";
 import {
   canRetryOperation,
@@ -49,7 +48,4 @@ export const createOperationHistory = (
   },
 });
 
-export const operationHistory = createOperationHistory(
-  createOperationHistoryApi(browserApiClient),
-  generateIdempotencyKey,
-);
+export const operationHistory = createOperationHistory(operationHistoryApi, generateIdempotencyKey);

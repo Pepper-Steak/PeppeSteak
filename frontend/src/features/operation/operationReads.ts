@@ -1,6 +1,5 @@
-import { browserApiClient } from "../../api/client.ts";
 import type { OperationReadPort as ApiOperationReadPort } from "../../api/operation.ts";
-import { createOperationReadsApi } from "../../api/operation.ts";
+import { operationReadsApi } from "../../api/operation.ts";
 import { generateIdempotencyKey } from "./browserOperationPorts.ts";
 import type { GenerateIdempotencyKey, SubmitOperation } from "./operation.ts";
 import { prepareOperationSubmission } from "./operation.ts";
@@ -20,7 +19,4 @@ export const createOperationReads = (
     prepareOperationSubmission(generateKey, (key) => port.retry(operationId, key)),
 });
 
-export const operations = createOperationReads(
-  createOperationReadsApi(browserApiClient),
-  generateIdempotencyKey,
-);
+export const operations = createOperationReads(operationReadsApi, generateIdempotencyKey);

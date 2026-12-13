@@ -1,7 +1,6 @@
 import { HttpResponse, http } from "msw/http";
 import { describe, expect, it } from "vitest";
-import { createApiClient } from "../api/client.ts";
-import { createPublicationActionApi } from "../api/publication.ts";
+import { publicationActionApi } from "../api/publication.ts";
 import { createPublicationActionUseCases } from "../features/publication/publications.ts";
 import { listenConsole } from "./consoleFixtures.ts";
 import { mockApiOrigin } from "./mockApi.ts";
@@ -14,11 +13,7 @@ const accepted = 202;
 describe("publication action API", () => {
   it("uses the same idempotency key if the prepared registration is re-sent", async () => {
     const keys: string[] = [];
-    const client = createApiClient(mockApiOrigin);
-    const actions = createPublicationActionUseCases(
-      createPublicationActionApi(client),
-      () => "test-key",
-    );
+    const actions = createPublicationActionUseCases(publicationActionApi, () => "test-key");
     const server = listenConsole(
       http.post(apiEndpoint, ({ request }) => {
         keys.push(request.headers.get("Idempotency-Key") ?? "");

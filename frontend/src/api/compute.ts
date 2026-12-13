@@ -14,10 +14,7 @@ interface AdminTemplate {
   readonly sources: readonly TemplateSource[];
 }
 
-interface TemplateSource {
-  readonly computeHostId: string;
-  readonly vmid: number;
-}
+type TemplateSource = components["schemas"]["TemplateSource"];
 
 interface ComputeHost {
   readonly id: string;
@@ -30,11 +27,7 @@ interface ComputeHost {
   readonly observedAt: string | null;
 }
 
-interface HostResources {
-  readonly cpuCores: number;
-  readonly memoryMiB: number;
-  readonly storageGiB: number;
-}
+type HostResources = components["schemas"]["ComputeResources"];
 
 interface HostAdmin {
   readonly listHosts: () => Promise<ApiResult<readonly ComputeHost[]>>;
@@ -54,22 +47,14 @@ interface InstancePowerPort {
   readonly start: (instanceId: string, key: string) => Promise<ApiResult<Operation>>;
 }
 
-interface ComputeInstance {
-  readonly id: string;
-  readonly name: string;
+type ComputeInstance = Omit<
+  components["schemas"]["Instance"],
+  "borrower" | "activeOperationId" | "ipAddress"
+> & {
   readonly borrowerId: string;
-  readonly lendingId: string;
-  readonly templateId: string;
-  readonly sizeId: string;
-  readonly ipAddress: string | undefined;
-  readonly lifecycle: "creating" | "awaiting_first_boot" | "ready" | "deleting";
-  readonly keyLookupEnabled: boolean;
-  readonly desiredState: "running" | "stopped";
-  readonly observedState: "running" | "stopped" | "unknown";
-  readonly observedAt: string | null;
   readonly activeOperationId: string | undefined;
-  readonly createdAt: string;
-}
+  readonly ipAddress: string | undefined;
+};
 
 interface ComputePort {
   readonly listTemplates: () => Promise<ApiResult<readonly InstanceTemplate[]>>;
@@ -104,33 +89,19 @@ interface InstanceSize {
   readonly storageGiB: number;
 }
 
-interface InstanceConnection {
-  readonly bastionHost: string;
-  readonly bastionPort: number;
-  readonly bastionUser: string;
-  readonly bastionHostKeyFingerprint: string;
-  readonly instanceAddress: string;
-  readonly instanceUser: string;
-  readonly instanceHostKeyFingerprint: string | null;
-  readonly status: "preparing" | "ready" | "host_key_unknown";
-}
+type InstanceConnection = components["schemas"]["Connection"];
 
-interface CreateInstanceInput {
-  readonly name: string;
-  readonly templateId: string;
-  readonly sizeId: string;
-  readonly keyLookupEnabled: boolean;
-}
+type CreateInstanceInput = components["schemas"]["CreateInstanceRequest"];
 
-const createHostAdmin = (client: ApiClient): HostAdmin => ({
+const hostAdmin: HostAdmin = {
   listHosts: (): Promise<ApiResult<readonly ComputeHost[]>> =>
     sendApiRequest(
-      () => requestHosts(client),
+      () => requestHosts(browserApiClient),
       ({ items }) => items,
     ),
   listTemplates: (): Promise<ApiResult<readonly AdminTemplate[]>> =>
     sendApiRequest(
-      () => client.request("get", "/admin/templates"),
+      () => browserApiClient.request("get", "/admin/templates"),
       ({ items }) => items,
     ),
   registerTemplate: (
@@ -138,7 +109,10 @@ const createHostAdmin = (client: ApiClient): HostAdmin => ({
     sources: readonly TemplateSource[],
   ): Promise<ApiResult<AdminTemplate>> =>
     sendApiRequest(
-      () => client.request("post", "/admin/templates", { body: { name, sources: [...sources] } }),
+      () =>
+        browserApiClient.request("post", "/admin/templates", {
+          body: { name, sources: [...sources] },
+        }),
       (value) => value,
     ),
   updateHost: (
@@ -147,7 +121,7 @@ const createHostAdmin = (client: ApiClient): HostAdmin => ({
   ): Promise<ApiResult<ComputeHost>> =>
     sendApiRequest(
       () =>
-        client.request("patch", "/admin/compute-hosts/{computeHostId}", {
+        browserApiClient.request("patch", "/admin/compute-hosts/{computeHostId}", {
           body,
           params: { path: { computeHostId } },
         }),
@@ -156,78 +130,60 @@ const createHostAdmin = (client: ApiClient): HostAdmin => ({
   updateTemplate: (templateId: string, isEnabled: boolean): Promise<ApiResult<AdminTemplate>> =>
     sendApiRequest(
       () =>
-        client.request("patch", "/admin/templates/{templateId}", {
+        browserApiClient.request("patch", "/admin/templates/{templateId}", {
           body: { enabled: isEnabled },
           params: { path: { templateId } },
         }),
       (value) => value,
     ),
-});
+};
 
-const hostAdmin = createHostAdmin(browserApiClient);
-
-const createInstancePowerApi = (client: ApiClient): InstancePowerPort => ({
+const instancePower: InstancePowerPort = {
   start: (instanceId: string, key: string): Promise<ApiResult<Operation>> =>
-    startInstance(client, instanceId, key),
-});
+    startInstance(browserApiClient, instanceId, key),
+};
 
 type WireInstance = components["schemas"]["Instance"];
-type WireConnection = components["schemas"]["Connection"];
 
-const toInstance = (wire: WireInstance): ComputeInstance => ({
-  activeOperationId: wire.activeOperationId ?? undefined,
-  borrowerId: wire.borrower.id,
-  createdAt: wire.createdAt,
-  desiredState: wire.desiredState,
-  id: wire.id,
-  ipAddress: wire.ipAddress,
-  keyLookupEnabled: wire.keyLookupEnabled,
-  lendingId: wire.lendingId,
-  lifecycle: wire.lifecycle,
-  name: wire.name,
-  observedAt: wire.observedAt,
-  observedState: wire.observedState,
-  sizeId: wire.sizeId,
-  templateId: wire.templateId,
+const toInstance = ({
+  activeOperationId,
+  borrower,
+  ipAddress,
+  ...wire
+}: WireInstance): ComputeInstance => ({
+  ...wire,
+  activeOperationId: activeOperationId ?? undefined,
+  borrowerId: borrower.id,
+  ipAddress,
 });
 
-const toConnection = (wire: WireConnection): InstanceConnection => ({
-  bastionHost: wire.bastionHost,
-  bastionHostKeyFingerprint: wire.bastionHostKeyFingerprint,
-  bastionPort: wire.bastionPort,
-  bastionUser: wire.bastionUser,
-  instanceAddress: wire.instanceAddress,
-  instanceHostKeyFingerprint: wire.instanceHostKeyFingerprint,
-  instanceUser: wire.instanceUser,
-  status: wire.status,
-});
-
-const createInstancesApi = (client: ApiClient): ComputePort => ({
+const instanceApi: ComputePort = {
   createInstance: (
     borrowerId: string,
     input: CreateInstanceInput,
     key: string,
-  ): ReturnType<ComputePort["createInstance"]> => createInstance(client, borrowerId, input, key),
+  ): ReturnType<ComputePort["createInstance"]> =>
+    createInstance(browserApiClient, borrowerId, input, key),
   deleteInstance: (instanceId: string, key: string): ReturnType<ComputePort["deleteInstance"]> =>
-    deleteInstance(client, instanceId, key),
+    deleteInstance(browserApiClient, instanceId, key),
   getConnection: (instanceId: string): ReturnType<ComputePort["getConnection"]> =>
-    getConnection(client, instanceId),
+    getConnection(browserApiClient, instanceId),
   getInstance: (instanceId: string): ReturnType<ComputePort["getInstance"]> =>
-    getInstance(client, instanceId),
+    getInstance(browserApiClient, instanceId),
   listInstances: (borrowerId: string): ReturnType<ComputePort["listInstances"]> =>
-    listInstances(client, borrowerId),
-  listSizes: (): ReturnType<ComputePort["listSizes"]> => listSizes(client),
-  listTemplates: (): ReturnType<ComputePort["listTemplates"]> => listTemplates(client),
+    listInstances(browserApiClient, borrowerId),
+  listSizes: (): ReturnType<ComputePort["listSizes"]> => listSizes(browserApiClient),
+  listTemplates: (): ReturnType<ComputePort["listTemplates"]> => listTemplates(browserApiClient),
   startInstance: (instanceId: string, key: string): ReturnType<ComputePort["startInstance"]> =>
-    startInstance(client, instanceId, key),
+    startInstance(browserApiClient, instanceId, key),
   stopInstance: (instanceId: string, key: string): ReturnType<ComputePort["stopInstance"]> =>
-    stopInstance(client, instanceId, key),
+    stopInstance(browserApiClient, instanceId, key),
   updateKeyLookup: (
     instanceId: string,
     isKeyLookupEnabled: boolean,
   ): ReturnType<ComputePort["updateKeyLookup"]> =>
-    updateKeyLookup(client, instanceId, isKeyLookupEnabled),
-});
+    updateKeyLookup(browserApiClient, instanceId, isKeyLookupEnabled),
+};
 
 const createInstance = (
   client: ApiClient,
@@ -266,7 +222,7 @@ const getConnection = (
       client.request("get", "/instances/{instanceId}/connection", {
         params: { path: { instanceId } },
       }),
-    toConnection,
+    (wire) => wire,
   );
 
 const getInstance = (client: ApiClient, instanceId: string): Promise<ApiResult<ComputeInstance>> =>
@@ -420,12 +376,11 @@ export {
   adminTemplatesOptions,
   computeKeys,
   connectionOptions,
-  createHostAdmin,
-  createInstancePowerApi,
-  createInstancesApi,
   hostAdmin,
   hostsOptions,
+  instanceApi,
   instanceOptions,
+  instancePower,
   instancesOptions,
   sizeCatalogOptions,
   templateCatalogOptions,

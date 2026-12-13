@@ -1,4 +1,3 @@
-import { browserApiClient } from "../../api/client.ts";
 import type {
   ComputePort as ApiComputePort,
   CreateInstanceInput as ApiCreateInstanceInput,
@@ -6,7 +5,7 @@ import type {
   InstanceSize as ApiInstanceSize,
   InstanceTemplate as ApiInstanceTemplate,
 } from "../../api/compute.ts";
-import { createInstancesApi } from "../../api/compute.ts";
+import { instanceApi } from "../../api/compute.ts";
 import type { GenerateIdempotencyKey, SubmitOperation } from "../operation/public.ts";
 import { generateIdempotencyKey, prepareOperationSubmission } from "../operation/public.ts";
 
@@ -57,7 +56,4 @@ export const createComputeUseCases = (
   updateKeyLookup: port.updateKeyLookup,
 });
 
-export const compute = createComputeUseCases(
-  createInstancesApi(browserApiClient),
-  generateIdempotencyKey,
-);
+export const compute = createComputeUseCases(instanceApi, generateIdempotencyKey);

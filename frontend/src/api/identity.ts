@@ -79,7 +79,7 @@ interface Organization {
 
 type OrganizationKind = "invitation" | "github_org";
 
-type OrganizationStatus = "pending" | "approved";
+type OrganizationStatus = components["schemas"]["OrganizationStatus"];
 
 interface GoogleAccounts {
   readonly mode: GoogleAccountMode;
@@ -270,14 +270,14 @@ type MemberRequests = Pick<
   "addGitHubMember" | "invite" | "listMembers" | "lookupGitHubUser" | "removeMember" | "setAdmin"
 >;
 
-const createMemberRequests = (client: ApiClient): MemberRequests => ({
+const memberRequests: MemberRequests = {
   addGitHubMember: (
     organizationId: string,
     githubUserId: string,
   ): Promise<ApiResult<OrganizationMember>> =>
     sendApiRequest(
       () =>
-        client.request("post", "/organizations/{organizationId}/members", {
+        browserApiClient.request("post", "/organizations/{organizationId}/members", {
           body: { githubUserId },
           params: organizationPath(organizationId),
         }),
@@ -286,7 +286,7 @@ const createMemberRequests = (client: ApiClient): MemberRequests => ({
   invite: (organizationId: string, displayName: string): Promise<ApiResult<IssuedInvitation>> =>
     sendApiRequest(
       () =>
-        client.request("post", "/organizations/{organizationId}/invitations", {
+        browserApiClient.request("post", "/organizations/{organizationId}/invitations", {
           body: { displayName: displayName.trim() },
           params: organizationPath(organizationId),
         }),
@@ -295,7 +295,7 @@ const createMemberRequests = (client: ApiClient): MemberRequests => ({
   listMembers: (organizationId: string): Promise<ApiResult<readonly OrganizationMember[]>> =>
     sendApiRequest(
       () =>
-        client.request("get", "/organizations/{organizationId}/members", {
+        browserApiClient.request("get", "/organizations/{organizationId}/members", {
           params: organizationPath(organizationId),
         }),
       ({ items }) => items.map(toMember),
@@ -303,14 +303,14 @@ const createMemberRequests = (client: ApiClient): MemberRequests => ({
   lookupGitHubUser: (organizationId: string, username: string): Promise<ApiResult<GitHubUser>> =>
     sendApiRequest(
       () =>
-        client.request("get", "/organizations/{organizationId}/github-users/{username}", {
+        browserApiClient.request("get", "/organizations/{organizationId}/github-users/{username}", {
           params: { path: { organizationId, username: username.trim() } },
         }),
       toGitHubUser,
     ),
   removeMember: (organizationId: string, userId: string): Promise<ApiResult<undefined>> =>
     sendEmptyApiRequest(() =>
-      client.request("delete", "/organizations/{organizationId}/members/{userId}", {
+      browserApiClient.request("delete", "/organizations/{organizationId}/members/{userId}", {
         params: { path: { organizationId, userId } },
       }),
     ),
@@ -321,16 +321,16 @@ const createMemberRequests = (client: ApiClient): MemberRequests => ({
   ): Promise<ApiResult<OrganizationMember>> =>
     sendApiRequest(
       () =>
-        client.request("patch", "/organizations/{organizationId}/members/{userId}", {
+        browserApiClient.request("patch", "/organizations/{organizationId}/members/{userId}", {
           body: { organizationAdmin: isAdmin },
           params: { path: { organizationId, userId } },
         }),
       toMember,
     ),
-});
+};
 
-const createOrganizationApi = (client: ApiClient): OrganizationPort => ({
-  ...createMemberRequests(client),
+const organizationApi: OrganizationPort = {
+  ...memberRequests,
   apply: ({
     name,
     purpose,
@@ -338,30 +338,30 @@ const createOrganizationApi = (client: ApiClient): OrganizationPort => ({
   }: OrganizationApplication): Promise<ApiResult<Organization>> =>
     sendApiRequest(
       () =>
-        client.request("post", "/organizations", {
+        browserApiClient.request("post", "/organizations", {
           body: { googleAccounts: fromGoogleAccounts(googleAccounts), name, purpose },
         }),
       toOrganization,
     ),
   list: (): Promise<ApiResult<readonly Organization[]>> =>
     sendApiRequest(
-      () => client.request("get", "/organizations"),
+      () => browserApiClient.request("get", "/organizations"),
       ({ items }) => items.map(toOrganization),
     ),
   withdraw: (organizationId: string): Promise<ApiResult<undefined>> =>
     sendEmptyApiRequest(() =>
-      client.request("delete", "/organizations/{organizationId}", {
+      browserApiClient.request("delete", "/organizations/{organizationId}", {
         params: organizationPath(organizationId),
       }),
     ),
-});
+};
 
 type GitHubRequests = Pick<
   LenderOrganizationPort,
   "convertToGitHub" | "createGitHubOrganization" | "listInstallations" | "previewConversion"
 >;
 
-const createGitHubRequests = (client: ApiClient): GitHubRequests => ({
+const githubRequests: GitHubRequests = {
   convertToGitHub: (
     organizationId: string,
     githubOrgId: string,
@@ -369,31 +369,35 @@ const createGitHubRequests = (client: ApiClient): GitHubRequests => ({
   ): Promise<ApiResult<Organization>> =>
     sendApiRequest(
       () =>
-        client.request("post", "/admin/organizations/{organizationId}/github-conversion", {
-          body: { confirmation, githubOrgId },
-          params: organizationPath(organizationId),
-        }),
+        browserApiClient.request(
+          "post",
+          "/admin/organizations/{organizationId}/github-conversion",
+          {
+            body: { confirmation, githubOrgId },
+            params: organizationPath(organizationId),
+          },
+        ),
       toOrganization,
     ),
   createGitHubOrganization: (githubOrgId: string): Promise<ApiResult<Organization>> =>
     sendApiRequest(
-      () => client.request("post", "/admin/organizations", { body: { githubOrgId } }),
+      () => browserApiClient.request("post", "/admin/organizations", { body: { githubOrgId } }),
       toOrganization,
     ),
   listInstallations: (): Promise<ApiResult<readonly GitHubInstallation[]>> =>
     sendApiRequest(
-      () => client.request("get", "/admin/github-installations"),
+      () => browserApiClient.request("get", "/admin/github-installations"),
       ({ items }) => items.map(toInstallation),
     ),
   previewConversion: (organizationId: string): Promise<ApiResult<GitHubConversionPreview>> =>
     sendApiRequest(
       () =>
-        client.request("get", "/admin/organizations/{organizationId}/github-conversion", {
+        browserApiClient.request("get", "/admin/organizations/{organizationId}/github-conversion", {
           params: organizationPath(organizationId),
         }),
       toPreview,
     ),
-});
+};
 
 const settingsBody = ({
   googleAccounts,
@@ -414,15 +418,15 @@ const updateBody = (settings: OrganizationSettingsUpdate): Schemas["UpdateOrgani
   return body;
 };
 
-const createLenderOrganizationApi = (client: ApiClient): LenderOrganizationPort => ({
-  ...createGitHubRequests(client),
+const adminOrganizationApi: LenderOrganizationPort = {
+  ...githubRequests,
   approve: (
     organizationId: string,
     approval: OrganizationApproval,
   ): Promise<ApiResult<Organization>> =>
     sendApiRequest(
       () =>
-        client.request("post", "/admin/organizations/{organizationId}/approve", {
+        browserApiClient.request("post", "/admin/organizations/{organizationId}/approve", {
           body: settingsBody(approval),
           params: organizationPath(organizationId),
         }),
@@ -430,7 +434,7 @@ const createLenderOrganizationApi = (client: ApiClient): LenderOrganizationPort 
     ),
   list: (): Promise<ApiResult<readonly Organization[]>> =>
     sendApiRequest(
-      () => requestAdminOrganizations(client),
+      () => requestAdminOrganizations(browserApiClient),
       ({ items }) => items.map(toOrganization),
     ),
   updateSettings: (
@@ -439,7 +443,7 @@ const createLenderOrganizationApi = (client: ApiClient): LenderOrganizationPort 
   ): Promise<ApiResult<Organization>> =>
     sendApiRequest(
       () =>
-        client.request("patch", "/admin/organizations/{organizationId}", {
+        browserApiClient.request("patch", "/admin/organizations/{organizationId}", {
           body: updateBody(settings),
           params: organizationPath(organizationId),
         }),
@@ -447,11 +451,11 @@ const createLenderOrganizationApi = (client: ApiClient): LenderOrganizationPort 
     ),
   reject: (organizationId: string): Promise<ApiResult<undefined>> =>
     sendEmptyApiRequest(() =>
-      client.request("post", "/admin/organizations/{organizationId}/reject", {
+      browserApiClient.request("post", "/admin/organizations/{organizationId}/reject", {
         params: organizationPath(organizationId),
       }),
     ),
-});
+};
 
 const toCurrentUser = ({
   id,
@@ -472,12 +476,12 @@ const toCurrentUser = ({
   role,
 });
 
-const createSessionApi = (client: ApiClient): SessionApi => ({
+const sessionApi: SessionApi = {
   getMe: (): Promise<ApiResult<CurrentUser>> =>
-    sendApiRequest(() => client.request("get", "/me"), toCurrentUser),
+    sendApiRequest(() => browserApiClient.request("get", "/me"), toCurrentUser),
   logout: (): Promise<ApiResult<undefined>> =>
-    sendEmptyApiRequest(() => client.request("post", "/auth/logout")),
-});
+    sendEmptyApiRequest(() => browserApiClient.request("post", "/auth/logout")),
+};
 
 const toSshKey = ({
   id,
@@ -491,24 +495,24 @@ const toSshKey = ({
   name,
 });
 
-const createSshKeyApi = (client: ApiClient): SshKeyPort => ({
+const sshKeys: SshKeyPort = {
   list: (): Promise<ApiResult<readonly SshKey[]>> =>
     sendApiRequest(
-      () => client.request("get", "/ssh-keys"),
+      () => browserApiClient.request("get", "/ssh-keys"),
       ({ items }) => items.map(toSshKey),
     ),
   register: ({ name, publicKey }: RegisterSshKey): Promise<ApiResult<SshKey>> =>
     sendApiRequest(
-      () => client.request("post", "/ssh-keys", { body: { name, publicKey } }),
+      () => browserApiClient.request("post", "/ssh-keys", { body: { name, publicKey } }),
       toSshKey,
     ),
   remove: (sshKeyId: string): Promise<ApiResult<undefined>> =>
     sendEmptyApiRequest(() =>
-      client.request("delete", "/ssh-keys/{sshKeyId}", { params: { path: { sshKeyId } } }),
+      browserApiClient.request("delete", "/ssh-keys/{sshKeyId}", {
+        params: { path: { sshKeyId } },
+      }),
     ),
-});
-
-const sshKeys = createSshKeyApi(browserApiClient);
+};
 
 interface AdminUser {
   readonly id: string;
@@ -544,9 +548,6 @@ const organizationsKey = (viewerId: string): QueryKey =>
   ownerQueryKey("identity", { id: viewerId, kind: "user" }, "organizations");
 const membersKey = (organizationId: string): QueryKey =>
   ownerQueryKey("identity", { id: organizationId, kind: "organization" }, "members");
-const organizationApi = createOrganizationApi(browserApiClient);
-const adminOrganizationApi = createLenderOrganizationApi(browserApiClient);
-const sessionApi = createSessionApi(browserApiClient);
 
 const sessionOptions = (): ApiQueryOptions<CurrentUser> =>
   apiQueryOptions(sessionKey, () => sessionApi.getMe());
@@ -612,13 +613,10 @@ export type {
 };
 
 export {
+  adminOrganizationApi,
   adminOrganizationsOptions,
   adminUsersOptions,
   conversionPreviewOptions,
-  createLenderOrganizationApi,
-  createOrganizationApi,
-  createSessionApi,
-  createSshKeyApi,
   identityKeys,
   installationsOptions,
   membersOptions,
