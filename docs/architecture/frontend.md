@@ -82,6 +82,7 @@ features/<コンテキスト>/<画面>/
 ```
 
 - プレゼンテーショナル部品の props は、画面の状態を判別できる union にする（例: `{ state: "loading" } | { state: "empty" } | { state: "failed"; onRetry } | { state: "ready"; keys }`）。[画面ごとの仕様](screens.md) の `設定名: 値` と1対1にそろえ、ありえない組み合わせを型で作れないようにする。
+- 状態の union を `switch` で分けるときは、`default` で `lib/assertNever.ts` の `assertNever` を呼び、状態を足したときの描き漏れを型検査で見つける。最後の状態を `default` で兼ねない。
 - 期限の段階のような業務の意味は同じ機能内の純粋な関数で求め、プレゼンテーショナル部品で計算しない。時刻は props で受け取り、`Date.now()` を呼ばない。
 - 画面の移動は `ButtonLink`・`PageHeader` の `back` などの共通部品で行う。移動先の組み立てや、操作の後の移動はコンテナが行う。
 - コンテナは薄く保つ。条件分岐が増えたら、変換を同じフォルダーの純粋な関数（`to<画面>Props.ts` など）に出し、Vitest で確かめる。
@@ -96,6 +97,7 @@ features/<コンテキスト>/<画面>/
 ### 通信と状態
 
 - 取得は TanStack Query で行い、キャッシュのキーはコンテキストと対象の ID で決める。
+- 処理中のものがある間だけ取り直すときは、`lib/refetchWhile.ts` の `refetchWhile` に条件を渡して `refetchInterval` に使う。間隔を画面ごとに定義しない。
 - 202 を返す操作は `Idempotency-Key` を付け、返った Operation を `getOperation` で polling する。`features/operation/` の共通処理が1秒間隔で監視し、終わったら関係するクエリを再取得する。通常は2分、公開の操作は5分で待機を打ち切る。
 - エラーは RFC 9457 の `code` で分け、共通の文言は `frontend/src/api/apiErrors.ts` の対応表で決める。入力の問題（`errors[]`）は該当する欄に出す。401 はログイン画面へ送り、403・404 はエラー画面へ送る。IdP の全画面遷移をまたいで、開いていた画面へ戻す引き継ぎは、ログイン画面の実装時に扱う（#98）。
 - 持ち主（個人・組織）は URL ではなく画面の状態として持ち、選んだものをブラウザに覚える。API の対象の判定は Backend が行う。
@@ -109,6 +111,7 @@ features/<コンテキスト>/<画面>/
 - 画面は Testing Library で、[画面ごとの仕様](screens.md) の状態（`設定名: 値`）ごとに、プレゼンテーショナル部品へ props を渡して表示を確かめる。これを受け入れ確認の項目にする。
 - コンテナは MSW で、API の応答（成功・`code` ごとの失敗・202 と polling）から正しい状態の表示になることと、操作が正しい API を呼ぶことを確かめる。状態の網羅はプレゼンテーショナル部品のテストで行い、コンテナでは繰り返さない。
 - コンテナのテストは `src/testing/api-container.test.tsx` を見本にする。
+- 画面を描くテストのモック API は `src/testing/mockApiServer.ts` の `listenMockApi`（`listenConsole`）で起動する。`close` は画面を外してキャッシュを捨ててから MSW を閉じるので、画面の確認は `close` の前に行う。
 
 ## SSH 鍵と接続案内
 
