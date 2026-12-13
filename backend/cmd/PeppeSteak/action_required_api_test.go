@@ -131,6 +131,19 @@ func TestActionRequiredAuthorizationAndFailures(t *testing.T) {
 		t.Fatalf("provider error leaked into response: %s", failure.body)
 	}
 
+	// 依存先が自分で 501 を返しても、未接続の番兵ではないので詳細を隠して 500 にする。
+	providerUnavailable := newActionClient(t, &actionStore{
+		snapshot: &domain.Snapshot{},
+		err:      apperror.NotImplemented(privateSourceMessage),
+	}, nil, now)
+
+	hidden := providerUnavailable.as("owner", http.MethodGet, actionPath, nil)
+	requireProblem(t, hidden, http.StatusInternalServerError, "internal")
+
+	if strings.Contains(string(hidden.body), privateSourceMessage) {
+		t.Fatalf("provider unavailable error leaked into response: %s", hidden.body)
+	}
+
 	unconnected := newActionClient(t, app.UnavailableStore{}, nil, now)
 	requireProblem(t, unconnected.as("owner", http.MethodGet, actionPath, nil),
 		http.StatusNotImplemented, "api.not_implemented")
