@@ -13,7 +13,6 @@ import (
 const (
 	createEndpointKind = "create_endpoint"
 	deleteEndpointKind = "delete_endpoint"
-	operationPending   = "pending"
 )
 
 func registrationOperation(
@@ -31,19 +30,19 @@ func pendingEndpointOperation(
 	lendingID, endpointID, operationID, kind string,
 	names ...string,
 ) processmanager.OperationView {
-	steps := make([]processmanager.OperationStepView, 0, len(names))
-	for _, name := range names {
-		steps = append(
-			steps,
-			processmanager.OperationStepView{Name: name, Status: operationPending},
-		)
-	}
-
 	return processmanager.OperationView{
-		ID: operationID, Kind: kind, TargetType: "endpoint", TargetID: endpointID,
-		Borrower: borrowerView(attempt.borrower), LendingID: lendingID, RequestedBy: attempt.actor,
-		Status: operationPending, Steps: steps, Failure: nil,
-		CreatedAt: attempt.now, UpdatedAt: attempt.now,
+		ID:          operationID,
+		Kind:        kind,
+		TargetType:  "endpoint",
+		TargetID:    endpointID,
+		Borrower:    borrowerView(attempt.borrower),
+		LendingID:   lendingID,
+		RequestedBy: attempt.actor,
+		Status:      processmanager.StatusPending,
+		Steps:       processmanager.PendingSteps(names...),
+		Failure:     nil,
+		CreatedAt:   attempt.now,
+		UpdatedAt:   attempt.now,
 	}
 }
 
@@ -62,7 +61,7 @@ func replay(
 	}
 
 	if receipt.Operation.Borrower != borrowerView(borrower) {
-		return processmanager.OperationView{}, apperror.NotFound("operation.not_found")
+		return processmanager.OperationView{}, apperror.NotFound(apperror.CodeOperationNotFound)
 	}
 
 	return receipt.Operation, nil
@@ -115,7 +114,7 @@ func (s *Registrations) authorizeOperation(
 		caller.UserID,
 		owner,
 		s.clock.Now(),
-		"operation.not_found",
+		apperror.CodeOperationNotFound,
 	)
 
 	return err
@@ -152,7 +151,7 @@ func (s *Registrations) actingBorrower(
 	now time.Time,
 ) (appactor.BorrowerReference, error) {
 	if borrowerID == "" {
-		return appactor.BorrowerReference{}, apperror.NotFound("borrower.not_found")
+		return appactor.BorrowerReference{}, apperror.NotFound(apperror.CodeBorrowerNotFound)
 	}
 
 	borrower, err := s.access.ActingBorrower(ctx, userID, borrowerID, now)
@@ -165,7 +164,7 @@ func (s *Registrations) actingBorrower(
 		return borrower, nil
 	}
 
-	return appactor.BorrowerReference{}, apperror.NotFound("borrower.not_found")
+	return appactor.BorrowerReference{}, apperror.NotFound(apperror.CodeBorrowerNotFound)
 }
 
 func borrowerView(borrower appactor.BorrowerReference) processmanager.BorrowerData {

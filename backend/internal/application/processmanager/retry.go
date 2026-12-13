@@ -57,7 +57,7 @@ func (r *Retrier) retryOnce(
 	}
 
 	if !found {
-		return OperationView{}, apperror.NotFound("operation.not_found")
+		return OperationView{}, apperror.NotFound(apperror.CodeOperationNotFound)
 	}
 
 	now := r.clock.Now().UTC()
@@ -69,7 +69,7 @@ func (r *Retrier) retryOnce(
 
 	if !lender && old.TargetType == "lending" {
 		return OperationView{}, apperror.New(
-			apperror.KindForbidden, "auth.owner_required", "owner role required",
+			apperror.KindForbidden, apperror.CodeAuthOwnerRequired, "owner role required",
 		)
 	}
 
@@ -83,7 +83,7 @@ func (r *Retrier) retryOnce(
 
 		if !exists || current.View.Borrower != old.Borrower ||
 			current.View.TargetType != old.TargetType {
-			return apperror.NotFound("operation.not_found")
+			return apperror.NotFound(apperror.CodeOperationNotFound)
 		}
 
 		view, readErr = retryInTransaction(ctx, tx, caller.UserID, key, &current, now)

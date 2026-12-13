@@ -98,7 +98,7 @@ func (q *InstanceQueries) Get(
 
 	view, err := q.reader.FindInstance(ctx, id)
 	if isNotFound(err) {
-		return InstanceView{}, apperror.NotFound("instance.not_found")
+		return InstanceView{}, apperror.NotFound(apperror.CodeInstanceNotFound)
 	}
 
 	if err != nil {
@@ -107,7 +107,7 @@ func (q *InstanceQueries) Get(
 
 	borrower, err := q.authorize(ctx, caller, borrowerIDOf(view.Borrower))
 	if isNotFound(err) {
-		return InstanceView{}, apperror.NotFound("instance.not_found")
+		return InstanceView{}, apperror.NotFound(apperror.CodeInstanceNotFound)
 	}
 
 	if err != nil {
@@ -115,7 +115,7 @@ func (q *InstanceQueries) Get(
 	}
 
 	if borrower != view.Borrower {
-		return InstanceView{}, apperror.NotFound("instance.not_found")
+		return InstanceView{}, apperror.NotFound(apperror.CodeInstanceNotFound)
 	}
 
 	return view, nil
@@ -134,7 +134,7 @@ func (q *InstanceQueries) Connection(
 
 	details, err := q.reader.ReadConnection(ctx, id)
 	if isNotFound(err) {
-		return ConnectionView{}, apperror.NotFound("instance.not_found")
+		return ConnectionView{}, apperror.NotFound(apperror.CodeInstanceNotFound)
 	}
 
 	if err != nil {
@@ -160,7 +160,7 @@ func (q *InstanceQueries) authorize(
 ) (appactor.BorrowerReference, error) {
 	borrower, err := q.access.ActingBorrower(ctx, caller.UserID, borrowerID, q.clock.Now())
 	if isNotFound(err) {
-		return appactor.BorrowerReference{}, apperror.NotFound("borrower.not_found")
+		return appactor.BorrowerReference{}, apperror.NotFound(apperror.CodeBorrowerNotFound)
 	}
 
 	if err != nil {
@@ -168,7 +168,7 @@ func (q *InstanceQueries) authorize(
 	}
 
 	if borrowerID == "" || borrowerIDOf(borrower) != borrowerID {
-		return appactor.BorrowerReference{}, apperror.NotFound("borrower.not_found")
+		return appactor.BorrowerReference{}, apperror.NotFound(apperror.CodeBorrowerNotFound)
 	}
 
 	return borrower, nil

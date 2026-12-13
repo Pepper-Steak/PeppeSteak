@@ -96,7 +96,7 @@ func (s *Service) FindOperation(
 			return nil
 		}
 
-		return apperror.NotFound("operation.not_found")
+		return apperror.NotFound(apperror.CodeOperationNotFound)
 	})
 
 	return view, found, err

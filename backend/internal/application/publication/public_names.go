@@ -89,14 +89,14 @@ func (q *Queries) authorizeBorrower(
 	borrowerID string,
 ) (appactor.BorrowerReference, error) {
 	if borrowerID == "" {
-		return appactor.BorrowerReference{}, apperror.NotFound("borrower.not_found")
+		return appactor.BorrowerReference{}, apperror.NotFound(apperror.CodeBorrowerNotFound)
 	}
 
 	borrower, err := q.access.ActingBorrower(ctx, caller.UserID, borrowerID, q.clock.Now())
 
 	problem, ok := apperror.As(err)
 	if ok && problem.Kind == apperror.KindNotFound {
-		return appactor.BorrowerReference{}, apperror.NotFound("borrower.not_found")
+		return appactor.BorrowerReference{}, apperror.NotFound(apperror.CodeBorrowerNotFound)
 	}
 
 	if err != nil {
@@ -105,7 +105,7 @@ func (q *Queries) authorizeBorrower(
 
 	if (borrower.UserID != borrowerID || borrower.OrganizationID != "") &&
 		(borrower.OrganizationID != borrowerID || borrower.UserID != "") {
-		return appactor.BorrowerReference{}, apperror.NotFound("borrower.not_found")
+		return appactor.BorrowerReference{}, apperror.NotFound(apperror.CodeBorrowerNotFound)
 	}
 
 	return borrower, nil

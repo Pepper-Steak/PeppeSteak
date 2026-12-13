@@ -161,12 +161,12 @@ func acceptRemoval(
 	}
 
 	if lease.ID != record.LendingID || lease.Borrower != record.Borrower {
-		return processmanager.OperationView{}, apperror.NotFound("lending.not_found")
+		return processmanager.OperationView{}, apperror.NotFound(apperror.CodeLendingNotFound)
 	}
 
 	if !lending.CanAcceptWork(lease.Status, lease.ExpiresAt, attempt.now) {
 		return processmanager.OperationView{}, conflict(
-			"lending.inactive",
+			apperror.CodeLendingInactive,
 			"lending must be active and within its deadline",
 		)
 	}

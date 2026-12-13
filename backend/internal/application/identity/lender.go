@@ -56,8 +56,12 @@ func RequireLender(
 		Action: "authorization.denied",
 		Target: target,
 		Result: outcome.Denied(),
-		Reason: "auth.owner_required",
+		Reason: apperror.CodeAuthOwnerRequired,
 	})
 
-	return apperror.New(apperror.KindForbidden, "auth.owner_required", "owner role required")
+	return apperror.New(
+		apperror.KindForbidden,
+		apperror.CodeAuthOwnerRequired,
+		"owner role required",
+	)
 }

@@ -21,14 +21,14 @@ var lendingErrors = []apperror.Mapping{
 	{
 		Target:  domain.ErrNotFound,
 		Kind:    apperror.KindNotFound,
-		Code:    "lending.not_found",
+		Code:    apperror.CodeLendingNotFound,
 		Field:   "",
 		Message: "",
 	},
 	{
 		Target:  ErrOperationNotFound,
 		Kind:    apperror.KindNotFound,
-		Code:    "operation.not_found",
+		Code:    apperror.CodeOperationNotFound,
 		Field:   "",
 		Message: "",
 	},

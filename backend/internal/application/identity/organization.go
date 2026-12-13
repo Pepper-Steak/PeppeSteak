@@ -55,7 +55,11 @@ func loadOrganizationActor(
 
 func requireOrganizationLender(actor organizationActor) error {
 	if !actor.lender {
-		return apperror.New(apperror.KindForbidden, "auth.owner_required", "owner required")
+		return apperror.New(
+			apperror.KindForbidden,
+			apperror.CodeAuthOwnerRequired,
+			"owner required",
+		)
 	}
 
 	return nil

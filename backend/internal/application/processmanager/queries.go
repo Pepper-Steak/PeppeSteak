@@ -60,7 +60,7 @@ func (q *Queries) List(
 		caller.UserID,
 		borrowerID,
 		q.clock.Now(),
-		"borrower.not_found",
+		apperror.CodeBorrowerNotFound,
 	)
 	if err != nil {
 		return nil, err
@@ -123,7 +123,7 @@ func (q *Queries) Get(
 	}
 
 	if !found {
-		return OperationView{}, apperror.NotFound("operation.not_found")
+		return OperationView{}, apperror.NotFound(apperror.CodeOperationNotFound)
 	}
 
 	err = AuthorizeDetail(ctx, q.access, caller, view.Borrower, q.clock.Now())
@@ -162,7 +162,7 @@ func (q *Queries) getLegacy(
 		return OperationView{}, unavailable()
 	}
 
-	return OperationView{}, apperror.NotFound("operation.not_found")
+	return OperationView{}, apperror.NotFound(apperror.CodeOperationNotFound)
 }
 
 func prepareView(view *OperationView) error {

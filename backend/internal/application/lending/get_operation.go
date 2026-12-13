@@ -86,7 +86,7 @@ func (s *Service) readAuthorizedOperation(
 	}
 
 	// The legacy lending table records acceptance but has no saved step progress.
-	if result.Status != operationPending {
+	if result.Status != processmanager.StatusPending {
 		return processmanager.OperationView{}, true, apperror.NotImplemented(
 			"lending operation progress is unavailable",
 		)

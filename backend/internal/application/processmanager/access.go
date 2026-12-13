@@ -49,14 +49,14 @@ func authorizeOperation(
 		caller.UserID,
 		owner.ID,
 		now,
-		"operation.not_found",
+		apperror.CodeOperationNotFound,
 	)
 	if err != nil {
 		return false, err
 	}
 
 	if borrower != owner {
-		return false, apperror.NotFound("operation.not_found")
+		return false, apperror.NotFound(apperror.CodeOperationNotFound)
 	}
 
 	return false, nil

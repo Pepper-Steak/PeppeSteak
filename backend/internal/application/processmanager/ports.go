@@ -106,5 +106,5 @@ func ValidateReplay(receipt *Receipt, request RequestIdentity, detail string) er
 		return nil
 	}
 
-	return apperror.Invalid("Idempotency-Key", "request.idempotency_mismatch", detail)
+	return apperror.Invalid("Idempotency-Key", apperror.CodeIdempotencyMismatch, detail)
 }

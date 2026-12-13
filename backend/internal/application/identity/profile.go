@@ -105,7 +105,11 @@ func (s *Service) RequireOwner(ctx context.Context, caller Principal) error {
 
 func requireOwnerRole(role domain.Role) error {
 	if role != domain.RoleOwner {
-		return apperror.New(apperror.KindForbidden, "auth.owner_required", "owner required")
+		return apperror.New(
+			apperror.KindForbidden,
+			apperror.CodeAuthOwnerRequired,
+			"owner required",
+		)
 	}
 
 	return nil

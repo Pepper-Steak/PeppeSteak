@@ -174,24 +174,14 @@ func (s *Service) SetKeyLookup(
 		return InstanceView{}, apperror.NotImplemented("VM persistence is unavailable")
 	}
 
-	return retry.OnConflict(ErrConcurrentUpdate, func() (InstanceView, error) {
-		var view InstanceView
-
-		err := s.store.Transact(ctx, func(tx Tx) error {
-			var updateErr error
-
-			view, updateErr = updateKeyLookup(
-				tx, caller, command, s.clock.Now().UTC(),
-			)
-
-			return updateErr
-		})
-		if err != nil {
-			return InstanceView{}, err
-		}
-
-		return view, nil
-	})
+	return retry.InTransaction(
+		ctx,
+		s.store,
+		ErrConcurrentUpdate,
+		func(tx Tx) (InstanceView, error) {
+			return updateKeyLookup(tx, caller, command, s.clock.Now().UTC())
+		},
+	)
 }
 
 func updateKeyLookup(
@@ -211,7 +201,7 @@ func updateKeyLookup(
 	}
 
 	if !lease.available(state.LendingID, now) {
-		return InstanceView{}, conflict("lending.inactive")
+		return InstanceView{}, conflict(apperror.CodeLendingInactive)
 	}
 
 	instance := domain.Restore(&state)
@@ -247,22 +237,12 @@ func (s *Service) submitOperation(
 		)
 	}
 
-	return retry.OnConflict(ErrConcurrentUpdate, func() (processmanager.OperationView, error) {
-		var view processmanager.OperationView
-
-		err := s.store.Transact(ctx, func(tx Tx) error {
-			var acceptErr error
-
-			view, acceptErr = accept(tx, s.clock.Now().UTC())
-
-			return acceptErr
-		})
-		if err != nil {
-			return processmanager.OperationView{}, err
-		}
-
-		return view, nil
-	})
+	return retry.InTransaction(
+		ctx, s.store, ErrConcurrentUpdate,
+		func(tx Tx) (processmanager.OperationView, error) {
+			return accept(tx, s.clock.Now().UTC())
+		},
+	)
 }
 
 func acceptCreation(
@@ -289,7 +269,7 @@ func acceptCreation(
 	}
 
 	if !lease.available("", now) {
-		return processmanager.OperationView{}, conflict("lending.inactive")
+		return processmanager.OperationView{}, conflict(apperror.CodeLendingInactive)
 	}
 
 	operationID := tx.NewID("operation")
@@ -348,7 +328,7 @@ func acceptInstanceOperation(
 	}
 
 	if !lease.available(state.LendingID, now) {
-		return processmanager.OperationView{}, conflict("lending.inactive")
+		return processmanager.OperationView{}, conflict(apperror.CodeLendingInactive)
 	}
 
 	operationID := tx.NewID("operation")
@@ -400,7 +380,7 @@ func authorizeBorrower(tx Tx, actor, borrowerID string, now time.Time) (Scope, e
 	}
 
 	if scope.Borrower.ID != borrowerID || !scope.permits(actor) {
-		return Scope{}, apperror.NotFound("borrower.not_found")
+		return Scope{}, apperror.NotFound(apperror.CodeBorrowerNotFound)
 	}
 
 	return scope, nil
@@ -422,7 +402,7 @@ func authorizeInstance(
 	}
 
 	if scope.Borrower.ID != state.BorrowerID || !scope.permits(actor) {
-		return state, Scope{}, apperror.NotFound("instance.not_found")
+		return state, Scope{}, apperror.NotFound(apperror.CodeInstanceNotFound)
 	}
 
 	return state, scope, nil
@@ -574,11 +554,6 @@ func acceptedOperation(
 	now time.Time,
 	names ...string,
 ) processmanager.OperationView {
-	steps := make([]processmanager.OperationStepView, 0, len(names))
-	for _, name := range names {
-		steps = append(steps, processmanager.OperationStepView{Name: name, Status: "pending"})
-	}
-
 	return processmanager.OperationView{
 		ID:          id,
 		Kind:        kind,
@@ -587,8 +562,8 @@ func acceptedOperation(
 		Borrower:    processmanager.BorrowerData{ID: state.BorrowerID, Kind: state.BorrowerKind},
 		LendingID:   state.LendingID,
 		RequestedBy: actor,
-		Status:      "pending",
-		Steps:       steps,
+		Status:      processmanager.StatusPending,
+		Steps:       processmanager.PendingSteps(names...),
 		Failure:     nil,
 		CreatedAt:   now,
 		UpdatedAt:   now,
@@ -624,7 +599,7 @@ func replayReceipt(
 	}
 
 	if scope.Borrower != receipt.Operation.Borrower || !scope.permits(actor) {
-		return empty, false, apperror.NotFound("operation.not_found")
+		return empty, false, apperror.NotFound(apperror.CodeOperationNotFound)
 	}
 
 	return receipt.Operation, true, nil

@@ -184,12 +184,12 @@ func eligibleLending(
 	}
 
 	if lease.ID == "" || lease.Borrower != attempt.borrower {
-		return RegistrationLending{}, apperror.NotFound("lending.not_found")
+		return RegistrationLending{}, apperror.NotFound(apperror.CodeLendingNotFound)
 	}
 
 	if !lending.CanAcceptWork(lease.Status, lease.ExpiresAt, attempt.now) {
 		return RegistrationLending{}, conflict(
-			"lending.inactive",
+			apperror.CodeLendingInactive,
 			"lending must be active and within its deadline",
 		)
 	}
@@ -200,7 +200,7 @@ func eligibleLending(
 	}
 
 	if instance.Borrower != attempt.borrower || instance.LendingID != lease.ID {
-		return RegistrationLending{}, apperror.NotFound("instance.not_found")
+		return RegistrationLending{}, apperror.NotFound(apperror.CodeInstanceNotFound)
 	}
 
 	return lease, nil

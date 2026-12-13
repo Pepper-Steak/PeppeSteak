@@ -84,7 +84,7 @@ func replayAcceptedOperation(
 	if accepted.Kind != string(action) || accepted.TargetID != lendingID {
 		return processmanager.OperationView{}, apperror.Invalid(
 			"Idempotency-Key",
-			"request.idempotency_mismatch",
+			apperror.CodeIdempotencyMismatch,
 			"key was used for a different request",
 		)
 	}
@@ -137,7 +137,7 @@ func (s *Service) acceptStateChange(
 		Borrower:    borrowerData(changed.Borrower()),
 		LendingID:   string(changed.ID()),
 		RequestedBy: caller.UserID,
-		Status:      operationPending,
+		Status:      processmanager.StatusPending,
 		Steps:       []processmanager.OperationStepView{},
 		Failure:     nil,
 		CreatedAt:   now.UTC(),
