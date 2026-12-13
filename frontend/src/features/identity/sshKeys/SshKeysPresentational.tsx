@@ -16,6 +16,7 @@ import type {
   SshKeysPresentationalProps,
 } from "./sshKeysTypes.ts";
 import "./SshKeys.css";
+import { assertNever } from "../../../lib/assertNever.ts";
 
 type SshKey = Extract<SshKeyDeletionState, { readonly status: "confirming" }>["key"];
 
@@ -131,10 +132,6 @@ const KeyListItem = ({
   </>
 );
 
-const unexpectedListState = (state: never): never => {
-  throw new Error(`未対応の鍵一覧状態です: ${state}`);
-};
-
 const KeyList = ({
   deletion,
   onCancelDelete,
@@ -187,7 +184,7 @@ const KeyList = ({
         </ListState>
       );
     default:
-      return unexpectedListState(state);
+      return assertNever(state, "鍵一覧の状態");
   }
 };
 

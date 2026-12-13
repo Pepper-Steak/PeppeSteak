@@ -217,8 +217,8 @@ describe("接続の鍵の API コンテナ", () => {
       expect(input.getAttribute("aria-invalid")).toBe("true");
       expect(document.activeElement).toBe(input);
       expect(count.value).toBe(1);
+      expect(screen.getByText(failure.message)).toBeDefined();
     });
-    expect(screen.getByText(failure.message)).toBeDefined();
   });
 });
 

@@ -3,17 +3,10 @@ import type { ComputeInstance, InstanceConnection } from "../../../api/compute.t
 import { connectionOptions, instanceOptions } from "../../../api/compute.ts";
 import { lendingOptions } from "../../../api/lending.ts";
 import { endpointsOptions } from "../../../api/publication.ts";
+import { refetchWhile } from "../../../lib/refetchWhile.ts";
 import type { BorrowerOwner } from "../../identity/public.ts";
 import type { Lending } from "../../lending/public.ts";
 import type { PublicationEndpoint } from "../../publication/public.ts";
-
-const refreshIntervalMs = 3000;
-
-type RefreshSchedule = typeof refreshIntervalMs | false;
-
-interface QuerySnapshot<Data> {
-  readonly state: { readonly data: Data | undefined };
-}
 
 interface InstanceDetailReads {
   readonly instance: UseQueryResult<ComputeInstance, Error>;
@@ -29,35 +22,12 @@ interface InstanceDetailQueryDependencies {
   readonly isDeleting: boolean;
 }
 
-const refreshInstance = ({ state }: QuerySnapshot<ComputeInstance>): RefreshSchedule => {
-  if (state.data?.activeOperationId !== undefined) {
-    return refreshIntervalMs;
-  }
-  return false;
-};
-
-const refreshConnection = ({ state }: QuerySnapshot<InstanceConnection>): RefreshSchedule => {
-  if (state.data?.status === "preparing") {
-    return refreshIntervalMs;
-  }
-  return false;
-};
-
-const endpointsRefreshFor =
-  (
-    instanceId: string,
-  ): ((snapshot: QuerySnapshot<readonly PublicationEndpoint[]>) => RefreshSchedule) =>
-  ({ state }: QuerySnapshot<readonly PublicationEndpoint[]>): RefreshSchedule => {
-    const hasActiveEndpointOperation =
-      state.data?.some(
-        (endpoint: PublicationEndpoint) =>
-          endpoint.instanceId === instanceId && endpoint.activeOperationId !== undefined,
-      ) === true;
-    if (hasActiveEndpointOperation) {
-      return refreshIntervalMs;
-    }
-    return false;
-  };
+const endpointOperationActivity =
+  (instanceId: string) =>
+  (endpoints: readonly PublicationEndpoint[]): boolean =>
+    endpoints.some(
+      (endpoint) => endpoint.instanceId === instanceId && endpoint.activeOperationId !== undefined,
+    );
 
 const useInstanceDetailQueries = ({
   owner,
@@ -68,16 +38,18 @@ const useInstanceDetailQueries = ({
   const instance = useQuery<ComputeInstance>({
     ...instanceOptions(owner, instanceId),
     enabled: instanceId.length > 0 && !isDeleting,
-    refetchInterval: refreshInstance,
+    refetchInterval: refetchWhile(
+      ({ activeOperationId }: ComputeInstance) => activeOperationId !== undefined,
+    ),
   });
   const connection = useQuery<InstanceConnection>({
     ...connectionOptions(owner, instanceId),
     enabled: instance.data !== undefined,
-    refetchInterval: refreshConnection,
+    refetchInterval: refetchWhile(({ status }: InstanceConnection) => status === "preparing"),
   });
   const endpoints = useQuery<readonly PublicationEndpoint[]>({
     ...endpointsOptions(owner),
-    refetchInterval: endpointsRefreshFor(instanceId),
+    refetchInterval: refetchWhile(endpointOperationActivity(instanceId)),
   });
   const lending = useQuery<Lending>({
     ...lendingOptions(owner),

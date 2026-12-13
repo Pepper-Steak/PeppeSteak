@@ -7,24 +7,18 @@ import type { Lending } from "../../../api/lending.ts";
 import { lendingOptions } from "../../../api/lending.ts";
 import { operationsOptions } from "../../../api/operation.ts";
 import { useNow } from "../../../components/ui/DateTime/useNow.ts";
+import { refetchWhile } from "../../../lib/refetchWhile.ts";
 import { ApiReadFeedback } from "../../../shell/errors/ApiReadFeedback.tsx";
 import { useOwnedConsoleScope } from "../../../shell/layouts/consoleScope.ts";
-import type { ComputeInstance } from "../../compute/public.ts";
+import { type ComputeInstance, hasActiveInstanceOperation } from "../../compute/public.ts";
 import type { CurrentUser, SshKey } from "../../identity/public.ts";
 import { type BorrowerOwner, useMe } from "../../identity/public.ts";
-import type { Operation } from "../../operation/public.ts";
+import { isOperationInProgress, type Operation } from "../../operation/public.ts";
 import { BorrowerHomePresentational } from "./BorrowerHomePresentational.tsx";
 import { borrowerHomeExpiry } from "./borrowerHomeExpiry.ts";
 import { borrowerHomeNextAction } from "./borrowerHomeNextAction.ts";
 
-const refreshIntervalMs = 3000;
-type RefreshSchedule = typeof refreshIntervalMs | false;
-
 type DoneKind = "none" | "created" | "published" | "failed";
-
-interface QuerySnapshot<Data> {
-  readonly state: { readonly data: Data | undefined };
-}
 
 interface HomeReads {
   readonly lending: UseQueryResult<Lending, Error>;
@@ -40,37 +34,19 @@ interface HomeData {
   readonly keys: readonly SshKey[];
 }
 
-const hasActiveInstanceOperation = ({
-  state,
-}: QuerySnapshot<readonly ComputeInstance[]>): boolean =>
-  state.data?.some((instance: ComputeInstance) => instance.activeOperationId !== undefined) ===
-  true;
-
-const hasRunningOperation = ({ state }: QuerySnapshot<readonly Operation[]>): boolean =>
-  state.data?.some(
-    (operation: Operation) => operation.status === "pending" || operation.status === "running",
-  ) === true;
-
-const refreshWhenActive = (hasActive: boolean): RefreshSchedule => {
-  if (hasActive) {
-    return refreshIntervalMs;
-  }
-  return false;
-};
-
 const useHomeReads = (owner: BorrowerOwner, userId: string | undefined): HomeReads => {
   const lending = useQuery<Lending>({
     ...lendingOptions(owner),
   });
   const instances = useQuery<readonly ComputeInstance[]>({
     ...instancesOptions(owner),
-    refetchInterval: (snapshot: QuerySnapshot<readonly ComputeInstance[]>): number | false =>
-      refreshWhenActive(hasActiveInstanceOperation(snapshot)),
+    refetchInterval: refetchWhile(hasActiveInstanceOperation),
   });
   const operationList = useQuery<readonly Operation[]>({
     ...operationsOptions(owner),
-    refetchInterval: (snapshot: QuerySnapshot<readonly Operation[]>): number | false =>
-      refreshWhenActive(hasRunningOperation(snapshot)),
+    refetchInterval: refetchWhile((items: readonly Operation[]) =>
+      items.some(isOperationInProgress),
+    ),
   });
   const keys = useQuery<readonly SshKey[]>({
     ...sshKeysOptions(userId),

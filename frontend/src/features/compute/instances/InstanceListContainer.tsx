@@ -4,34 +4,18 @@ import type { ComputeInstance } from "../../../api/compute.ts";
 import { instancesOptions } from "../../../api/compute.ts";
 import { lendingOptions } from "../../../api/lending.ts";
 import { useNow } from "../../../components/ui/DateTime/useNow.ts";
+import { refetchWhile } from "../../../lib/refetchWhile.ts";
 import { ApiReadFeedback } from "../../../shell/errors/ApiReadFeedback.tsx";
 import { useOwnedConsoleScope } from "../../../shell/layouts/consoleScope.ts";
 import type { BorrowerOwner } from "../../identity/public.ts";
 import type { Lending } from "../../lending/public.ts";
+import { hasActiveInstanceOperation } from "../instanceActivity.ts";
 import { InstanceListPresentational } from "./InstanceListPresentational.tsx";
 
-const refreshIntervalMs = 3000;
-type RefreshSchedule = typeof refreshIntervalMs | false;
 type FailureMessage =
   | "VM の一覧を取得できませんでした。"
   | "貸出の上限を取得できませんでした。"
   | undefined;
-
-interface QuerySnapshot<Data> {
-  readonly state: { readonly data: Data | undefined };
-}
-
-const refreshWhileOperationsRun = ({
-  state,
-}: QuerySnapshot<readonly ComputeInstance[]>): RefreshSchedule => {
-  const hasActiveOperation =
-    state.data?.some((instance: ComputeInstance) => instance.activeOperationId !== undefined) ===
-    true;
-  if (hasActiveOperation) {
-    return refreshIntervalMs;
-  }
-  return false;
-};
 
 const useInstanceListReads = (
   owner: BorrowerOwner,
@@ -41,7 +25,7 @@ const useInstanceListReads = (
 } => {
   const instances = useQuery<readonly ComputeInstance[]>({
     ...instancesOptions(owner),
-    refetchInterval: refreshWhileOperationsRun,
+    refetchInterval: refetchWhile(hasActiveInstanceOperation),
   });
   const lending = useQuery<Lending>({
     ...lendingOptions(owner),

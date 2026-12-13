@@ -1,8 +1,8 @@
 import { fireEvent, screen } from "@testing-library/react";
-import { setupServer } from "msw/node";
 import { describe, expect, it } from "vitest";
 import { ErrorDestination, ExampleContainer, Login, RegisterContainer } from "./apiExamples.tsx";
 import { mockApiJson, mockApiNetworkError } from "./mockApi.ts";
+import { listenMockApi } from "./mockApiServer.ts";
 import { renderApiContainer } from "./renderApiContainer.tsx";
 
 const ok = 200;
@@ -18,7 +18,7 @@ const networkFailureMessage = /^通信できません/u;
 
 describe("コンテナの API 呼び出し", () => {
   it("鍵の一覧", async () => {
-    const server = setupServer(
+    const server = listenMockApi(
       mockApiJson("get", "/ssh-keys", ok, {
         body: {
           items: [
@@ -32,7 +32,6 @@ describe("コンテナの API 呼び出し", () => {
         },
       }),
     );
-    server.listen({ onUnhandledFrame: "error" });
     try {
       renderApiContainer(<ExampleContainer />);
       expect(await screen.findByText("開発用")).toBeDefined();
@@ -42,7 +41,7 @@ describe("コンテナの API 呼び出し", () => {
   });
 
   it("入力エラー", async () => {
-    const server = setupServer(
+    const server = listenMockApi(
       mockApiJson("post", "/ssh-keys", unprocessable, {
         body: {
           code: "future.failure",
@@ -53,7 +52,6 @@ describe("コンテナの API 呼び出し", () => {
         },
       }),
     );
-    server.listen({ onUnhandledFrame: "error" });
     try {
       renderApiContainer(<RegisterContainer />);
       fireEvent.click(screen.getByRole("button", { name: "登録" }));
@@ -65,7 +63,7 @@ describe("コンテナの API 呼び出し", () => {
   });
 
   it("セッション切れの戻り先を渡す", async () => {
-    const server = setupServer(
+    const server = listenMockApi(
       mockApiJson("get", "/ssh-keys", unauthorized, {
         body: {
           code: "auth.unauthenticated",
@@ -75,7 +73,6 @@ describe("コンテナの API 呼び出し", () => {
         },
       }),
     );
-    server.listen({ onUnhandledFrame: "error" });
     try {
       const returnTo = "/example?x=1#top";
       renderApiContainer(<ExampleContainer />, [{ element: <Login />, path: "/error" }], returnTo);
@@ -91,12 +88,11 @@ describe("契約の default と通信エラー", () => {
     [forbidden, "forbidden"],
     [notFound, "notfound"],
   ] as const)("ステータス %i でエラー画面へ移る", async (status, kind) => {
-    const server = setupServer(
+    const server = listenMockApi(
       mockApiJson("get", "/ssh-keys", status, {
         body: { code: "request.failed", status, title: "Request failed", type: "about:blank" },
       }),
     );
-    server.listen({ onUnhandledFrame: "error" });
     try {
       renderApiContainer(<ExampleContainer />, [{ element: <ErrorDestination />, path: "/error" }]);
       expect(await screen.findByText(kind)).toBeDefined();
@@ -124,8 +120,7 @@ describe("契約の default と通信エラー", () => {
       title: "通信エラー",
     },
   ])("$title の文言を表示する", async ({ handler, message }) => {
-    const server = setupServer(handler);
-    server.listen({ onUnhandledFrame: "error" });
+    const server = listenMockApi(handler);
     try {
       renderApiContainer(<RegisterContainer />);
       fireEvent.click(screen.getByRole("button", { name: "登録" }));

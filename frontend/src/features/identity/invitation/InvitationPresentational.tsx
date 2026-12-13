@@ -5,6 +5,7 @@ import { PageHeader } from "../../../components/ui/PageHeader/PageHeader.tsx";
 import { Stack } from "../../../components/ui/Stack/Stack.tsx";
 import { Text } from "../../../components/ui/Text/Text.tsx";
 import "../../../shell/app.css";
+import { assertNever } from "../../../lib/assertNever.ts";
 
 interface ActiveActions {
   readonly onGoogle: () => void;
@@ -59,7 +60,7 @@ const InvitationBody = (props: InvitationProps): ReactElement => {
         </Stack>
       );
     default:
-      throw new Error("Unsupported invitation state");
+      return assertNever(props, "招待の状態");
   }
 };
 

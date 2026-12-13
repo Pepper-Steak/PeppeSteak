@@ -6,7 +6,7 @@ import { StatusPill } from "../../../components/ui/StatusPill/StatusPill.tsx";
 import { Text } from "../../../components/ui/Text/Text.tsx";
 import type { ComputeInstance } from "../../compute/public.ts";
 import { instanceStatusLabel, instanceStatusTone } from "../../compute/public.ts";
-import type { Operation } from "../../operation/public.ts";
+import { isOperationInProgress, type Operation } from "../../operation/public.ts";
 import { operationStatusLabel, operationStatusTone, operationTitle } from "../operationLabels.ts";
 
 const visibleItems = 3;
@@ -83,11 +83,7 @@ const ActiveOperationsSection = ({
 }: {
   readonly operations: readonly Operation[];
 }): ReactElement => {
-  const active = operations
-    .filter(
-      (operation: Operation) => operation.status === "pending" || operation.status === "running",
-    )
-    .slice(0, visibleItems);
+  const active = operations.filter(isOperationInProgress).slice(0, visibleItems);
   let content: ReactElement;
   if (active.length === 0) {
     content = (

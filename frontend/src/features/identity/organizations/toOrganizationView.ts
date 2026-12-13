@@ -1,5 +1,6 @@
 import type { UseQueryResult } from "@tanstack/react-query";
 import type { CurrentUser, Organization, OrganizationMember } from "../../../api/identity.ts";
+import { assertNever } from "../../../lib/assertNever.ts";
 import type { BorrowerOwner } from "../ownerSelection.ts";
 import type {
   ApplicationFormProps,
@@ -109,8 +110,10 @@ const toOrganizationView = (selection: Selection, parts: ViewParts): Organizatio
         hasOrganizations: parts.me.borrowers.some(({ kind }) => kind === "organization"),
         org: "none",
       };
-    default:
+    case "active":
       return activeView(selection, parts);
+    default:
+      return assertNever(selection, "組織の選択");
   }
 };
 

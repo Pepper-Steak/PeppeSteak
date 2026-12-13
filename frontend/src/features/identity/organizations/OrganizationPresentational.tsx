@@ -17,6 +17,7 @@ import type {
 } from "./organizationTypes.ts";
 import { PendingApplicationPresentational } from "./PendingApplicationPresentational.tsx";
 import "./Organization.css";
+import { assertNever } from "../../../lib/assertNever.ts";
 
 type ActiveView = Extract<OrganizationView, { readonly org: "active" }>;
 type NoneView = Extract<OrganizationView, { readonly org: "none" }>;
@@ -238,8 +239,10 @@ const Body = ({
           withdrawal={view.withdrawal}
         />
       );
-    default:
+    case "active":
       return <ActiveOrganization now={now} view={view} />;
+    default:
+      return assertNever(view, "組織の画面の状態");
   }
 };
 

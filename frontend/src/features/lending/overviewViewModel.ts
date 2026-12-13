@@ -1,3 +1,6 @@
+import type { HostResources, HostStatus } from "../../api/compute.ts";
+import type { LendingStatus } from "../../api/lending.ts";
+
 interface ActionRow {
   readonly id: string;
   readonly summary: string;
@@ -16,22 +19,16 @@ type ActionState =
 interface DeadlineRow {
   readonly id: string;
   readonly borrower: string;
-  readonly status: "active" | "paused" | "terminated" | "terminating";
+  readonly status: LendingStatus;
   readonly expiresAt: Date;
-}
-
-interface ResourceRow {
-  readonly cpuCores: number;
-  readonly memoryMiB: number;
-  readonly storageGiB: number;
 }
 
 interface CapacityRow {
   readonly id: string;
   readonly name: string;
-  readonly status: "online" | "maintenance" | "unreachable";
-  readonly capacity: ResourceRow;
-  readonly allocated: ResourceRow;
+  readonly status: HostStatus;
+  readonly capacity: HostResources;
+  readonly allocated: HostResources;
 }
 
 type OverviewState<T> =

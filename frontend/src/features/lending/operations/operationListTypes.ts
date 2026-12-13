@@ -1,3 +1,5 @@
+import type { Operation } from "../../operation/public.ts";
+
 interface CopyFeedback {
   readonly tone: "success" | "error";
   readonly message: string;
@@ -8,25 +10,10 @@ interface RetryFailure {
   readonly message: string;
 }
 
-interface OperationListItem {
-  readonly id: string;
-  readonly kind: string;
-  readonly target: { readonly type: "lending" | "instance" | "endpoint"; readonly id: string };
-  readonly requestedBy: string | undefined;
-  readonly status:
-    | "pending"
-    | "running"
-    | "succeeded"
-    | "failed"
-    | "waiting_for_input"
-    | "canceled";
-  readonly steps: readonly {
-    readonly name: string;
-    readonly status: "pending" | "running" | "succeeded" | "failed";
-  }[];
-  readonly failure: { readonly step: string; readonly code: string } | undefined;
-  readonly createdAt: string;
-  readonly canRetry: boolean;
-}
+/** 一覧の 1 行。Operation の表示に使う項目と、再試行できるかを持つ。 */
+type OperationListItem = Pick<
+  Operation,
+  "id" | "kind" | "target" | "requestedBy" | "status" | "steps" | "failure" | "createdAt"
+> & { readonly canRetry: boolean };
 
 export type { CopyFeedback, OperationListItem, RetryFailure };

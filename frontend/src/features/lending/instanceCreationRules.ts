@@ -1,3 +1,5 @@
+import type { LendingStatus } from "../../api/lending.ts";
+
 interface InstanceResourceAmount {
   readonly cpuCores: number;
   readonly memoryMiB: number;
@@ -11,7 +13,7 @@ interface InstanceResourceCapacity extends InstanceResourceAmount {
 type InstanceCreationBlockReason = "paused" | "ended" | "max-reached" | "no-capacity" | "no-size";
 
 interface InstanceCreationInput {
-  readonly status: "active" | "paused" | "terminating" | "terminated";
+  readonly status: LendingStatus;
   readonly limits: InstanceResourceCapacity;
   readonly usage: InstanceResourceCapacity;
   readonly size: InstanceResourceAmount | undefined;
