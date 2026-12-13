@@ -41,6 +41,9 @@ describe("管理画面の役割別メニュー", () => {
   it("貸し手は専用のホームと件数を表示する", async () => {
     const server = listenConsole(
       mockMe("owner", [personal, organization]),
+      mockApiJson("get", "/admin/lendings", ok, { body: { items: [] } }),
+      mockApiJson("get", "/admin/compute-hosts", ok, { body: { items: [] } }),
+      mockApiJson("get", "/admin/templates", ok, { body: { items: [] } }),
       mockApiJson("get", "/admin/action-required", ok, {
         body: {
           items: [
