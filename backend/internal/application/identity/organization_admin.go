@@ -353,13 +353,6 @@ func (s *OrganizationAdminService) lenderInstallations(
 		return nil, err
 	}
 
-	if s.githubInstallations == nil {
-		err = githubNotConnected()
-		s.recordManagement(ctx, caller, action, target, err)
-
-		return nil, err
-	}
-
 	installations, err := s.githubInstallations.ListInstallations(ctx)
 	if err != nil {
 		s.recordManagement(ctx, caller, action, target, err)

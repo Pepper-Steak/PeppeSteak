@@ -46,10 +46,6 @@ func (q *Queries) ListEndpoints(
 		return nil, err
 	}
 
-	if q.endpoints == nil {
-		return nil, endpointInventoryUnavailable()
-	}
-
 	endpoints, err := q.endpoints.ListEndpoints(ctx, borrower)
 	if err != nil {
 		return nil, err
@@ -69,10 +65,6 @@ func (q *Queries) GetEndpoint(
 	caller appactor.Principal,
 	id string,
 ) (EndpointView, error) {
-	if q.endpoints == nil {
-		return EndpointView{}, endpointInventoryUnavailable()
-	}
-
 	record, err := q.endpoints.FindEndpoint(ctx, domain.EndpointID(id))
 	if err != nil {
 		return EndpointView{}, hideEndpointNotFound(err)

@@ -16,6 +16,7 @@ import (
 	applending "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/lending"
 	appprocessmanager "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/processmanager"
 	apppublication "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/publication"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/unavailable"
 	infracompute "github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/compute"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/database"
 	infraidentity "github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/identity"
@@ -78,7 +79,15 @@ func newHandlerWithLending(
 	clock := system.Clock{}
 
 	if hosts == nil {
-		hosts = applending.NewHostService(nil, borrowerAccess, clock, auditLogger)
+		// 提供ホストの保存先は #209 で接続する。
+		hosts = applending.NewHostService(
+			unavailable.Store[applending.HostTransaction]{
+				Reason: "compute host persistence is unavailable",
+			},
+			borrowerAccess,
+			clock,
+			auditLogger,
+		)
 	}
 
 	identityService := appidentity.NewService(
@@ -172,8 +181,8 @@ func newAPIServer(
 	identityHandlers := wireIdentity(db, identity, audit)
 	lendingHandlers := wireLending(lendings, hosts)
 	computeHandlers := wireCompute(db, borrowerAccess, current, audit)
-	publicationHandlers, registrations := wirePublication(borrowerAccess, current)
-	processHandlers := wireProcessManager(borrowerAccess, current, lendings, registrations)
+	publicationHandlers := wirePublication(borrowerAccess, current)
+	processHandlers := wireProcessManager(borrowerAccess, current, lendings)
 	actionHandlers := wireActionRequired(identity, current)
 
 	return httpapi.NewServer(httpapi.Handlers{
@@ -227,13 +236,17 @@ func wireCompute(
 		access,
 		current,
 	)
+	// VM の保存先とテンプレートの登録先は #209 で接続する。
+	vmStore := unavailable.Store[appcompute.Tx]{Reason: "VM persistence is unavailable"}
 	adminQueries := appcompute.NewAdminInstanceQueries(
-		nil,
+		appcompute.UnavailableInventory{},
 		access,
 		system.Clock{},
 		audit,
 	)
-	adminDeletion := appcompute.NewAdminDeletion(nil, system.Clock{}, audit)
+	adminDeletion := appcompute.NewAdminDeletion(vmStore, system.Clock{}, audit)
+	// テンプレートの管理は保存先・Proxmox の読み取り・ID の生成がそろって初めて動くため、
+	// TemplateAdmin は3つのどれかが nil なら、貸し手の確認の後に 501 を返す。
 	templateAdmin := appcompute.NewTemplateAdmin(
 		nil,
 		nil,
@@ -245,8 +258,8 @@ func wireCompute(
 
 	var handlers httpapi.Handlers
 
-	handlers.Compute = prescompute.NewHandler(appcompute.NewCatalog(nil, nil))
-	handlers.Instances = prescompute.Handler{Service: appcompute.NewService(nil, current)}
+	handlers.Compute = prescompute.NewHandler(appcompute.NewCatalog(appcompute.NoTemplates{}, nil))
+	handlers.Instances = prescompute.Handler{Service: appcompute.NewService(vmStore, current)}
 	handlers.TemplateAdmin = prescompute.NewTemplateAdminHandler(templateAdmin)
 	handlers.VMQueries = prescompute.NewQueryHandler(vmQueries)
 	handlers.AdminInstances = prescompute.NewAdminHandler(adminQueries, adminDeletion)
@@ -257,26 +270,43 @@ func wireCompute(
 func wirePublication(
 	access *infraidentity.LendingAccess,
 	current appclock.Clock,
-) (httpapi.Handlers, *apppublication.Registrations) {
-	queries := apppublication.NewQueries(nil, nil, access, current)
-	registrations := apppublication.NewRegistrations(nil, access, current, nil)
+) httpapi.Handlers {
+	// Web 公開の保存先は #211 で接続する。
+	queries := apppublication.NewQueries(
+		apppublication.UnavailablePublicNames{},
+		apppublication.UnavailableEndpoints{},
+		access,
+		current,
+	)
+	registrations := apppublication.NewRegistrations(
+		unavailable.Store[apppublication.RegistrationTx]{
+			Reason: "publication persistence is unavailable",
+		},
+		access,
+		current,
+		nil,
+	)
 
 	var handlers httpapi.Handlers
 
 	handlers.Publication = prespublication.NewHandler(queries)
 	handlers.PublicationRegistrations = prespublication.NewRegistrationHandler(registrations)
 
-	return handlers, registrations
+	return handlers
 }
 
 func wireProcessManager(
 	access *infraidentity.LendingAccess,
 	current appclock.Clock,
 	lendings *applending.Service,
-	registrations *apppublication.Registrations,
 ) httpapi.Handlers {
-	operations := appprocessmanager.NewLegacyQueries(access, current, lendings, registrations)
-	operationRetry := appprocessmanager.NewRetrier(nil, access, current)
+	// Web 公開の Operation は、保存先を接続したとき（#211）に照会へ加える。
+	operations := appprocessmanager.NewLegacyQueries(access, current, lendings)
+	operationRetry := appprocessmanager.NewRetrier(
+		appprocessmanager.UnavailableRetryStore{},
+		access,
+		current,
+	)
 
 	var handlers httpapi.Handlers
 
@@ -288,7 +318,9 @@ func wireProcessManager(
 func wireActionRequired(identity *appidentity.Service, current appclock.Clock) httpapi.Handlers {
 	var handlers httpapi.Handlers
 
-	handlers.ActionRequired = presactions.NewHandler(appactions.NewService(nil, identity, current))
+	handlers.ActionRequired = presactions.NewHandler(
+		appactions.NewService(appactions.UnavailableStore{}, identity, current),
+	)
 
 	return handlers
 }
@@ -334,7 +366,7 @@ func newManagementServices(
 			clock,
 			secrets,
 			audit,
-			nil,
+			appidentity.GitHubNotConnected{},
 		),
 	}
 }

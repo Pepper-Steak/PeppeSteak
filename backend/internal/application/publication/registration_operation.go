@@ -68,16 +68,14 @@ func replay(
 }
 
 // FindOperation returns an authorized publication operation. A missing operation allows
-// the shared lookup to try a different context's reader.
+// the shared lookup to try a different context's reader. Wire this reader into the shared
+// lookup only after its store is connected; an unavailable store answers 501.
 func (s *Registrations) FindOperation(
 	ctx context.Context,
 	caller appactor.Principal,
 	id string,
 ) (processmanager.OperationView, bool, error) {
 	var view processmanager.OperationView
-	if s == nil || s.store == nil {
-		return view, false, nil
-	}
 
 	var found bool
 

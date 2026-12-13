@@ -192,10 +192,6 @@ func (s *Service) transactPrepared(
 			return toError(err)
 		}
 
-		if s.store == nil {
-			return apperror.NotImplemented("lending persistence is unavailable")
-		}
-
 		err = s.store.Transact(ctx, fn)
 		if errors.Is(err, domain.ErrVersionConflict) {
 			return err

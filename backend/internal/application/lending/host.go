@@ -233,10 +233,6 @@ func (s *HostService) transact(
 			return err
 		}
 
-		if s.store == nil {
-			return apperror.NotImplemented("compute host persistence is unavailable")
-		}
-
 		err = s.store.Transact(ctx, fn)
 		if errors.Is(err, domain.ErrVersionConflict) {
 			return err

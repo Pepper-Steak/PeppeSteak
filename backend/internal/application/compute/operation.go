@@ -68,9 +68,6 @@ func (s *Service) FindOperation(
 	id string,
 ) (processmanager.OperationView, bool, error) {
 	var view processmanager.OperationView
-	if s == nil || s.store == nil {
-		return view, false, apperror.NotImplemented("VM operation store is unavailable")
-	}
 
 	var found bool
 

@@ -59,10 +59,6 @@ func (s *AdminDeletion) Delete(
 		return view, err
 	}
 
-	if s == nil || s.store == nil {
-		return view, apperror.NotImplemented("VM persistence is unavailable")
-	}
-
 	var accepted bool
 
 	err = retry.Run(ErrConcurrentUpdate, func() error {

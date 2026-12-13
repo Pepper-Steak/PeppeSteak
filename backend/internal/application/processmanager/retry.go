@@ -37,10 +37,6 @@ func (r *Retrier) Retry(
 		return OperationView{}, err
 	}
 
-	if r == nil || r.store == nil || r.access == nil {
-		return OperationView{}, unavailable()
-	}
-
 	return retry.OnConflict(ErrRetryConflict, func() (OperationView, error) {
 		return r.retryOnce(ctx, caller, id, key)
 	})

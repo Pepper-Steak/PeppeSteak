@@ -131,7 +131,7 @@ func TestActionRequiredAuthorizationAndFailures(t *testing.T) {
 		t.Fatalf("provider error leaked into response: %s", failure.body)
 	}
 
-	unconnected := newActionClient(t, nil, nil, now)
+	unconnected := newActionClient(t, app.UnavailableStore{}, nil, now)
 	requireProblem(t, unconnected.as("owner", http.MethodGet, actionPath, nil),
 		http.StatusNotImplemented, "api.not_implemented")
 }
