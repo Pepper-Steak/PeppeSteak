@@ -1,7 +1,7 @@
 import type { HttpHandler } from "msw/http";
-import { setupServer } from "msw/node";
 import type { components } from "../api/schema.gen.ts";
 import { mockApiJson } from "./mockApi.ts";
+import { listenMockApi, type MockApiServer } from "./mockApiServer.ts";
 
 type Me = components["schemas"]["Me"];
 
@@ -57,8 +57,5 @@ export const mockMe = (
 export const mockSshKeys = (): HttpHandler =>
   mockApiJson("get", "/ssh-keys", ok, { body: { items: [] } });
 
-export const listenConsole = (...handlers: HttpHandler[]): ReturnType<typeof setupServer> => {
-  const server = setupServer(...handlers);
-  server.listen({ onUnhandledFrame: "error" });
-  return server;
-};
+export const listenConsole = (...handlers: HttpHandler[]): MockApiServer =>
+  listenMockApi(...handlers);

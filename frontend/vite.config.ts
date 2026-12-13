@@ -59,6 +59,7 @@ export default defineConfig(({ mode }) => {
       // テストのファイルは vitest から明示的に import し、全体の関数には頼らない（noTestGlobals）。
       globals: true,
       include: ["src/**/*.test.ts", "src/**/*.test.tsx"],
+      setupFiles: ["src/testing/setup.ts"],
     },
   };
 });

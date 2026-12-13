@@ -8,11 +8,25 @@ import { appRoutes } from "../app/routes.tsx";
 
 type AppRenderResult = RenderResult & { readonly queryClient: QueryClient };
 
+const renderedClients = new Set<QueryClient>();
+
 const renderApp = (router: DataRouter): AppRenderResult => {
   const queryClient = createQueryClient();
   queryClient.setDefaultOptions({ queries: { gcTime: Number.POSITIVE_INFINITY, retry: false } });
+  renderedClients.add(queryClient);
   const view = render(<App queryClient={queryClient} router={router} />);
   return { ...view, queryClient };
+};
+
+/**
+ * 描いた画面のキャッシュを捨てる。モック API を閉じた後に取り直しが走り、
+ * 実際のネットワークや次のテストのモックへ要求が漏れないようにする。
+ */
+export const releaseRenderedApps = (): void => {
+  for (const client of renderedClients) {
+    client.clear();
+  }
+  renderedClients.clear();
 };
 
 export const renderApiContainer = (

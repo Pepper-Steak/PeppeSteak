@@ -1,10 +1,10 @@
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import type { HttpHandler } from "msw/http";
-import { setupServer } from "msw/node";
 import { describe, expect, it } from "vitest";
 import { browserApiClient } from "../../api/client.ts";
 import { createGetOperation, toOperation } from "../../api/operation.ts";
 import { mockApiJson } from "../../testing/mockApi.ts";
+import { listenMockApi, type MockApiServer } from "../../testing/mockApiServer.ts";
 import { pendingOperation } from "../../testing/operationFixture.ts";
 import { renderApiContainer } from "../../testing/renderApiContainer.tsx";
 import type { PollingClock } from "./browserOperationPorts.ts";
@@ -31,11 +31,8 @@ const unavailable = mockApiJson("get", "/operations/{operationId}", notFound, {
   body: { code: "operation.not_found", status: notFound, title: "Not found", type: "about:blank" },
 });
 
-const listenForInstances = (
-  reads: string[],
-  ...handlers: HttpHandler[]
-): ReturnType<typeof setupServer> => {
-  const server = setupServer(
+const listenForInstances = (reads: string[], ...handlers: HttpHandler[]): MockApiServer =>
+  listenMockApi(
     mockApiJson("get", instanceList, ok, {
       body: { items: [] },
       inspect: (request: Request): void => {
@@ -44,9 +41,6 @@ const listenForInstances = (
     }),
     ...handlers,
   );
-  server.listen({ onUnhandledFrame: "error" });
-  return server;
-};
 
 const startPolling = async (): Promise<void> => {
   await screen.findByText("一覧を取得済み");
