@@ -24,10 +24,9 @@ func (i *Instance) CheckAdminDeletion(lending LendingProgress) error {
 		return ErrLendingNotTerminated
 	}
 
-	switch i.state.Lifecycle {
-	case LifecycleCreating, LifecycleAwaitingFirstBoot, LifecycleReady:
-		return nil
-	default:
+	if !i.state.Lifecycle.manageable() {
 		return ErrState
 	}
+
+	return nil
 }

@@ -257,7 +257,7 @@ func expectVMStatus(t *testing.T, r *httptest.ResponseRecorder, want int) {
 	}
 }
 
-func testDeleteAfterCreation(t *testing.T, lifecycle, status string) {
+func testDeleteAfterCreation(t *testing.T, lifecycle domain.Lifecycle, status string) {
 	t.Helper()
 
 	api := newVMAPI(t)

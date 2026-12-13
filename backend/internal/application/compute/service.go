@@ -130,8 +130,8 @@ func (s *Service) ChangePowerState(
 				IdempotencyKey: command.IdempotencyKey, Request: request,
 				Kind: details.Action, Steps: []string{details.Step},
 			}, now,
-			func(state *domain.Snapshot, operationID string) error {
-				return applyPowerState(state, details.Target, operationID)
+			func(instance *domain.Instance, operationID string) error {
+				return instance.ChangePowerState(details.Target, operationID)
 			},
 		)
 	})
@@ -157,8 +157,8 @@ func (s *Service) DeleteInstance(
 				IdempotencyKey: command.IdempotencyKey, Request: request,
 				Kind: Delete, Steps: nil,
 			}, now,
-			func(state *domain.Snapshot, operationID string) error {
-				return deleteInstance(tx, state, operationID, now)
+			func(instance *domain.Instance, operationID string) error {
+				return deleteInstance(tx, instance, operationID, now)
 			},
 		)
 	})
@@ -296,7 +296,7 @@ func acceptInstanceOperation(
 	tx Tx,
 	acceptance instanceOperationAcceptance,
 	now time.Time,
-	mutate func(*domain.Snapshot, string) error,
+	mutate func(*domain.Instance, string) error,
 ) (processmanager.OperationView, error) {
 	caller := acceptance.Caller
 
@@ -322,11 +322,14 @@ func acceptInstanceOperation(
 	}
 
 	operationID := tx.NewID("operation")
+	instance := domain.Restore(&state)
 
-	err = mutate(&state, operationID)
+	err = mutate(&instance, operationID)
 	if err != nil {
 		return processmanager.OperationView{}, mutationError(err)
 	}
+
+	state = instance.Snapshot()
 
 	err = tx.Save(&state)
 	if err != nil {
@@ -464,39 +467,55 @@ func createVM(
 	operationID string,
 	now time.Time,
 ) (domain.Snapshot, []string, error) {
-	instance, err := domain.CreateVM(
-		&domain.Snapshot{
-			HostID:            "",
-			IPAddress:         "",
-			Lifecycle:         "",
-			Desired:           "",
-			Observed:          "",
-			ObservedAt:        time.Time{},
-			ID:                tx.NewID("instance"),
-			Name:              command.Name,
-			TemplateID:        command.TemplateID,
-			SizeID:            command.SizeID,
-			BorrowerID:        scope.Borrower.ID,
-			BorrowerKind:      scope.Borrower.Kind,
-			LendingID:         lease.ID,
-			ActiveOperationID: operationID,
-			LookupEnabled:     command.KeyLookupEnabled,
-			CreatedAt:         now,
-		},
-	)
-
-	state := instance.Snapshot()
+	instance, err := domain.CreateVM(&domain.Creation{
+		ID:            tx.NewID("instance"),
+		Name:          command.Name,
+		TemplateID:    command.TemplateID,
+		SizeID:        command.SizeID,
+		BorrowerID:    scope.Borrower.ID,
+		BorrowerKind:  scope.Borrower.Kind,
+		LendingID:     lease.ID,
+		OperationID:   operationID,
+		LookupEnabled: command.KeyLookupEnabled,
+		CreatedAt:     now,
+	})
 	if err != nil {
-		return state, nil, err
+		return domain.Snapshot{}, nil, err
 	}
 
-	offer, err := tx.Offer(command.TemplateID, command.SizeID)
+	reservation, err := allocate(tx, lease, command.TemplateID, command.SizeID)
 	if err != nil {
-		return state, nil, err
+		return domain.Snapshot{}, nil, err
+	}
+
+	err = instance.AssignPlacement(reservation.HostID, reservation.IPAddress)
+	if err != nil {
+		return domain.Snapshot{}, nil, err
+	}
+
+	keys, err := borrowerPublicKeys(tx, scope)
+	if err != nil {
+		return domain.Snapshot{}, nil, err
+	}
+
+	state := instance.Snapshot()
+
+	return state, keys, tx.Reserve(state.ID, lease.ID, reservation)
+}
+
+// allocate は有効なテンプレートとサイズの組み合わせについて、貸出の残りの資源から割当てを決める。
+func allocate(
+	tx Tx,
+	lease *Lease,
+	templateID, sizeID string,
+) (lending.Reservation, error) {
+	offer, err := tx.Offer(templateID, sizeID)
+	if err != nil {
+		return lending.Reservation{}, err
 	}
 
 	if !offer.Enabled {
-		return state, nil, apperror.Invalid(
+		return lending.Reservation{}, apperror.Invalid(
 			"templateId",
 			"template.disabled",
 			"template is disabled",
@@ -510,13 +529,11 @@ func createVM(
 		FreeIPs:   lease.FreeIPs,
 	}
 
-	reservation, err := lending.AllocateVM(&ledger, offer.Size)
-	if err != nil {
-		return state, nil, err
-	}
+	return lending.AllocateVM(&ledger, offer.Size)
+}
 
-	state.HostID, state.IPAddress = reservation.HostID, reservation.IPAddress
-
+// borrowerPublicKeys は VM に配る公開鍵を集める。個人は本人、組織は所属するメンバーの鍵を使う。
+func borrowerPublicKeys(tx Tx, scope Scope) ([]string, error) {
 	users := scope.Members
 	if scope.Borrower.Kind == appactor.BorrowerKindUser {
 		users = []string{scope.Borrower.ID}
@@ -525,17 +542,15 @@ func createVM(
 	var keys []string
 
 	for _, user := range users {
-		registered, keyErr := tx.PublicKeys(user)
-		if keyErr != nil {
-			return state, nil, keyErr
+		registered, err := tx.PublicKeys(user)
+		if err != nil {
+			return nil, err
 		}
 
 		keys = append(keys, registered...)
 	}
 
-	err = tx.Reserve(state.ID, lease.ID, reservation)
-
-	return state, keys, err
+	return keys, nil
 }
 
 func acceptedOperation(
@@ -605,7 +620,7 @@ func computeRequestIdentity(
 }
 
 func (lease *Lease) available(originalID string, now time.Time) bool {
-	return lending.IsActiveStatus(lease.Status) && now.Before(lease.ExpiresAt) &&
+	return lending.CanAcceptWork(lease.Status, lease.ExpiresAt, now) &&
 		(originalID == "" || originalID == lease.ID)
 }
 
@@ -623,9 +638,9 @@ func instanceView(state *domain.Snapshot) InstanceView {
 		TemplateID:        state.TemplateID,
 		SizeID:            state.SizeID,
 		Borrower:          borrower,
-		Lifecycle:         state.Lifecycle,
-		DesiredState:      state.Desired,
-		ObservedState:     state.Observed,
+		Lifecycle:         string(state.Lifecycle),
+		DesiredState:      string(state.Desired),
+		ObservedState:     string(state.Observed),
 		IPAddress:         state.IPAddress,
 		ActiveOperationID: state.ActiveOperationID,
 		KeyLookupEnabled:  state.LookupEnabled,

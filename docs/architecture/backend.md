@@ -112,7 +112,7 @@ GitHub の Org の同期は、Worker が10分ごとに行う（D-80）。
 ## API の責任
 
 - 上限・容量・公開名（形式・予約名・重複）・対象ポートを検証する。
-- 他コンテキストが貸出状態の意味や作業受付可否を判定するときは、`application/lending` が公開する `IsActiveStatus`・`IsTerminatedStatus`・`CanAcceptWork` を使う。
+- 他コンテキストが貸出状態の意味や作業受付可否を判定するときは、`application/lending` が公開する `IsTerminatedStatus`・`CanAcceptWork` を使う。
 - VM の作成・起動・停止・削除、公開・解除、貸出終了の依頼を Operation として保存し、ID を返す。
 - 依頼キーで再送を識別し、同じ依頼を二重に実行しない。
 - 一覧・詳細では、希望する状態と、観測した状態・取得時刻を分けて返す。

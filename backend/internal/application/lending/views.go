@@ -8,15 +8,14 @@ import (
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/lending"
 )
 
-// IsActiveStatus is a lending application contract for other contexts that need the status meaning.
-func IsActiveStatus(status string) bool { return status == domain.Active.String() }
+func isActiveStatus(status string) bool { return status == domain.Active.String() }
 
 // IsTerminatedStatus is a lending application contract for other contexts that need the status meaning.
 func IsTerminatedStatus(status string) bool { return status == domain.Terminated.String() }
 
 // CanAcceptWork is a lending application contract for other contexts that need to check a lending projection.
 func CanAcceptWork(status string, expiresAt, now time.Time) bool {
-	return IsActiveStatus(status) && now.Before(expiresAt)
+	return isActiveStatus(status) && now.Before(expiresAt)
 }
 
 // ResourcesData は貸出の入力と出力で使う資源量。

@@ -47,9 +47,9 @@ func TestInstanceTransitions(t *testing.T) {
 			t.Parallel()
 
 			state := compute.Snapshot{
-				Lifecycle:         testCase.stage,
-				Desired:           testCase.desired,
-				Observed:          testCase.observed,
+				Lifecycle:         compute.Lifecycle(testCase.stage),
+				Desired:           compute.PowerState(testCase.desired),
+				Observed:          compute.PowerState(testCase.observed),
 				ObservedAt:        time.Unix(100, 0).UTC(),
 				ActiveOperationID: testCase.busy,
 				LookupEnabled:     true,
@@ -113,8 +113,10 @@ func TestDeleteAfterInterruptedCreation(t *testing.T) {
 	t.Parallel()
 
 	for _, testCase := range []struct {
-		name, lifecycle, creationID, status, deletionID string
-		wantErr                                         error
+		name                           string
+		lifecycle                      compute.Lifecycle
+		creationID, status, deletionID string
+		wantErr                        error
 	}{
 		{"failed", compute.LifecycleCreating, "create-op", "failed", "delete-op", nil},
 		{"waiting for input", compute.LifecycleCreating, "create-op", "waiting_for_input", "delete-op", nil},

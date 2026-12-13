@@ -12,41 +12,26 @@ import (
 
 const operationTargetInstance = "instance"
 
-func applyPowerState(
-	state *domain.Snapshot,
-	target domain.PowerTarget,
-	operationID string,
-) error {
-	instance := domain.Restore(state)
-	err := instance.ChangePowerState(target, operationID)
-	*state = instance.Snapshot()
-
-	return err
-}
-
+// deleteInstance は削除を受け付ける。作成が終わっていなければ、止まった作成を取り消して置き換える。
+// どちらで受け付けるかは集約が決め、ここでは作成の Operation の読み取りと取り消しだけを行う。
 func deleteInstance(
 	tx Tx,
-	state *domain.Snapshot,
+	instance *domain.Instance,
 	operationID string,
 	now time.Time,
 ) error {
-	instance := domain.Restore(state)
-	if (state.Lifecycle != domain.LifecycleCreating &&
-		state.Lifecycle != domain.LifecycleAwaitingFirstBoot) ||
-		state.ActiveOperationID == "" {
-		err := instance.RequestDeletion(operationID)
-		*state = instance.Snapshot()
-
-		return err
+	creationID, creating := instance.ActiveCreation()
+	if !creating {
+		return instance.RequestDeletion(operationID)
 	}
 
-	creation, found, err := tx.Operation(state.ActiveOperationID)
+	creation, found, err := tx.Operation(creationID)
 	if err != nil {
 		return err
 	}
 
 	if !found || creation.Kind != Create || creation.TargetType != operationTargetInstance ||
-		creation.TargetID != state.ID {
+		creation.TargetID != instance.ID() {
 		return domain.ErrState
 	}
 
@@ -55,10 +40,7 @@ func deleteInstance(
 		return err
 	}
 
-	err = tx.CancelCreation(creation.ID, now)
-	*state = instance.Snapshot()
-
-	return err
+	return tx.CancelCreation(creation.ID, now)
 }
 
 // FindOperation returns authorized VM progress or found=false when the connected store has no such ID.
