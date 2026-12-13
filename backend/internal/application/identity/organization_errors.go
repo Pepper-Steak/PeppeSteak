@@ -54,7 +54,12 @@ var organizationProblems = []organizationProblem{
 		"organization.applicant_required",
 		"",
 	},
-	{domain.ErrMemberRemovalRequiresLender, apperror.KindForbidden, "auth.owner_required", ""},
+	{
+		domain.ErrMemberRemovalRequiresLender,
+		apperror.KindForbidden,
+		apperror.CodeAuthOwnerRequired,
+		"",
+	},
 	{
 		domain.ErrOrganizationAlreadyApproved,
 		apperror.KindConflict,

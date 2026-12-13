@@ -1,15 +1,10 @@
 package lending
 
 import (
-	"crypto/rand"
-	"encoding/hex"
-	"fmt"
-
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/lending"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/lending"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/system"
 )
-
-const randomIDBytes = 16
 
 // RandomIDs creates unguessable lending and operation identifiers.
 type RandomIDs struct{}
@@ -22,13 +17,4 @@ func (RandomIDs) NewOperationID() app.OperationID {
 	return app.OperationID("operation_" + randomHex())
 }
 
-func randomHex() string {
-	value := make([]byte, randomIDBytes)
-
-	_, err := rand.Read(value)
-	if err != nil {
-		panic(fmt.Sprintf("read random bytes: %v", err))
-	}
-
-	return hex.EncodeToString(value)
-}
+func randomHex() string { return system.RandomToken() }

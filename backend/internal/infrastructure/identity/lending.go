@@ -59,7 +59,7 @@ func (a *LendingAccess) VerifyBorrower(
 	case borrower.UserID != "" && borrower.OrganizationID == "":
 		_, err := a.users.FindByID(ctx, domain.UserID(borrower.UserID))
 		if errors.Is(err, domain.ErrUserNotFound) {
-			return apperror.NotFound("borrower.not_found")
+			return apperror.NotFound(apperror.CodeBorrowerNotFound)
 		}
 
 		if err != nil {
@@ -74,12 +74,12 @@ func (a *LendingAccess) VerifyBorrower(
 		}
 
 		if !organization.Approved() {
-			return apperror.NotFound("borrower.not_found")
+			return apperror.NotFound(apperror.CodeBorrowerNotFound)
 		}
 
 		return nil
 	default:
-		return apperror.NotFound("borrower.not_found")
+		return apperror.NotFound(apperror.CodeBorrowerNotFound)
 	}
 }
 
@@ -91,7 +91,7 @@ func (a *LendingAccess) ActingBorrower(
 	now time.Time,
 ) (appidentity.BorrowerReference, error) {
 	if userID == "" || borrowerID == "" {
-		return appidentity.BorrowerReference{}, apperror.NotFound("borrower.not_found")
+		return appidentity.BorrowerReference{}, apperror.NotFound(apperror.CodeBorrowerNotFound)
 	}
 
 	if borrowerID == userID {
@@ -104,7 +104,7 @@ func (a *LendingAccess) ActingBorrower(
 	}
 
 	if !organization.Approved() || !organization.IsActiveMember(domain.UserID(userID), now) {
-		return appidentity.BorrowerReference{}, apperror.NotFound("borrower.not_found")
+		return appidentity.BorrowerReference{}, apperror.NotFound(apperror.CodeBorrowerNotFound)
 	}
 
 	return appidentity.BorrowerReference{UserID: "", OrganizationID: borrowerID}, nil
@@ -116,7 +116,7 @@ func (a *LendingAccess) findOrganization(
 ) (domain.Organization, error) {
 	organization, err := a.organizations.FindOrganization(ctx, domain.OrganizationID(id))
 	if errors.Is(err, domain.ErrOrganizationNotFound) {
-		return domain.Organization{}, apperror.NotFound("borrower.not_found")
+		return domain.Organization{}, apperror.NotFound(apperror.CodeBorrowerNotFound)
 	}
 
 	if err != nil {

@@ -3,6 +3,7 @@
 package retry
 
 import (
+	"context"
 	"errors"
 
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
@@ -34,4 +35,37 @@ func Run(conflict error, attempt func() error) error {
 	})
 
 	return err
+}
+
+// Transactor は fn を1つのトランザクションで実行する保存の port。各コンテキストの Store が満たす。
+type Transactor[Tx any] interface {
+	Transact(ctx context.Context, fn func(Tx) error) error
+}
+
+// InTransaction は fn を store のトランザクションで実行し、その結果を返す。
+// conflict で失敗したときは OnConflict と同じ規則で、新しいトランザクションから読み直して再試行する。
+func InTransaction[Tx, T any](
+	ctx context.Context,
+	store Transactor[Tx],
+	conflict error,
+	fn func(Tx) (T, error),
+) (T, error) {
+	return OnConflict(conflict, func() (T, error) {
+		var result T
+
+		err := store.Transact(ctx, func(tx Tx) error {
+			var fnErr error
+
+			result, fnErr = fn(tx)
+
+			return fnErr
+		})
+		if err != nil {
+			var zero T
+
+			return zero, err
+		}
+
+		return result, nil
+	})
 }

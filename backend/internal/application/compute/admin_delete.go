@@ -148,7 +148,7 @@ func acceptAdminDelete(
 	if !owner {
 		return empty, false, apperror.New(
 			apperror.KindForbidden,
-			"auth.owner_required",
+			apperror.CodeAuthOwnerRequired,
 			"owner role required",
 		)
 	}

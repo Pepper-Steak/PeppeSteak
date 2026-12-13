@@ -58,7 +58,7 @@ func (q *AdminInstanceQueries) ListByLending(
 
 	views, err := q.reader.ListLendingInstances(ctx, lendingID)
 	if isNotFound(err) {
-		return nil, apperror.NotFound("lending.not_found")
+		return nil, apperror.NotFound(apperror.CodeLendingNotFound)
 	}
 
 	return views, err

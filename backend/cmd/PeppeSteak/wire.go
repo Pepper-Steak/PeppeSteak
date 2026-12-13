@@ -20,6 +20,7 @@ import (
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/database"
 	infraidentity "github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/identity"
 	infralending "github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/lending"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/system"
 	presactions "github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/actionrequired"
 	prescompute "github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/compute"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/console"
@@ -71,10 +72,10 @@ func newHandlerWithLending(
 	}
 
 	users := infraidentity.NewRepository(db)
-	borrowerAccess := infraidentity.NewLendingAccess(users, users, infraidentity.SystemClock{})
+	borrowerAccess := infraidentity.NewLendingAccess(users, users, system.Clock{})
 	auditRecorder := infraidentity.NewAuditRecorder(db)
 	auditLogger := appaudit.NewService(auditRecorder, logger)
-	clock := infraidentity.SystemClock{}
+	clock := system.Clock{}
 
 	if hosts == nil {
 		hosts = applending.NewHostService(nil, borrowerAccess, clock, auditLogger)
@@ -229,16 +230,16 @@ func wireCompute(
 	adminQueries := appcompute.NewAdminInstanceQueries(
 		nil,
 		access,
-		infraidentity.SystemClock{},
+		system.Clock{},
 		audit,
 	)
-	adminDeletion := appcompute.NewAdminDeletion(nil, infraidentity.SystemClock{}, audit)
+	adminDeletion := appcompute.NewAdminDeletion(nil, system.Clock{}, audit)
 	templateAdmin := appcompute.NewTemplateAdmin(
 		nil,
 		nil,
 		access,
 		nil,
-		infraidentity.SystemClock{},
+		system.Clock{},
 		audit,
 	)
 
@@ -309,7 +310,7 @@ func newManagementServices(
 ) presidentity.ManagementServices {
 	// GitHub App のインストール先は App の秘密鍵が要る（#59、#173）。つなぐまで 501 を返す。
 	store := infraidentity.NewManagementStore(db)
-	clock := infraidentity.SystemClock{}
+	clock := system.Clock{}
 	secrets := infraidentity.InvitationSecrets{}
 	githubUsers := infraidentity.NewGitHubUsers(http.DefaultClient, "https://api.github.com")
 

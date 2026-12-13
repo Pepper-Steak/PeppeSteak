@@ -82,7 +82,7 @@ func (r *InstanceReader) FindInstance(
 ) (appcompute.InstanceView, error) {
 	row, err := r.queries.FindInstance(ctx, id)
 	if errors.Is(err, sql.ErrNoRows) {
-		return appcompute.InstanceView{}, apperror.NotFound("instance.not_found")
+		return appcompute.InstanceView{}, apperror.NotFound(apperror.CodeInstanceNotFound)
 	}
 
 	if err != nil {
@@ -112,7 +112,7 @@ func (r *InstanceReader) ReadConnection(
 ) (domain.ConnectionDetails, error) {
 	row, err := r.queries.FindInstanceConnection(ctx, id)
 	if errors.Is(err, sql.ErrNoRows) {
-		return domain.ConnectionDetails{}, apperror.NotFound("instance.not_found")
+		return domain.ConnectionDetails{}, apperror.NotFound(apperror.CodeInstanceNotFound)
 	}
 
 	if err != nil {
