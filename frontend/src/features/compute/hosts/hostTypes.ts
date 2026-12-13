@@ -4,16 +4,14 @@ import type {
   HostResources,
   TemplateSource,
 } from "../../../api/compute.ts";
+import type { ListContent } from "../../../components/ui/ListState/ListState.tsx";
 
 export type HostRow = ComputeHost;
 export type TemplateRow = AdminTemplate;
 export type Capacity = HostResources;
 export type Source = TemplateSource;
 
-export type Listing<T> =
-  | { readonly status: "loading" | "empty" }
-  | { readonly status: "error"; readonly message: string; readonly onRetry: () => void }
-  | { readonly status: "ready"; readonly items: readonly T[] };
+export type Listing<T> = ListContent<{ readonly items: readonly T[] }>;
 
 export type Update =
   | { readonly kind: "capacity"; readonly id: string; readonly value: Capacity }

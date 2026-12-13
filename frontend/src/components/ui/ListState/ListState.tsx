@@ -54,6 +54,12 @@ export interface ListError {
   readonly onRetry: () => void;
 }
 
+export type ListContent<Content> =
+  | { readonly status: "loading" }
+  | { readonly status: "empty" }
+  | ({ readonly status: "error" } & ListError)
+  | ({ readonly status: "ready" } & Content);
+
 export interface ListStateProps {
   readonly status: ListStatus;
   readonly loadingLabel: string;

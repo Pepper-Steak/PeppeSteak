@@ -5,11 +5,11 @@ import { Card, Section } from "../../../components/ui/Card/Card.tsx";
 import { DateTime } from "../../../components/ui/DateTime/DateTime.tsx";
 import { Field } from "../../../components/ui/Field/Field.tsx";
 import { TextInput } from "../../../components/ui/Field/TextInput.tsx";
+import { FormStack } from "../../../components/ui/FormStack/FormStack.tsx";
 import { Notice } from "../../../components/ui/Notice/Notice.tsx";
 import { Row, Stack } from "../../../components/ui/Stack/Stack.tsx";
 import { Text } from "../../../components/ui/Text/Text.tsx";
 import type { GitHubTool, InviteTool, IssuedLink } from "./organizationTypes.ts";
-import "./Organization.css";
 
 const inviteHint = "招待する人が分かる名前です。リンクは 72 時間、1 回だけ使えます。";
 const issueLabel = "招待リンクを発行";
@@ -80,7 +80,7 @@ const InviteForm = ({
   return (
     <Stack>
       <ToolError message={invite.error} title="招待リンクを発行できませんでした" />
-      <form className="ps-organization__form" noValidate={true} onSubmit={submit}>
+      <FormStack noValidate={true} onSubmit={submit}>
         <Field hint={inviteHint} label="招待する人の名前">
           <TextInput
             maxLength={64}
@@ -92,7 +92,7 @@ const InviteForm = ({
         <Button busy={invite.issuing} submit={true} variant="secondary">
           {issueLabel}
         </Button>
-      </form>
+      </FormStack>
       <IssuedInvitation issued={invite.issued} now={now} />
     </Stack>
   );
@@ -138,7 +138,7 @@ const GitHubForm = ({ github }: { readonly github: GitHubTool }): ReactElement =
   return (
     <Stack>
       <ToolError message={github.error} title="GitHub のアカウントを加えられませんでした" />
-      <form className="ps-organization__form" noValidate={true} onSubmit={submit}>
+      <FormStack noValidate={true} onSubmit={submit}>
         <Field hint={githubHint} label="GitHub のユーザー名">
           <TextInput
             maxLength={39}
@@ -153,7 +153,7 @@ const GitHubForm = ({ github }: { readonly github: GitHubTool }): ReactElement =
             {lookupLabel}
           </Button>
         </Row>
-      </form>
+      </FormStack>
       <FoundAccount github={github} />
       <AddedAccount name={github.added} />
     </Stack>

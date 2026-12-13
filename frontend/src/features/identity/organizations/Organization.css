@@ -1,16 +1,4 @@
 @layer screens {
-  .ps-organization__form {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: var(--space-16);
-  }
-
-  .ps-organization__form > .ps-field,
-  .ps-organization__form > .ps-choices {
-    inline-size: 100%;
-  }
-
   .ps-organization__facts {
     display: grid;
     grid-template-columns: max-content 1fr;

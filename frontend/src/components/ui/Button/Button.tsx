@@ -34,6 +34,7 @@ export interface ButtonProps {
    * 受け付けた処理の結果待ち。押しても何もしない（送信のボタンでも form を送らない）。
    * 押せないことは読み上げにも伝えるが、フォーカスは外さない。
    */
+  readonly shouldWrapLabel?: boolean | undefined;
   readonly busy?: boolean | undefined;
   /** 名前の入力で確定する操作など、押せない理由が画面に出ている場合だけ使う。 */
   readonly disabled?: boolean | undefined;
@@ -49,6 +50,7 @@ export const Button = ({
   variant = "secondary",
   size = "default",
   busy = false,
+  shouldWrapLabel = true,
   disabled = false,
   pressed,
   submit = false,
@@ -68,6 +70,7 @@ export const Button = ({
       aria-disabled={busy}
       aria-pressed={pressed}
       className="ps-button"
+      data-wrap-label={shouldWrapLabel}
       data-size={size}
       data-variant={variant}
       // biome-ignore lint/nursery/noDisabledAttribute: 無効時はブラウザ標準の操作・送信の制御を使う。

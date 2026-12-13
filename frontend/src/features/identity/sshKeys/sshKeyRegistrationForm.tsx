@@ -4,6 +4,7 @@ import { Card } from "../../../components/ui/Card/Card.tsx";
 import { Field } from "../../../components/ui/Field/Field.tsx";
 import { Textarea } from "../../../components/ui/Field/Textarea.tsx";
 import { TextInput } from "../../../components/ui/Field/TextInput.tsx";
+import { FormStack } from "../../../components/ui/FormStack/FormStack.tsx";
 import { Text } from "../../../components/ui/Text/Text.tsx";
 import type { SshPublicKeyFile } from "../sshKeys.ts";
 import type { SshKeyFormProps } from "./sshKeysTypes.ts";
@@ -53,7 +54,7 @@ const KeyRegistrationForm = (props: SshKeyFormProps): ReactElement => {
 
   return (
     <Card>
-      <form className="ps-ssh-keys__form" onSubmit={submit}>
+      <FormStack onSubmit={submit}>
         <Field error={props.nameError} hint={nameHint} label="名前">
           <TextInput
             onChange={props.onNameChange}
@@ -90,7 +91,7 @@ const KeyRegistrationForm = (props: SshKeyFormProps): ReactElement => {
         <Button busy={props.registering} submit={true} variant="primary">
           {registerButtonLabel}
         </Button>
-      </form>
+      </FormStack>
     </Card>
   );
 };

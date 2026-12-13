@@ -14,6 +14,7 @@ export interface DataColumn<Row> {
 export interface DataTableProps<Row> {
   /** 表の名前。読み上げで使う（画面には出さない場合も付ける）。 */
   readonly caption: string;
+  readonly density?: "default" | "compact" | undefined;
   readonly columns: readonly DataColumn<Row>[];
   readonly rows: readonly Row[];
   readonly rowKey: (row: Row) => string;
@@ -26,11 +27,12 @@ export interface DataTableProps<Row> {
 export const DataTable = <Row,>({
   caption,
   columns,
+  density = "default",
   rows,
   rowKey,
 }: DataTableProps<Row>): ReactElement => (
   <div className="ps-table-wrap">
-    <table className="ps-table" role="table">
+    <table className="ps-table" data-density={density} role="table">
       <caption className="ps-visually-hidden">{caption}</caption>
       <thead role="rowgroup">
         <tr role="row">

@@ -3,6 +3,7 @@ import type {
   OrganizationMember,
   Organization as OrganizationValue,
 } from "../../../api/identity.ts";
+import type { ListContent } from "../../../components/ui/ListState/ListState.tsx";
 import type {
   GoogleAccountMode as AccountMode,
   ApplicationDraft,
@@ -45,10 +46,10 @@ interface RemovalConfirmProps {
   readonly onCancel: () => void;
 }
 
-type MemberListState =
-  | { readonly status: "loading" }
-  | { readonly status: "error"; readonly message: string; readonly onRetry: () => void }
-  | { readonly status: "ready"; readonly rows: readonly MemberRow[] };
+type MemberListState = Exclude<
+  ListContent<{ readonly rows: readonly MemberRow[] }>,
+  { readonly status: "empty" }
+>;
 
 /** メンバーを外す確認と、メンバーの操作の失敗。 */
 interface MemberManagement {

@@ -20,6 +20,10 @@
     cursor: pointer;
   }
 
+  .ps-button[data-wrap-label="false"] {
+    white-space: nowrap;
+  }
+
   .ps-button[data-variant="primary"] {
     --button-bg: var(--accent);
     --button-fg: var(--on-accent);

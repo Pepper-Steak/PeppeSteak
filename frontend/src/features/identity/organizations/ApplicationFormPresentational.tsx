@@ -6,11 +6,11 @@ import { DateTime } from "../../../components/ui/DateTime/DateTime.tsx";
 import { Field } from "../../../components/ui/Field/Field.tsx";
 import { Textarea } from "../../../components/ui/Field/Textarea.tsx";
 import { TextInput } from "../../../components/ui/Field/TextInput.tsx";
+import { FormStack } from "../../../components/ui/FormStack/FormStack.tsx";
 import { Notice } from "../../../components/ui/Notice/Notice.tsx";
 import { Row, Stack } from "../../../components/ui/Stack/Stack.tsx";
 import { Text } from "../../../components/ui/Text/Text.tsx";
 import type { ApplicationFormProps, DraftNotice, GoogleAccountMode } from "./organizationTypes.ts";
-import "./Organization.css";
 
 const googleChoices = [
   {
@@ -176,13 +176,13 @@ const ApplicationFormPresentational = ({
       <DraftBanner draft={form.draft} now={now} />
       <SubmitError message={form.submitError} />
       <Card>
-        <form className="ps-organization__form" noValidate={true} onSubmit={submit}>
+        <FormStack noValidate={true} onSubmit={submit}>
           <ApplicationFields form={form} />
           <Text variant="muted">{googleHint}</Text>
           <Button busy={form.submitting} submit={true} variant="primary">
             {submitLabel}
           </Button>
-        </form>
+        </FormStack>
       </Card>
     </Stack>
   );

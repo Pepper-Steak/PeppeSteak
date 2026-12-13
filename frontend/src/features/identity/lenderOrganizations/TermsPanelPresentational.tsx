@@ -6,6 +6,7 @@ import { ChoiceGroup } from "../../../components/ui/ChoiceGroup/ChoiceGroup.tsx"
 import { ConfirmPanel } from "../../../components/ui/ConfirmPanel/ConfirmPanel.tsx";
 import { Field } from "../../../components/ui/Field/Field.tsx";
 import { TextInput } from "../../../components/ui/Field/TextInput.tsx";
+import { FormStack } from "../../../components/ui/FormStack/FormStack.tsx";
 import { Notice } from "../../../components/ui/Notice/Notice.tsx";
 import { Row, Stack } from "../../../components/ui/Stack/Stack.tsx";
 import type {
@@ -231,7 +232,7 @@ const TermsPanelPresentational = ({ panel }: { readonly panel: TermsPanel }): Re
       <Stack>
         <PanelError message={panel.error} />
         <Card>
-          <form className="ps-lender-orgs__form" noValidate={true} onSubmit={submit}>
+          <FormStack noValidate={true} onSubmit={submit}>
             <TermsFields form={panel.terms} />
             <ApproveExtras panel={panel} />
             <Row>
@@ -243,7 +244,7 @@ const TermsPanelPresentational = ({ panel }: { readonly panel: TermsPanel }): Re
                 {closeLabel}
               </Button>
             </Row>
-          </form>
+          </FormStack>
         </Card>
         <RejectSection panel={panel} />
       </Stack>
@@ -273,7 +274,7 @@ const SettingsPanelPresentational = ({
       <Stack>
         <PanelError message={panel.error} />
         <Card>
-          <form className="ps-lender-orgs__form" noValidate={true} onSubmit={submit}>
+          <FormStack noValidate={true} onSubmit={submit}>
             <GoogleFields google={panel.google} />
             <Row>
               <Button busy={panel.submitting} submit={true} variant="primary">
@@ -283,7 +284,7 @@ const SettingsPanelPresentational = ({
                 {closeLabel}
               </Button>
             </Row>
-          </form>
+          </FormStack>
         </Card>
       </Stack>
     </Section>

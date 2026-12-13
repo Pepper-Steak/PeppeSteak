@@ -11,6 +11,10 @@
     font-size: var(--font-size-small);
   }
 
+  .ps-table[data-density="compact"] {
+    --table-cell-padding: var(--space-12);
+  }
+
   .ps-table caption {
     padding-block: var(--space-12) 0;
     padding-inline: var(--space-20);
@@ -20,7 +24,7 @@
 
   .ps-table th {
     padding-block: var(--space-12);
-    padding-inline: var(--space-16);
+    padding-inline: var(--table-cell-padding, var(--space-16));
     border-block-end: var(--border-thin) solid var(--line);
     color: var(--ink-muted);
     font-weight: var(--font-weight-medium);
@@ -30,14 +34,14 @@
 
   .ps-table td {
     padding-block: var(--space-14);
-    padding-inline: var(--space-16);
+    padding-inline: var(--table-cell-padding, var(--space-16));
     border-block-end: var(--border-thin) solid var(--line);
     vertical-align: top;
   }
 
   .ps-table th:first-child,
   .ps-table td:first-child {
-    padding-inline-start: var(--space-20);
+    padding-inline-start: var(--table-cell-padding, var(--space-20));
   }
 
   .ps-table td:first-child {
@@ -79,7 +83,7 @@
       justify-content: space-between;
       gap: var(--space-12);
       padding-block: var(--space-6);
-      padding-inline: var(--space-20);
+      padding-inline: var(--table-cell-padding, var(--space-20));
       border: 0;
       text-align: end;
     }

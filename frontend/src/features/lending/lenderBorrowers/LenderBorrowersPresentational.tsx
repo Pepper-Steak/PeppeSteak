@@ -6,7 +6,6 @@ import { ListState } from "../../../components/ui/ListState/ListState.tsx";
 import { StatusPill } from "../../../components/ui/StatusPill/StatusPill.tsx";
 import { UsageBar } from "../../../components/ui/UsageBar/UsageBar.tsx";
 import type { BorrowerListProps, Resource, Row } from "./borrowersProps.ts";
-import "./BorrowersTable.css";
 
 const empty = {
   body: "右上の「借り手を登録」から追加します。",
@@ -56,7 +55,12 @@ const columnsFor = (now: Date, onOpen: (id: string) => void): readonly DataColum
     cell: ({ id, name }: Row): ReactElement => {
       const open = (): void => onOpen(id);
       return (
-        <Button aria-label={`${name} の設定`} onClick={open} variant="secondary">
+        <Button
+          aria-label={`${name} の設定`}
+          onClick={open}
+          shouldWrapLabel={false}
+          variant="secondary"
+        >
           {settingsLabel}
         </Button>
       );
@@ -73,14 +77,13 @@ const Table = ({ list, now }: BorrowerListProps): ReactElement | undefined => {
     return undefined;
   }
   return (
-    <div className="ps-borrowers-table">
-      <DataTable
-        caption="借り手の貸出状況"
-        columns={columnsFor(now, list.onOpen)}
-        rowKey={rowKey}
-        rows={list.rows}
-      />
-    </div>
+    <DataTable
+      caption="借り手の貸出状況"
+      columns={columnsFor(now, list.onOpen)}
+      density="compact"
+      rowKey={rowKey}
+      rows={list.rows}
+    />
   );
 };
 

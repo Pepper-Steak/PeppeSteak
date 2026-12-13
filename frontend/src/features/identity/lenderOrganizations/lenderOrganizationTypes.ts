@@ -1,4 +1,5 @@
 import type { Organization as OrganizationValue } from "../../../api/identity.ts";
+import type { ListContent } from "../../../components/ui/ListState/ListState.tsx";
 import type {
   LendingTermsInput,
   OngoingLendingStatus,
@@ -17,10 +18,10 @@ type GitHubInstallation = Installation;
 type GoogleAccountMode = AccountMode;
 type LendingTermsField = TermsField;
 
-type ListState<T> =
-  | { readonly status: "loading" }
-  | { readonly status: "error"; readonly message: string; readonly onRetry: () => void }
-  | { readonly status: "ready"; readonly items: readonly T[] };
+type ListState<T> = Exclude<
+  ListContent<{ readonly items: readonly T[] }>,
+  { readonly status: "empty" }
+>;
 
 interface OrganizationRow {
   readonly organization: Organization;

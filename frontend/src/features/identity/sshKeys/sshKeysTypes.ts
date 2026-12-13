@@ -1,3 +1,4 @@
+import type { ListContent } from "../../../components/ui/ListState/ListState.tsx";
 import type { SshKey, SshPublicKeyFile } from "../sshKeys.ts";
 
 export interface SshKeyFormProps {
@@ -13,15 +14,10 @@ export interface SshKeyFormProps {
   readonly onRegister: () => void;
 }
 
-export type SshKeyListState =
-  | { readonly status: "loading" }
-  | { readonly status: "empty" }
-  | { readonly status: "error"; readonly message: string; readonly onRetry: () => void }
-  | {
-      readonly status: "ready";
-      readonly keys: readonly SshKey[];
-      readonly deletingKeyId: string | undefined;
-    };
+export type SshKeyListState = ListContent<{
+  readonly keys: readonly SshKey[];
+  readonly deletingKeyId: string | undefined;
+}>;
 
 export type SshKeyDeletionState =
   | { readonly status: "idle" }
