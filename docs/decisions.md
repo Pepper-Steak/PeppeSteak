@@ -137,11 +137,12 @@
 | 2026-11-20-instance-lifecycle-and-keys | - VM は、作成から削除までの段階（`lifecycle`）と、電源の希望する状態・観測した状態を別々に持つ。段階は `creating`・`awaiting_first_boot`・`ready`・`deletin… | [ADR](adr/2026-11-20-instance-lifecycle-and-keys.md) |
 | 2026-11-20-operation-contract | - Operation の状態は `pending`・`running`・`succeeded`・`failed`・`waiting_for_input`・`canceled` の6つとする。`failed` は再試行… | [ADR](adr/2026-11-20-operation-contract.md) |
 | 2026-11-20-organization-api | - 招待制の組織の申請は、`pending` の組織を作る操作（`POST /organizations`）とする。取り下げと却下は、その組織を消す。 | [ADR](adr/2026-11-20-organization-api.md) |
-| 2026-11-24-frontend-container-presentational | `presentation/<コンテキスト>/` の画面は、コンテナ・プレゼンテーションパターンで2つに分ける。 | [ADR](adr/2026-11-24-frontend-container-presentational.md) |
+| 2026-11-24-frontend-container-presentational | 画面はコンテナ・プレゼンテーションパターンで2つに分ける。配置は当初 `presentation/<コンテキスト>/` としていたが、この部分は[フロントエンドを機能ごとの構成にする ADR](2026-12-13-f… | [ADR](adr/2026-11-24-frontend-container-presentational.md) |
 | 2026-12-01-log-result-values | `result` は操作の結果、ログのレベルは重さとして分け、レベルは `result` から決める。値は次の4つ。 | [ADR](adr/2026-12-01-log-result-values.md) |
 | 2026-12-07-delete-interrupted-instance | - 有効な貸出の VM で、作成 Operation が `failed` または `waiting_for_input` の場合、削除を受け付ける。`pending`・`running` の作成と競合する場合は 40… | [ADR](adr/2026-12-07-delete-interrupted-instance.md) |
 | 2026-12-08-delete-interrupted-first-boot | - 有効な貸出の VM が `creating` または `awaiting_first_boot` で、作成 Operation が `failed` または `waiting_for_input` の場合、削除を受… | [ADR](adr/2026-12-08-delete-interrupted-first-boot.md) |
 | 2026-12-11-persistence-strategy | identity・lending・compute の保存 adapter は sqlc に統一する。管理 DB は SQLite のままとし、現行の migration runner と運用を維持する。 | [ADR](adr/2026-12-11-persistence-strategy.md) |
+| 2026-12-13-frontend-feature-structure | Frontend は domain・application・infrastructure・presentation の層分けをやめ、機能（コンテキスト）ごとにまとめる。コンテキスト名は Backend と揃え、`ide… | [ADR](adr/2026-12-13-frontend-feature-structure.md) |
 
 ## 未決事項
 
