@@ -1,20 +1,11 @@
-import { type UseMutationResult, useMutation } from "@tanstack/react-query";
-import { useState } from "react";
-import { ApiQueryError, isRetryableApiFailure, unwrapApiResult } from "../../../api/apiErrors.ts";
+import { ApiQueryError, isRetryableApiFailure } from "../../../api/apiErrors.ts";
 import type { ApiFailure } from "../../../api/client.ts";
 import { lendingKeys } from "../../../api/lending.ts";
-import type {
-  Operation,
-  PollingResult,
-  PollOperation,
-  SubmitOperation,
-} from "../../operation/public.ts";
-import { pollOperation, useOperationPolling } from "../../operation/public.ts";
+import type { PollingResult } from "../../operation/public.ts";
+import { pollOperation, useOperationMutation } from "../../operation/public.ts";
 import type { LendingAction } from "../lenderBorrowers.ts";
 import { lenderBorrowers } from "../lenderBorrowers.ts";
 
-const intervalMs = 1000;
-const timeoutMs = 120_000;
 interface Actions {
   readonly failure: ApiFailure | undefined;
   readonly busy: boolean;
@@ -38,20 +29,6 @@ const actionMessage = (state: PollingResult): string => {
     return messages.done;
   }
   return messages.failed;
-};
-
-const useFollowAction = (
-  id: string,
-  poller: PollOperation,
-): UseMutationResult<PollingResult, Error, Operation> => {
-  const poll = useOperationPolling(poller);
-  return useMutation({
-    mutationFn: (operation: Operation): Promise<PollingResult> =>
-      poll(operation, { intervalMs, timeoutMs }, [
-        lendingKeys.adminList,
-        lendingKeys.adminDetail(id),
-      ]),
-  });
 };
 
 const canRetry = (error: Error | null): boolean =>
@@ -84,37 +61,30 @@ const actionFailure = (
 };
 
 const useBorrowerActions = (id: string): Actions => {
-  const follow = useFollowAction(id, pollOperation);
-  const [last, setLast] = useState<{ readonly submit: SubmitOperation } | undefined>(undefined);
-  const sent = useMutation({
-    mutationFn: async (submit: SubmitOperation): Promise<Operation> =>
-      unwrapApiResult(await submit()),
-    onSuccess: (operation: Operation): void => follow.mutate(operation),
+  const mutation = useOperationMutation(pollOperation, {
+    affectedKeys: [lendingKeys.adminList, lendingKeys.adminDetail(id)],
   });
   const start = (action: LendingAction): void => {
-    follow.reset();
-    const submit = lenderBorrowers.prepare(action);
-    setLast({ submit });
-    sent.mutate(submit);
+    mutation.mutate({ submit: lenderBorrowers.prepare(action) });
   };
   const retry = (): void => {
-    if (last !== undefined) {
-      sent.mutate(last.submit);
+    if (mutation.variables !== undefined) {
+      mutation.mutate(mutation.variables);
     }
   };
   const check = (): void => {
-    if (follow.data !== undefined) {
-      follow.mutate(follow.data.operation);
+    if (mutation.data !== undefined) {
+      mutation.mutate({ operation: mutation.data.operation });
     }
   };
-  const status = pollingStatus(follow.data, check);
-  const failure = actionFailure(sent.error, follow.data);
+  const status = pollingStatus(mutation.data, check);
+  const failure = actionFailure(mutation.error, mutation.data);
   return {
     failure,
-    busy: sent.isPending || follow.isPending,
+    busy: mutation.isPending,
     check: status.check,
-    message: sent.error?.message ?? status.message,
-    retry: retryIfNeeded(canRetry(sent.error), retry),
+    message: mutation.error?.message ?? status.message,
+    retry: retryIfNeeded(canRetry(mutation.error), retry),
     start,
   };
 };

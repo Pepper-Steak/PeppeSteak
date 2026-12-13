@@ -1,6 +1,5 @@
 import type { QueryKey } from "@tanstack/react-query";
 import { useRef, useState } from "react";
-import { isDefinitiveApiRejection, unwrapApiResult } from "../../../api/apiErrors.ts";
 import { computeKeys } from "../../../api/compute.ts";
 import { lendingKeys } from "../../../api/lending.ts";
 import { operationKeys } from "../../../api/operation.ts";
@@ -13,7 +12,12 @@ import type {
   PollingResult,
   SubmitOperation,
 } from "../../operation/public.ts";
-import { operations, pollOperation, useOperationPolling } from "../../operation/public.ts";
+import {
+  operations,
+  pollOperation,
+  runOperation,
+  useOperationPolling,
+} from "../../operation/public.ts";
 import type { CopyFeedback, RetryFailure } from "./operationListTypes.ts";
 
 interface OperationControls {
@@ -24,8 +28,6 @@ interface OperationControls {
   readonly onCopy: (operation: Operation) => Promise<void>;
 }
 
-const refreshIntervalMs = 3000;
-const pollTimeoutMs = 120_000;
 type RetryResultMessage =
   | "操作の進み具合を取得できませんでした。再試行してください。"
   | "再試行した操作が完了しませんでした。操作履歴を確認してください。"
@@ -113,26 +115,6 @@ const retryCommandFor = (
   return command;
 };
 
-const submitAndPollRetry = async (
-  command: SubmitOperation,
-  owner: BorrowerOwner | undefined,
-  poll: ReturnType<typeof useOperationPolling>,
-  onRejected: (error: unknown) => void,
-): Promise<PollingResult> => {
-  let accepted: Operation;
-  try {
-    accepted = unwrapApiResult(await command());
-  } catch (error) {
-    onRejected(error);
-    throw error;
-  }
-  return poll(
-    accepted,
-    { intervalMs: refreshIntervalMs, timeoutMs: pollTimeoutMs },
-    retryAffectedKeys(owner),
-  );
-};
-
 const recordRetryResult = (
   operation: Operation,
   result: PollingResult,
@@ -144,16 +126,6 @@ const recordRetryResult = (
   const message = retryResultMessage(result);
   if (message !== undefined) {
     state.setRetryError({ message, operationId: operation.id });
-  }
-};
-
-const discardRetryCommandAfterRejection = (
-  operation: Operation,
-  error: unknown,
-  state: OperationControlState,
-): void => {
-  if (isDefinitiveApiRejection(error)) {
-    state.retryCommandsRef.current.delete(operation.id);
   }
 };
 
@@ -170,9 +142,12 @@ const retryOperation = async (options: {
   }
   try {
     const command = retryCommandFor(operation, operationApi, state);
-    const onRejected = (error: unknown): void =>
-      discardRetryCommandAfterRejection(operation, error, state);
-    const result = await submitAndPollRetry(command, owner, poll, onRejected);
+    const result = await runOperation({ submit: command }, poll, {
+      affectedKeys: retryAffectedKeys(owner),
+      onRejected: (): void => {
+        state.retryCommandsRef.current.delete(operation.id);
+      },
+    });
     recordRetryResult(operation, result, state);
   } catch (error) {
     state.setRetryError({

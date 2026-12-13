@@ -1,20 +1,16 @@
 import type { QueryClient, QueryKey } from "@tanstack/react-query";
 import type { NavigateFunction } from "react-router";
-import { isDefinitiveApiRejection, unwrapApiResult } from "../../../api/apiErrors.ts";
 import type { BorrowerOwner } from "../../identity/public.ts";
 import type {
-  Operation,
   PollingResult,
   SubmitOperation,
   useOperationPolling,
 } from "../../operation/public.ts";
+import { runOperation as followOperation } from "../../operation/public.ts";
 import type { ComputeUseCases } from "../instances.ts";
 import { affectedQueryKeys } from "./affectedInstanceQueries.ts";
 import { updateInstanceKeyLookup } from "./instanceDetailKeyLookup.ts";
 import type { ReadyInstanceDetailProps } from "./instanceDetailTypes.ts";
-
-const pollIntervalMs = 3000;
-const pollTimeoutMs = 120_000;
 
 type ActionKind = "start" | "stop" | "delete";
 type SetActionError = (message: string | undefined) => void;
@@ -132,23 +128,6 @@ const handlePollingResult = async (options: ResultOptions): Promise<void> => {
   }
 };
 
-const submitAndPoll = async (options: RunOperationOptions): Promise<PollingResult> => {
-  let operation: Operation;
-  try {
-    operation = unwrapApiResult(await options.command());
-  } catch (error) {
-    if (isDefinitiveApiRejection(error)) {
-      options.onRejected();
-    }
-    throw error;
-  }
-  return options.poll(
-    operation,
-    { intervalMs: pollIntervalMs, timeoutMs: pollTimeoutMs },
-    options.affectedKeys,
-  );
-};
-
 const pauseInstanceRefresh = async (
   dependencies: ActionDependencies,
   kind: ActionKind,
@@ -162,7 +141,7 @@ const pauseInstanceRefresh = async (
 
 const executeOperation = async (options: RunOperationOptions): Promise<void> => {
   await options.onStarted?.();
-  const result = await submitAndPoll(options);
+  const result = await followOperation({ submit: options.command }, options.poll, options);
   if (result.kind === "finished") {
     options.onFinished(result);
   } else {

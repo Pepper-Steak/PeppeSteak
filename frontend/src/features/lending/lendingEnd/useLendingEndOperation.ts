@@ -1,21 +1,16 @@
-import { useMutation } from "@tanstack/react-query";
 import { useRef, useState } from "react";
-import { unwrapApiResult } from "../../../api/apiErrors.ts";
 import type { ApiFailure } from "../../../api/client.ts";
 import { lendingKeys } from "../../../api/lending.ts";
 import type {
   Operation,
+  OperationInput,
   PollingResult,
-  PollOperation,
   SubmitOperation,
 } from "../../operation/public.ts";
-import { pollOperation, useOperationPolling } from "../../operation/public.ts";
+import { pollOperation, useOperationMutation } from "../../operation/public.ts";
 import { lendingEnd } from "../lendingEnd.ts";
 import type { Progress } from "./lendingEndProps.ts";
 import { asProgress } from "./lendingEndView.ts";
-
-const intervalMs = 1000;
-const timeoutMs = 120_000;
 
 interface EndOperation {
   readonly confirm: () => void;
@@ -33,53 +28,54 @@ const pollingFailure = (result: PollingResult | undefined): ApiFailure | undefin
 };
 
 const useEndProgress = (
-  poller: PollOperation,
+  onRejected: () => void,
 ): {
-  readonly begin: (operation: Operation) => Promise<void>;
+  readonly begin: (input: OperationInput) => void;
+  readonly error: Error | null;
+  readonly busy: boolean;
   readonly progress: Progress | undefined;
   readonly failure: ApiFailure | undefined;
 } => {
-  const poll = useOperationPolling(poller);
   const [operation, setOperation] = useState<Operation | undefined>(undefined);
-  const [result, setResult] = useState<PollingResult>();
-  const begin = async (initial: Operation): Promise<void> => {
-    setResult(undefined);
-    setOperation(initial);
-    const polled = await poll(initial, { intervalMs, onProgress: setOperation, timeoutMs }, [
-      lendingKeys.adminList,
-    ]);
-    if (polled.kind !== "aborted") {
-      setOperation(polled.operation);
-      setResult(polled);
+  const mutation = useOperationMutation(pollOperation, {
+    affectedKeys: [lendingKeys.adminList],
+    onProgress: setOperation,
+    onRejected,
+  });
+  const begin = (input: OperationInput): void => mutation.mutate(input);
+  const result = mutation.data;
+  const current = result?.operation ?? operation;
+  const resume = (): void => {
+    if (current !== undefined) {
+      begin({ operation: current });
     }
   };
-  if (operation === undefined) {
-    return { begin, failure: undefined, progress: undefined };
-  }
-  const resume = (): void => {
-    begin(operation).catch(() => setResult({ kind: "timedOut", operation }));
+  const state = {
+    begin,
+    busy: mutation.isPending,
+    error: mutation.error,
+    failure: pollingFailure(result),
   };
-  const failure = pollingFailure(result);
-  return { begin, failure, progress: asProgress(operation, result, resume) };
+  if (current === undefined) {
+    return { ...state, progress: undefined };
+  }
+  return { ...state, progress: asProgress(current, result, resume) };
 };
 
 const useLendingEndOperation = (lendingId: string): EndOperation => {
-  const { begin, progress, failure } = useEndProgress(pollOperation);
   const submitRef = useRef<SubmitOperation | undefined>(undefined);
-  const { isPending, error, mutate } = useMutation({
-    mutationFn: async (): Promise<Operation> => {
+  const clearSubmit = (): void => {
+    submitRef.current = undefined;
+  };
+  const { begin, busy, error, progress, failure } = useEndProgress(clearSubmit);
+  const confirm = (): void => {
+    if (!busy) {
       const submit = submitRef.current ?? lendingEnd.prepare(lendingId);
       submitRef.current = submit;
-      return unwrapApiResult(await submit());
-    },
-    onSuccess: begin,
-  });
-  const confirm = (): void => {
-    if (!isPending) {
-      mutate();
+      begin({ submit });
     }
   };
-  return { busy: isPending, confirm, error, failure, progress };
+  return { busy, confirm, error, failure, progress };
 };
 
 export { useLendingEndOperation };

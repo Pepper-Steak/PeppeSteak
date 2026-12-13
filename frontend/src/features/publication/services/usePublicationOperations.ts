@@ -1,11 +1,11 @@
 // biome-ignore-all lint/security/noSecrets: Japanese display copy is not a credential.
 import { type QueryKey, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { ApiQueryError, apiFailureMessage, unwrapApiResult } from "../../../api/apiErrors.ts";
+import { ApiQueryError, apiFailureMessage } from "../../../api/apiErrors.ts";
 import type { ApiFailure } from "../../../api/client.ts";
 import type { BorrowerOwner } from "../../identity/public.ts";
 import type { Operation, PollOperation, SubmitOperation } from "../../operation/public.ts";
-import { useOperationPolling } from "../../operation/public.ts";
+import { runOperation, useOperationPolling } from "../../operation/public.ts";
 import type {
   PublicationActionUseCases,
   PublicationInput,
@@ -16,7 +16,6 @@ import type { PublicationNotice } from "./publicationProps.ts";
 import { failureNotice } from "./publicationViewState.ts";
 
 const notFound = 404;
-const intervalMs = 1500;
 const timeoutMs = 300_000;
 
 interface PublicationAction {
@@ -168,13 +167,11 @@ const usePublicationOperations = (
   const mutation = useMutation({
     mutationFn: async ({ submit, removed }: PublicationAction): Promise<SubmissionResult> => {
       setOperation(undefined);
-      const accepted = unwrapApiResult(await submit());
-      setOperation(accepted);
-      const result = await poll(
-        accepted,
-        { intervalMs, onProgress: setOperation, timeoutMs },
+      const result = await runOperation({ submit }, poll, {
         affectedKeys,
-      );
+        onProgress: setOperation,
+        timeoutMs,
+      });
       setOperation(result.operation);
       return finishOperation(result, publication, owner.id, removed);
     },
