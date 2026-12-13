@@ -1,9 +1,8 @@
 import type { HttpHandler } from "msw/http";
 import { setupServer } from "msw/node";
 import { describe, expect, it, vi } from "vitest";
-import { borrowerRegistrationApi } from "../../../api/lending.ts";
 import { mockApiJson, mockApiNetworkError } from "../../../testing/mockApi.ts";
-import { createBorrowerRegistration } from "../registerBorrower.ts";
+import { registerBorrower, retryRejectedLending } from "../registerBorrower.ts";
 
 const created = 201;
 const invalid = 422;
@@ -40,12 +39,10 @@ const issueMock = (inspect: (request: Request) => void): HttpHandler =>
     inspect,
   });
 
-const registration = createBorrowerRegistration(borrowerRegistrationApi);
-
-type Rejected = Parameters<typeof registration.retryRejectedLending>[0];
+type Rejected = Parameters<typeof retryRejectedLending>[0];
 
 const rejectedLending = async (): Promise<Rejected> => {
-  const result = await registration.register(displayName, terms);
+  const result = await registerBorrower(displayName, terms);
   if (result.kind !== "lending-rejected") {
     throw new Error("Expected rejected lending");
   }
@@ -62,7 +59,7 @@ describe("借り手の登録 API", () => {
     );
     server.listen({ onUnhandledFrame: "error" });
     try {
-      await expect(registration.register(displayName, terms)).resolves.toStrictEqual({
+      await expect(registerBorrower(displayName, terms)).resolves.toStrictEqual({
         invitation: { ...invitation, userId },
         kind: "complete",
         lendingId: lending.id,
@@ -87,7 +84,7 @@ describe("借り手の登録 API", () => {
     try {
       const failure = await rejectedLending();
       server.use(mockApiJson("post", "/admin/lendings", created, { body: lending }));
-      await expect(registration.retryRejectedLending(failure, terms)).resolves.toMatchObject({
+      await expect(retryRejectedLending(failure, terms)).resolves.toMatchObject({
         kind: "complete",
         lendingId: lending.id,
       });
@@ -104,7 +101,7 @@ describe("借り手の登録 API", () => {
     const server = setupServer(mockApiNetworkError("post", path), issueMock(vi.fn()));
     server.listen({ onUnhandledFrame: "error" });
     try {
-      await expect(registration.register(displayName, terms)).resolves.toMatchObject({ kind });
+      await expect(registerBorrower(displayName, terms)).resolves.toMatchObject({ kind });
     } finally {
       server.close();
     }
@@ -123,7 +120,7 @@ describe("借り手の登録 API の失敗の分け方", () => {
     );
     server.listen({ onUnhandledFrame: "error" });
     try {
-      await expect(registration.register(displayName, terms)).resolves.toMatchObject({
+      await expect(registerBorrower(displayName, terms)).resolves.toMatchObject({
         failure: { status },
         kind: "invitation-rejected",
       });
@@ -146,7 +143,7 @@ describe("借り手の登録 API の失敗の分け方", () => {
     );
     server.listen({ onUnhandledFrame: "error" });
     try {
-      await expect(registration.register(displayName, terms)).resolves.toMatchObject({ kind });
+      await expect(registerBorrower(displayName, terms)).resolves.toMatchObject({ kind });
     } finally {
       server.close();
     }

@@ -103,12 +103,9 @@ interface GitHubUser {
   readonly name: string | undefined;
 }
 
-interface IssuedInvitation {
-  readonly userId: string;
-  readonly displayName: string;
-  readonly token: string;
-  readonly expiresAt: string;
-}
+type IssuedOrganizationInvitation = Readonly<
+  Pick<Schemas["OrganizationInvitation"], "userId" | "displayName"> & Schemas["InvitationLink"]
+>;
 
 interface OrganizationApplication {
   readonly name: string;
@@ -126,7 +123,7 @@ interface OrganizationPort {
   readonly invite: (
     organizationId: string,
     displayName: string,
-  ) => Promise<ApiResult<IssuedInvitation>>;
+  ) => Promise<ApiResult<IssuedOrganizationInvitation>>;
   readonly lookupGitHubUser: (
     organizationId: string,
     username: string,
@@ -239,7 +236,7 @@ const toInvitation = ({
   userId,
   displayName,
   invitation,
-}: Schemas["OrganizationInvitation"]): IssuedInvitation => ({
+}: Schemas["OrganizationInvitation"]): IssuedOrganizationInvitation => ({
   displayName,
   expiresAt: invitation.expiresAt,
   token: invitation.token,
@@ -283,7 +280,10 @@ const memberRequests: MemberRequests = {
         }),
       toMember,
     ),
-  invite: (organizationId: string, displayName: string): Promise<ApiResult<IssuedInvitation>> =>
+  invite: (
+    organizationId: string,
+    displayName: string,
+  ): Promise<ApiResult<IssuedOrganizationInvitation>> =>
     sendApiRequest(
       () =>
         browserApiClient.request("post", "/organizations/{organizationId}/invitations", {
@@ -594,7 +594,7 @@ export type {
   GitHubUser,
   GoogleAccountMode,
   GoogleAccounts,
-  IssuedInvitation,
+  IssuedOrganizationInvitation,
   LenderOrganizationPort,
   MembershipRoute,
   Organization,

@@ -9,7 +9,7 @@ import {
 import { unwrapApiResult } from "../../../api/apiErrors.ts";
 import type {
   GitHubUser,
-  IssuedInvitation,
+  IssuedOrganizationInvitation,
   Organization,
   OrganizationApplication,
   OrganizationMember,
@@ -86,9 +86,9 @@ const useRemoveMember = (organizationId: string): UseMutationResult<undefined, E
 
 const useIssueInvitation = (
   organizationId: string,
-): UseMutationResult<IssuedInvitation, Error, string> =>
+): UseMutationResult<IssuedOrganizationInvitation, Error, string> =>
   useMutation({
-    mutationFn: async (displayName: string): Promise<IssuedInvitation> =>
+    mutationFn: async (displayName: string): Promise<IssuedOrganizationInvitation> =>
       unwrapApiResult(await organizationApi.invite(organizationId, displayName)),
   });
 

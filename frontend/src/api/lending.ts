@@ -8,24 +8,9 @@ import { ownerQueryKey, type QueryOwner } from "./queryKeys.ts";
 import { type ApiQueryOptions, apiQueryOptions } from "./queryOptions.ts";
 import type { components, paths } from "./schema.gen.ts";
 
-interface BorrowerRegistrationPort {
-  readonly issueInvitation: (displayName: string) => Promise<ApiResult<IssuedInvitation>>;
-  readonly createPersonalLending: (
-    userId: string,
-    terms: PersonalRegistrationTerms,
-  ) => Promise<ApiResult<string>>;
-}
-
-interface IssuedInvitation {
-  readonly userId: string;
-  readonly token: string;
-  readonly expiresAt: string;
-}
-
-interface PersonalRegistrationTerms {
-  readonly expiresAt: string;
-  readonly limits: LendingLimits;
-}
+type IssuedBorrowerInvitation = Readonly<
+  { userId: string } & components["schemas"]["InvitationLink"]
+>;
 
 interface ConsoleLending {
   readonly kind: "present";
@@ -103,25 +88,22 @@ interface LendingEndImpact {
   readonly publications: readonly string[];
 }
 
-const borrowerRegistrationApi: BorrowerRegistrationPort = {
-  issueInvitation: (displayName: string): Promise<ApiResult<IssuedInvitation>> =>
-    sendApiRequest(
-      () => browserApiClient.request("post", "/admin/users", { body: { displayName } }),
-      ({ user, invitation }) => ({
-        expiresAt: invitation.expiresAt,
-        token: invitation.token,
-        userId: user.id,
-      }),
-    ),
-  createPersonalLending: (
-    userId: string,
-    terms: PersonalRegistrationTerms,
-  ): Promise<ApiResult<string>> =>
-    sendApiRequest(
-      () => requestCreateLending(browserApiClient, { id: userId, kind: "user" }, terms),
-      ({ id }) => id,
-    ),
-};
+const issueBorrowerInvitation = (
+  displayName: string,
+): Promise<ApiResult<IssuedBorrowerInvitation>> =>
+  sendApiRequest(
+    () => browserApiClient.request("post", "/admin/users", { body: { displayName } }),
+    ({ user, invitation }) => ({
+      expiresAt: invitation.expiresAt,
+      token: invitation.token,
+      userId: user.id,
+    }),
+  );
+const createPersonalLending = (userId: string, terms: LendingTerms): Promise<ApiResult<string>> =>
+  sendApiRequest(
+    () => requestCreateLending(browserApiClient, { id: userId, kind: "user" }, terms),
+    ({ id }) => id,
+  );
 
 const consoleReads: ConsoleReads = {
   getLending: async (borrowerId: string): Promise<ApiResult<ConsoleLending | NoConsoleLending>> => {
@@ -388,11 +370,10 @@ export type {
   AdminLendingInstance,
   BorrowerInstance,
   BorrowerLending,
-  BorrowerRegistrationPort,
   ConsoleLending,
   ConsoleLendingStatus,
   ConsoleReads,
-  IssuedInvitation,
+  IssuedBorrowerInvitation,
   Lending,
   LendingAction,
   LendingDeadline,
@@ -403,7 +384,6 @@ export type {
   LendingTerms,
   LendingTermsPatch,
   NoConsoleLending,
-  PersonalRegistrationTerms,
 };
 
 export {
@@ -411,10 +391,11 @@ export {
   adminLendingInstancesOptions,
   adminLendingOptions,
   adminLendingsOptions,
-  borrowerRegistrationApi,
   consoleReads,
   createOrganizationLending,
+  createPersonalLending,
   endLending,
+  issueBorrowerInvitation,
   lenderActionsOptions,
   lenderBorrowerApi,
   lendingKeys,
