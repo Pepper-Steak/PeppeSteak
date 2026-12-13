@@ -234,14 +234,18 @@ type Access struct {
 	Failure     error
 }
 
-// GetMe はリクエストで渡した Role を信用せず保存済みプロフィールを使う。
-func (a *Access) GetMe(_ context.Context, caller appactor.Principal) (identity.MeView, error) {
+// IsLender はリクエストで渡した Role を信用せず保存済みプロフィールを使う。
+func (a *Access) IsLender(_ context.Context, caller appactor.Principal) (bool, error) {
 	profile, found := a.Profiles[caller.UserID]
 	if !found {
-		return identity.MeView{}, apperror.Unauthenticated()
+		return false, apperror.Unauthenticated()
 	}
 
-	return profile, a.Failure
+	if a.Failure != nil {
+		return false, a.Failure
+	}
+
+	return identity.ProfileIsLender(&profile, caller)
 }
 
 // VerifyBorrower は登録された個人・承認済み組織だけを受け入れる。

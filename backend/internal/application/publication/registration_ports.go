@@ -6,7 +6,7 @@ import (
 	"time"
 
 	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/authorization"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/processmanager"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/publication"
 )
@@ -22,7 +22,7 @@ type RegistrationAccess interface {
 		userID, borrowerID string,
 		now time.Time,
 	) (appactor.BorrowerReference, error)
-	GetMe(ctx context.Context, caller appactor.Principal) (identity.MeView, error)
+	authorization.Lenders
 }
 
 // RegistrationStore serializes conflicting reservations and atomically rolls back on error.

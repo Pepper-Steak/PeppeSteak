@@ -8,7 +8,7 @@ import (
 
 	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/authorization"
 )
 
 // BorrowerData identifies the owner of an Operation by kind and ID.
@@ -64,7 +64,7 @@ type Store interface {
 
 // Access reads current identity and membership information outside Operation transactions.
 type Access interface {
-	GetMe(ctx context.Context, caller appactor.Principal) (identity.MeView, error)
+	authorization.Lenders
 	ActingBorrower(
 		ctx context.Context,
 		userID, borrowerID string,

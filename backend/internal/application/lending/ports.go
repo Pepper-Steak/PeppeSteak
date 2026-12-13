@@ -3,7 +3,10 @@ package lending
 
 import (
 	"context"
+	"time"
 
+	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/authorization"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/clock"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/processmanager"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/lending"
@@ -35,6 +38,23 @@ type Transaction interface {
 	FindOperation(ctx context.Context, id string) (processmanager.OperationView, error)
 	// HasUnfinishedOperation は対象に pending/running の Operation があれば true。
 	HasUnfinishedOperation(ctx context.Context, id domain.ID) (bool, error)
+}
+
+// Access は貸出が identity から読む、呼び出し元の役割と借り手の情報。identity が実装する。
+// 実装は要求ごとに利用者と所属を読み直し、外部 IdP への通信を行わない。
+// 呼び出しは貸出の transaction 開始前に完了させ、再試行ごとに読み直す。
+// 同じ単一接続の DB を共有できるが、貸出の読み書きとは別の snapshot になる。
+type Access interface {
+	authorization.Lenders
+	// VerifyBorrower は登録済み個人か承認済み組織であることを確かめる。不明・未承認は NotFound。
+	VerifyBorrower(ctx context.Context, borrower appactor.BorrowerReference) error
+	// ActingBorrower は userID が borrowerID の借り手として操作できるときに参照を返す。
+	// 本人か、now 時点で所属が有効な組織に限る（D-78、D-80）。それ以外は NotFound。
+	ActingBorrower(
+		ctx context.Context,
+		userID, borrowerID string,
+		now time.Time,
+	) (appactor.BorrowerReference, error)
 }
 
 // Clock は現在時刻を提供する。

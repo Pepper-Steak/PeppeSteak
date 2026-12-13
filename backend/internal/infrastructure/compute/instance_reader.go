@@ -7,9 +7,9 @@ import (
 	"fmt"
 	"time"
 
+	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
 	appcompute "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/compute"
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/compute"
 	computesql "github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/compute/sqlc"
 )
@@ -40,7 +40,7 @@ func NewInstanceReader(db *sql.DB, bastion BastionSettings) *InstanceReader {
 // ListInstances は借り手の VM を作成順に返す。なければ空の一覧を返す。
 func (r *InstanceReader) ListInstances(
 	ctx context.Context,
-	borrower identity.BorrowerReference,
+	borrower appactor.BorrowerReference,
 ) ([]appcompute.InstanceView, error) {
 	key := borrowerKeyOf(borrower)
 
@@ -138,12 +138,12 @@ type borrowerKey struct {
 	kind, id string
 }
 
-func borrowerKeyOf(borrower identity.BorrowerReference) borrowerKey {
+func borrowerKeyOf(borrower appactor.BorrowerReference) borrowerKey {
 	if borrower.OrganizationID != "" {
-		return borrowerKey{kind: identity.BorrowerKindOrganization, id: borrower.OrganizationID}
+		return borrowerKey{kind: appactor.BorrowerKindOrganization, id: borrower.OrganizationID}
 	}
 
-	return borrowerKey{kind: identity.BorrowerKindUser, id: borrower.UserID}
+	return borrowerKey{kind: appactor.BorrowerKindUser, id: borrower.UserID}
 }
 
 type instanceFields struct {
@@ -162,7 +162,7 @@ func restoreInstance(fields *instanceFields) (appcompute.InstanceView, error) {
 		LendingID:         fields.lendingID,
 		TemplateID:        fields.templateID,
 		SizeID:            fields.sizeID,
-		Borrower:          identity.BorrowerReference{UserID: "", OrganizationID: ""},
+		Borrower:          appactor.BorrowerReference{UserID: "", OrganizationID: ""},
 		Lifecycle:         fields.lifecycle,
 		DesiredState:      fields.desiredState,
 		ObservedState:     fields.observedState,
@@ -174,10 +174,10 @@ func restoreInstance(fields *instanceFields) (appcompute.InstanceView, error) {
 	}
 
 	switch fields.borrowerKind {
-	case identity.BorrowerKindUser:
-		view.Borrower = identity.BorrowerReference{UserID: fields.borrowerID, OrganizationID: ""}
-	case identity.BorrowerKindOrganization:
-		view.Borrower = identity.BorrowerReference{UserID: "", OrganizationID: fields.borrowerID}
+	case appactor.BorrowerKindUser:
+		view.Borrower = appactor.BorrowerReference{UserID: fields.borrowerID, OrganizationID: ""}
+	case appactor.BorrowerKindOrganization:
+		view.Borrower = appactor.BorrowerReference{UserID: "", OrganizationID: fields.borrowerID}
 	default:
 		return appcompute.InstanceView{}, fmt.Errorf(
 			"%w: %q",
