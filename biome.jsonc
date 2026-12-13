@@ -455,7 +455,13 @@
       //   AWS アクセスキー ID 型 20 → 20、Stripe テストトークン型 20 → 3、英数字列 20 → 6、16 進キー型 18 → 0。
       //   測り方: https://github.com/Pepper-Steak/PeppeSteak/pull/60#discussion_r4703026525
       // 子設定を継承するため、パスは子設定（frontend/）からの相対で書く。
-      "includes": ["src/presentation/**"],
+      "includes": [
+        "src/features/**",
+        "src/app/**",
+        "src/shell/**",
+        "src/components/ui/**",
+        "src/api/apiErrors.ts"
+      ],
       "linter": {
         "rules": {
           "security": {
@@ -468,6 +474,17 @@
           }
         }
       }
+    },
+    {
+      // テスト名・合成レスポンス・合成鍵の誤検知を避ける。実装ファイルでは検出を続ける。
+      "includes": [
+        "src/**/*.test.ts",
+        "src/**/*.test.tsx",
+        "src/testing/**",
+        "src/**/instance-detail-action-test-helpers.ts",
+        "src/**/OperationPollingExample.tsx"
+      ],
+      "linter": { "rules": { "security": { "noSecrets": "off" } } }
     },
     {
       // Solid・Qwik・React Native 向けのルールで、React の正しい書き方（props の分割代入、配列の map、

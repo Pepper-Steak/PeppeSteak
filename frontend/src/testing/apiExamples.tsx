@@ -1,14 +1,10 @@
 import { useMutation } from "@tanstack/react-query";
 import type { ReactElement } from "react";
 import { useLocation } from "react-router";
-import { ApiErrorRedirect } from "../presentation/api/ApiErrorRedirect.tsx";
-import {
-  ApiQueryError,
-  fieldErrorMessages,
-  unwrapApiResult,
-} from "../presentation/api/apiErrors.ts";
-import { useApiUseCases } from "../presentation/app/apiUseCasesContext.ts";
-import { useSshKeys } from "../presentation/identity/sshKeys/useSshKeys.ts";
+import { ApiQueryError, fieldErrorMessages, unwrapApiResult } from "../api/apiErrors.ts";
+import { sshKeys } from "../api/identity.ts";
+import { useSshKeys } from "../features/identity/sshKeys/useSshKeys.ts";
+import { ApiErrorRedirect } from "../shell/errors/ApiErrorRedirect.tsx";
 
 const registerLabel = "登録";
 
@@ -21,7 +17,6 @@ export const ExampleContainer = (): ReactElement | undefined => {
 };
 
 export const RegisterContainer = (): ReactElement => {
-  const { sshKeys } = useApiUseCases();
   const { error, mutate } = useMutation({
     mutationFn: async () =>
       unwrapApiResult(await sshKeys.register({ name: "開発用", publicKey: "invalid" })),

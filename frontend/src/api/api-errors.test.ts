@@ -1,0 +1,10 @@
+import { describe, expect, it } from "vitest";
+import { problemMessage } from "./apiErrors.ts";
+
+describe("エラーコードの説明", () => {
+  it("最後の組織の管理者を外すときの説明を具体的にする", () => {
+    expect(problemMessage("organization.last_admin")).toBe(
+      "組織の管理者が 1 人だけのときは、その人を外すことも、管理者から解除することもできません。",
+    );
+  });
+});

@@ -53,6 +53,8 @@ export default defineConfig(({ mode }) => {
     },
     test: {
       environment: "happy-dom",
+      // biome-ignore lint/style/useNamingConvention: Vitest の happy-dom オプション名。
+      environmentOptions: { happyDOM: { url: "http://localhost:3000" } },
       // Testing Library は、全体の afterEach があるときに各テストの後の cleanup を自分で登録する。
       // テストのファイルは vitest から明示的に import し、全体の関数には頼らない（noTestGlobals）。
       globals: true,

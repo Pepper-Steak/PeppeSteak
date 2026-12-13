@@ -1,0 +1,11 @@
+@layer ui {
+  .ps-form-stack {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-16);
+  }
+
+  .ps-form-stack > button {
+    align-self: flex-start;
+  }
+}

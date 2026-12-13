@@ -3,7 +3,7 @@
 状態: 設計たたき台
 
 貸し手と借り手のための管理画面。処理の進み具合と、失敗した箇所が分かることを優先する。
-UI は React と Vite で作る（[ADR](../adr/2026-11-20-frontend-react-vite.md)、#23）。`main.ts` は依存の組み立てだけを行う。
+UI は React と Vite で作る（[ADR](../adr/2026-11-20-frontend-react-vite.md)、#23）。`main.tsx` は QueryClient と Router を作り、App を描く。
 ビルド結果は Backend のバイナリに埋め込み、API と同じ版で配る（D-52）。
 
 詳しい決まりは [UI の決まり](ui-guidelines.md)、画面ごとの状態と API は [画面ごとの仕様](screens.md) に置く。
@@ -51,14 +51,15 @@ UI は React と Vite で作る（[ADR](../adr/2026-11-20-frontend-react-vite.md
 - インフラや Backend を使わず画面を手で確認するときは、ルートで `pnpm -F frontend dev:mock` を実行して `http://127.0.0.1:5173/console/` を開く。右下の「借り手」「貸し手」で役割を切り替え、API は `api/openapi.yaml` の応答例で動く。モックでは送信後の表示確認までできるが、実データは保存されず VM などの実処理も行わない。モック API はこのコマンドでだけ有効で、通常の `pnpm -F frontend dev` は従来どおり Backend に API を転送する。本番ビルドにはモック API のミドルウェアを登録しない。
 - フォームのライブラリ、CSS フレームワーク（Tailwind など）、UI 部品集（MUI など）は入れない。部品はデザインシステムから作る。
 
-### 層とコンテキスト
+### 機能ごとの構成
 
-- 借り手の操作履歴と貸し手の処理履歴・要対応は、持ち主や貸出で操作を探す画面として `presentation/lending/` に置く。Operation は処理を担当する各コンテキストの application が永続化する記録とし、画面は公開された application の照会・再試行の契約を使う（[Operation の ADR](../adr/2026-11-20-operation-contract.md)）。
-- `domain`: 画面の状態と値の意味。例: 期限の段階（通常・7 日以内・1 日以内）、公開名の形式、状態の丸の種類。相対時間の表記は見た目の決まりなので、共通部品の `DateTime` が持つ。時刻は引数で受け取り、`Date.now()` を直接呼ばない。
-- `application`: ユースケースと port。例: 「VM を作成する」「公開を解除して元に戻す」。`Idempotency-Key` の生成と時刻は port で受け取る。
-- `infrastructure`: openapi-fetch での呼び出し、通信 DTO と application の DTO の変換、`crypto.randomUUID`・時計・クリップボードの adapter。
-- `presentation`: 画面、部品、TanStack Query のフック、ルーティング。application のユースケースと DTO だけを使う。
-- デザインシステムの部品は `presentation/ui/` に置く。業務の意味を持たない見た目の部品だけを置き、業務ルールを入れない。
+構成は [フロントエンドを機能ごとの構成にする ADR](../adr/2026-12-13-frontend-feature-structure.md) に従う。Frontend は `app/`、`shell/`、`api/`、`features/<context>/`、`components/ui/`、`lib/` に分ける。業務に関わる純粋な計算は画面またはコンテキストの機能フォルダーに置き、業務と無関係な汎用処理だけを `lib/` に置く。
+
+Backend と Worker は従来どおり DDD の層分けを使う。Frontend の認可・上限の最終判定は Backend が担う。借り手の操作履歴と貸し手の処理履歴・要対応は `features/lending/` の画面に置き、Operation の記録は処理を担当するコンテキストが扱う（[Operation の ADR](../adr/2026-11-20-operation-contract.md)）。
+
+API 呼び出し、応答の変換、キャッシュキーと queryOptions は `api/<context>.ts` に置く。コンテナは必要な API を読み込み、その画面の取得や操作を組み立てる。コンテキストをまたいで共有する業務処理は、その概念を扱う機能に置く。
+
+画面共通のページ枠と API エラー表示は `shell/` に置く。画面ルートは対応するコンテナを遅延読み込みする。ログイン確認、メニュー、持ち主の選択は `app/layouts/` が扱う。持ち主が必要な画面は共通のレイアウトを通し、候補がないときはそこで案内する。接続の鍵や組織など、個人で利用する画面はそのまま開ける。
 
 ### コンテナとプレゼンテーショナル部品
 
@@ -70,7 +71,7 @@ API を使わない紹介・利用案内も、[コンテナと表示の分離の
 画面はコンテナ・プレゼンテーションパターンで分ける（[ADR](../adr/2026-11-24-frontend-container-presentational.md)）。
 
 ```text
-presentation/<コンテキスト>/<画面>/
+features/<コンテキスト>/<画面>/
   <画面>Container.tsx               # コンテナ。ルートに登録する
   use<対象>.ts                      # TanStack Query のフック（コンテナだけが使う）
   <画面>Presentational.tsx          # プレゼンテーショナル部品。props だけから描く
@@ -81,13 +82,13 @@ presentation/<コンテキスト>/<画面>/
 ```
 
 - プレゼンテーショナル部品の props は、画面の状態を判別できる union にする（例: `{ state: "loading" } | { state: "empty" } | { state: "failed"; onRetry } | { state: "ready"; keys }`）。[画面ごとの仕様](screens.md) の `設定名: 値` と1対1にそろえ、ありえない組み合わせを型で作れないようにする。
-- 期限の段階のような業務の意味は domain の値で受け取り、プレゼンテーショナル部品で計算しない。時刻は props で受け取り、`Date.now()` を呼ばない。
+- 期限の段階のような業務の意味は同じ機能内の純粋な関数で求め、プレゼンテーショナル部品で計算しない。時刻は props で受け取り、`Date.now()` を呼ばない。
 - 画面の移動は `ButtonLink`・`PageHeader` の `back` などの共通部品で行う。移動先の組み立てや、操作の後の移動はコンテナが行う。
 - コンテナは薄く保つ。条件分岐が増えたら、変換を同じフォルダーの純粋な関数（`to<画面>Props.ts` など）に出し、Vitest で確かめる。
 
 ### 見た目
 
-部品とトークンの決まりは [`frontend/src/presentation/ui/README.md`](../../frontend/src/presentation/ui/README.md) にまとめた。
+部品とトークンの決まりは [`frontend/src/components/ui/README.md`](../../frontend/src/components/ui/README.md) にまとめた。
 
 - デザインシステム（claude.ai）は見本で、値を変えるときはリポジトリを先に直し、デザインシステムを合わせる。
 - 文字は IBM Plex Sans JP と IBM Plex Mono を指定しているが、まだ読み込んでいない（入っていない環境では system-ui）。Backend に埋め込むため、外部の配信ではなく自前で置く方法を土台の作業で決める。
@@ -95,8 +96,8 @@ presentation/<コンテキスト>/<画面>/
 ### 通信と状態
 
 - 取得は TanStack Query で行い、キャッシュのキーはコンテキストと対象の ID で決める。
-- 202 を返す操作は `Idempotency-Key` を付け、返った Operation を `getOperation` で polling する。間隔と打ち切りは画面ごとに決め、終わったら関係する一覧を取り直す。
-- エラーは RFC 9457 の `code` で分け、文言は presentation の対応表で決める。入力の問題（`errors[]`）は該当する欄に出す。401 はログイン画面へ送り、403・404 はエラー画面へ送る。IdP の全画面遷移をまたいで、開いていた画面へ戻す引き継ぎは、ログイン画面の実装時に扱う（#98）。
+- 202 を返す操作は `Idempotency-Key` を付け、返った Operation を `getOperation` で polling する。`features/operation/` の共通処理が1秒間隔で監視し、終わったら関係するクエリを再取得する。通常は2分、公開の操作は5分で待機を打ち切る。
+- エラーは RFC 9457 の `code` で分け、共通の文言は `frontend/src/api/apiErrors.ts` の対応表で決める。入力の問題（`errors[]`）は該当する欄に出す。401 はログイン画面へ送り、403・404 はエラー画面へ送る。IdP の全画面遷移をまたいで、開いていた画面へ戻す引き継ぎは、ログイン画面の実装時に扱う（#98）。
 - 持ち主（個人・組織）は URL ではなく画面の状態として持ち、選んだものをブラウザに覚える。API の対象の判定は Backend が行う。
 - 「元に戻す」は、直前の操作が成功したことを確認してから 10 秒のあいだ出す（停止 → 起動、公開の解除 → 保留中の名前で登録し直す、期限の保存 → 元の期限で保存）。非同期の操作は、`getOperation` で `succeeded` を確認した時点から数える。逆の操作が競合などで失敗した場合は、最新の状態を取り直して理由を示す。
 
@@ -104,9 +105,9 @@ presentation/<コンテキスト>/<画面>/
 
 ### テスト
 
-- `domain` と `application` は Vitest で、時刻と port を差し替えて確かめる。
+- 機能内の純粋な関数は Vitest で確かめる。画面専用のテストは画面と同じフォルダーに置く。複数画面を通るテストと共通フィクスチャは `src/testing/` に置く。
 - 画面は Testing Library で、[画面ごとの仕様](screens.md) の状態（`設定名: 値`）ごとに、プレゼンテーショナル部品へ props を渡して表示を確かめる。これを受け入れ確認の項目にする。
-- コンテナは MSW で、API の応答（成功・`code` ごとの失敗・202 と polling）から正しい状態の表示になることと、操作が正しいユースケースを呼ぶことを確かめる。状態の網羅はプレゼンテーショナル部品のテストで行い、コンテナでは繰り返さない。
+- コンテナは MSW で、API の応答（成功・`code` ごとの失敗・202 と polling）から正しい状態の表示になることと、操作が正しい API を呼ぶことを確かめる。状態の網羅はプレゼンテーショナル部品のテストで行い、コンテナでは繰り返さない。
 - コンテナのテストは `src/testing/api-container.test.tsx` を見本にする。
 
 ## SSH 鍵と接続案内
@@ -130,14 +131,14 @@ presentation/<コンテキスト>/<画面>/
   - 途中の表示は Operation の段階から決める。利用可能は、公開サービスの DNS・経路・TLS がすべて確認済みであることから決める。
   - 利用可能になる前にその名前を引いていた端末では、最大5分は名前が引けないことがあると添える（D-84）。
 - 失敗したときは、完了した段階と失敗した段階を示し、入力の修正か再試行につなげる。
-  - 再試行の表示には application の `canRetryOperation` を使う。再試行の上限に達した Operation と入力の修正を待つ Operation が対象で、貸出を対象とする操作の再試行は貸し手にだけ出す。
+  - 再試行の表示には機能内の純粋な `canRetryOperation` を使う。再試行の上限に達した Operation と入力の修正を待つ Operation が対象で、貸出を対象とする操作の再試行は貸し手にだけ出す。
   - 再試行は同じ Operation を止まった段階から再開するので、履歴の行は増えない。
 - 操作履歴には、貸し手や他のメンバーが始めた Operation も出す。依頼者のいない行は、期限到来など製品が始めたものと表示する。
 - 状態が取得できないときは「不明」と最終取得時刻を表示する。
 
 ## API との関係
 
-- Frontend は PeppeSteak の Backend API だけを使う。契約は `api/openapi.yaml`、型は `src/infrastructure/api/schema.gen.ts`（生成物）、規約は [管理 UI 向け API](api.md)。
+- Frontend は PeppeSteak の Backend API だけを使う。契約は `api/openapi.yaml`、型の生成先は `src/api/schema.gen.ts`、規約は [管理 UI 向け API](api.md)。
 - 進捗は polling で取得する。必要になれば SSE などを検討する。
 - 権限と上限は画面にも反映するが、最終的な判定は Backend が行う。
 - 公開した Web アプリ自体の認証は、各アプリの責任とする。

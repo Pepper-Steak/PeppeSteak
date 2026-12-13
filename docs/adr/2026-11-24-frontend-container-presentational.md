@@ -2,6 +2,8 @@
 
 ## status: adopted
 
+Container / Presentational の分離は維持する。配置と Container の責務は一部変更され、詳細は [フロントエンドを機能ごとの構成にする ADR](2026-12-13-frontend-feature-structure.md) に従う。
+
 # 画面はコンテナとプレゼンテーショナル部品に分ける
 
 ## 背景
@@ -11,10 +13,10 @@
 
 ## 決定
 
-`presentation/<コンテキスト>/` の画面は、コンテナ・プレゼンテーションパターンで2つに分ける。
+画面はコンテナ・プレゼンテーションパターンで2つに分ける。配置は当初 `presentation/<コンテキスト>/` としていたが、この部分は[フロントエンドを機能ごとの構成にする ADR](2026-12-13-frontend-feature-structure.md)で `features/<コンテキスト>/<画面>/` に置き換えた。
 
-- **コンテナ**（`<画面>Container.tsx`）: TanStack Query のフック、application のユースケース、ルーティング（URL の引数・移動）、持ち主の選択を扱う。application の DTO を表示の props に変え、プレゼンテーショナル部品を1つ描く。見た目のマークアップと CSS を持たない。
-- **プレゼンテーショナル部品**（`<画面>Presentational.tsx` と、その画面の中の部品）: props だけから描く。取得・ユースケース・Router・コンテナとフックを読み込まない。操作は `onRetry` のようなコールバックの props で返す。開閉や入力途中の値のような、その部品の中で閉じる状態だけを持ってよい。`presentation/ui/` の共通部品で組む。
+- **コンテナ**（`<画面>Container.tsx`）: API の queryOptions や mutation、ルーティング（URL の引数・移動）、持ち主の選択、複数取得のまとめを扱う。画面用の値を表示 props にし、プレゼンテーショナル部品を1つ描く。見た目のマークアップと CSS を持たない。API の定義は `api/<context>.ts` に置く。
+- **プレゼンテーショナル部品**（`<画面>Presentational.tsx` と、その画面の中の部品）: props だけから描く。取得・ユースケース・Router・コンテナとフックを読み込まない。操作は `onRetry` のようなコールバックの props で返す。開閉や入力途中の値のような、その部品の中で閉じる状態だけを持ってよい。`components/ui/` の共通部品で組む。
 
 ルートにはコンテナを登録する。プレゼンテーショナル部品の制約は dependency-cruiser の `presentational-uses-props-only` で検査する。
 
@@ -22,7 +24,7 @@
 
 - [画面ごとの仕様](../architecture/screens.md) の状態を、プレゼンテーショナル部品に props を渡すだけで1つずつ確かめられる。受け入れ確認の項目と、テストの単位が揃う。
 - 取得の方法（polling の間隔、キャッシュのキー、再取得）を変えても、プレゼンテーショナル部品とそのテストを直さずに済む。
-- DDD の層（presentation → application）を、画面の中でも「application を呼ぶのはコンテナだけ」に絞れる。AI が書いたコードの依存を機械で確かめやすい。
+- 取得と操作の組み立てを Container に集め、Presentational を props だけで表示する部品としてテストしやすくする。AI が書いたコードの依存を機械で確かめやすい。
 - `presentation/ui/` の共通部品は、すでに業務の意味を持たないプレゼンテーショナル部品になっている。画面でも同じ考え方を続ける。
 
 ## 状態

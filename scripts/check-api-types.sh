@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 
-generated_file=frontend/src/infrastructure/api/schema.gen.ts
+generated_file=frontend/src/api/schema.gen.ts
 before=$(mktemp)
 trap 'rm -f "$before"' EXIT
 

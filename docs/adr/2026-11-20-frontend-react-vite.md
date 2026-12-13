@@ -2,6 +2,8 @@
 
 ## status: adopted
 
+Frontend の層分けは一部置換済み。詳細は [フロントエンドを機能ごとの構成にする ADR](2026-12-13-frontend-feature-structure.md)。React と Vite を使う決定は維持する。
+
 # 管理画面は React と Vite で作る
 
 ## 背景
@@ -10,7 +12,7 @@
 
 - 型検査は TypeScript 7 で行い、TypeScript 7 の compiler API を道具から呼び出さない（[開発ツール](../tooling.md)）。compiler API が必要な道具は、TypeScript 5 と一緒に別の workspace に分けている（`tools/api`）。
 - 画面のビルド結果は Go の1つのバイナリに埋め込んで配る（D-52）。サーバー側の描画は使わない。
-- Biome は nursery を含む全ルールを error とし、Frontend は4層の依存方向を dependency-cruiser で検査する（D-01）。
+- Biome は nursery を含む全ルールを error とする（D-01）。Frontend の目標構成と依存方向は [機能ごとの構成の ADR](2026-12-13-frontend-feature-structure.md) に従う。
 - 5人・約12週で、AI を使って実装する（[チーム開発の進め方](../development-plan.md)）。
 - 画面の仕様は [画面ごとの仕様](../architecture/screens.md)、見た目の決まりは [UI の決まり](../architecture/ui-guidelines.md) と「PeppeSteak デザインシステム」にある。
 

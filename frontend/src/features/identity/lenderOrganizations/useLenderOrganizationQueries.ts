@@ -1,0 +1,152 @@
+import {
+  type QueryClient,
+  type UseMutationResult,
+  type UseQueryResult,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
+import { unwrapApiResult } from "../../../api/apiErrors.ts";
+import type {
+  GitHubConversionPreview,
+  GitHubInstallation,
+  Organization,
+  OrganizationApproval,
+  OrganizationSettingsUpdate,
+} from "../../../api/identity.ts";
+import {
+  adminOrganizationApi,
+  adminOrganizationsOptions,
+  conversionPreviewOptions,
+  identityKeys,
+  installationsOptions,
+} from "../../../api/identity.ts";
+import { adminLendingsOptions, lendingKeys } from "../../../api/lending.ts";
+import type { LendingSummary, LendingTerms } from "../../lending/public.ts";
+import type { ApprovalOutcome } from "../lenderOrganizations.ts";
+import { lenderOrganizations } from "../lenderOrganizations.ts";
+
+interface ApproveInput {
+  readonly organizationId: string;
+  readonly approval: OrganizationApproval;
+  readonly terms: LendingTerms;
+}
+
+interface LendInput {
+  readonly organizationId: string;
+  readonly terms: LendingTerms;
+}
+
+interface ConvertInput {
+  readonly confirmation: string;
+  readonly organizationId: string;
+  readonly githubOrgId: string;
+}
+
+const refresh = async (client: QueryClient): Promise<void> => {
+  await Promise.all([
+    client.invalidateQueries({ queryKey: identityKeys.session }),
+    client.invalidateQueries({ queryKey: identityKeys.adminOrganizations }),
+    client.invalidateQueries({ queryKey: lendingKeys.adminList }),
+    client.invalidateQueries({ queryKey: identityKeys.installations }),
+  ]);
+};
+
+const useAdminOrganizations = (): UseQueryResult<readonly Organization[]> =>
+  useQuery(adminOrganizationsOptions());
+
+const useAdminLendings = (): UseQueryResult<readonly LendingSummary[]> =>
+  useQuery(adminLendingsOptions());
+
+const useInstallations = (): UseQueryResult<readonly GitHubInstallation[]> =>
+  useQuery({
+    ...installationsOptions(),
+    retry: false,
+  });
+
+const useConversionPreview = (
+  organizationId: string | undefined,
+): UseQueryResult<GitHubConversionPreview> =>
+  useQuery({
+    ...conversionPreviewOptions(organizationId ?? ""),
+    enabled: organizationId !== undefined,
+  });
+
+/** 承認と貸出の作成を順に送る。どちらで止まったかは結果で返し、例外にしない。 */
+const useApproveAndLend = (): UseMutationResult<ApprovalOutcome, Error, ApproveInput> => {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ organizationId, approval, terms }: ApproveInput): Promise<ApprovalOutcome> =>
+      lenderOrganizations.approveAndLend(organizationId, approval, terms),
+    onSettled: (): Promise<void> => refresh(client),
+  });
+};
+
+const useAttachLending = (): UseMutationResult<ApprovalOutcome, Error, LendInput> => {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ organizationId, terms }: LendInput): Promise<ApprovalOutcome> =>
+      lenderOrganizations.attachLending(organizationId, terms),
+    onSettled: (): Promise<void> => refresh(client),
+  });
+};
+
+const useRejectOrganization = (): UseMutationResult<undefined, Error, string> => {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async (organizationId: string): Promise<undefined> =>
+      unwrapApiResult(await adminOrganizationApi.reject(organizationId)),
+    onSuccess: (): Promise<void> => refresh(client),
+  });
+};
+
+const useCreateGitHubOrganization = (): UseMutationResult<Organization, Error, string> => {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async (githubOrgId: string): Promise<Organization> =>
+      unwrapApiResult(await adminOrganizationApi.createGitHubOrganization(githubOrgId)),
+    onSuccess: (): Promise<void> => refresh(client),
+  });
+};
+
+const useConvertToGitHub = (): UseMutationResult<Organization, Error, ConvertInput> => {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      confirmation,
+      organizationId,
+      githubOrgId,
+    }: ConvertInput): Promise<Organization> =>
+      unwrapApiResult(
+        await adminOrganizationApi.convertToGitHub(organizationId, githubOrgId, confirmation),
+      ),
+    onSuccess: (): Promise<void> => refresh(client),
+  });
+};
+
+interface SettingsInput {
+  readonly organizationId: string;
+  readonly settings: OrganizationSettingsUpdate;
+}
+
+const useUpdateOrganizationSettings = (): UseMutationResult<Organization, Error, SettingsInput> => {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ organizationId, settings }: SettingsInput): Promise<Organization> =>
+      unwrapApiResult(await adminOrganizationApi.updateSettings(organizationId, settings)),
+    onSuccess: (): Promise<void> => refresh(client),
+  });
+};
+
+export {
+  useAdminLendings,
+  useAdminOrganizations,
+  useApproveAndLend,
+  useAttachLending,
+  useConversionPreview,
+  useConvertToGitHub,
+  useCreateGitHubOrganization,
+  useInstallations,
+  useRejectOrganization,
+  useUpdateOrganizationSettings,
+};
