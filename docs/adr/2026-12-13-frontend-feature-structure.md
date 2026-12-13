@@ -6,7 +6,7 @@ status: adopted
 
 ## 背景
 
-現在のフロントエンドは `domain`・`application`・`infrastructure`・`presentation` の層で分けている。しかし、業務上の最終判定は Backend が担い、Frontend の domain は画面案内用の純粋な計算が中心である。application に domain を呼び直すだけの処理や port をそのまま返す use case があり、層を分ける効果が小さい。
+移行前のフロントエンドは `domain`・`application`・`infrastructure`・`presentation` の層で分けていた。しかし、業務上の最終判定は Backend が担い、Frontend の domain は画面案内用の純粋な計算が中心である。application に domain を呼び直すだけの処理や port をそのまま返す use case があり、層を分ける効果が小さい。
 
 また、層ごとにファイルを分けたことで、同じ状態や API の型が重複し、同じ API に複数の adapter が作られ、キャッシュキーも揃わない箇所がある。`ApiUseCases` に多数の依存を注入しているが、多くは使われていない。テストでは MSW で HTTP を差し替えている。
 
@@ -52,19 +52,19 @@ frontend/
 
 ### 依存の決まり
 
-以下の依存方向を守り、後続の作業で dependency-cruiser による検査を追加する。
+以下の依存方向を守り、dependency-cruiser で検査する。
 
 - `*Presentational.tsx` は `api/`、react-router、TanStack Query、Container、`use*` を import しない。
 - `components/ui/` は `features/`・`api/`・`app/` を import しない。
 - `api/` は `features/`・`app/` を import しない。
-- `features/<A>/` は `features/<B>/` の内部を直接 import しない。共有するものは概念ごとの機能フォルダーか `api/` に置く。
+- `features/<A>/` は `features/<B>/` の内部を直接 import しない。コンテキスト間で共有する機能は `features/<B>/public.ts` から公開する。
 - `lib/` は他のアプリ領域を import しない。
 
 Backend と Worker は従来どおり DDD の層分けを維持する。E2E は利用者の操作と公開 API で検証し、製品内部の package を import しない。デザイントークン、共通 UI 部品の利用、Container / Presentational の分離は既存の決まりを維持する。
 
 ## 移行
 
-移行は段階的に行う。移行中は旧構成と新構成が並び、既存コードは移行対象ごとに新しい配置へ移す。移行が完了するまでは現行コードのパスを設計資料に残し、目標の配置と区別する。今回の決定ではコードや dependency-cruiser の設定を変更しない。
+旧構成から機能ごとの配置へ一括で移行した。移行とあわせて、dependency-cruiser に `presentational-uses-props-only`、`api-does-not-import-features`、`components-ui-stays-generic`、`features-*-uses-public-context-entries` などの検査を追加した。
 
 ## 結果
 

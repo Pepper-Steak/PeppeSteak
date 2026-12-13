@@ -52,7 +52,7 @@ pnpm run lint:design       # 生成物が最新か、コントラスト、値の
 | DataTable | `DataTable/` | 表。720px 以下で1行ずつのカードになる |
 | ListState | `ListState/` | 一覧の4状態（読み込み中・0件・失敗・通常） |
 | Icon | `Icon/` | Lucide のアイコン（線の太さ 1.8）。意味のあるものだけ `label` を付ける |
-- 部品は業務の意味を持たない。VM や借り手のような言葉と、API の型を入れない（dependency-cruiser の `ui-stays-generic` で、このフォルダーの外を読み込むと落ちる）。業務の意味を持つ部品は、各コンテキストの `features/<コンテキスト>/<画面>/` に置き、ここの部品で組む。画面はコンテナとプレゼンテーショナル部品（`*Presentational.tsx`）に分け、ここの部品はプレゼンテーショナル部品から使う（[フロントエンド](../../../../docs/architecture/frontend.md#コンテナとプレゼンテーショナル部品)）。
+- 部品は業務の意味を持たない。VM や借り手のような言葉と、API の型を入れない（dependency-cruiser の `components-ui-stays-generic` で業務コードへの依存を検査する）。業務の意味を持つ部品は、各コンテキストの `features/<コンテキスト>/<画面>/` に置き、ここの部品で組む。画面はコンテナとプレゼンテーショナル部品（`*Presentational.tsx`）に分け、ここの部品はプレゼンテーショナル部品から使う（[フロントエンド](../../../../docs/architecture/frontend.md#コンテナとプレゼンテーショナル部品)）。
 - 部品の文言の既定値（「元に戻す」「やめる」など）は、ui-guidelines.md の言葉に合わせてある。
 
 - `NavRail` の `footerInfo` には利用者名などを、`footer` には狭い画面でも使うログアウトなどの操作を渡す。
@@ -81,7 +81,7 @@ pnpm run lint:design       # 生成物が最新か、コントラスト、値の
 - JSX の属性に関数を直接書かない（`noJsxPropsBind`）。部品の中で `const handleClick = …` を作って渡す。
 - 書き出し（`export`）はファイルの最後にまとめる（`useExportsLast`）。部品のファイルからは部品と型だけを書き出す。
 - 省略できる属性は `?: T | undefined` にする（`exactOptionalPropertyTypes`）。
-- 日本語の文字列が「秘密情報」と誤検知されないよう、`src/presentation` では `noSecrets` のしきい値を上げている（ルートの `biome.jsonc`）。
+- 日本語の文字列が「秘密情報」と誤検知されないよう、`frontend/src/features/`、`frontend/src/app/`、`frontend/src/components/ui/`、`frontend/src/api/apiErrors.ts` では `noSecrets` のしきい値を上げている（ルートの `biome.jsonc`）。
 - 真偽値の state は `useState<boolean>(false)` と型を書く（`useStrictBooleanExpressions`）。Biome は `useState` の型引数を推論できず、書かないと型が定まらない値として扱う。
 - `useRef` の変数は `…Ref`、`useId` の変数は `…Id` で終わる名前にする（`useReactNamingConvention`）。
 - `ps-visually-hidden` など `base/base.css` のクラスを使う部品は、`base/base.css` を読み込む（`noUndeclaredClasses`）。ただし `StatusAnnouncements` は読み込まない。`App.tsx` が `tokens.gen.css` より先に読み込むため、ここで読み込むとカスケードレイヤーの順序（`tokens.gen.css` の先頭の宣言）が変わる。
