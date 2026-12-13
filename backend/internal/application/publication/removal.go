@@ -118,7 +118,7 @@ func findRemovalTarget(
 		return removalTarget{}, err
 	}
 
-	if record.Endpoint.Snapshot().ID != domain.EndpointID(endpointID) {
+	if record.Endpoint.ID() != domain.EndpointID(endpointID) {
 		return removalTarget{}, apperror.NotFound(endpointNotFound)
 	}
 
@@ -175,7 +175,7 @@ func scheduleRemoval(
 	record *RemovalEndpoint,
 	endpointID string,
 ) (processmanager.OperationView, error) {
-	claim, err := tx.Name(ctx, record.Endpoint.Snapshot().PublicName)
+	claim, err := tx.Name(ctx, record.Endpoint.PublicName())
 	if err != nil {
 		return processmanager.OperationView{}, err
 	}

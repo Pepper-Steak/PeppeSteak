@@ -200,7 +200,10 @@ func updateKeyLookup(
 		return InstanceView{}, conflict(apperror.CodeLendingInactive)
 	}
 
-	instance := domain.Restore(&state)
+	instance, err := domain.Restore(&state)
+	if err != nil {
+		return InstanceView{}, err
+	}
 
 	err = instance.SetKeyLookupEnabled(command.Enabled)
 	if err != nil {
@@ -321,8 +324,12 @@ func acceptInstanceOperation(
 		return processmanager.OperationView{}, conflict(apperror.CodeLendingInactive)
 	}
 
+	instance, err := domain.Restore(&state)
+	if err != nil {
+		return processmanager.OperationView{}, err
+	}
+
 	operationID := tx.NewID("operation")
-	instance := domain.Restore(&state)
 
 	err = mutate(&instance, operationID)
 	if err != nil {

@@ -6,6 +6,7 @@ package authorization
 
 import (
 	"context"
+	"time"
 
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
@@ -51,4 +52,48 @@ func RequireLender(
 		apperror.CodeAuthOwnerRequired,
 		"owner role required",
 	)
+}
+
+// Borrowers は呼び出し元が借り手として操作できるかを、identity の現在の所属から確かめる port。
+type Borrowers interface {
+	// ActingBorrower は userID が borrowerID の借り手として操作できるときに参照を返す。
+	// 本人か、now 時点で所属が有効な組織に限る。それ以外は apperror.NotFound。
+	ActingBorrower(
+		ctx context.Context,
+		userID, borrowerID string,
+		now time.Time,
+	) (actor.BorrowerReference, error)
+}
+
+// ActingBorrower は userID が borrowerID の借り手として操作できることを確かめ、その参照を返す。
+// 借り手がない・操作できない・返った参照が borrowerID と食い違うときは、存在を漏らさないよう
+// notFound のコードの 404 を返す。個人の借り手として操作できるのは本人だけ。
+func ActingBorrower(
+	ctx context.Context,
+	borrowers Borrowers,
+	userID, borrowerID string,
+	now time.Time,
+	notFound string,
+) (actor.BorrowerReference, error) {
+	if borrowerID == "" {
+		return actor.BorrowerReference{}, apperror.NotFound(notFound)
+	}
+
+	borrower, err := borrowers.ActingBorrower(ctx, userID, borrowerID, now)
+
+	problem, ok := apperror.As(err)
+	if ok && problem.Kind == apperror.KindNotFound {
+		return actor.BorrowerReference{}, apperror.NotFound(notFound)
+	}
+
+	if err != nil {
+		return actor.BorrowerReference{}, err
+	}
+
+	if !borrower.Is(borrowerID) ||
+		(borrower.Kind() == actor.BorrowerKindUser && borrower.UserID != userID) {
+		return actor.BorrowerReference{}, apperror.NotFound(notFound)
+	}
+
+	return borrower, nil
 }

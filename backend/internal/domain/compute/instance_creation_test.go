@@ -94,9 +94,7 @@ func TestAssignPlacement(t *testing.T) {
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
-			instance := compute.Restore(
-				&compute.Snapshot{ID: "vm-1", Lifecycle: testCase.lifecycle},
-			)
+			instance := mustRestore(t, &compute.Snapshot{ID: "vm-1", Lifecycle: testCase.lifecycle})
 
 			err := instance.AssignPlacement(testCase.host, testCase.address)
 			if !errors.Is(err, testCase.wantErr) {
@@ -130,7 +128,7 @@ func TestActiveCreation(t *testing.T) {
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
-			instance := compute.Restore(&compute.Snapshot{
+			instance := mustRestore(t, &compute.Snapshot{
 				ID: "vm-1", Lifecycle: testCase.lifecycle, ActiveOperationID: testCase.operationID,
 			})
 

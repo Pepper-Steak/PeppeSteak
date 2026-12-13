@@ -6,6 +6,7 @@ import (
 
 	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/authorization"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/processmanager"
 )
 
@@ -124,13 +125,14 @@ func (s *Registrations) authorizeStoredBorrower(
 	now time.Time,
 	notFoundCode string,
 ) (appactor.BorrowerReference, error) {
-	borrower, err := s.actingBorrower(ctx, userID, owner.ID, now)
-
-	problem, notFound := apperror.As(err)
-	if notFound && problem.Kind == apperror.KindNotFound {
-		return appactor.BorrowerReference{}, apperror.NotFound(notFoundCode)
-	}
-
+	borrower, err := authorization.ActingBorrower(
+		ctx,
+		s.access,
+		userID,
+		owner.ID,
+		now,
+		notFoundCode,
+	)
 	if err != nil {
 		return appactor.BorrowerReference{}, err
 	}
@@ -147,30 +149,11 @@ func (s *Registrations) actingBorrower(
 	userID, borrowerID string,
 	now time.Time,
 ) (appactor.BorrowerReference, error) {
-	if borrowerID == "" {
-		return appactor.BorrowerReference{}, apperror.NotFound(apperror.CodeBorrowerNotFound)
-	}
-
-	borrower, err := s.access.ActingBorrower(ctx, userID, borrowerID, now)
-	if err != nil {
-		return appactor.BorrowerReference{}, err
-	}
-
-	if (borrower.UserID == borrowerID && borrower.OrganizationID == "") ||
-		(borrower.OrganizationID == borrowerID && borrower.UserID == "") {
-		return borrower, nil
-	}
-
-	return appactor.BorrowerReference{}, apperror.NotFound(apperror.CodeBorrowerNotFound)
+	return authorization.ActingBorrower(
+		ctx, s.access, userID, borrowerID, now, apperror.CodeBorrowerNotFound,
+	)
 }
 
 func borrowerView(borrower appactor.BorrowerReference) processmanager.BorrowerData {
-	if borrower.OrganizationID != "" {
-		return processmanager.BorrowerData{
-			Kind: appactor.BorrowerKindOrganization,
-			ID:   borrower.OrganizationID,
-		}
-	}
-
-	return processmanager.BorrowerData{Kind: appactor.BorrowerKindUser, ID: borrower.UserID}
+	return processmanager.BorrowerData{Kind: borrower.Kind(), ID: borrower.ID()}
 }
