@@ -1,10 +1,13 @@
 import { ApiQueryError, isRetryableApiFailure } from "../../../api/apiErrors.ts";
 import type { ApiFailure } from "../../../api/client.ts";
-import { lendingKeys } from "../../../api/lending.ts";
+import { type LendingAction, lenderBorrowerApi, lendingKeys } from "../../../api/lending.ts";
 import type { PollingResult } from "../../operation/public.ts";
-import { pollOperation, useOperationMutation } from "../../operation/public.ts";
-import type { LendingAction } from "../lenderBorrowers.ts";
-import { lenderBorrowers } from "../lenderBorrowers.ts";
+import {
+  generateIdempotencyKey,
+  pollOperation,
+  prepareOperationSubmission,
+  useOperationMutation,
+} from "../../operation/public.ts";
 
 interface Actions {
   readonly failure: ApiFailure | undefined;
@@ -65,7 +68,11 @@ const useBorrowerActions = (id: string): Actions => {
     affectedKeys: [lendingKeys.adminList, lendingKeys.adminDetail(id)],
   });
   const start = (action: LendingAction): void => {
-    mutation.mutate({ submit: lenderBorrowers.prepare(action) });
+    mutation.mutate({
+      submit: prepareOperationSubmission(generateIdempotencyKey, (key) =>
+        lenderBorrowerApi.act(action, key),
+      ),
+    });
   };
   const retry = (): void => {
     if (mutation.variables !== undefined) {

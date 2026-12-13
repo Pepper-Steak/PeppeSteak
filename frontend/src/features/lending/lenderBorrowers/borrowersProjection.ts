@@ -1,5 +1,5 @@
+import type { BorrowerInstance, BorrowerLending, LendingStatus } from "../../../api/lending.ts";
 import type { StatusPillProps } from "../../../components/ui/StatusPill/StatusPill.tsx";
-import type { BorrowerInstance, BorrowerLending, LendingStatus } from "../lenderBorrowers.ts";
 import type { Row } from "./borrowersProps.ts";
 
 const mibPerGib = 1024;

@@ -2,7 +2,6 @@
 export type {
   ConsoleLendingStatus,
   Lending,
-  LendingAdminPort,
   LendingLimits,
   LendingStatus,
   LendingSummary,

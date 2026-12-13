@@ -1,9 +1,10 @@
 import { type UseMutationResult, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { ApiQueryError, unwrapApiResult } from "../../../api/apiErrors.ts";
+import type { BorrowerLending } from "../../../api/lending.ts";
 import { lendingKeys } from "../../../api/lending.ts";
-import type { BorrowerLending, GuardedTermsUpdate } from "../lenderBorrowers.ts";
-import { lenderBorrowers } from "../lenderBorrowers.ts";
+import type { GuardedTermsUpdate } from "../lenderBorrowers.ts";
+import { updateLendingTerms } from "../lenderBorrowers.ts";
 import {
   type LendingTermsErrors,
   type LendingTermsField,
@@ -23,7 +24,7 @@ const useChangeTerms = (id: string): UseMutationResult<BorrowerLending, Error, C
   const cache = useQueryClient();
   return useMutation({
     mutationFn: async (change: Change): Promise<BorrowerLending> =>
-      unwrapApiResult(await lenderBorrowers.updateTerms(change)),
+      unwrapApiResult(await updateLendingTerms(change)),
     onSuccess: (updated: BorrowerLending): void => {
       cache.setQueryData(lendingKeys.adminDetail(id), updated);
       cache.invalidateQueries({ queryKey: lendingKeys.adminList }).catch(() => undefined);

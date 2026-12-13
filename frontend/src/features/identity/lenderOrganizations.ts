@@ -1,33 +1,14 @@
 import type { ApiFailure } from "../../api/client.ts";
-import type {
-  GitHubConversionPreview as ApiGitHubConversionPreview,
-  GitHubInstallation as ApiGitHubInstallation,
-  LenderOrganizationPort as ApiLenderOrganizationPort,
-  OrganizationApproval as ApiOrganizationApproval,
-  OrganizationSettingsUpdate as ApiOrganizationSettingsUpdate,
-} from "../../api/identity.ts";
-import { adminOrganizationApi } from "../../api/identity.ts";
-import { lendingAdmin } from "../../api/lending.ts";
-import type { LendingAdminPort, LendingTerms } from "../lending/public.ts";
-
-export type GitHubInstallation = ApiGitHubInstallation;
-
-export type GitHubConversionPreview = ApiGitHubConversionPreview;
-
-export type OrganizationApproval = ApiOrganizationApproval;
-
-export type OrganizationSettingsUpdate = ApiOrganizationSettingsUpdate;
-
-/** 貸し手だけが行う組織の API（`/admin/organizations`、`/admin/github-installations`）。 */
-export type LenderOrganizationPort = ApiLenderOrganizationPort;
+import { adminOrganizationApi, type OrganizationApproval } from "../../api/identity.ts";
+import { createOrganizationLending, type LendingTerms } from "../../api/lending.ts";
 
 /** 承認と貸出の作成の結果。貸出だけ失敗したら、承認済みで貸出のない組織として扱う。 */
-export type ApprovalOutcome =
+type ApprovalOutcome =
   | { readonly kind: "lent" }
   | { readonly kind: "approvalFailed"; readonly failure: ApiFailure }
   | { readonly kind: "lendingFailed"; readonly failure: ApiFailure };
 
-export interface LenderOrganizationUseCases extends LenderOrganizationPort {
+interface OrganizationApprovalActions {
   /** 承認と貸出の作成を順に送る（ADR 2026-11-20-organization-api）。 */
   readonly approveAndLend: (
     organizationId: string,
@@ -38,15 +19,15 @@ export interface LenderOrganizationUseCases extends LenderOrganizationPort {
   readonly attachLending: (organizationId: string, terms: LendingTerms) => Promise<ApprovalOutcome>;
 }
 
-export const createLenderOrganizationUseCases = (
-  organizations: LenderOrganizationPort,
-  lendings: Pick<LendingAdminPort, "createForOrganization">,
-): LenderOrganizationUseCases => {
+const organizationApprovalActions = (
+  approve: typeof adminOrganizationApi.approve,
+  createLending: typeof createOrganizationLending,
+): OrganizationApprovalActions => {
   const attachLending = async (
     organizationId: string,
     terms: LendingTerms,
   ): Promise<ApprovalOutcome> => {
-    const lending = await lendings.createForOrganization(organizationId, terms);
+    const lending = await createLending(organizationId, terms);
     if (lending.kind !== "success") {
       return { failure: lending, kind: "lendingFailed" };
     }
@@ -57,16 +38,19 @@ export const createLenderOrganizationUseCases = (
     approval: OrganizationApproval,
     terms: LendingTerms,
   ): Promise<ApprovalOutcome> => {
-    const approved = await organizations.approve(organizationId, approval);
+    const approved = await approve(organizationId, approval);
     if (approved.kind !== "success") {
       return { failure: approved, kind: "approvalFailed" };
     }
     return attachLending(organizationId, terms);
   };
-  return { ...organizations, approveAndLend, attachLending };
+  return { approveAndLend, attachLending };
 };
 
-export const lenderOrganizations = createLenderOrganizationUseCases(
-  adminOrganizationApi,
-  lendingAdmin,
+const lenderOrganizations = organizationApprovalActions(
+  adminOrganizationApi.approve,
+  createOrganizationLending,
 );
+
+export type { ApprovalOutcome };
+export { lenderOrganizations, organizationApprovalActions };

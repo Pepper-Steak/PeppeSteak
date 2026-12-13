@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
+import type { BorrowerLending } from "../../../api/lending.ts";
 import {
-  type BorrowerLending,
-  createLenderBorrowers,
   type GuardedTermsUpdate,
-  type LenderBorrowersPort,
+  type TermsRequests,
+  updateLendingTerms,
 } from "../lenderBorrowers.ts";
 
 const conflict = 409;
@@ -20,10 +20,8 @@ const changeLimits: GuardedTermsUpdate["patch"] = { limits: { ...before.limits, 
 const newExpiry = "2030-12-09T00:00:00Z";
 const changeExpiry: GuardedTermsUpdate["patch"] = { expiresAt: newExpiry };
 
-const setup = (current: BorrowerLending): LenderBorrowersPort => ({
-  act: vi.fn(),
+const setup = (current: BorrowerLending): TermsRequests => ({
   get: vi.fn(async () => ({ data: current, kind: "success" }) as const),
-  list: vi.fn(),
   updateTerms: vi.fn(async () => ({ data: current, kind: "success" }) as const),
 });
 
@@ -33,8 +31,7 @@ describe("貸出条件の保存前確認", () => {
     { current: { ...before, limits: { ...before.limits, cpuCores: 6 } }, patch: changeLimits },
   ])("今回の更新対象が変わっていれば、保存せず競合を返す", async ({ current, patch }) => {
     const port = setup(current);
-    const useCases = createLenderBorrowers(port, vi.fn());
-    expect(await useCases.updateTerms({ before, patch })).toStrictEqual({
+    expect(await updateLendingTerms({ before, patch }, port)).toStrictEqual({
       code: "request.concurrent_update",
       errors: [],
       kind: "problem",
@@ -46,8 +43,7 @@ describe("貸出条件の保存前確認", () => {
 
   it("別の条件だけが更新されていれば変更した条件だけ保存する", async () => {
     const port = setup({ ...before, expiresAt: newExpiry });
-    const useCases = createLenderBorrowers(port, vi.fn());
-    expect((await useCases.updateTerms({ before, patch: changeLimits })).kind).toBe("success");
+    expect((await updateLendingTerms({ before, patch: changeLimits }, port)).kind).toBe("success");
     expect(port.updateTerms).toHaveBeenCalledExactlyOnceWith(before.id, changeLimits);
   });
 });

@@ -7,8 +7,15 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { unwrapApiResult } from "../../../api/apiErrors.ts";
-import type { Organization } from "../../../api/identity.ts";
+import type {
+  GitHubConversionPreview,
+  GitHubInstallation,
+  Organization,
+  OrganizationApproval,
+  OrganizationSettingsUpdate,
+} from "../../../api/identity.ts";
 import {
+  adminOrganizationApi,
   adminOrganizationsOptions,
   conversionPreviewOptions,
   identityKeys,
@@ -16,13 +23,7 @@ import {
 } from "../../../api/identity.ts";
 import { adminLendingsOptions, lendingKeys } from "../../../api/lending.ts";
 import type { LendingSummary, LendingTerms } from "../../lending/public.ts";
-import type {
-  ApprovalOutcome,
-  GitHubConversionPreview,
-  GitHubInstallation,
-  OrganizationApproval,
-  OrganizationSettingsUpdate,
-} from "../lenderOrganizations.ts";
+import type { ApprovalOutcome } from "../lenderOrganizations.ts";
 import { lenderOrganizations } from "../lenderOrganizations.ts";
 
 interface ApproveInput {
@@ -94,7 +95,7 @@ const useRejectOrganization = (): UseMutationResult<undefined, Error, string> =>
   const client = useQueryClient();
   return useMutation({
     mutationFn: async (organizationId: string): Promise<undefined> =>
-      unwrapApiResult(await lenderOrganizations.reject(organizationId)),
+      unwrapApiResult(await adminOrganizationApi.reject(organizationId)),
     onSuccess: (): Promise<void> => refresh(client),
   });
 };
@@ -103,7 +104,7 @@ const useCreateGitHubOrganization = (): UseMutationResult<Organization, Error, s
   const client = useQueryClient();
   return useMutation({
     mutationFn: async (githubOrgId: string): Promise<Organization> =>
-      unwrapApiResult(await lenderOrganizations.createGitHubOrganization(githubOrgId)),
+      unwrapApiResult(await adminOrganizationApi.createGitHubOrganization(githubOrgId)),
     onSuccess: (): Promise<void> => refresh(client),
   });
 };
@@ -117,7 +118,7 @@ const useConvertToGitHub = (): UseMutationResult<Organization, Error, ConvertInp
       githubOrgId,
     }: ConvertInput): Promise<Organization> =>
       unwrapApiResult(
-        await lenderOrganizations.convertToGitHub(organizationId, githubOrgId, confirmation),
+        await adminOrganizationApi.convertToGitHub(organizationId, githubOrgId, confirmation),
       ),
     onSuccess: (): Promise<void> => refresh(client),
   });
@@ -132,7 +133,7 @@ const useUpdateOrganizationSettings = (): UseMutationResult<Organization, Error,
   const client = useQueryClient();
   return useMutation({
     mutationFn: async ({ organizationId, settings }: SettingsInput): Promise<Organization> =>
-      unwrapApiResult(await lenderOrganizations.updateSettings(organizationId, settings)),
+      unwrapApiResult(await adminOrganizationApi.updateSettings(organizationId, settings)),
     onSuccess: (): Promise<void> => refresh(client),
   });
 };

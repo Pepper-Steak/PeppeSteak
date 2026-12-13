@@ -1,18 +1,4 @@
-import type {
-  LendingAdminPort as ApiLendingAdminPort,
-  LendingStatus as ApiLendingStatus,
-  LendingSummary as ApiLendingSummary,
-  LendingTerms as ApiLendingTerms,
-} from "../../api/lending.ts";
-
-export type LendingStatus = ApiLendingStatus;
-
-export type LendingSummary = ApiLendingSummary;
-
-export type LendingTerms = ApiLendingTerms;
-
-/** 貸し手が貸出を一覧し、借り手に貸出を付ける API（`/admin/lendings`）。 */
-export type LendingAdminPort = ApiLendingAdminPort;
+import type { LendingStatus, LendingSummary } from "../../api/lending.ts";
 
 export type OngoingLendingStatus = LendingStatus;
 

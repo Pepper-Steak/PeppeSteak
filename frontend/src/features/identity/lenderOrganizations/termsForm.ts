@@ -1,12 +1,12 @@
 import { apiFailureMessage } from "../../../api/apiErrors.ts";
-import type { Organization } from "../../../api/identity.ts";
+import type { Organization, OrganizationSettingsUpdate } from "../../../api/identity.ts";
 import type {
   LendingTermsErrors,
   LendingTermsField,
   LendingTermsInput,
   LendingTermsResult,
 } from "../../lending/public.ts";
-import type { ApprovalOutcome, OrganizationSettingsUpdate } from "../lenderOrganizations.ts";
+import type { ApprovalOutcome } from "../lenderOrganizations.ts";
 import { type GoogleAccountMode, toGoogleAccounts, validateApplication } from "../organization.ts";
 import type { OutcomeNotice } from "./lenderOrganizationTypes.ts";
 

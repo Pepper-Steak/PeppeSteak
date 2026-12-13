@@ -1,14 +1,14 @@
-import type { Organization as OrganizationValue } from "../../../api/identity.ts";
+import type {
+  GitHubConversionPreview as ConversionPreview,
+  GitHubInstallation as Installation,
+  Organization as OrganizationValue,
+} from "../../../api/identity.ts";
 import type { ListContent } from "../../../components/ui/ListState/ListState.tsx";
 import type {
   LendingTermsInput,
   OngoingLendingStatus,
   LendingTermsField as TermsField,
 } from "../../lending/public.ts";
-import type {
-  GitHubConversionPreview as ConversionPreview,
-  GitHubInstallation as Installation,
-} from "../lenderOrganizations.ts";
 import type { GoogleAccountMode as AccountMode } from "../organization.ts";
 
 /** プレゼンテーショナル部品が使う値。application の DTO と同じ形。 */

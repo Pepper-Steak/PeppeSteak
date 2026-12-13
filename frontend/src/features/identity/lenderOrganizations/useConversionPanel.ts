@@ -1,7 +1,10 @@
 import type { UseQueryResult } from "@tanstack/react-query";
 import { useState } from "react";
-import type { Organization } from "../../../api/identity.ts";
-import type { GitHubConversionPreview, GitHubInstallation } from "../lenderOrganizations.ts";
+import type {
+  GitHubConversionPreview,
+  GitHubInstallation,
+  Organization,
+} from "../../../api/identity.ts";
 import type { ConversionPanel, ListState, OutcomeNotice } from "./lenderOrganizationTypes.ts";
 import { useConversionPreview, useConvertToGitHub } from "./useLenderOrganizationQueries.ts";
 

@@ -1,10 +1,10 @@
 import { type ReactElement, useState } from "react";
 import { ApiQueryError } from "../../../api/apiErrors.ts";
+import type { BorrowerLending } from "../../../api/lending.ts";
 import { useNow } from "../../../components/ui/DateTime/useNow.ts";
 import { ConsolePagePresentational } from "../../../shell/ConsolePagePresentational.tsx";
 import { ApiErrorRedirect } from "../../../shell/errors/ApiErrorRedirect.tsx";
 import { apiErrorRoute } from "../../../shell/errors/apiErrorRoute.ts";
-import type { BorrowerLending } from "../lenderBorrowers.ts";
 import { type LendingRead, useNamedLendings } from "../useNamedLendings.ts";
 import { BorrowerDetailsContainer } from "./BorrowerDetailsContainer.tsx";
 import { asRow } from "./borrowersProjection.ts";

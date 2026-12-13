@@ -2,7 +2,8 @@
 
 import { apiFailureMessage } from "../../../api/apiErrors.ts";
 import type { ApiFailure } from "../../../api/client.ts";
-import type { BorrowerLending, GuardedTermsUpdate } from "../lenderBorrowers.ts";
+import type { BorrowerLending } from "../../../api/lending.ts";
+import type { GuardedTermsUpdate } from "../lenderBorrowers.ts";
 import type {
   LendingTermsErrors,
   LendingTermsField,

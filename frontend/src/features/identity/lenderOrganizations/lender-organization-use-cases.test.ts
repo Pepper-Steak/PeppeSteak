@@ -2,10 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { ApiResult } from "../../../api/client.ts";
 import type { Organization } from "../../../api/identity.ts";
 import type { LendingSummary, LendingTerms } from "../../../api/lending.ts";
-import {
-  createLenderOrganizationUseCases,
-  type LenderOrganizationPort,
-} from "../lenderOrganizations.ts";
+import { organizationApprovalActions } from "../lenderOrganizations.ts";
 
 const conflict = 409;
 const organization: Organization = {
@@ -43,25 +40,17 @@ const terms: LendingTerms = {
   limits: { cpuCores: 4, instanceCount: 4, memoryMiB: 8192, publicNameCount: 2, storageGiB: 100 },
 };
 
-const port = (approve: ApiResult<Organization>): LenderOrganizationPort => ({
-  approve: vi.fn(() => Promise.resolve(approve)),
-  convertToGitHub: vi.fn(),
-  updateSettings: vi.fn(),
-  createGitHubOrganization: vi.fn(),
-  list: vi.fn(),
-  listInstallations: vi.fn(),
-  previewConversion: vi.fn(),
-  reject: vi.fn(),
-});
+const approve = (result: ApiResult<Organization>): (() => Promise<ApiResult<Organization>>) =>
+  vi.fn(() => Promise.resolve(result));
 
 describe("承認と貸出の作成", () => {
   it("承認してから貸出を作る", async () => {
     const createForOrganization = vi.fn(() =>
       Promise.resolve<ApiResult<LendingSummary>>({ data: summary, kind: "success" }),
     );
-    const useCases = createLenderOrganizationUseCases(
-      port({ data: organization, kind: "success" }),
-      { createForOrganization },
+    const useCases = organizationApprovalActions(
+      approve({ data: organization, kind: "success" }),
+      createForOrganization,
     );
 
     expect(await useCases.approveAndLend("org_lab", approval, terms)).toStrictEqual({
@@ -72,7 +61,7 @@ describe("承認と貸出の作成", () => {
 
   it("承認に失敗したら貸出を作らない", async () => {
     const createForOrganization = vi.fn();
-    const useCases = createLenderOrganizationUseCases(port(failure), { createForOrganization });
+    const useCases = organizationApprovalActions(approve(failure), createForOrganization);
 
     expect(await useCases.approveAndLend("org_lab", approval, terms)).toStrictEqual({
       failure,
@@ -83,9 +72,9 @@ describe("承認と貸出の作成", () => {
 
   it("貸出だけ失敗したら、承認済みで貸出のない状態として返す", async () => {
     const createForOrganization = vi.fn(() => Promise.resolve<ApiResult<LendingSummary>>(failure));
-    const useCases = createLenderOrganizationUseCases(
-      port({ data: organization, kind: "success" }),
-      { createForOrganization },
+    const useCases = organizationApprovalActions(
+      approve({ data: organization, kind: "success" }),
+      createForOrganization,
     );
 
     expect(await useCases.approveAndLend("org_lab", approval, terms)).toStrictEqual({

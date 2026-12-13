@@ -67,16 +67,6 @@ interface BorrowerLending {
 
 type LendingStatus = components["schemas"]["LendingStatus"];
 
-interface LenderBorrowersPort {
-  readonly list: () => Promise<ApiResult<readonly BorrowerLending[]>>;
-  readonly get: (lendingId: string) => Promise<ApiResult<BorrowerLending>>;
-  readonly updateTerms: (
-    lendingId: string,
-    patch: LendingTermsPatch,
-  ) => Promise<ApiResult<BorrowerLending>>;
-  readonly act: (action: LendingAction, key: string) => Promise<ApiResult<Operation>>;
-}
-
 interface LendingTermsPatch {
   readonly expiresAt?: string;
   readonly limits?: LendingLimits;
@@ -93,13 +83,6 @@ interface LendingDeadline {
   readonly borrower: string;
   readonly status: LendingStatus;
   readonly expiresAt: string;
-}
-
-interface LendingAdminPort {
-  readonly createForOrganization: (
-    organizationId: string,
-    terms: LendingTerms,
-  ) => Promise<ApiResult<LendingSummary>>;
 }
 
 type LendingSummary = Pick<
@@ -238,7 +221,7 @@ const listAdminLendingEndpoints = (
     ({ items }) => items.map(({ id, publicName }) => ({ id, publicName })),
   );
 
-const lenderBorrowerApi: LenderBorrowersPort = {
+const lenderBorrowerApi = {
   act: (action: LendingAction, key: string): Promise<ApiResult<Operation>> =>
     sendAction(browserApiClient, action, key),
   get: (lendingId: string): Promise<ApiResult<BorrowerLending>> =>
@@ -257,7 +240,7 @@ const lenderBorrowerApi: LenderBorrowersPort = {
       () => requestLendings(browserApiClient),
       ({ items }) => items.map(toLending),
     ),
-};
+} as const;
 
 const listActions = (client: ApiClient): Promise<ApiResult<readonly LenderAction[]>> =>
   sendApiRequest(
@@ -273,21 +256,19 @@ const listActions = (client: ApiClient): Promise<ApiResult<readonly LenderAction
       })),
   );
 
-const lendingAdmin: LendingAdminPort = {
-  createForOrganization: (
-    organizationId: string,
-    { limits, expiresAt }: LendingTerms,
-  ): Promise<ApiResult<LendingSummary>> =>
-    sendApiRequest(
-      () =>
-        requestCreateLending(
-          browserApiClient,
-          { id: organizationId, kind: "organization" },
-          { expiresAt, limits },
-        ),
-      toLending,
-    ),
-};
+const createOrganizationLending = (
+  organizationId: string,
+  { limits, expiresAt }: LendingTerms,
+): Promise<ApiResult<LendingSummary>> =>
+  sendApiRequest(
+    () =>
+      requestCreateLending(
+        browserApiClient,
+        { id: organizationId, kind: "organization" },
+        { expiresAt, limits },
+      ),
+    toLending,
+  );
 
 const endLending = (lendingId: string, key: string): Promise<ApiResult<Operation>> =>
   sendApiRequest(
@@ -412,10 +393,8 @@ export type {
   ConsoleLendingStatus,
   ConsoleReads,
   IssuedInvitation,
-  LenderBorrowersPort,
   Lending,
   LendingAction,
-  LendingAdminPort,
   LendingDeadline,
   LendingEndImpact,
   LendingLimits,
@@ -434,10 +413,10 @@ export {
   adminLendingsOptions,
   borrowerRegistrationApi,
   consoleReads,
+  createOrganizationLending,
   endLending,
   lenderActionsOptions,
   lenderBorrowerApi,
-  lendingAdmin,
   lendingKeys,
   lendingOptions,
 };

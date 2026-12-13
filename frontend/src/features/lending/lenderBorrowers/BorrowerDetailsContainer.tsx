@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { type ReactElement, useState } from "react";
 import type { ApiFailure } from "../../../api/client.ts";
+import type { BorrowerInstance, BorrowerLending } from "../../../api/lending.ts";
 import { adminLendingOptions } from "../../../api/lending.ts";
 import { Button, ButtonLink } from "../../../components/ui/Button/Button.tsx";
 import { ConfirmPanel } from "../../../components/ui/ConfirmPanel/ConfirmPanel.tsx";
@@ -9,7 +10,6 @@ import { Row, Stack } from "../../../components/ui/Stack/Stack.tsx";
 import { ApiErrorRedirect } from "../../../shell/errors/ApiErrorRedirect.tsx";
 import { ApiReadFeedback } from "../../../shell/errors/ApiReadFeedback.tsx";
 import { apiErrorRoute } from "../../../shell/errors/apiErrorRoute.ts";
-import type { BorrowerInstance, BorrowerLending } from "../lenderBorrowers.ts";
 import { BorrowerInstancesPresentational } from "./BorrowerInstancesPresentational.tsx";
 import { BorrowerTermsContainer } from "./BorrowerTermsContainer.tsx";
 import { powerStatus } from "./borrowersProjection.ts";

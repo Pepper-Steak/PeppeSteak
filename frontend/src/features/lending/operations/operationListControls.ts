@@ -39,12 +39,11 @@ interface OperationControlState {
   readonly isRetryingRef: { current: boolean };
 }
 
-const retryAffectedKeys = (owner: BorrowerOwner | undefined): readonly QueryKey[] => {
-  if (owner === undefined) {
-    return [];
-  }
-  return [operationKeys.borrower(owner), computeKeys.instances(owner), lendingKeys.borrower(owner)];
-};
+const retryAffectedKeys = (owner: BorrowerOwner): readonly QueryKey[] => [
+  operationKeys.borrower(owner),
+  computeKeys.instances(owner),
+  lendingKeys.borrower(owner),
+];
 
 const retryResultMessage = (result: PollingResult): RetryResultMessage => {
   if (result.kind === "unavailable") {
@@ -124,7 +123,7 @@ const recordRetryResult = (
 
 const retryAndRefresh = async (options: {
   readonly operation: Operation;
-  readonly owner: BorrowerOwner | undefined;
+  readonly owner: BorrowerOwner;
   readonly poll: ReturnType<typeof useOperationPolling>;
   readonly state: OperationControlState;
 }): Promise<void> => {
@@ -171,7 +170,7 @@ const copyOperation = async (
   }
 };
 
-const useOperationControls = (owner: BorrowerOwner | undefined, now: Date): OperationControls => {
+const useOperationControls = (owner: BorrowerOwner, now: Date): OperationControls => {
   const poll = useOperationPolling(pollOperation);
   const state = useOperationControlState();
   const onRetry = (operation: Operation): Promise<void> =>

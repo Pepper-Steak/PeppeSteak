@@ -234,6 +234,7 @@ describe("再試行の不確定な応答", () => {
     const url = "/operations/{operationId}/retry";
     const server = mountHistoryServer(
       mockApiJson("get", "/admin/operations", ok, { body: { items: [failedOperation] } }),
+      mockApiJson("get", "/operations/{operationId}", ok, { body: pendingOperation }),
       mockApiJson("post", url, unavailable, {
         body: { code: "internal", status: unavailable, title: "Unavailable", type: "about:blank" },
         inspect: capture,
@@ -279,6 +280,7 @@ describe("再試行の後に処理が更新された場合", () => {
     const url = "/operations/{operationId}/retry";
     const server = mountHistoryServer(
       mockApiJson("get", "/admin/operations", ok, { body: { items: [failedOperation] } }),
+      mockApiJson("get", "/operations/{operationId}", ok, { body: pendingOperation }),
       mockApiJson("post", url, unavailable, {
         body: { code: "internal", status: unavailable, title: "Unavailable", type: "about:blank" },
         inspect: capture,
