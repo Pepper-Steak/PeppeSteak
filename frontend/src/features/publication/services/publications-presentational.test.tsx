@@ -1,4 +1,3 @@
-// biome-ignore-all lint/security/noSecrets: Fixed labels for the view state expectations.
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { PublicationsPresentational } from "./PublicationsPresentational.tsx";

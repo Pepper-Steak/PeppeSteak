@@ -1,4 +1,3 @@
-// biome-ignore-all lint/security/noSecrets: 日本語のテスト名と合成データを使用。
 import { describe, expect, it, vi } from "vitest";
 import {
   type BorrowerLending,

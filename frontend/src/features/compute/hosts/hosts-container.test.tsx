@@ -1,4 +1,3 @@
-// biome-ignore-all lint/security/noSecrets: API 応答と日本語の画面表示にはテスト用の固定値だけを使う。
 import { fireEvent, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { components } from "../../../api/schema.gen.ts";

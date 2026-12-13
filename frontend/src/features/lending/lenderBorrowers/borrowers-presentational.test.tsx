@@ -48,7 +48,6 @@ describe("借り手一覧の4状態", () => {
       />,
     );
     expect(
-      // biome-ignore lint/security/noSecrets: 表の列見出し。
       screen.getByRole("meter", { name: "メモリ（GiB）" }).getAttribute("aria-valuetext"),
     ).toBe("1 / 2 GiB");
     fireEvent.click(screen.getByRole("button", { name: "Sample の設定" }));

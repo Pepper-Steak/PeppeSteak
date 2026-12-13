@@ -1,4 +1,3 @@
-// biome-ignore-all lint/security/noSecrets: 日本語のテスト名と画面表示の文字列を検証する。
 import { screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { listenConsole, mockMe, ok } from "../../../testing/consoleFixtures.ts";

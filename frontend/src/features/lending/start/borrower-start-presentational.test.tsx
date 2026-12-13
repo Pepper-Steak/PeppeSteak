@@ -1,4 +1,3 @@
-// biome-ignore-all lint/security/noSecrets: 合成データと日本語のテスト名を使う。
 import { screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { renderScreen } from "../../../testing/borrower-workflow-presentational-fixtures.tsx";

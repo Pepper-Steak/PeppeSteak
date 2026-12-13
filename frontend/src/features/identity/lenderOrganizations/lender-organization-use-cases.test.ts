@@ -1,4 +1,3 @@
-// biome-ignore-all lint/security/noSecrets: 日本語のテスト名と合成の値を使う。
 import { describe, expect, it, vi } from "vitest";
 import type { ApiResult } from "../../../api/client.ts";
 import type { Organization } from "../../../api/identity.ts";

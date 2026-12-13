@@ -1,5 +1,3 @@
-// biome-ignore-all lint/security/noSecrets: API 応答は合成データを使う。
-
 import { setupServer } from "msw/node";
 import createClient from "openapi-fetch";
 import { describe, expect, it, vi } from "vitest";

@@ -1,4 +1,3 @@
-// biome-ignore-all lint/security/noSecrets: UI に見せる文言で、秘密情報ではない。
 import { describe, expect, it } from "vitest";
 import { problemMessage } from "./apiErrors.ts";
 

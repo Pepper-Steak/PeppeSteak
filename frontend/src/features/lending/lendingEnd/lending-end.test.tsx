@@ -1,4 +1,3 @@
-// biome-ignore-all lint/security/noSecrets: 日本語のテスト文言と合成データの検証。
 import { fireEvent, screen } from "@testing-library/react";
 import type { HttpHandler } from "msw/http";
 import { describe, expect, it, vi } from "vitest";

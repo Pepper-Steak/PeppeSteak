@@ -1,4 +1,3 @@
-// biome-ignore-all lint/security/noSecrets: 日本語のテスト名と固定の API 応答を使う。
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import type { HttpHandler } from "msw/http";
 import { setupServer } from "msw/node";

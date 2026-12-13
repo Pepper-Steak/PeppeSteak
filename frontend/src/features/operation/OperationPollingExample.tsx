@@ -1,4 +1,3 @@
-// biome-ignore-all lint/security/noSecrets: 合成のテスト画面で日本語のラベルを使う。
 import { useMutation, useQuery } from "@tanstack/react-query";
 import type { ReactElement } from "react";
 import { createApiClient } from "../../api/client.ts";

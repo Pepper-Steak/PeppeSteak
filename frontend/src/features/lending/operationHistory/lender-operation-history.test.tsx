@@ -1,4 +1,3 @@
-// biome-ignore-all lint/security/noSecrets: 日本語の画面表示を検証する。
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { listenConsole, mockMe, ok } from "../../../testing/consoleFixtures.ts";

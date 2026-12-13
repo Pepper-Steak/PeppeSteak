@@ -1,4 +1,3 @@
-// biome-ignore-all lint/security/noSecrets: 合成の API 応答とテスト用の公開鍵文字列を使う。
 import { fireEvent, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { listenConsole, mockMe, ok } from "../../../testing/consoleFixtures.ts";

@@ -1,4 +1,3 @@
-// biome-ignore-all lint/security/noSecrets: 招待トークンなどの応答は合成データ。
 import type { HttpHandler } from "msw/http";
 import { setupServer } from "msw/node";
 import { describe, expect, it, vi } from "vitest";

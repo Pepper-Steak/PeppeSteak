@@ -1,4 +1,3 @@
-// biome-ignore-all lint/security/noSecrets: 日本語のテスト名だけを使う。
 import { describe, expect, it } from "vitest";
 import { operationStepLabel, operationTargetLabel } from "./operationLabels.ts";
 

@@ -1,4 +1,3 @@
-// biome-ignore-all lint/security/noSecrets: 合成データと画面上の文言。
 import { fireEvent, screen } from "@testing-library/react";
 import { type HttpHandler, HttpResponse, http } from "msw/http";
 import { describe, expect, it } from "vitest";

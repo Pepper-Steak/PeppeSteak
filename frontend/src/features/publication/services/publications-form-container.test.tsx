@@ -1,4 +1,3 @@
-// biome-ignore-all lint/security/noSecrets: Fixed screen labels and test fixture values.
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { Fixture } from "./publicationFormFixture.tsx";

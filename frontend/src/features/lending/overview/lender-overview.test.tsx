@@ -1,5 +1,3 @@
-// biome-ignore-all lint/security/noSecrets: 日本語の画面表示とモックデータを検証する。
-
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { HttpHandler } from "msw/http";

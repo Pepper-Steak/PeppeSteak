@@ -1,4 +1,3 @@
-// biome-ignore-all lint/security/noSecrets: 合成の応答と日本語のテスト名を使う。
 // biome-ignore-all lint/nursery/noNull: API の契約が verifiedAt を null で返す。
 import { fireEvent, screen, within } from "@testing-library/react";
 import { type HttpHandler, HttpResponse, http } from "msw/http";

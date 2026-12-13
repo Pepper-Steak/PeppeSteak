@@ -1,4 +1,3 @@
-// biome-ignore-all lint/security/noSecrets: 合成の画面データを使う。
 import { fireEvent, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { InstanceCreatePresentational } from "../features/compute/create/InstanceCreatePresentational.tsx";

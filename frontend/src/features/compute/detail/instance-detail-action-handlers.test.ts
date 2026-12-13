@@ -1,4 +1,3 @@
-// biome-ignore-all lint/security/noSecrets: 合成の VM 操作データを使う。
 import { describe, expect, it } from "vitest";
 import type { ApiResult } from "../../../api/client.ts";
 import type { Operation, PollingResult } from "../../operation/public.ts";

@@ -1,4 +1,3 @@
-// biome-ignore-all lint/security/noSecrets: テスト用の公開鍵文字列を使う。
 import { describe, expect, it, vi } from "vitest";
 import type { SshPublicKeyFile } from "../sshKeys.ts";
 import { browserSshKeyFileReader } from "./sshKeyFileReader.ts";

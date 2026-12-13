@@ -1,4 +1,3 @@
-// biome-ignore-all lint/security/noSecrets: 合成の VM 操作データを使う。
 import { QueryClient, type QueryKey } from "@tanstack/react-query";
 import type { NavigateFunction } from "react-router";
 import type { ApiResult } from "../../../api/client.ts";

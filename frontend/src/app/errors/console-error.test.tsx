@@ -1,4 +1,3 @@
-// biome-ignore-all lint/security/noSecrets: 合成の応答と日本語のテスト名を使う。
 import { fireEvent, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { listenConsole, mockMe, mockSshKeys } from "../../testing/consoleFixtures.ts";

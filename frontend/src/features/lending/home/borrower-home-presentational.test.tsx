@@ -1,4 +1,3 @@
-// biome-ignore-all lint/security/noSecrets: 合成の画面データを使う。
 import { screen } from "@testing-library/react";
 import type { ComponentProps, ReactElement } from "react";
 import { describe, expect, it } from "vitest";

@@ -1,4 +1,3 @@
-// biome-ignore-all lint/security/noSecrets: 合成の貸出上限と利用量を使う。
 import { describe, expect, it } from "vitest";
 import { instanceCreationBlockReason } from "./instanceCreationRules.ts";
 

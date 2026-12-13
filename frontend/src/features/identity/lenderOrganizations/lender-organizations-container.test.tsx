@@ -1,4 +1,3 @@
-// biome-ignore-all lint/security/noSecrets: 合成の応答と日本語のテスト名を使う。
 import { fireEvent, screen, within } from "@testing-library/react";
 import { type HttpHandler, HttpResponse, http } from "msw/http";
 import { describe, expect, it } from "vitest";

@@ -1,4 +1,3 @@
-// biome-ignore-all lint/security/noSecrets: 日本語のテスト名と合成の値を使う。
 import { describe, expect, it } from "vitest";
 import {
   hasDraftInput,

@@ -164,7 +164,6 @@ describe("組織の画面の申請（org: none）", () => {
     expect(screen.getByText("組織に所属しています")).toBeDefined();
     expect(
       screen.getByText(
-        // biome-ignore lint/security/noSecrets: UI copy is asserted here, not a credential.
         "組織を申請できるのは、招待で登録した人です。GitHub の Org から入った人は申請できず、「Workspace 全体」から入った人は組織の設定によります。",
       ),
     ).toBeDefined();

@@ -1,4 +1,3 @@
-// biome-ignore-all lint/security/noSecrets: 合成の画面データと日本語のテスト名を使う。
 import { render } from "@testing-library/react";
 import type { ComponentProps, ReactElement } from "react";
 import { MemoryRouter } from "react-router";

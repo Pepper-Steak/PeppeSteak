@@ -1,4 +1,3 @@
-// biome-ignore-all lint/security/noSecrets: 日本語の画面表示と合成データを検証する。
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { HttpHandler } from "msw/http";

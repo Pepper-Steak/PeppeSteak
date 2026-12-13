@@ -1,4 +1,3 @@
-// biome-ignore-all lint/security/noSecrets: 画面のラベルと合成テスト入力だけを記述する。
 import { fireEvent, render, screen } from "@testing-library/react";
 import type { ComponentProps, ReactElement } from "react";
 import { createMemoryRouter, Link, RouterProvider } from "react-router";

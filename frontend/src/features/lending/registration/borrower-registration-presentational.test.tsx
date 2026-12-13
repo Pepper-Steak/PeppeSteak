@@ -1,4 +1,3 @@
-// biome-ignore-all lint/security/noSecrets: URL と入力はテスト用の合成データ。
 import { fireEvent, render, screen } from "@testing-library/react";
 import type { ComponentProps } from "react";
 import { describe, expect, it, vi } from "vitest";

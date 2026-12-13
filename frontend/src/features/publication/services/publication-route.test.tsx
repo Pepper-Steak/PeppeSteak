@@ -1,4 +1,3 @@
-// biome-ignore-all lint/security/noSecrets: fixed mock responses and Japanese labels are not credentials.
 import { fireEvent, screen } from "@testing-library/react";
 import { type HttpHandler, HttpResponse, http } from "msw/http";
 import { describe, expect, it } from "vitest";
