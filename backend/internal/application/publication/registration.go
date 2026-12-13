@@ -107,16 +107,9 @@ func (s *Registrations) accept(
 		return replay(&receipt, attempt.borrower, registrationRequestIdentity(command))
 	}
 
-	name, err := domain.NewPublicName(command.PublicName, s.reserved)
+	name, target, err := s.validateRegistration(command)
 	if err != nil {
-		return processmanager.OperationView{}, registrationError(err)
-	}
-
-	target := domain.EndpointTarget{InstanceID: command.InstanceID, Port: command.Port}
-
-	err = target.Validate()
-	if err != nil {
-		return processmanager.OperationView{}, registrationError(err)
+		return processmanager.OperationView{}, err
 	}
 
 	lease, err := eligibleLending(ctx, tx, attempt, command.InstanceID)
@@ -157,6 +150,25 @@ func (s *Registrations) accept(
 	err = tx.AddReceipt(ctx, &receipt)
 
 	return operation, err
+}
+
+// validateRegistration は公開名と公開先を、保存を読まずに確かめられる範囲で検証する。
+func (s *Registrations) validateRegistration(
+	command CreateEndpointCommand,
+) (domain.PublicName, domain.EndpointTarget, error) {
+	name, err := domain.NewPublicName(command.PublicName, s.reserved)
+	if err != nil {
+		return domain.PublicName{}, domain.EndpointTarget{}, registrationError(err)
+	}
+
+	target := domain.EndpointTarget{InstanceID: command.InstanceID, Port: command.Port}
+
+	err = target.Validate()
+	if err != nil {
+		return domain.PublicName{}, domain.EndpointTarget{}, registrationError(err)
+	}
+
+	return name, target, nil
 }
 
 func registrationRequestIdentity(command CreateEndpointCommand) processmanager.RequestIdentity {
