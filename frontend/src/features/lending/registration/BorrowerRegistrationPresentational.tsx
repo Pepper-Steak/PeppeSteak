@@ -9,6 +9,7 @@ import { Notice } from "../../../components/ui/Notice/Notice.tsx";
 import { PageHeader } from "../../../components/ui/PageHeader/PageHeader.tsx";
 import { Stack } from "../../../components/ui/Stack/Stack.tsx";
 import { Text } from "../../../components/ui/Text/Text.tsx";
+import { assertNever } from "../../../lib/assertNever.ts";
 import type { RegistrationDraftNotice } from "./registrationDraftNotice.ts";
 import {
   type FieldName,
@@ -113,7 +114,7 @@ const DraftNotice = ({
         </Notice>
       );
     default:
-      throw new Error("Unsupported draft state");
+      return assertNever(draft, "下書きの状態");
   }
 };
 
@@ -312,7 +313,7 @@ const RegistrationResult = ({ state, busy }: Pick<Props, "state" | "busy">): Rea
         </Stack>
       );
     default:
-      throw new Error("Unsupported registration state");
+      return assertNever(state, "登録の状態");
   }
 };
 

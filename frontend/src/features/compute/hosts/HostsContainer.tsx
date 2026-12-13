@@ -15,6 +15,7 @@ import {
   hostsOptions,
 } from "../../../api/compute.ts";
 import { useNow } from "../../../components/ui/DateTime/useNow.ts";
+import { assertNever } from "../../../lib/assertNever.ts";
 import { ApiErrorRedirect } from "../../../shell/errors/ApiErrorRedirect.tsx";
 import { apiErrorRoute } from "../../../shell/errors/apiErrorRoute.ts";
 import { HostsPresentational } from "./HostsPresentational.tsx";
@@ -54,7 +55,7 @@ const perform = async (api: HostAdmin, update: Update): Promise<ComputeHost | Ad
     case "enablement":
       return unwrapApiResult(await api.updateTemplate(update.id, update.value));
     default:
-      throw new Error("未対応の操作です。");
+      return assertNever(update, "ホストとテンプレートの操作");
   }
 };
 
