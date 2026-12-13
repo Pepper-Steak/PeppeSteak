@@ -1,10 +1,10 @@
 // biome-ignore-all lint/security/noSecrets: 合成の応答と日本語のテスト名を使う。
 import { fireEvent, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { resumeConsole, safeConsoleReturn } from "../app/consoleReturn.ts";
-import { listenConsole, mockMe, mockSshKeys } from "./consoleFixtures.ts";
-import { mockApiJson } from "./mockApi.ts";
-import { renderConsole } from "./renderApiContainer.tsx";
+import { listenConsole, mockMe, mockSshKeys } from "../../testing/consoleFixtures.ts";
+import { mockApiJson } from "../../testing/mockApi.ts";
+import { renderConsole } from "../../testing/renderApiContainer.tsx";
+import { resumeConsole, safeConsoleReturn } from "../consoleReturn.ts";
 
 const status = { forbidden: 403, notFound: 404, unauthorized: 401 } as const;
 const loginHeading = /^ログイン$/u;

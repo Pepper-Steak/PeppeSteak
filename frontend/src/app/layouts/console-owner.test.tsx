@@ -2,14 +2,20 @@
 import { fireEvent, screen } from "@testing-library/react";
 import { HttpResponse, http } from "msw/http";
 import { describe, expect, it } from "vitest";
-import { lendingOptions } from "../api/lending.ts";
-import type { components } from "../api/schema.gen.ts";
-import { ownerChoices } from "../features/identity/owner.ts";
-import { ownerKey, selectOwner } from "../features/identity/ownerSelection.ts";
-import { browserOwnerPreference } from "../shell/layouts/consolePreferences.ts";
-import { listenConsole, mockMe, mockSshKeys, organization, personal } from "./consoleFixtures.ts";
-import { mockApiJson, mockApiOrigin } from "./mockApi.ts";
-import { renderConsole } from "./renderApiContainer.tsx";
+import { lendingOptions } from "../../api/lending.ts";
+import type { components } from "../../api/schema.gen.ts";
+import { ownerChoices } from "../../features/identity/owner.ts";
+import { ownerKey, selectOwner } from "../../features/identity/ownerSelection.ts";
+import { browserOwnerPreference } from "../../shell/layouts/consolePreferences.ts";
+import {
+  listenConsole,
+  mockMe,
+  mockSshKeys,
+  organization,
+  personal,
+} from "../../testing/consoleFixtures.ts";
+import { mockApiJson, mockApiOrigin } from "../../testing/mockApi.ts";
+import { renderConsole } from "../../testing/renderApiContainer.tsx";
 
 type ConsoleQueryClient = ReturnType<typeof renderConsole>["queryClient"];
 

@@ -1,10 +1,10 @@
 // biome-ignore-all lint/security/noSecrets: 日本語の画面表示を検証する。
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { listenConsole, mockMe, ok } from "./consoleFixtures.ts";
-import { mockApiJson } from "./mockApi.ts";
-import { pendingOperation } from "./operationFixture.ts";
-import { renderConsole } from "./renderApiContainer.tsx";
+import { listenConsole, mockMe, ok } from "../../../testing/consoleFixtures.ts";
+import { mockApiJson } from "../../../testing/mockApi.ts";
+import { pendingOperation } from "../../../testing/operationFixture.ts";
+import { renderConsole } from "../../../testing/renderApiContainer.tsx";
 
 const historyPath = "/console/lender/operations";
 const accepted = 202;

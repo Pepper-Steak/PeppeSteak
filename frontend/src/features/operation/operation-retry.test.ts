@@ -1,6 +1,6 @@
 // biome-ignore-all lint/security/noSecrets: 日本語のテスト名を使う。
 import { describe, expect, it } from "vitest";
-import { canRetryOperation } from "../features/operation/operation.ts";
+import { canRetryOperation } from "./operation.ts";
 
 describe("再試行の表示条件", () => {
   const lending = { id: "lending-1", type: "lending" } as const;

@@ -1,16 +1,12 @@
 // biome-ignore-all lint/security/noSecrets: 合成のテスト画面で日本語のラベルを使う。
 import { useMutation, useQuery } from "@tanstack/react-query";
 import type { ReactElement } from "react";
-import { createApiClient } from "../api/client.ts";
-import { ownerQueryKey } from "../api/queryKeys.ts";
-import type { Operation } from "../features/operation/operation.ts";
-import {
-  type PollingResult,
-  type PollOperation,
-  pollOperation,
-} from "../features/operation/pollOperation.ts";
-import { useOperationPolling } from "../features/operation/useOperationPolling.ts";
-import { mockApiOrigin } from "./mockApi.ts";
+import { createApiClient } from "../../api/client.ts";
+import { ownerQueryKey } from "../../api/queryKeys.ts";
+import { mockApiOrigin } from "../../testing/mockApi.ts";
+import type { Operation } from "./operation.ts";
+import { type PollingResult, type PollOperation, pollOperation } from "./pollOperation.ts";
+import { useOperationPolling } from "./useOperationPolling.ts";
 
 const startLabel = "監視を開始";
 const loadedLabel = "一覧を取得済み";

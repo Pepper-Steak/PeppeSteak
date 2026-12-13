@@ -1,10 +1,10 @@
 import { HttpResponse, http } from "msw/http";
 import { describe, expect, it } from "vitest";
-import { publicationActionApi } from "../api/publication.ts";
-import { createPublicationActionUseCases } from "../features/publication/publications.ts";
-import { listenConsole } from "./consoleFixtures.ts";
-import { mockApiOrigin } from "./mockApi.ts";
-import { pendingOperation } from "./operationFixture.ts";
+import { publicationActionApi } from "../../api/publication.ts";
+import { listenConsole } from "../../testing/consoleFixtures.ts";
+import { mockApiOrigin } from "../../testing/mockApi.ts";
+import { pendingOperation } from "../../testing/operationFixture.ts";
+import { createPublicationActionUseCases } from "./publications.ts";
 
 const borrowerId = "test-borrower";
 const apiEndpoint = `${mockApiOrigin}/api/v1/borrowers/${borrowerId}/endpoints`;

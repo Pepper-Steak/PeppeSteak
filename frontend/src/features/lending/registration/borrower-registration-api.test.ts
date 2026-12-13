@@ -2,9 +2,9 @@
 import type { HttpHandler } from "msw/http";
 import { setupServer } from "msw/node";
 import { describe, expect, it, vi } from "vitest";
-import { borrowerRegistrationApi } from "../api/lending.ts";
-import { createBorrowerRegistration } from "../features/lending/registerBorrower.ts";
-import { mockApiJson, mockApiNetworkError } from "./mockApi.ts";
+import { borrowerRegistrationApi } from "../../../api/lending.ts";
+import { mockApiJson, mockApiNetworkError } from "../../../testing/mockApi.ts";
+import { createBorrowerRegistration } from "../registerBorrower.ts";
 
 const created = 201;
 const invalid = 422;

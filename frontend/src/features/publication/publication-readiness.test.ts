@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readiness, registrationProgress } from "../features/publication/readiness.ts";
+import { readiness, registrationProgress } from "./readiness.ts";
 
 describe("publication readiness", () => {
   it("requires verified DNS, route and TLS", () => {

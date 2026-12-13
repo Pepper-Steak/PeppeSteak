@@ -1,6 +1,6 @@
 // biome-ignore-all lint/security/noSecrets: 日本語のテスト名と合成の値を使う。
 import { describe, expect, it } from "vitest";
-import { toLendingTerms } from "../features/lending/lendingTerms.ts";
+import { toLendingTerms } from "./lendingTerms.ts";
 
 const now = new Date("2026-12-08T03:00:00Z");
 const input = {

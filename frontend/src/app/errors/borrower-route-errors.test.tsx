@@ -1,9 +1,15 @@
 // biome-ignore-all lint/security/noSecrets: 合成の応答と日本語のテスト名を使う。
 import { screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { listenConsole, mockMe, mockSshKeys, ok, personalLending } from "./consoleFixtures.ts";
-import { mockApiJson } from "./mockApi.ts";
-import { renderConsole } from "./renderApiContainer.tsx";
+import {
+  listenConsole,
+  mockMe,
+  mockSshKeys,
+  ok,
+  personalLending,
+} from "../../testing/consoleFixtures.ts";
+import { mockApiJson } from "../../testing/mockApi.ts";
+import { renderConsole } from "../../testing/renderApiContainer.tsx";
 
 const notFound = 404;
 const lending = "/borrowers/{borrowerId}/lending";

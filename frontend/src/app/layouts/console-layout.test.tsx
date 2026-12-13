@@ -10,9 +10,9 @@ import {
   organization,
   personal,
   personalLending,
-} from "./consoleFixtures.ts";
-import { mockApiJson, mockApiOrigin } from "./mockApi.ts";
-import { renderConsole } from "./renderApiContainer.tsx";
+} from "../../testing/consoleFixtures.ts";
+import { mockApiJson, mockApiOrigin } from "../../testing/mockApi.ts";
+import { renderConsole } from "../../testing/renderApiContainer.tsx";
 
 const vmListHeading = /^VM\s*（仮想マシン）$/u;
 const noContent = 204;

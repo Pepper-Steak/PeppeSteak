@@ -1,9 +1,9 @@
 // biome-ignore-all lint/security/noSecrets: 日本語のテスト名と画面表示の文字列を検証する。
 import { screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { listenConsole, mockMe, ok } from "./consoleFixtures.ts";
-import { mockApiJson } from "./mockApi.ts";
-import { renderConsole } from "./renderApiContainer.tsx";
+import { listenConsole, mockMe, ok } from "../../../testing/consoleFixtures.ts";
+import { mockApiJson } from "../../../testing/mockApi.ts";
+import { renderConsole } from "../../../testing/renderApiContainer.tsx";
 
 describe("紹介と利用案内のルート", () => {
   it("紹介を未ログインでも開け、リンクは /console/login を指す", async () => {

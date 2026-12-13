@@ -1,9 +1,9 @@
 // biome-ignore-all lint/security/noSecrets: 合成の API 応答とテスト用の公開鍵文字列を使う。
 import { fireEvent, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { listenConsole, mockMe, ok } from "./consoleFixtures.ts";
-import { mockApiJson } from "./mockApi.ts";
-import { renderConsole } from "./renderApiContainer.tsx";
+import { listenConsole, mockMe, ok } from "../../../testing/consoleFixtures.ts";
+import { mockApiJson } from "../../../testing/mockApi.ts";
+import { renderConsole } from "../../../testing/renderApiContainer.tsx";
 
 const conflict = 409;
 const invalidFileName = "id_ed25519";
