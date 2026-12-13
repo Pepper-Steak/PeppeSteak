@@ -60,6 +60,9 @@ export default defineConfig(({ mode }) => {
       globals: true,
       include: ["src/**/*.test.ts", "src/**/*.test.tsx"],
       setupFiles: ["src/testing/setup.ts"],
+      // findBy* と waitFor の待ち時間（src/testing/setup.ts の 5 秒）を何度か続けても、
+      // Testing Library の失敗の出力が出る前にテストの制限時間で打ち切られないようにする。
+      testTimeout: 15_000,
     },
   };
 });
