@@ -1,43 +1,29 @@
-import {
-  type QueryClient,
-  type QueryFunctionContext,
-  type UseQueryResult,
-  useQuery,
-} from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { sizeCatalogOptions } from "../../../api/compute.ts";
-import {
-  adminLendingInstancesOptions,
-  type BorrowerInstance,
-  borrowerInstancesKey,
-} from "../../../api/lending.ts";
+import { adminLendingInstancesOptions, type BorrowerInstance } from "../../../api/lending.ts";
+import type { LendingRead } from "../useNamedLendings.ts";
 
-const loadBorrowerInstances = async (
-  client: QueryClient,
-  id: string,
-): Promise<readonly BorrowerInstance[]> => {
-  const instances = await client.fetchQuery({ ...adminLendingInstancesOptions(id), retry: false });
-  if (instances.length === 0) {
-    return [];
+const useBorrowerInstances = (id: string): LendingRead<readonly BorrowerInstance[]> => {
+  const instances = useQuery(adminLendingInstancesOptions(id));
+  const hasInstances = (instances.data?.length ?? 0) > 0;
+  const sizes = useQuery({ ...sizeCatalogOptions(), enabled: hasInstances });
+  const refetch = (): void => {
+    instances.refetch().catch(() => undefined);
+    if (hasInstances) {
+      sizes.refetch().catch(() => undefined);
+    }
+  };
+  if (hasInstances && sizes.isPending) {
+    return { data: undefined, error: instances.error ?? undefined, refetch };
   }
-  const sizes = await client.fetchQuery({ ...sizeCatalogOptions(), retry: false }).catch(() => []);
-  const disks = new Map(sizes.map(({ id: sizeId, storageGiB }) => [sizeId, storageGiB]));
-  return instances.map(({ id: instanceId, name, power, sizeId }) => ({
+  const disks = new Map(sizes.data?.map(({ id: sizeId, storageGiB }) => [sizeId, storageGiB]));
+  const data = instances.data?.map(({ id: instanceId, name, power, sizeId }) => ({
     configuredDiskGiB: disks.get(sizeId),
     id: instanceId,
     name,
     power,
   }));
+  return { data, error: instances.error ?? undefined, refetch };
 };
-
-const useBorrowerInstances = (id: string): UseQueryResult<readonly BorrowerInstance[]> =>
-  useQuery({
-    queryFn: ({
-      client,
-      queryKey: [, , , lendingId],
-    }: QueryFunctionContext<ReturnType<typeof borrowerInstancesKey>>): Promise<
-      readonly BorrowerInstance[]
-    > => loadBorrowerInstances(client, lendingId),
-    queryKey: borrowerInstancesKey(id),
-  });
 
 export { useBorrowerInstances };

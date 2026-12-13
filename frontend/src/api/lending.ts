@@ -458,21 +458,6 @@ const adminLendingEndpointsOptions = (
     listAdminLendingEndpoints(browserApiClient, id),
   );
 
-const lendingImpactKey = (id: string): readonly ["lending", "termination-impact", string] => [
-  "lending",
-  "termination-impact",
-  id,
-];
-
-const borrowerInstancesKey = (
-  id: string,
-): readonly [...ReturnType<typeof adminLendingInstancesKey>, "with-sizes"] => [
-  ...adminLendingInstancesKey(id),
-  "with-sizes",
-];
-
-const namedLendingsKey = [...adminLendingsKey, "with-names"] as const;
-
 const requestCreateLending = (
   client: ApiClient,
   borrower: components["schemas"]["BorrowerRef"],
@@ -516,7 +501,6 @@ export {
   adminLendingOptions,
   adminLendingsKey,
   adminLendingsOptions,
-  borrowerInstancesKey,
   consoleReads,
   createBorrowerRegistrationApi,
   createConsoleReads,
@@ -525,9 +509,7 @@ export {
   createLendingEndApi,
   lenderActionsOptions,
   lendingAdmin,
-  lendingImpactKey,
   lendingKey,
   lendingOptions,
-  namedLendingsKey,
   toDeadlines,
 };

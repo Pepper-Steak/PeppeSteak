@@ -122,7 +122,7 @@ const BorrowerInstanceControls = ({
   readonly lending: BorrowerLending;
 }): ReactElement => {
   const query = useBorrowerInstances(lending.id);
-  if (query.error !== null) {
+  if (query.error !== undefined) {
     return (
       <ApiReadFeedback
         error={query.error}

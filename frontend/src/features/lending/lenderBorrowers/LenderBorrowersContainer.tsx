@@ -1,4 +1,3 @@
-import type { UseQueryResult } from "@tanstack/react-query";
 import { type ReactElement, useState } from "react";
 import { ApiQueryError } from "../../../api/apiErrors.ts";
 import { useNow } from "../../../components/ui/DateTime/useNow.ts";
@@ -6,17 +5,17 @@ import { ConsolePagePresentational } from "../../../shell/ConsolePagePresentatio
 import { ApiErrorRedirect } from "../../../shell/errors/ApiErrorRedirect.tsx";
 import { apiErrorRoute } from "../../../shell/errors/apiErrorRoute.ts";
 import type { BorrowerLending } from "../lenderBorrowers.ts";
-import { useNamedLendings } from "../useNamedLendings.ts";
+import { type LendingRead, useNamedLendings } from "../useNamedLendings.ts";
 import { BorrowerDetailsContainer } from "./BorrowerDetailsContainer.tsx";
 import { asRow } from "./borrowersProjection.ts";
 import type { List } from "./borrowersProps.ts";
 import { LenderBorrowersPresentational } from "./LenderBorrowersPresentational.tsx";
 
 const asList = (
-  query: UseQueryResult<readonly BorrowerLending[]>,
+  query: LendingRead<readonly BorrowerLending[]>,
   onOpen: (id: string) => void,
 ): List => {
-  if (query.error !== null) {
+  if (query.error !== undefined) {
     return { kind: "error", message: query.error.message, onRetry: query.refetch };
   }
   if (query.data === undefined) {

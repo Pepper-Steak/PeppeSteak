@@ -4,6 +4,7 @@ import { apiErrorRoute } from "../../shell/errors/apiErrorRoute.ts";
 import type { LenderAction } from "../operation/public.ts";
 import { prioritizeActions } from "../operation/public.ts";
 import type { ActionState, OverviewState } from "./overviewViewModel.ts";
+import type { LendingRead } from "./useNamedLendings.ts";
 
 type Actions = readonly LenderAction[];
 
@@ -15,14 +16,14 @@ const destinations = {
   organizations: { label: "組織へ", to: "/lender/organizations" },
 } as const;
 
-const requiresRedirect = (error: Error | null): error is ApiQueryError =>
+const requiresRedirect = (error: Error | null | undefined): error is ApiQueryError =>
   error instanceof ApiQueryError && apiErrorRoute(error.failure, "/") !== undefined;
 
 const listState = <T, U>(
-  query: UseQueryResult<readonly T[]>,
+  query: LendingRead<readonly T[]>,
   map: (entries: readonly T[]) => readonly U[],
 ): OverviewState<U> => {
-  if (query.isError) {
+  if (query.error !== undefined) {
     return { onRetry: query.refetch, status: "error" };
   }
   if (query.data === undefined) {
@@ -36,7 +37,7 @@ const listState = <T, U>(
 };
 
 const actionsState = (query: UseQueryResult<Actions>, limit?: number): ActionState => {
-  const state = listState(query, (rows) =>
+  const state = listState({ ...query, error: query.error ?? undefined }, (rows) =>
     prioritizeActions(rows).map((row) => ({
       details: row.details,
       id: row.id,

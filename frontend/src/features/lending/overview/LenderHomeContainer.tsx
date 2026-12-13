@@ -37,7 +37,7 @@ const LenderHomeContainer = (): ReactElement => {
     <LenderHomePresentational
       actions={actionsState(actions, overviewLimit)}
       deadlines={deadlineState}
-      hosts={listState(hosts, allHosts)}
+      hosts={listState({ ...hosts, error: hosts.error ?? undefined }, allHosts)}
       now={now}
     />
   );

@@ -2,7 +2,7 @@ import { useMutation } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { unwrapApiResult } from "../../../api/apiErrors.ts";
 import type { ApiFailure } from "../../../api/client.ts";
-import { adminLendingsKey, lendingImpactKey } from "../../../api/lending.ts";
+import { adminLendingsKey } from "../../../api/lending.ts";
 import type {
   Operation,
   PollingResult,
@@ -33,7 +33,6 @@ const pollingFailure = (result: PollingResult | undefined): ApiFailure | undefin
 };
 
 const useEndProgress = (
-  lendingId: string,
   poller: PollOperation,
 ): {
   readonly begin: (operation: Operation) => Promise<void>;
@@ -47,7 +46,6 @@ const useEndProgress = (
     setResult(undefined);
     setOperation(initial);
     const polled = await poll(initial, { intervalMs, onProgress: setOperation, timeoutMs }, [
-      lendingImpactKey(lendingId),
       adminLendingsKey,
     ]);
     if (polled.kind !== "aborted") {
@@ -66,7 +64,7 @@ const useEndProgress = (
 };
 
 const useLendingEndOperation = (lendingId: string): EndOperation => {
-  const { begin, progress, failure } = useEndProgress(lendingId, pollOperation);
+  const { begin, progress, failure } = useEndProgress(pollOperation);
   const submitRef = useRef<SubmitOperation | undefined>(undefined);
   const { isPending, error, mutate } = useMutation({
     mutationFn: async (): Promise<Operation> => {

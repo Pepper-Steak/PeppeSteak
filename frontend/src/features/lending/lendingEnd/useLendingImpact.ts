@@ -1,69 +1,111 @@
-import {
-  type QueryClient,
-  type QueryFunctionContext,
-  type UseQueryResult,
-  useQuery,
-} from "@tanstack/react-query";
+import { type UseQueryResult, useQuery } from "@tanstack/react-query";
 import { ApiQueryError } from "../../../api/apiErrors.ts";
-import { adminOrganizationsOptions, adminUsersOptions } from "../../../api/identity.ts";
+import {
+  type AdminUser,
+  adminOrganizationsOptions,
+  adminUsersOptions,
+  type Organization,
+} from "../../../api/identity.ts";
 import {
   adminLendingEndpointsOptions,
   adminLendingInstancesOptions,
   adminLendingOptions,
   type BorrowerLending,
-  lendingImpactKey,
 } from "../../../api/lending.ts";
 import type { LendingEndImpact } from "../lendingEnd.ts";
+import type { LendingRead } from "../useNamedLendings.ts";
 
-const borrowerName = async (
-  client: QueryClient,
-  lending: BorrowerLending,
-): Promise<string | undefined> => {
-  if (lending.borrowerKind === "user") {
-    const users = await client.fetchQuery({ ...adminUsersOptions(), retry: false });
-    return users.find(({ id }) => id === lending.borrowerId)?.displayName;
+const missingBorrowerName = new ApiQueryError({ kind: "unexpected", status: undefined });
+
+const useBorrowerName = (
+  lending: BorrowerLending | undefined,
+): UseQueryResult<string | undefined> => {
+  const users = useQuery({
+    ...adminUsersOptions(),
+    enabled: lending?.borrowerKind === "user",
+    select: (rows: readonly AdminUser[]): string | undefined =>
+      rows.find(({ id }) => id === lending?.borrowerId)?.displayName,
+  });
+  const organizations = useQuery({
+    ...adminOrganizationsOptions(),
+    enabled: lending?.borrowerKind === "organization",
+    select: (rows: readonly Organization[]): string | undefined =>
+      rows.find(({ id }) => id === lending?.borrowerId)?.name,
+  });
+  if (lending?.borrowerKind === "user") {
+    return users;
   }
-  const organizations = await client.fetchQuery({ ...adminOrganizationsOptions(), retry: false });
-  return organizations.find(({ id }) => id === lending.borrowerId)?.name;
+  return organizations;
 };
 
-const completed = <Data>(result: PromiseSettledResult<Data>): Data => {
-  if (result.status === "rejected") {
-    throw result.reason;
+const useLendingImpact = (id: string): LendingRead<LendingEndImpact> => {
+  const lending = useQuery(adminLendingOptions(id));
+  const borrower = lending.data;
+  const owner = useBorrowerName(borrower);
+  const instances = useQuery({
+    ...adminLendingInstancesOptions(id),
+    enabled: borrower !== undefined,
+  });
+  const endpoints = useQuery({
+    ...adminLendingEndpointsOptions(id),
+    enabled: borrower !== undefined,
+  });
+  const error = lending.error ?? owner.error ?? instances.error ?? endpoints.error;
+  const refetch = (): void => {
+    lending.refetch().catch(() => undefined);
+    if (borrower !== undefined) {
+      owner.refetch().catch(() => undefined);
+      instances.refetch().catch(() => undefined);
+      endpoints.refetch().catch(() => undefined);
+    }
+  };
+  if (
+    error !== null ||
+    borrower === undefined ||
+    owner.isPending ||
+    instances.data === undefined ||
+    endpoints.data === undefined
+  ) {
+    return { data: undefined, error: error ?? undefined, refetch };
   }
-  return result.value;
+  return impactResult({
+    borrower,
+    endpoints: endpoints.data,
+    instances: instances.data,
+    name: owner.data,
+    refetch,
+  });
 };
 
-const loadImpact = async (client: QueryClient, id: string): Promise<LendingEndImpact> => {
-  const lending = await client.fetchQuery({ ...adminLendingOptions(id), retry: false });
-  const [nameResult, instanceResult, endpointResult] = await Promise.allSettled([
-    borrowerName(client, lending),
-    client.fetchQuery({ ...adminLendingInstancesOptions(id), retry: false }),
-    client.fetchQuery({ ...adminLendingEndpointsOptions(id), retry: false }),
-  ]);
-  const name = completed(nameResult);
-  const instances = completed(instanceResult);
-  const publications = completed(endpointResult);
+interface ImpactValues {
+  readonly borrower: BorrowerLending;
+  readonly name: string | undefined;
+  readonly instances: readonly { readonly name: string }[];
+  readonly endpoints: readonly { readonly publicName: string }[];
+  readonly refetch: () => void;
+}
+
+const impactResult = ({
+  borrower,
+  name,
+  instances,
+  endpoints,
+  refetch,
+}: ImpactValues): LendingRead<LendingEndImpact> => {
   if (name === undefined || name.trim().length === 0) {
-    throw new ApiQueryError({ kind: "unexpected", status: undefined });
+    return { data: undefined, error: missingBorrowerName, refetch };
   }
   return {
-    id,
-    instances: instances.map((instance) => instance.name),
-    name,
-    publications: publications.map((endpoint) => endpoint.publicName),
-    status: lending.status,
+    data: {
+      id: borrower.id,
+      instances: instances.map((instance) => instance.name),
+      name,
+      publications: endpoints.map((endpoint) => endpoint.publicName),
+      status: borrower.status,
+    },
+    error: undefined,
+    refetch,
   };
 };
-
-const useLendingImpact = (id: string): UseQueryResult<LendingEndImpact> =>
-  useQuery({
-    queryFn: ({
-      client,
-      queryKey: [, , lendingId],
-    }: QueryFunctionContext<ReturnType<typeof lendingImpactKey>>): Promise<LendingEndImpact> =>
-      loadImpact(client, lendingId),
-    queryKey: lendingImpactKey(id),
-  });
 
 export { useLendingImpact };

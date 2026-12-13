@@ -572,6 +572,7 @@ const conversionPreviewOptions = (id: string): ApiQueryOptions<GitHubConversionP
   );
 
 export type {
+  AdminUser,
   BorrowerOwner,
   ConsoleRole,
   CurrentUser,

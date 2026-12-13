@@ -4,15 +4,17 @@ import { lenderActionsOptions, toDeadlines } from "../../api/lending.ts";
 import { useMe } from "../identity/public.ts";
 import type { LenderAction } from "../operation/public.ts";
 import type { HostCapacity, LendingDeadline } from "./lenderOverview.ts";
-import { useNamedLendings } from "./useNamedLendings.ts";
+import { type LendingRead, useNamedLendings } from "./useNamedLendings.ts";
 
 const useLenderActions = (): UseQueryResult<readonly LenderAction[]> => {
   const { data: me } = useMe();
   return useQuery({ ...lenderActionsOptions(me?.id ?? ""), enabled: me?.role === "owner" });
 };
 
-const useLenderDeadlines = (): UseQueryResult<readonly LendingDeadline[]> =>
-  useNamedLendings(toDeadlines);
+const useLenderDeadlines = (): LendingRead<readonly LendingDeadline[]> => {
+  const { data, error, refetch } = useNamedLendings();
+  return { data: data && toDeadlines(data), error, refetch };
+};
 
 const useLenderHostCapacity = (): UseQueryResult<readonly HostCapacity[]> =>
   useQuery(hostsOptions());

@@ -79,7 +79,7 @@ const LoadImpact = ({ lendingId, onBack }: Props): ReactElement => {
       />
     );
   }
-  if (query.error !== null) {
+  if (query.error !== undefined) {
     return (
       <ApiReadFeedback
         error={query.error}
