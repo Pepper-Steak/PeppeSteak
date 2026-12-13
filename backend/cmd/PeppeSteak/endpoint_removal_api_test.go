@@ -258,8 +258,16 @@ func TestPublicationRemovalOrganization(t *testing.T) {
 func TestPublicationRemovalLendingConditions(t *testing.T) {
 	t.Parallel()
 
-	for _, status := range []string{"paused", "terminating", "terminated", "expired"} {
-		t.Run(status, func(t *testing.T) {
+	for _, testCase := range []struct {
+		name   string
+		status string
+	}{
+		{name: "paused", status: "paused"},
+		{name: "terminating", status: "terminating"},
+		{name: "terminated", status: "terminated"},
+		{name: "expired", status: "expired"},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
 			fixture := newEndpointRegistrationFixture(t)
@@ -269,10 +277,10 @@ func TestPublicationRemovalLendingConditions(t *testing.T) {
 			alice := appactor.BorrowerReference{UserID: "alice"}
 
 			lease := fixture.store.data.lendings[alice]
-			if status == "expired" {
+			if testCase.status == "expired" {
 				lease.ExpiresAt = fixture.now
 			} else {
-				lease.Status = status
+				lease.Status = testCase.status
 			}
 
 			fixture.store.data.lendings[alice] = lease

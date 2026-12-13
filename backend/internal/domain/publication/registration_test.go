@@ -12,11 +12,26 @@ import (
 func TestRegistrationLabelValidation(t *testing.T) {
 	t.Parallel()
 
-	for _, label := range []string{"", "-demo", "demo-", "Demo", "xn--demo", "demo.site", strings.Repeat("a", 64)} {
-		_, err := publication.NewPublicName(label, nil)
-		if !errors.Is(err, publication.ErrInvalidPublicName) {
-			t.Errorf("label %q: got %v, want ErrInvalidPublicName", label, err)
-		}
+	for _, testCase := range []struct {
+		name  string
+		label string
+	}{
+		{name: "empty", label: ""},
+		{name: "leading hyphen", label: "-demo"},
+		{name: "trailing hyphen", label: "demo-"},
+		{name: "uppercase", label: "Demo"},
+		{name: "punycode prefix", label: "xn--demo"},
+		{name: "dot", label: "demo.site"},
+		{name: "too long", label: strings.Repeat("a", 64)},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			_, err := publication.NewPublicName(testCase.label, nil)
+			if !errors.Is(err, publication.ErrInvalidPublicName) {
+				t.Errorf("label %q: got %v, want ErrInvalidPublicName", testCase.label, err)
+			}
+		})
 	}
 }
 
@@ -105,22 +120,27 @@ func TestRestoreNameClaimRejectsInvalidRecords(t *testing.T) {
 	}
 
 	for _, testCase := range []struct {
-		name         publication.PublicName
+		caseName     string
+		publicName   publication.PublicName
 		lendingID    string
 		coolingUntil time.Time
 	}{
-		{lendingID: "original"},
-		{name: name},
-		{name: name, lendingID: "original", coolingUntil: time.Unix(1, 0)},
+		{caseName: "missing name", lendingID: "original"},
+		{caseName: "missing lending id", publicName: name},
+		{caseName: "cooling without status", publicName: name, lendingID: "original", coolingUntil: time.Unix(1, 0)},
 	} {
-		_, err := publication.RestoreNameClaim(
-			testCase.name,
-			testCase.lendingID,
-			testCase.coolingUntil,
-		)
-		if !errors.Is(err, publication.ErrInvalidNameClaim) {
-			t.Errorf("restore %+v: got %v, want ErrInvalidNameClaim", testCase, err)
-		}
+		t.Run(testCase.caseName, func(t *testing.T) {
+			t.Parallel()
+
+			_, err := publication.RestoreNameClaim(
+				testCase.publicName,
+				testCase.lendingID,
+				testCase.coolingUntil,
+			)
+			if !errors.Is(err, publication.ErrInvalidNameClaim) {
+				t.Errorf("restore %+v: got %v, want ErrInvalidNameClaim", testCase, err)
+			}
+		})
 	}
 }
 

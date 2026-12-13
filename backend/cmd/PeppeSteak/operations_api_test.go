@@ -3,9 +3,7 @@ package main
 import (
 	"context"
 	"errors"
-	"log/slog"
 	"net/http"
-	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
@@ -125,15 +123,8 @@ func newOperationHTTP(
 			OperationQueries: pres.NewHandler(queries).WithRetry(retrier),
 		},
 	)
-	listener := httptest.NewServer(httpapi.NewHandler(httpapi.Config{
-		Server:        server,
-		Authenticator: vmSessions{},
-		AllowedOrigin: testOrigin,
-		Logger:        slog.New(slog.DiscardHandler),
-	}))
-	t.Cleanup(listener.Close)
 
-	return &apiClient{t: t, server: listener, db: nil}
+	return newTestAPI(t, withAPI(server, vmSessions{}))
 }
 
 func TestOperationHistoryPreservesProgress(t *testing.T) {
@@ -326,7 +317,14 @@ func TestOperationHistoryAuthorization(t *testing.T) {
 	api := newOperationAPI(t, store, operationAccess{membershipUntil: now.Add(time.Minute)}, now)
 
 	for _, user := range []string{"alice", "owner"} {
-		assertOperationProgress(t, api.as(user, http.MethodGet, "/operations/running", nil), &team)
+		t.Run(user, func(t *testing.T) {
+			t.Parallel()
+			assertOperationProgress(
+				t,
+				api.as(user, http.MethodGet, "/operations/running", nil),
+				&team,
+			)
+		})
 	}
 
 	list := api.as("alice", http.MethodGet, "/borrowers/team/operations", nil)
@@ -340,38 +338,46 @@ func TestOperationHistoryAuthorization(t *testing.T) {
 	}
 
 	for _, testCase := range []struct {
-		user, path, code string
-		status           int
+		name, user, path, code string
+		status                 int
 	}{
-		{"", "/borrowers/team/operations", "auth.unauthenticated", 401},
-		{"", "/operations/running", "auth.unauthenticated", 401},
-		{"bob", "/borrowers/team/operations", "borrower.not_found", 404},
-		{"owner", "/borrowers/team/operations", "borrower.not_found", 404},
-		{"bob", "/operations/running", "operation.not_found", 404},
-		{"alice", "/operations/same-text", "operation.not_found", 404},
-		{"owner", "/operations/missing", "operation.not_found", 404},
+		{"unauthenticated borrower list", "", "/borrowers/team/operations", "auth.unauthenticated", 401},
+		{"unauthenticated running list", "", "/operations/running", "auth.unauthenticated", 401},
+		{"hidden team from bob", "bob", "/borrowers/team/operations", "borrower.not_found", 404},
+		{"hidden team from owner", "owner", "/borrowers/team/operations", "borrower.not_found", 404},
+		{"hidden operation from bob", "bob", "/operations/running", "operation.not_found", 404},
+		{"same text id", "alice", "/operations/same-text", "operation.not_found", 404},
+		{"missing operation", "owner", "/operations/missing", "operation.not_found", 404},
 	} {
-		requireProblem(
-			t,
-			api.as(testCase.user, http.MethodGet, testCase.path, nil),
-			testCase.status,
-			testCase.code,
-		)
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			requireProblem(
+				t,
+				api.as(testCase.user, http.MethodGet, testCase.path, nil),
+				testCase.status,
+				testCase.code,
+			)
+		})
 	}
 
 	expired := newOperationAPI(t, store, operationAccess{membershipUntil: now}, now)
-	requireProblem(
-		t,
-		expired.as("alice", http.MethodGet, "/operations/running", nil),
-		404,
-		"operation.not_found",
-	)
-	requireProblem(
-		t,
-		expired.as("alice", http.MethodGet, "/borrowers/team/operations", nil),
-		404,
-		"borrower.not_found",
-	)
+	for _, testCase := range []struct {
+		name, path, code string
+	}{
+		{"expired membership hides operation", "/operations/running", "operation.not_found"},
+		{"expired membership hides borrower", "/borrowers/team/operations", "borrower.not_found"},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+			requireProblem(
+				t,
+				expired.as("alice", http.MethodGet, testCase.path, nil),
+				404,
+				testCase.code,
+			)
+		})
+	}
 }
 
 func TestOperationHistoryStoreErrors(t *testing.T) {
@@ -383,24 +389,36 @@ func TestOperationHistoryStoreErrors(t *testing.T) {
 	denied := apperror.New(apperror.KindForbidden, "request.denied", "identity lookup denied")
 
 	for _, testCase := range []struct {
+		name   string
 		store  app.Store
 		access operationAccess
 		status int
 		code   string
 	}{
-		{nil, operationAccess{}, 501, "api.not_implemented"},
-		{failedStore, operationAccess{}, 500, "internal"},
-		{operationInventory{records: history}, operationAccess{err: denied}, 403, "request.denied"},
+		{"unwired store", nil, operationAccess{}, 501, "api.not_implemented"},
+		{"store failure", failedStore, operationAccess{}, 500, "internal"},
+		{"access failure", operationInventory{records: history}, operationAccess{err: denied}, 403, "request.denied"},
 	} {
-		api := newOperationAPI(t, testCase.store, testCase.access, now)
-		for _, path := range []string{"/operations/running", "/borrowers/alice/operations"} {
-			requireProblem(
-				t,
-				api.as("alice", http.MethodGet, path, nil),
-				testCase.status,
-				testCase.code,
-			)
-		}
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			api := newOperationAPI(t, testCase.store, testCase.access, now)
+			for _, endpoint := range []struct{ name, path string }{
+				{"running operation list", "/operations/running"},
+				{"borrower operation list", "/borrowers/alice/operations"},
+			} {
+				t.Run(endpoint.name, func(t *testing.T) {
+					t.Parallel()
+
+					requireProblem(
+						t,
+						api.as("alice", http.MethodGet, endpoint.path, nil),
+						testCase.status,
+						testCase.code,
+					)
+				})
+			}
+		})
 	}
 
 	history[3].Failure.Code = "upstream returned private diagnostic text"

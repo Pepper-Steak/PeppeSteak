@@ -43,19 +43,31 @@ func TestMigrateAllAcceptsWiredContextScopes(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	for _, table := range []string{"identity_rows", "lending_rows"} {
-		var exists int
+	for _, testCase := range []struct {
+		name  string
+		table string
+	}{
+		{name: "identity migration", table: "identity_rows"},
+		{name: "lending migration", table: "lending_rows"},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
 
-		err = db.QueryRowContext(ctx,
-			"SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?)", table,
-		).Scan(&exists)
-		if err != nil {
-			t.Fatal(err)
-		}
+			var exists int
 
-		if exists != 1 {
-			t.Errorf("migration table %q was not created", table)
-		}
+			queryErr := db.QueryRowContext(
+				ctx,
+				"SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?)",
+				testCase.table,
+			).Scan(&exists)
+			if queryErr != nil {
+				t.Fatal(queryErr)
+			}
+
+			if exists != 1 {
+				t.Errorf("migration table %q was not created", testCase.table)
+			}
+		})
 	}
 }
 

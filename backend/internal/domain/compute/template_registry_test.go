@@ -33,21 +33,26 @@ func TestTemplateSourceBounds(t *testing.T) {
 		t.Fatalf("highest = %+v, err = %v", highest, err)
 	}
 
-	for _, input := range []struct {
+	for _, testCase := range []struct {
+		name string
 		host string
 		vmid int
 	}{
-		{"host", 99},
-		{"host", 0},
-		{"host", -1},
-		{"host", compute.MaxTemplateVMID + 1},
-		{" ", 100},
-		{"", 100},
+		{"below minimum", "host", 99},
+		{"zero", "host", 0},
+		{"negative", "host", -1},
+		{"above maximum", "host", compute.MaxTemplateVMID + 1},
+		{"blank host", " ", 100},
+		{"empty host", "", 100},
 	} {
-		_, err := compute.NewTemplateSource(input.host, input.vmid)
-		if !errors.Is(err, compute.ErrInvalidTemplateSource) {
-			t.Errorf("input %+v: %v", input, err)
-		}
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			_, err := compute.NewTemplateSource(testCase.host, testCase.vmid)
+			if !errors.Is(err, compute.ErrInvalidTemplateSource) {
+				t.Errorf("input %+v: %v", testCase, err)
+			}
+		})
 	}
 }
 
@@ -56,50 +61,130 @@ func TestRegisterTemplate(t *testing.T) {
 
 	now := time.Date(2030, 1, 2, 3, 4, 5, 0, time.UTC)
 	sources := []compute.TemplateSource{mustSource(t, "a", 100), mustSource(t, "b", 9000)}
-
-	for _, name := range []string{"x", strings.Repeat("é", 64)} {
-		item, err := compute.RegisterTemplate("id", name, sources, now)
-		if err != nil || item.ID() != "id" || item.Name() != name || !item.Enabled() ||
-			!item.CreatedAt().Equal(now) || len(item.Sources()) != 2 ||
-			!item.HasHost("a") || item.HasHost("c") {
-			t.Fatalf("template = %+v, err = %v", item, err)
-		}
-
-		if item.Catalog().ID() != "id" || !item.Catalog().Enabled() {
-			t.Fatalf("projection = %+v", item.Catalog())
-		}
-	}
-
-	for _, name := range []string{
-		"", "  ", strings.Repeat("é", 65),
-		"Ubuntu\x00", "Ubuntu\n", "Ubuntu\u200b", "\u202eutnubU",
-	} {
-		_, err := compute.RegisterTemplate("id", name, sources, now)
-		if !errors.Is(err, compute.ErrInvalidTemplateName) {
-			t.Errorf("name %q: %v", name, err)
-		}
-	}
-
-	_, err := compute.RegisterTemplate(" ", "name", sources, now)
-	if !errors.Is(err, compute.ErrInvalidTemplate) {
-		t.Errorf("blank id: %v", err)
-	}
-
-	_, err = compute.RegisterTemplate("id", "name", nil, now)
-	if !errors.Is(err, compute.ErrNoTemplateSources) {
-		t.Errorf("empty sources: %v", err)
-	}
-
 	duplicate := []compute.TemplateSource{mustSource(t, "a", 100), mustSource(t, "a", 101)}
-
-	_, err = compute.RegisterTemplate("id", "name", duplicate, now)
-	if !errors.Is(err, compute.ErrDuplicateTemplateHost) {
-		t.Errorf("duplicate host: %v", err)
+	tests := []struct {
+		name         string
+		id           string
+		templateName string
+		sources      []compute.TemplateSource
+		wantErr      error
+	}{
+		{name: "short valid name", id: "id", templateName: "x", sources: sources},
+		{
+			name:         "maximum valid name",
+			id:           "id",
+			templateName: strings.Repeat("é", 64),
+			sources:      sources,
+		},
+		{
+			name:         "empty name",
+			id:           "id",
+			templateName: "",
+			sources:      sources,
+			wantErr:      compute.ErrInvalidTemplateName,
+		},
+		{
+			name:         "blank name",
+			id:           "id",
+			templateName: "  ",
+			sources:      sources,
+			wantErr:      compute.ErrInvalidTemplateName,
+		},
+		{
+			name:         "long name",
+			id:           "id",
+			templateName: strings.Repeat("é", 65),
+			sources:      sources,
+			wantErr:      compute.ErrInvalidTemplateName,
+		},
+		{
+			name:         "nul in name",
+			id:           "id",
+			templateName: "Ubuntu\x00",
+			sources:      sources,
+			wantErr:      compute.ErrInvalidTemplateName,
+		},
+		{
+			name:         "newline in name",
+			id:           "id",
+			templateName: "Ubuntu\n",
+			sources:      sources,
+			wantErr:      compute.ErrInvalidTemplateName,
+		},
+		{
+			name:         "zero width space in name",
+			id:           "id",
+			templateName: "Ubuntu\u200b",
+			sources:      sources,
+			wantErr:      compute.ErrInvalidTemplateName,
+		},
+		{
+			name:         "right to left override in name",
+			id:           "id",
+			templateName: "\u202eutnubU",
+			sources:      sources,
+			wantErr:      compute.ErrInvalidTemplateName,
+		},
+		{
+			name:         "blank id",
+			id:           " ",
+			templateName: "name",
+			sources:      sources,
+			wantErr:      compute.ErrInvalidTemplate,
+		},
+		{
+			name:         "empty sources",
+			id:           "id",
+			templateName: "name",
+			wantErr:      compute.ErrNoTemplateSources,
+		},
+		{
+			name:         "duplicate host",
+			id:           "id",
+			templateName: "name",
+			sources:      duplicate,
+			wantErr:      compute.ErrDuplicateTemplateHost,
+		},
+		{
+			name:         "invalid source",
+			id:           "id",
+			templateName: "name",
+			sources:      []compute.TemplateSource{{}},
+			wantErr:      compute.ErrInvalidTemplateSource,
+		},
 	}
 
-	_, err = compute.RegisterTemplate("id", "name", []compute.TemplateSource{{}}, now)
-	if !errors.Is(err, compute.ErrInvalidTemplateSource) {
-		t.Errorf("zero source: %v", err)
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			item, err := compute.RegisterTemplate(
+				testCase.id,
+				testCase.templateName,
+				testCase.sources,
+				now,
+			)
+			if !errors.Is(err, testCase.wantErr) {
+				t.Fatalf("error = %v, want %v", err, testCase.wantErr)
+			}
+
+			if testCase.wantErr != nil {
+				return
+			}
+
+			if item.ID() != testCase.id || item.Name() != testCase.templateName ||
+				!item.Enabled() ||
+				!item.CreatedAt().Equal(now) ||
+				len(item.Sources()) != 2 ||
+				!item.HasHost("a") ||
+				item.HasHost("c") {
+				t.Fatalf("template = %+v, err = %v", item, err)
+			}
+
+			if item.Catalog().ID() != testCase.id || !item.Catalog().Enabled() {
+				t.Fatalf("projection = %+v", item.Catalog())
+			}
+		})
 	}
 }
 
@@ -203,17 +288,24 @@ func TestEnsureSourcesUnregistered(t *testing.T) {
 			}
 
 			for _, existing := range []compute.RegisteredTemplate{registered, registered.Disable()} {
-				got := compute.EnsureSourcesUnregistered(
-					[]compute.RegisteredTemplate{existing},
-					candidate,
-				)
-				if test.taken != errors.Is(got, compute.ErrTemplateSourceRegistered) {
-					t.Fatalf("taken = %v, got %v", test.taken, got)
+				state := "enabled"
+				if !existing.Enabled() {
+					state = "disabled"
 				}
 
-				if test.taken != candidate.SharesSourceWith(existing) {
-					t.Fatalf("SharesSourceWith = %v", !test.taken)
-				}
+				t.Run(state, func(t *testing.T) {
+					got := compute.EnsureSourcesUnregistered(
+						[]compute.RegisteredTemplate{existing},
+						candidate,
+					)
+					if test.taken != errors.Is(got, compute.ErrTemplateSourceRegistered) {
+						t.Fatalf("taken = %v, got %v", test.taken, got)
+					}
+
+					if test.taken != candidate.SharesSourceWith(existing) {
+						t.Fatalf("SharesSourceWith = %v", !test.taken)
+					}
+				})
 			}
 		})
 	}

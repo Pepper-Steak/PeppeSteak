@@ -9,15 +9,28 @@ import (
 func TestIsTerminatedStatus(t *testing.T) {
 	t.Parallel()
 
-	for status, want := range map[string]bool{
-		"terminated":  true,
-		"active":      false,
-		"paused":      false,
-		"terminating": false,
-		"":            false,
+	for _, testCase := range []struct {
+		name   string
+		status string
+		want   bool
+	}{
+		{"terminated", "terminated", true},
+		{"active", "active", false},
+		{"paused", "paused", false},
+		{"terminating", "terminating", false},
+		{"empty", "", false},
 	} {
-		if got := app.IsTerminatedStatus(status); got != want {
-			t.Errorf("IsTerminatedStatus(%q) = %v, want %v", status, got, want)
-		}
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			if got := app.IsTerminatedStatus(testCase.status); got != testCase.want {
+				t.Errorf(
+					"IsTerminatedStatus(%q) = %v, want %v",
+					testCase.status,
+					got,
+					testCase.want,
+				)
+			}
+		})
 	}
 }

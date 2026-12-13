@@ -66,7 +66,7 @@ func newComputeHostAPI(t *testing.T) computeHostAPI {
 	}
 	clock := &lendingtest.Clock{Time: time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC)}
 	service := app.NewHostService(store, access, clock, nil)
-	client := newAPIClientWithHosts(t, nil, service)
+	client := newTestAPI(t, withHosts(service))
 
 	return computeHostAPI{
 		client: client, store: nil, access: access,
@@ -154,37 +154,39 @@ func TestComputeHostAPIUpdate(t *testing.T) {
 func TestComputeHostAPIAuthentication(t *testing.T) {
 	t.Parallel()
 
-	api := newComputeHostAPI(t)
-
 	for _, test := range []struct {
+		name               string
 		method, path, body string
 	}{
-		{http.MethodGet, hostPath, ""},
-		{http.MethodPatch, hostPath + "/host-1", hostCapacityMin},
+		{"list", http.MethodGet, hostPath, ""},
+		{"update", http.MethodPatch, hostPath + "/host-1", hostCapacityMin},
 	} {
-		requireProblem(
-			t,
-			api.request("", test.method, test.path, test.body, ""),
-			http.StatusUnauthorized,
-			"auth.unauthenticated",
-		)
-		requireProblem(
-			t,
-			api.request(api.alice, test.method, test.path, test.body, ""),
-			http.StatusForbidden,
-			"auth.owner_required",
-		)
-	}
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
 
-	if api.hosts.Hosts["host-1"].Version() != 1 {
-		t.Fatal("forbidden update changed the host")
+			api := newComputeHostAPI(t)
+			requireProblem(
+				t,
+				api.request("", test.method, test.path, test.body, ""),
+				http.StatusUnauthorized,
+				"auth.unauthenticated",
+			)
+			requireProblem(
+				t,
+				api.request(api.alice, test.method, test.path, test.body, ""),
+				http.StatusForbidden,
+				"auth.owner_required",
+			)
+
+			if api.hosts.Hosts["host-1"].Version() != 1 {
+				t.Fatal("forbidden update changed the host")
+			}
+		})
 	}
 }
 
 func TestComputeHostAPIErrors(t *testing.T) {
 	t.Parallel()
-
-	api := newComputeHostAPI(t)
 
 	for _, test := range []struct {
 		name   string
@@ -231,34 +233,53 @@ func TestComputeHostAPIErrors(t *testing.T) {
 			"maintenance",
 		},
 	} {
-		res := api.request(api.owner, http.MethodPatch, hostPath+test.path, test.body, "")
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
 
-		problem := requireProblem(t, res, test.status, test.code)
-		if test.field != "" && (len(problem.Errors) != 1 || problem.Errors[0].Field != test.field) {
-			t.Fatalf("problem fields = %+v, want only %q", problem.Errors, test.field)
-		}
-	}
+			api := newComputeHostAPI(t)
+			res := api.request(api.owner, http.MethodPatch, hostPath+test.path, test.body, "")
 
-	stored := api.hosts.Hosts["host-1"]
-	if stored.Version() != 1 || stored.Capacity().CPUCores() != 16 {
-		t.Fatalf("rejected requests changed the host: %+v", stored)
+			problem := requireProblem(t, res, test.status, test.code)
+			if test.field != "" &&
+				(len(problem.Errors) != 1 || problem.Errors[0].Field != test.field) {
+				t.Fatalf("problem fields = %+v, want only %q", problem.Errors, test.field)
+			}
+
+			stored := api.hosts.Hosts["host-1"]
+			if stored.Version() != 1 || stored.Capacity().CPUCores() != 16 {
+				t.Fatalf("rejected requests changed the host: %+v", stored)
+			}
+		})
 	}
 }
 
 func TestComputeHostAPIWithoutStoreIsNotImplemented(t *testing.T) {
 	t.Parallel()
 
-	client := newAPIClientWithHosts(t, nil, nil)
+	client := newTestAPI(t)
 	session := client.login("dev-owner")
 
-	for _, test := range []struct{ method, path, body string }{
-		{http.MethodGet, hostPath, ""},
-		{http.MethodPatch, hostPath + "/host-1", hostCapacityMin},
+	for _, test := range []struct {
+		name         string
+		method, path string
+		body         string
+	}{
+		{"list", http.MethodGet, hostPath, ""},
+		{"update", http.MethodPatch, hostPath + "/host-1", hostCapacityMin},
 	} {
-		res := client.raw(test.method, "/api/v1"+test.path, []byte(test.body), map[string]string{
-			"Cookie": "__Host-session=" + session, "Origin": testOrigin,
-			"Sec-Fetch-Site": "same-origin", "Content-Type": "application/json",
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			res := client.raw(
+				test.method,
+				"/api/v1"+test.path,
+				[]byte(test.body),
+				map[string]string{
+					"Cookie": "__Host-session=" + session, "Origin": testOrigin,
+					"Sec-Fetch-Site": "same-origin", "Content-Type": "application/json",
+				},
+			)
+			requireProblem(t, res, http.StatusNotImplemented, "api.not_implemented")
 		})
-		requireProblem(t, res, http.StatusNotImplemented, "api.not_implemented")
 	}
 }

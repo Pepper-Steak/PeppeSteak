@@ -150,22 +150,28 @@ func TestNewAndRestore(t *testing.T) {
 	}
 
 	for _, test := range []struct {
+		name    string
 		status  lending.Status
 		version int
 	}{
-		{status: lending.Status(255), version: 1}, {status: lending.Active, version: 0},
+		{name: "unknown status", status: lending.Status(255), version: 1},
+		{name: "zero version", status: lending.Active, version: 0},
 	} {
-		_, err := lending.Restore(
-			valid.ID(),
-			valid.Borrower(),
-			valid.ExpiresAt(),
-			valid.Limits(),
-			test.status,
-			test.version,
-		)
-		if !errors.Is(err, lending.ErrInvalidLending) {
-			t.Fatalf("restore error = %v", err)
-		}
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			_, err := lending.Restore(
+				valid.ID(),
+				valid.Borrower(),
+				valid.ExpiresAt(),
+				valid.Limits(),
+				test.status,
+				test.version,
+			)
+			if !errors.Is(err, lending.ErrInvalidLending) {
+				t.Fatalf("restore error = %v", err)
+			}
+		})
 	}
 }
 
@@ -303,21 +309,31 @@ func TestDeadlineAndAvailability(t *testing.T) {
 				t.Fatalf("available = %v", err)
 			}
 
-			for _, now := range []time.Time{loan.ExpiresAt(), loan.ExpiresAt().Add(time.Hour)} {
-				err = loan.CheckAvailable(now)
-				if err == nil {
-					t.Fatal("expired loan available")
-				}
+			for _, testCase := range []struct {
+				name string
+				now  time.Time
+			}{
+				{"at expiry", loan.ExpiresAt()},
+				{"after expiry", loan.ExpiresAt().Add(time.Hour)},
+			} {
+				t.Run(testCase.name, func(t *testing.T) {
+					t.Parallel()
 
-				_, err = loan.Resume(now)
-				if err == nil {
-					t.Fatal("expired loan resumed")
-				}
+					err := loan.CheckAvailable(testCase.now)
+					if err == nil {
+						t.Fatal("expired loan available")
+					}
 
-				_, err = loan.Pause(now)
-				if err == nil {
-					t.Fatal("expired loan paused")
-				}
+					_, err = loan.Resume(testCase.now)
+					if err == nil {
+						t.Fatal("expired loan resumed")
+					}
+
+					_, err = loan.Pause(testCase.now)
+					if err == nil {
+						t.Fatal("expired loan paused")
+					}
+				})
 			}
 		})
 	}
@@ -382,11 +398,21 @@ func TestResourceLimits(t *testing.T) {
 		})
 	}
 
-	for _, usage := range []lending.Resources{{}, loan.Limits()} {
-		err := loan.CheckUsage(usage)
-		if err != nil {
-			t.Fatal(err)
-		}
+	for _, testCase := range []struct {
+		name  string
+		usage lending.Resources
+	}{
+		{name: "empty usage", usage: lending.Resources{}},
+		{name: "at limits", usage: loan.Limits()},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			err := loan.CheckUsage(testCase.usage)
+			if err != nil {
+				t.Fatal(err)
+			}
+		})
 	}
 }
 

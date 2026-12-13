@@ -140,16 +140,26 @@ func TestOperationFindingNeedsIDAndDetectionTime(t *testing.T) {
 	t.Parallel()
 
 	now := time.Unix(1000, 0).UTC()
-	for _, operation := range []domain.Operation{
-		{ID: "op", Status: "failed"},
-		{Status: "failed", StoppedAt: now},
-	} {
-		snapshot := domain.Snapshot{Operations: []domain.Operation{operation}}
 
-		_, err := snapshot.Items(now)
-		if !errors.Is(err, domain.ErrInvalidObservation) {
-			t.Errorf("incomplete operation %+v = %v", operation, err)
-		}
+	tests := []struct {
+		name      string
+		operation domain.Operation
+	}{
+		{name: "missing detection time", operation: domain.Operation{ID: "op", Status: "failed"}},
+		{name: "missing id", operation: domain.Operation{Status: "failed", StoppedAt: now}},
+	}
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			operation := testCase.operation
+			snapshot := domain.Snapshot{Operations: []domain.Operation{operation}}
+
+			_, err := snapshot.Items(now)
+			if !errors.Is(err, domain.ErrInvalidObservation) {
+				t.Fatalf("incomplete operation %+v = %v", operation, err)
+			}
+		})
 	}
 }
 

@@ -117,39 +117,55 @@ func managementStatus(t *testing.T, response *httptest.ResponseRecorder, status 
 func TestManagementHTTPAuthorization(t *testing.T) {
 	t.Parallel()
 
-	handler, store := managementHTTP()
-
 	const token = "org-invitation-token-with-32-characters"
 
-	err := identitytest.SeedOrganizationInvitation(store, token, identitytest.OrganizationState{
-		Approved: true, InvitationBased: true, Administrators: 1,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-
 	for _, test := range []struct {
+		name               string
 		method, path, body string
 		admin              bool
 	}{
-		{"GET", "/admin/users", "", true},
-		{"POST", "/admin/users", `{"displayName":"User"}`, true},
-		{"POST", "/admin/users/invited/invitations", "", true},
-		{"DELETE", "/admin/users/invited/external-identities/missing", "", true},
-		{"POST", "/auth/logout", "", false},
-		{"POST", "/invitations/accept", `{"token":"` + token + `"}`, false},
+		{"list users", "GET", "/admin/users", "", true},
+		{"create user", "POST", "/admin/users", `{"displayName":"User"}`, true},
+		{"create invitation", "POST", "/admin/users/invited/invitations", "", true},
+		{"delete external identity", "DELETE", "/admin/users/invited/external-identities/missing", "", true},
+		{"logout", "POST", "/auth/logout", "", false},
+		{"accept invitation", "POST", "/invitations/accept", `{"token":"` + token + `"}`, false},
 	} {
-		response := managementRequest(t, handler, test.method, test.path, test.body, "")
-		managementStatus(t, response, 401)
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
 
-		if test.admin {
-			response = managementRequest(t, handler, test.method, test.path, test.body, "invited")
-			managementStatus(t, response, 403)
+			handler, store := managementHTTP()
 
-			if !strings.Contains(response.Body.String(), `"code":"auth.owner_required"`) {
-				t.Fatalf("wrong code: %s", response.Body)
+			seedErr := identitytest.SeedOrganizationInvitation(
+				store,
+				token,
+				identitytest.OrganizationState{
+					Approved: true, InvitationBased: true, Administrators: 1,
+				},
+			)
+			if seedErr != nil {
+				t.Fatal(seedErr)
 			}
-		}
+
+			response := managementRequest(t, handler, test.method, test.path, test.body, "")
+			managementStatus(t, response, 401)
+
+			if test.admin {
+				response = managementRequest(
+					t,
+					handler,
+					test.method,
+					test.path,
+					test.body,
+					"invited",
+				)
+				managementStatus(t, response, 403)
+
+				if !strings.Contains(response.Body.String(), `"code":"auth.owner_required"`) {
+					t.Fatalf("wrong code: %s", response.Body)
+				}
+			}
+		})
 	}
 }
 
@@ -320,29 +336,31 @@ func TestOrganizationInvitationHTTP(t *testing.T) {
 func TestManagementHTTPInvalidRequests(t *testing.T) {
 	t.Parallel()
 
-	handler, _ := managementHTTP()
 	for _, test := range []struct {
+		name               string
 		method, path, body string
 		status             int
 		code               string
 	}{
-		{"POST", "/admin/users", `{"displayName":""}`, 422, ""},
-		{"POST", "/admin/users", `{"displayName":" "}`, 422, ""},
-		{"POST", "/admin/users", "{", 400, ""},
-		{"POST", "/admin/users/missing/invitations", "", 404, ""},
-		{"DELETE", "/admin/users/missing/external-identities/missing", "", 404, ""},
+		{"empty display name", "POST", "/admin/users", `{"displayName":""}`, 422, ""},
+		{"blank display name", "POST", "/admin/users", `{"displayName":" "}`, 422, ""},
+		{"malformed user body", "POST", "/admin/users", "{", 400, ""},
+		{"invitation for unknown user", "POST", "/admin/users/missing/invitations", "", 404, ""},
+		{"external identity for unknown user", "DELETE", "/admin/users/missing/external-identities/missing", "", 404, ""},
 		{
+			"unknown invitation",
 			"POST",
 			"/invitations/accept",
 			`{"token":"unknown-invitation-token-at-least-32-characters"}`,
 			404,
 			"invitation.not_found",
 		},
-		{"POST", "/invitations/accept", `{}`, 422, "request.required_field"},
-		{"POST", "/invitations/accept", `{"token":null}`, 422, "request.required_field"},
-		{"POST", "/invitations/accept", `{"token":123}`, 400, ""},
-		{"POST", "/invitations/accept", `{"token":""}`, 422, "invitation.invalid_token"},
+		{"missing token", "POST", "/invitations/accept", `{}`, 422, "request.required_field"},
+		{"null token", "POST", "/invitations/accept", `{"token":null}`, 422, "request.required_field"},
+		{"non-string token", "POST", "/invitations/accept", `{"token":123}`, 400, ""},
+		{"empty token", "POST", "/invitations/accept", `{"token":""}`, 422, "invitation.invalid_token"},
 		{
+			"short ascii token",
 			"POST",
 			"/invitations/accept",
 			`{"token":"1234567890123456789012345678901"}`,
@@ -350,6 +368,7 @@ func TestManagementHTTPInvalidRequests(t *testing.T) {
 			"invitation.invalid_token",
 		},
 		{
+			"short multibyte token",
 			"POST",
 			"/invitations/accept",
 			`{"token":"あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほま"}`,
@@ -357,6 +376,7 @@ func TestManagementHTTPInvalidRequests(t *testing.T) {
 			"invitation.invalid_token",
 		},
 		{
+			"unknown multibyte token",
 			"POST",
 			"/invitations/accept",
 			`{"token":"あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみ"}`,
@@ -364,6 +384,7 @@ func TestManagementHTTPInvalidRequests(t *testing.T) {
 			"invitation.not_found",
 		},
 		{
+			"unknown full-length ascii token",
 			"POST",
 			"/invitations/accept",
 			`{"token":"12345678901234567890123456789012"}`,
@@ -371,34 +392,48 @@ func TestManagementHTTPInvalidRequests(t *testing.T) {
 			"invitation.not_found",
 		},
 	} {
-		response := managementRequest(t, handler, test.method, test.path, test.body, "owner")
-		managementStatus(t, response, test.status)
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
 
-		if test.code != "" && !strings.Contains(response.Body.String(), `"code":"`+test.code+`"`) {
-			t.Fatalf("wrong code for %s %s: %s", test.method, test.path, response.Body)
-		}
+			handler, _ := managementHTTP()
+			response := managementRequest(t, handler, test.method, test.path, test.body, "owner")
+			managementStatus(t, response, test.status)
+
+			if test.code != "" &&
+				!strings.Contains(response.Body.String(), `"code":"`+test.code+`"`) {
+				t.Fatalf("wrong code for %s %s: %s", test.method, test.path, response.Body)
+			}
+		})
 	}
 
-	for _, body := range []string{`{}`, `{"token":""}`} {
-		response := managementRequest(
-			t,
-			handler,
-			http.MethodPost,
-			"/invitations/accept",
-			body,
-			"owner",
-		)
+	for _, testCase := range []struct{ name, body string }{
+		{"missing token field", `{}`},
+		{"empty token value", `{"token":""}`},
+	} {
+		t.Run(testCase.name+" field details", func(t *testing.T) {
+			t.Parallel()
 
-		var problem openapi.Problem
+			handler, _ := managementHTTP()
+			response := managementRequest(
+				t,
+				handler,
+				http.MethodPost,
+				"/invitations/accept",
+				testCase.body,
+				"owner",
+			)
 
-		err := json.Unmarshal(response.Body.Bytes(), &problem)
-		if err != nil {
-			t.Fatal(err)
-		}
+			var problem openapi.Problem
 
-		if problem.Errors == nil || len(*problem.Errors) != 1 ||
-			(*problem.Errors)[0].Field != "token" {
-			t.Fatalf("problem fields = %+v, want token", problem.Errors)
-		}
+			err := json.Unmarshal(response.Body.Bytes(), &problem)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			if problem.Errors == nil || len(*problem.Errors) != 1 ||
+				(*problem.Errors)[0].Field != "token" {
+				t.Fatalf("problem fields = %+v, want token", problem.Errors)
+			}
+		})
 	}
 }

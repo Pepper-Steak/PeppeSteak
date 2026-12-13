@@ -10,7 +10,7 @@ import (
 func TestDisabledTemplateCannotCreateInstance(t *testing.T) {
 	t.Parallel()
 
-	api := newVMAPI()
+	api := newVMAPI(t)
 	api.store.data.offer.Enabled = false
 
 	res := api.call(t, "alice", http.MethodPost, createPath, "create-key", createBody)
@@ -32,7 +32,7 @@ func TestDisabledTemplateCannotCreateInstance(t *testing.T) {
 func TestInstanceCreationWithoutHostWithTemplateSource(t *testing.T) {
 	t.Parallel()
 
-	api := newVMAPI()
+	api := newVMAPI(t)
 	api.store.data.offer.Hosts = nil
 
 	res := api.call(t, "alice", http.MethodPost, createPath, "create-key", createBody)

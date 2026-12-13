@@ -13,19 +13,44 @@ func TestTemplateDefinition(t *testing.T) {
 	t.Parallel()
 
 	name := strings.Repeat("é", 64)
-	for _, enabled := range []bool{false, true} {
-		item, err := compute.NewTemplate("fixture", name, enabled)
-		if err != nil || item.ID() != "fixture" || item.Name() != name ||
-			item.Enabled() != enabled {
-			t.Fatalf("template = %+v, err = %v", item, err)
-		}
+
+	tests := []struct {
+		name    string
+		enabled bool
+	}{
+		{name: "disabled", enabled: false},
+		{name: "enabled", enabled: true},
+	}
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			item, err := compute.NewTemplate("fixture", name, testCase.enabled)
+			if err != nil || item.ID() != "fixture" || item.Name() != name ||
+				item.Enabled() != testCase.enabled {
+				t.Fatalf("template = %+v, err = %v", item, err)
+			}
+		})
 	}
 
-	for _, input := range [][2]string{{" ", "Linux"}, {"template", " "}, {"template", name + "é"}} {
-		_, err := compute.NewTemplate(input[0], input[1], true)
-		if !errors.Is(err, compute.ErrInvalidTemplate) {
-			t.Errorf("input %v: %v", input, err)
-		}
+	invalidInputs := []struct {
+		name      string
+		id        string
+		nameInput string
+	}{
+		{name: "blank id", id: " ", nameInput: "Linux"},
+		{name: "blank name", id: "template", nameInput: " "},
+		{name: "name exceeds limit", id: "template", nameInput: name + "é"},
+	}
+	for _, testCase := range invalidInputs {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			_, err := compute.NewTemplate(testCase.id, testCase.nameInput, true)
+			if !errors.Is(err, compute.ErrInvalidTemplate) {
+				t.Errorf("input (%q, %q): %v", testCase.id, testCase.nameInput, err)
+			}
+		})
 	}
 }
 
@@ -77,12 +102,16 @@ func TestSizeDefinition(t *testing.T) {
 		"read burst IOPS":  func(d *compute.SizeDefinition) { d.Burst.ReadIOPS = 1 },
 		"write burst IOPS": func(d *compute.SizeDefinition) { d.Burst.WriteIOPS = -1 },
 	} {
-		def := valid
-		invalidate(&def)
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 
-		_, err := compute.NewSize(&def)
-		if !errors.Is(err, compute.ErrInvalidSize) {
-			t.Errorf("%s: got %v", name, err)
-		}
+			def := valid
+			invalidate(&def)
+
+			_, err := compute.NewSize(&def)
+			if !errors.Is(err, compute.ErrInvalidSize) {
+				t.Errorf("got %v", err)
+			}
+		})
 	}
 }

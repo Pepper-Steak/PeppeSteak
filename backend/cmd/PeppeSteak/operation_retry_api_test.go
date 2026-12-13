@@ -38,44 +38,58 @@ func TestRetryResumesExistingOperation(t *testing.T) {
 	t.Parallel()
 
 	now := time.Unix(1000, 0).UTC()
-	for _, index := range []int{3, 4} {
-		history := retryHistory(now)
-		original := &history[index]
-		store := newRetryStore(original, now)
-		api := newOperationHTTP(t, store, store, operationAccess{}, func() time.Time { return now })
 
-		accepted := api.retry("alice", original.ID, retryKeyFirst)
-		if accepted.status != http.StatusAccepted ||
-			accepted.header.Get("Location") != "/api/v1/operations/"+original.ID {
-			t.Fatalf("retry %s: %d %s", original.Status, accepted.status, accepted.body)
-		}
+	for _, testCase := range []struct {
+		name  string
+		index int
+	}{{"failed operation", 3}, {"waiting operation", 4}} {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
 
-		var view openapi.Operation
+			history := retryHistory(now)
+			original := &history[testCase.index]
+			store := newRetryStore(original, now)
+			api := newOperationHTTP(
+				t,
+				store,
+				store,
+				operationAccess{},
+				func() time.Time { return now },
+			)
 
-		accepted.json(t, &view)
-		assertRetryProgress(t, &view, original, now)
+			accepted := api.retry("alice", original.ID, retryKeyFirst)
+			if accepted.status != http.StatusAccepted ||
+				accepted.header.Get("Location") != "/api/v1/operations/"+original.ID {
+				t.Fatalf("retry %s: %d %s", original.Status, accepted.status, accepted.body)
+			}
 
-		job := store.job(t, original.ID)
-		if job.record.Version != 2 || job.taskID != "external-task" ||
-			job.confirmedResult != "vmid=100" || job.attempts != 3 {
-			t.Fatalf("lost execution metadata: %+v", job)
-		}
+			var view openapi.Operation
 
-		detail := api.as("alice", http.MethodGet, "/operations/"+original.ID, nil)
-		if detail.status != http.StatusOK || !bytes.Equal(detail.body, accepted.body) {
-			t.Fatalf("detail: %d %s", detail.status, detail.body)
-		}
+			accepted.json(t, &view)
+			assertRetryProgress(t, &view, original, now)
 
-		list := api.as("alice", http.MethodGet, "/borrowers/alice/operations", nil)
+			job := store.job(t, original.ID)
+			if job.record.Version != 2 || job.taskID != "external-task" ||
+				job.confirmedResult != "vmid=100" || job.attempts != 3 {
+				t.Fatalf("lost execution metadata: %+v", job)
+			}
 
-		var items openapi.OperationList
+			detail := api.as("alice", http.MethodGet, "/operations/"+original.ID, nil)
+			if detail.status != http.StatusOK || !bytes.Equal(detail.body, accepted.body) {
+				t.Fatalf("detail: %d %s", detail.status, detail.body)
+			}
 
-		list.json(t, &items)
+			list := api.as("alice", http.MethodGet, "/borrowers/alice/operations", nil)
 
-		if list.status != http.StatusOK || len(items.Items) != 1 ||
-			!reflect.DeepEqual(items.Items[0], view) {
-			t.Fatalf("history: %d %s", list.status, list.body)
-		}
+			var items openapi.OperationList
+
+			list.json(t, &items)
+
+			if list.status != http.StatusOK || len(items.Items) != 1 ||
+				!reflect.DeepEqual(items.Items[0], view) {
+				t.Fatalf("history: %d %s", list.status, list.body)
+			}
+		})
 	}
 }
 
@@ -178,45 +192,98 @@ func TestRetryRejectsOtherStatesAndInvalidRequests(t *testing.T) {
 	now := time.Unix(1000, 0).UTC()
 	history := retryHistory(now)
 
-	for _, index := range []int{0, 1, 2, 5} {
-		record := &history[index]
-		if index == 5 {
-			record.Kind, record.TargetType, record.TargetID = "create_instance", "instance", "vm"
-		}
+	for _, testCase := range []struct {
+		name  string
+		index int
+	}{
+		{"running operation", 0},
+		{"pending operation", 1},
+		{"succeeded operation", 2},
+		{"instance creation", 5},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
 
-		store := newRetryStore(record, now)
+			record := retryHistory(now)[testCase.index]
+			if testCase.index == 5 {
+				record.Kind, record.TargetType, record.TargetID = "create_instance", "instance", "vm"
+			}
+
+			store := newRetryStore(&record, now)
+			api := newOperationHTTP(
+				t,
+				store,
+				store,
+				operationAccess{},
+				func() time.Time { return now },
+			)
+			requireProblem(
+				t,
+				api.retry("alice", record.ID, retryKeyFirst),
+				http.StatusConflict,
+				"operation.not_retryable",
+			)
+
+			if job := store.job(t, record.ID); job.record.Version != 1 {
+				t.Fatalf("rejected operation updated: %+v", job)
+			}
+		})
+	}
+
+	t.Run("missing operation", func(t *testing.T) {
+		t.Parallel()
+
+		store := newRetryStore(&history[3], now)
 		api := newOperationHTTP(t, store, store, operationAccess{}, func() time.Time { return now })
 		requireProblem(
 			t,
-			api.retry("alice", record.ID, retryKeyFirst),
-			http.StatusConflict,
-			"operation.not_retryable",
+			api.retry("alice", "missing", retryKeyFirst),
+			http.StatusNotFound,
+			"operation.not_found",
 		)
+	})
 
-		if job := store.job(t, record.ID); job.record.Version != 1 {
-			t.Fatalf("rejected operation updated: %+v", job)
-		}
+	for _, testCase := range []struct {
+		name string
+		key  string
+	}{
+		{"too short", "short"},
+		{"too long", strings.Repeat("x", 129)},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			history := retryHistory(now)
+			store := newRetryStore(&history[3], now)
+			api := newOperationHTTP(
+				t,
+				store,
+				store,
+				operationAccess{},
+				func() time.Time { return now },
+			)
+			requireProblem(
+				t,
+				api.retry("alice", "stopped", testCase.key),
+				http.StatusUnprocessableEntity,
+				"request.invalid_idempotency_key",
+			)
+		})
 	}
 
-	store := newRetryStore(&history[3], now)
-	api := newOperationHTTP(t, store, store, operationAccess{}, func() time.Time { return now })
-	requireProblem(
-		t,
-		api.retry("alice", "missing", retryKeyFirst),
-		http.StatusNotFound,
-		"operation.not_found",
-	)
+	t.Run("missing key", func(t *testing.T) {
+		t.Parallel()
 
-	for _, key := range []string{"short", strings.Repeat("x", 129)} {
+		history := retryHistory(now)
+		store := newRetryStore(&history[3], now)
+		api := newOperationHTTP(t, store, store, operationAccess{}, func() time.Time { return now })
 		requireProblem(
 			t,
-			api.retry("alice", "stopped", key),
-			http.StatusUnprocessableEntity,
-			"request.invalid_idempotency_key",
+			api.retry("alice", "stopped", ""),
+			http.StatusBadRequest,
+			"request.malformed",
 		)
-	}
-
-	requireProblem(t, api.retry("alice", "stopped", ""), http.StatusBadRequest, "request.malformed")
+	})
 }
 
 func TestRetryReceiptReauthorizesAndPreservesSnapshot(t *testing.T) {
@@ -282,78 +349,71 @@ func TestRetryLendingGuard(t *testing.T) {
 	t.Parallel()
 
 	now := time.Unix(1000, 0).UTC()
+
 	for _, test := range []struct {
+		name    string
 		index   int
 		state   string
 		blocked bool
 	}{
-		{4, "paused", true},
-		{4, "terminating", true},
-		{4, "terminated", true},
-		{3, "paused", false},
-		{3, "terminating", false},
-		{3, "terminated", false},
+		{"failed operation blocked while paused", 4, "paused", true},
+		{"failed operation blocked while terminating", 4, "terminating", true},
+		{"failed operation blocked while terminated", 4, "terminated", true},
+		{"waiting operation allowed while paused", 3, "paused", false},
+		{"waiting operation allowed while terminating", 3, "terminating", false},
+		{"waiting operation allowed while terminated", 3, "terminated", false},
 	} {
-		record := retryHistory(now)[test.index]
-		store := newRetryStore(&record, now)
-		store.lease.State = test.state
-		api := newOperationHTTP(t, store, store, operationAccess{}, func() time.Time { return now })
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
 
-		got := api.retry("alice", record.ID, retryKeyFirst)
-
-		job := store.job(t, record.ID)
-		if got.status != http.StatusAccepted || job.blocked != test.blocked ||
-			job.record.View.Status != "pending" {
-			t.Fatalf(
-				"retry during %s: %d %s, blocked=%t",
-				test.state,
-				got.status,
-				got.body,
-				job.blocked,
+			record := retryHistory(now)[test.index]
+			store := newRetryStore(&record, now)
+			store.lease.State = test.state
+			api := newOperationHTTP(
+				t,
+				store,
+				store,
+				operationAccess{},
+				func() time.Time { return now },
 			)
-		}
+
+			got := api.retry("alice", record.ID, retryKeyFirst)
+
+			job := store.job(t, record.ID)
+			if got.status != http.StatusAccepted || job.blocked != test.blocked ||
+				job.record.View.Status != "pending" {
+				t.Fatalf(
+					"retry during %s: %d %s, blocked=%t",
+					test.state,
+					got.status,
+					got.body,
+					job.blocked,
+				)
+			}
+		})
 	}
+}
+
+type stoppedRetryExpectation struct {
+	name    string
+	state   string
+	blocked bool
 }
 
 func TestRetryStoppedResumeAfterPausingAgain(t *testing.T) {
 	t.Parallel()
 
 	now := time.Unix(1000, 0).UTC()
-	record := retryHistory(now)[3]
-	record.ID = "resume"
-	record.Kind = "resume_lending"
-	record.TargetType = "lending"
-	record.TargetID = record.LendingID
-	record.Steps = []app.OperationStepView{
-		{Name: "restore_power", Status: "succeeded"},
-		{Name: "restore_routes", Status: "failed"},
-		{Name: "allow_bastion", Status: "pending"},
-	}
-	record.Failure.Step = "restore_routes"
 
-	for _, test := range []struct {
-		state   string
-		blocked bool
-	}{
-		{"active", false},
-		{"paused", true},
+	for _, test := range []stoppedRetryExpectation{
+		{"active lending", "active", false},
+		{"paused lending", "paused", true},
 	} {
-		store := newRetryStore(&record, now)
-		store.lease.State = test.state
-		api := newOperationHTTP(t, store, store, operationAccess{}, func() time.Time { return now })
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
 
-		got := api.retry("owner", record.ID, retryKeyFirst)
-
-		job := store.job(t, record.ID)
-		if got.status != http.StatusAccepted || job.blocked != test.blocked {
-			t.Fatalf(
-				"resume retry during %s: %d %s, blocked=%t",
-				test.state,
-				got.status,
-				got.body,
-				job.blocked,
-			)
-		}
+			assertStoppedLendingRetry(t, now, "resume", test)
+		})
 	}
 }
 
@@ -361,44 +421,96 @@ func TestRetryStoppedPauseAfterResuming(t *testing.T) {
 	t.Parallel()
 
 	now := time.Unix(1000, 0).UTC()
+
+	for _, test := range []stoppedRetryExpectation{
+		{"active lending", "active", true},
+		{"paused lending", "paused", false},
+		{"terminating lending", "terminating", false},
+		{"terminated lending", "terminated", false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			assertStoppedLendingRetry(t, now, "pause", test)
+		})
+	}
+}
+
+func assertStoppedLendingRetry(
+	t *testing.T,
+	now time.Time,
+	action string,
+	expectation stoppedRetryExpectation,
+) {
+	t.Helper()
+
+	var record app.OperationView
+	if action == "resume" {
+		record = stoppedLendingOperation(
+			t,
+			now,
+			action,
+			"resume_lending",
+			[]app.OperationStepView{
+				{Name: "restore_power", Status: "succeeded"},
+				{Name: "restore_routes", Status: "failed"},
+				{Name: "allow_bastion", Status: "pending"},
+			},
+			"restore_routes",
+		)
+	} else {
+		record = stoppedLendingOperation(
+			t,
+			now,
+			action,
+			"pause_lending",
+			[]app.OperationStepView{
+				{Name: "remove_routes", Status: "succeeded"},
+				{Name: "block_bastion", Status: "failed"},
+				{Name: "power_off_instances", Status: "pending"},
+			},
+			"block_bastion",
+		)
+	}
+
+	store := newRetryStore(&record, now)
+	store.lease.State = expectation.state
+	api := newOperationHTTP(t, store, store, operationAccess{}, func() time.Time { return now })
+
+	got := api.retry("owner", record.ID, retryKeyFirst)
+
+	job := store.job(t, record.ID)
+	if got.status != http.StatusAccepted || job.blocked != expectation.blocked {
+		t.Fatalf(
+			"%s retry during %s: %d %s, blocked=%t",
+			action,
+			expectation.state,
+			got.status,
+			got.body,
+			job.blocked,
+		)
+	}
+}
+
+func stoppedLendingOperation(
+	t *testing.T,
+	now time.Time,
+	id string,
+	kind string,
+	steps []app.OperationStepView,
+	failedStep string,
+) app.OperationView {
+	t.Helper()
+
 	record := retryHistory(now)[3]
-	record.ID = "pause"
-	record.Kind = "pause_lending"
+	record.ID = id
+	record.Kind = kind
 	record.TargetType = "lending"
 	record.TargetID = record.LendingID
-	record.Steps = []app.OperationStepView{
-		{Name: "remove_routes", Status: "succeeded"},
-		{Name: "block_bastion", Status: "failed"},
-		{Name: "power_off_instances", Status: "pending"},
-	}
-	record.Failure.Step = "block_bastion"
+	record.Steps = steps
+	record.Failure.Step = failedStep
 
-	for _, test := range []struct {
-		state   string
-		blocked bool
-	}{
-		{"active", true},
-		{"paused", false},
-		{"terminating", false},
-		{"terminated", false},
-	} {
-		store := newRetryStore(&record, now)
-		store.lease.State = test.state
-		api := newOperationHTTP(t, store, store, operationAccess{}, func() time.Time { return now })
-
-		got := api.retry("owner", record.ID, retryKeyFirst)
-
-		job := store.job(t, record.ID)
-		if got.status != http.StatusAccepted || job.blocked != test.blocked {
-			t.Fatalf(
-				"pause retry during %s: %d %s, blocked=%t",
-				test.state,
-				got.status,
-				got.body,
-				job.blocked,
-			)
-		}
-	}
+	return record
 }
 
 func TestRetryAtomicUpdate(t *testing.T) {

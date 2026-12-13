@@ -15,53 +15,60 @@ func TestHandlerRequiresPrincipal(t *testing.T) {
 
 	handler := lending.NewHandler(app.NewService(nil, nil, nil, nil, nil))
 
-	for _, call := range []func(context.Context) error{
-		func(ctx context.Context) error {
+	for _, testCase := range []struct {
+		name string
+		call func(context.Context) error
+	}{
+		{name: "borrower get", call: func(ctx context.Context) error {
 			_, err := handler.GetBorrowerLending(ctx, openapi.GetBorrowerLendingRequestObject{})
 
 			return err
-		},
-		func(ctx context.Context) error {
+		}},
+		{name: "admin list", call: func(ctx context.Context) error {
 			_, err := handler.AdminListLendings(ctx, openapi.AdminListLendingsRequestObject{})
 
 			return err
-		},
-		func(ctx context.Context) error {
+		}},
+		{name: "admin get", call: func(ctx context.Context) error {
 			_, err := handler.AdminGetLending(ctx, openapi.AdminGetLendingRequestObject{})
 
 			return err
-		},
-		func(ctx context.Context) error {
+		}},
+		{name: "admin create", call: func(ctx context.Context) error {
 			_, err := handler.AdminCreateLending(ctx, openapi.AdminCreateLendingRequestObject{})
 
 			return err
-		},
-		func(ctx context.Context) error {
+		}},
+		{name: "admin update", call: func(ctx context.Context) error {
 			_, err := handler.AdminUpdateLending(ctx, openapi.AdminUpdateLendingRequestObject{})
 
 			return err
-		},
-		func(ctx context.Context) error {
+		}},
+		{name: "admin pause", call: func(ctx context.Context) error {
 			_, err := handler.AdminPauseLending(ctx, openapi.AdminPauseLendingRequestObject{})
 
 			return err
-		},
-		func(ctx context.Context) error {
+		}},
+		{name: "admin resume", call: func(ctx context.Context) error {
 			_, err := handler.AdminResumeLending(ctx, openapi.AdminResumeLendingRequestObject{})
 
 			return err
-		},
-		func(ctx context.Context) error {
+		}},
+		{name: "admin terminate", call: func(ctx context.Context) error {
 			_, err := handler.AdminTerminateLending(ctx, openapi.AdminTerminateLendingRequestObject{})
 
 			return err
-		},
+		}},
 	} {
-		err := call(t.Context())
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
 
-		appErr, ok := apperror.As(err)
-		if !ok || appErr.Kind != apperror.KindUnauthenticated {
-			t.Fatalf("authentication = %v", err)
-		}
+			err := testCase.call(t.Context())
+
+			appErr, ok := apperror.As(err)
+			if !ok || appErr.Kind != apperror.KindUnauthenticated {
+				t.Fatalf("authentication = %v", err)
+			}
+		})
 	}
 }

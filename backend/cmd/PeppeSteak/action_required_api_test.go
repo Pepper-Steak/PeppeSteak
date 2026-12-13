@@ -2,9 +2,7 @@ package main
 
 import (
 	"context"
-	"log/slog"
 	"net/http"
-	"net/http/httptest"
 	"net/url"
 	"strings"
 	"sync/atomic"
@@ -90,15 +88,8 @@ func newActionClient(
 			OperationQueries: presoperations.NewHandler(operationQueries),
 		},
 	)
-	listener := httptest.NewServer(httpapi.NewHandler(httpapi.Config{
-		Server:        server,
-		Authenticator: actionSessions{},
-		AllowedOrigin: testOrigin,
-		Logger:        slog.New(slog.DiscardHandler),
-	}))
-	t.Cleanup(listener.Close)
 
-	return &apiClient{t: t, server: listener}
+	return newTestAPI(t, withAPI(server, actionSessions{}))
 }
 
 func TestActionRequiredAuthorizationAndFailures(t *testing.T) {
@@ -114,9 +105,19 @@ func TestActionRequiredAuthorizationAndFailures(t *testing.T) {
 	requireProblem(t, api.raw(http.MethodGet, "/api/v1"+actionPath, nil, nil),
 		http.StatusUnauthorized, "auth.unauthenticated")
 
-	for _, user := range []string{"alice", "org-admin"} {
-		requireProblem(t, api.as(user, http.MethodGet, actionPath, nil),
-			http.StatusForbidden, "auth.owner_required")
+	for _, testCase := range []struct {
+		name string
+		user string
+	}{
+		{name: "borrower", user: "alice"},
+		{name: "organization admin", user: "org-admin"},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			requireProblem(t, api.as(testCase.user, http.MethodGet, actionPath, nil),
+				http.StatusForbidden, "auth.owner_required")
+		})
 	}
 
 	if got := store.reads.Load(); got != 0 {

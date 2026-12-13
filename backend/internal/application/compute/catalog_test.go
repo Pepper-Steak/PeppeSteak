@@ -112,11 +112,18 @@ func TestFixedSizeCatalog(t *testing.T) {
 	}
 
 	for _, role := range []string{"borrower", "owner"} {
-		ctx := appactor.WithPrincipal(t.Context(), appactor.Principal{UserID: "user", Role: role})
+		t.Run(role, func(t *testing.T) {
+			t.Parallel()
 
-		listed, err := catalog.ListSizes(ctx, appactor.Principal{UserID: "user", Role: role})
-		if err != nil || !slices.Equal(listed, want) {
-			t.Fatalf("role %s: sizes = %v, err = %v", role, listed, err)
-		}
+			ctx := appactor.WithPrincipal(
+				t.Context(),
+				appactor.Principal{UserID: "user", Role: role},
+			)
+
+			listed, err := catalog.ListSizes(ctx, appactor.Principal{UserID: "user", Role: role})
+			if err != nil || !slices.Equal(listed, want) {
+				t.Fatalf("role %s: sizes = %v, err = %v", role, listed, err)
+			}
+		})
 	}
 }

@@ -4,9 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"log/slog"
 	"net/http"
-	"net/http/httptest"
 	"reflect"
 	"strings"
 	"testing"
@@ -68,63 +66,53 @@ func TestCatalogHTTP(t *testing.T) {
 
 	source := &templateRegistry{items: []domain.Template{enabled, disabled}}
 	catalog := app.NewCatalog(source, []domain.Size{size})
-	client := newCatalogClient(t, catalog)
+	server := httpapi.NewServer(httpapi.Handlers{
+		Compute: handler.NewHandler(catalog), Instances: handler.Handler{},
+	})
+	client := newTestAPI(t, withAPI(server, catalogSession{}))
 
 	for _, testCase := range []struct{ path, want string }{
 		{"/catalog/templates", `{"items":[{"id":"on","name":"Test Linux"}]}`},
 		{"/catalog/sizes", `{"items":[{"id":"fixture","name":"Test size","cpuCores":2,"memoryMiB":512,"storageGiB":4}]}`},
 	} {
-		requireProblem(
-			t,
-			client.raw(http.MethodGet, "/api/v1"+testCase.path, nil, nil),
-			http.StatusUnauthorized,
-			"auth.unauthenticated",
-		)
+		t.Run(testCase.path, func(t *testing.T) {
+			t.Parallel()
 
-		res := client.as("fixture", http.MethodGet, testCase.path, nil)
-		if res.status != http.StatusOK || res.header.Get("Content-Type") != "application/json" {
-			t.Fatalf("%s: status = %d, headers = %v", testCase.path, res.status, res.header)
-		}
+			requireProblem(
+				t,
+				client.raw(http.MethodGet, "/api/v1"+testCase.path, nil, nil),
+				http.StatusUnauthorized,
+				"auth.unauthenticated",
+			)
 
-		var got, want map[string]any
-		res.json(t, &got)
+			res := client.as("fixture", http.MethodGet, testCase.path, nil)
+			if res.status != http.StatusOK || res.header.Get("Content-Type") != "application/json" {
+				t.Fatalf("%s: status = %d, headers = %v", testCase.path, res.status, res.header)
+			}
 
-		err := json.Unmarshal([]byte(testCase.want), &want)
-		if err != nil || !reflect.DeepEqual(got, want) {
-			t.Fatalf("%s: body = %s, want %s", testCase.path, res.body, testCase.want)
-		}
+			var got, want map[string]any
+			res.json(t, &got)
+
+			err := json.Unmarshal([]byte(testCase.want), &want)
+			if err != nil || !reflect.DeepEqual(got, want) {
+				t.Fatalf("%s: body = %s, want %s", testCase.path, res.body, testCase.want)
+			}
+		})
 	}
 }
 
 func TestCatalogReadFailure(t *testing.T) {
 	t.Parallel()
 
-	client := newCatalogClient(t, app.NewCatalog(&templateRegistry{err: errCatalogRead}, nil))
+	server := httpapi.NewServer(httpapi.Handlers{
+		Compute:   handler.NewHandler(app.NewCatalog(&templateRegistry{err: errCatalogRead}, nil)),
+		Instances: handler.Handler{},
+	})
+	client := newTestAPI(t, withAPI(server, catalogSession{}))
 	failed := client.as("fixture", http.MethodGet, "/catalog/templates", nil)
 	requireProblem(t, failed, http.StatusInternalServerError, "internal")
 
 	if strings.Contains(string(failed.body), errCatalogRead.Error()) {
 		t.Fatal("response exposed registry error")
 	}
-}
-
-func newCatalogClient(t *testing.T, catalog *app.Catalog) *apiClient {
-	t.Helper()
-
-	server := httptest.NewServer(
-		httpapi.NewHandler(
-			httpapi.Config{
-				Server: httpapi.NewServer(httpapi.Handlers{
-					Compute:   handler.NewHandler(catalog),
-					Instances: handler.Handler{},
-				}),
-				Authenticator: catalogSession{},
-				AllowedOrigin: testOrigin,
-				Logger:        slog.New(slog.DiscardHandler),
-			},
-		),
-	)
-	t.Cleanup(server.Close)
-
-	return &apiClient{t: t, server: server}
 }

@@ -11,7 +11,7 @@ import (
 
 func TestIdentityManagementUsesDatabase(t *testing.T) {
 	t.Parallel()
-	client := newAPIClient(t)
+	client := newTestAPI(t)
 	owner := client.login("dev-owner")
 	borrower := client.login("dev-alice")
 	headers := map[string]string{
@@ -69,26 +69,6 @@ func TestIdentityManagementUsesDatabase(t *testing.T) {
 func TestUnconnectedIdentitySessionOperations(t *testing.T) {
 	t.Parallel()
 
-	client := newAPIClient(t)
-	owner := client.login("dev-owner")
-
-	_, err := client.db.ExecContext(
-		context.Background(),
-		`INSERT INTO identity_external_identities
-		(id, issuer, subject, display_name, linked_at, user_id) VALUES (?, ?, ?, ?, ?, ?)`,
-		"link", "issuer", "subject", "Alice", "2026-01-01T00:00:00Z", "dev-alice",
-	)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	headers := map[string]string{
-		"Cookie":         "__Host-session=" + owner,
-		"Origin":         testOrigin,
-		"Sec-Fetch-Site": "same-origin",
-		"Content-Type":   "application/json",
-	}
-
 	tests := []struct {
 		name, method, path, body string
 	}{
@@ -102,25 +82,49 @@ func TestUnconnectedIdentitySessionOperations(t *testing.T) {
 		{"logout", http.MethodPost, "/api/v1/auth/logout", ""},
 	}
 
-	for _, tt := range tests {
-		res := client.raw(tt.method, tt.path, []byte(tt.body), headers)
-		if res.status != http.StatusNotImplemented {
-			t.Errorf("%s: status = %d, body = %s", tt.name, res.status, res.body)
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
 
-			continue
-		}
+			client := newTestAPI(t)
+			owner := client.login("dev-owner")
 
-		requireProblem(t, res, http.StatusNotImplemented, "identity.not_connected")
-	}
+			_, err := client.db.ExecContext(
+				t.Context(),
+				`INSERT INTO identity_external_identities
+				(id, issuer, subject, display_name, linked_at, user_id) VALUES (?, ?, ?, ?, ?, ?)`,
+				"link", "issuer", "subject", "Alice", "2026-01-01T00:00:00Z", "dev-alice",
+			)
+			if err != nil {
+				t.Fatal(err)
+			}
 
-	var count int
+			headers := map[string]string{
+				"Cookie":         "__Host-session=" + owner,
+				"Origin":         testOrigin,
+				"Sec-Fetch-Site": "same-origin",
+				"Content-Type":   "application/json",
+			}
 
-	err = client.db.QueryRowContext(
-		context.Background(),
-		"SELECT COUNT(*) FROM identity_external_identities WHERE id = ?",
-		"link",
-	).Scan(&count)
-	if err != nil || count != 1 {
-		t.Fatalf("external identity count = %d, error = %v", count, err)
+			res := client.raw(testCase.method, testCase.path, []byte(testCase.body), headers)
+			if res.status != http.StatusNotImplemented {
+				t.Errorf("status = %d, body = %s", res.status, res.body)
+
+				return
+			}
+
+			requireProblem(t, res, http.StatusNotImplemented, "identity.not_connected")
+
+			var count int
+
+			err = client.db.QueryRowContext(
+				t.Context(),
+				"SELECT COUNT(*) FROM identity_external_identities WHERE id = ?",
+				"link",
+			).Scan(&count)
+			if err != nil || count != 1 {
+				t.Fatalf("external identity count = %d, error = %v", count, err)
+			}
+		})
 	}
 }
