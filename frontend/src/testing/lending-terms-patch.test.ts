@@ -1,9 +1,6 @@
 // biome-ignore-all lint/security/noSecrets: 日本語のテスト名で秘密情報ではない。
 import { describe, expect, it } from "vitest";
-import {
-  lendingTermsInput,
-  toLendingTermsPatch,
-} from "../application/lending/lendingTermsRules.ts";
+import { lendingTermsInput, toLendingTermsPatch } from "../features/lending/lendingTerms.ts";
 
 const now = new Date("2026-12-10T00:00:00Z");
 const current = {

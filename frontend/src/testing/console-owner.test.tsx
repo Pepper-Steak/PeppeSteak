@@ -2,11 +2,11 @@
 import { fireEvent, screen } from "@testing-library/react";
 import { HttpResponse, http } from "msw/http";
 import { describe, expect, it } from "vitest";
-import { ownerKey, selectOwner } from "../application/identity/ownerSelection.ts";
-import { ownerChoices } from "../domain/identity/owner.ts";
-import type { components } from "../infrastructure/api/schema.gen.ts";
-import { browserOwnerPreference } from "../infrastructure/identity/consolePreferences.ts";
-import { ownerQueryKey } from "../presentation/query/queryKeys.ts";
+import { ownerQueryKey } from "../api/queryKeys.ts";
+import type { components } from "../api/schema.gen.ts";
+import { browserOwnerPreference } from "../app/layouts/consolePreferences.ts";
+import { ownerChoices } from "../features/identity/owner.ts";
+import { ownerKey, selectOwner } from "../features/identity/ownerSelection.ts";
 import { listenConsole, mockMe, mockSshKeys, organization, personal } from "./consoleFixtures.ts";
 import { mockApiJson, mockApiOrigin } from "./mockApi.ts";
 import { renderConsole } from "./renderApiContainer.tsx";
@@ -77,6 +77,28 @@ const closeOwnerTest = (server: ReturnType<typeof listenOwners>): void => {
   localStorage.clear();
   server.close();
 };
+
+describe("持ち主の表示", () => {
+  it("持ち主がいないときは共通レイアウトで案内する", async () => {
+    const requested: string[] = [];
+    const server = listenConsole(
+      mockMe("borrower", []),
+      mockApiJson("get", "/borrowers/{borrowerId}/endpoints", okStatus, {
+        body: { items: [] },
+        inspect: (request: Request): void => {
+          requested.push(request.url);
+        },
+      }),
+    );
+    try {
+      renderConsole("/console/borrower/publications");
+      expect(await screen.findByText("表示できる持ち主がありません。")).toBeDefined();
+      expect(requested).toStrictEqual([]);
+    } finally {
+      closeOwnerTest(server);
+    }
+  });
+});
 
 describe("持ち主と API の対象", () => {
   it("切り替え後は組織の貸出を取得する", async () => {

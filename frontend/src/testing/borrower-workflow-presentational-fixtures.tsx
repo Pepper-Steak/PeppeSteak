@@ -1,20 +1,14 @@
 // biome-ignore-all lint/security/noSecrets: 合成の画面データと日本語のテスト名を使う。
 import { render } from "@testing-library/react";
 import type { ComponentProps, ReactElement } from "react";
-import { MemoryRouter, Route, Routes } from "react-router";
-import type { InstanceConnection } from "../application/compute/instances.ts";
-import type { ConsoleLending } from "../application/lending/consoleReads.ts";
-import { instanceCreationAvailability } from "../application/lending/instanceCreation.ts";
-import type { Operation } from "../application/operation/operation.ts";
-import type { ComputeInstance } from "../domain/compute/instance.ts";
-import { ApiQueryError } from "../presentation/api/apiErrors.ts";
-import { InstanceCreatePresentational } from "../presentation/compute/create/InstanceCreatePresentational.tsx";
-import { InstanceDetailPresentational } from "../presentation/compute/detail/InstanceDetailPresentational.tsx";
-import type { ReadyInstanceDetailProps } from "../presentation/compute/detail/instanceDetailTypes.ts";
-import { InstanceListPresentational } from "../presentation/compute/instances/InstanceListPresentational.tsx";
-import { BorrowerHomePresentational } from "../presentation/lending/home/BorrowerHomePresentational.tsx";
-import { OperationListPresentational } from "../presentation/lending/operations/OperationListPresentational.tsx";
-import { BorrowerStartPresentational } from "../presentation/lending/start/BorrowerStartPresentational.tsx";
+import { MemoryRouter } from "react-router";
+import type { InstanceCreatePresentational } from "../features/compute/create/InstanceCreatePresentational.tsx";
+import type { ReadyInstanceDetailProps } from "../features/compute/detail/instanceDetailTypes.ts";
+import type { ComputeInstance } from "../features/compute/instance.ts";
+import type { InstanceConnection } from "../features/compute/instances.ts";
+import type { ConsoleLending } from "../features/lending/consoleReads.ts";
+import { instanceCreationAvailability } from "../features/lending/instanceCreationAvailability.ts";
+import type { Operation } from "../features/operation/operation.ts";
 
 export const noAction = (): void => undefined;
 export const noActionAsync = (): Promise<void> => Promise.resolve();
@@ -81,26 +75,6 @@ export const renderScreen = (element: ReactElement): void => {
   render(<MemoryRouter>{element}</MemoryRouter>);
 };
 
-export const renderRedirectScreen = (element: ReactElement): void => {
-  render(
-    <MemoryRouter initialEntries={["/source"]}>
-      <Routes>
-        <Route element={element} path="/source" />
-        <Route element={<p>{errorPageLabel}</p>} path="/error" />
-      </Routes>
-    </MemoryRouter>,
-  );
-};
-
-export const notFound = new ApiQueryError({
-  code: "request.failed",
-  errors: [],
-  kind: "problem",
-  status: 404,
-});
-export const errorPageLabel = "エラー画面";
-export const lendingExpiryLabelPattern = /貸出の期限が/u;
-
 export const detailConnection = (status: InstanceConnection["status"]): InstanceConnection => ({
   bastionHost: "bastion.example.test",
   bastionHostKeyFingerprint: "SHA256:bastion",
@@ -161,78 +135,3 @@ export const createProps = (
   templateId: template.id,
   templates: [template],
 });
-
-export const apiErrorScreens: readonly { readonly name: string; readonly element: ReactElement }[] =
-  [
-    {
-      element: (
-        <BorrowerHomePresentational
-          errors={[notFound]}
-          message="ホームの情報を取得できませんでした。"
-          onRetry={noAction}
-          ownerLabel="個人（Alice）"
-          state="failed"
-        />
-      ),
-      name: "ホーム",
-    },
-    {
-      element: (
-        <BorrowerStartPresentational
-          errors={[notFound]}
-          message="利用開始の準備状況を取得できませんでした。"
-          onRetry={noAction}
-          ownerLabel="個人（Alice）"
-          state="error"
-        />
-      ),
-      name: "はじめに",
-    },
-    {
-      element: (
-        <InstanceListPresentational
-          errors={[notFound]}
-          message="VM の一覧を取得できませんでした。"
-          onRetry={noAction}
-          ownerLabel="個人（Alice）"
-          state="error"
-        />
-      ),
-      name: "VM 一覧",
-    },
-    {
-      element: (
-        <InstanceCreatePresentational
-          errors={[notFound]}
-          message="VM の作成情報を取得できませんでした。"
-          onRetry={noAction}
-          ownerLabel="個人（Alice）"
-          state="error"
-        />
-      ),
-      name: "VM 作成",
-    },
-    {
-      element: (
-        <InstanceDetailPresentational
-          errors={[notFound]}
-          onRetry={noAction}
-          ownerLabel="個人（Alice）"
-          state="error"
-        />
-      ),
-      name: "VM 詳細",
-    },
-    {
-      element: (
-        <OperationListPresentational
-          errors={[notFound]}
-          message="操作履歴を取得できませんでした。"
-          onRetry={noAction}
-          ownerLabel="個人（Alice）"
-          state="error"
-        />
-      ),
-      name: "操作履歴",
-    },
-  ];

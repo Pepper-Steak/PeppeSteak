@@ -1,6 +1,6 @@
 import { type HttpHandler, HttpResponse, http } from "msw/http";
-import { apiBasePath } from "../infrastructure/api/client.ts";
-import type { paths } from "../infrastructure/api/schema.gen.ts";
+import { apiBasePath } from "../api/client.ts";
+import type { paths } from "../api/schema.gen.ts";
 
 type Method = "get" | "post" | "put" | "patch" | "delete";
 type ApiPath<M extends Method> = {

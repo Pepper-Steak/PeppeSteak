@@ -1,11 +1,15 @@
 // biome-ignore-all lint/security/noSecrets: 合成のテスト画面で日本語のラベルを使う。
 import { useMutation, useQuery } from "@tanstack/react-query";
 import type { ReactElement } from "react";
-import type { Operation } from "../application/operation/operation.ts";
-import type { PollingResult } from "../application/operation/pollOperation.ts";
-import { createApiClient } from "../infrastructure/api/client.ts";
-import { ownerQueryKey } from "../presentation/query/queryKeys.ts";
-import { useOperationPolling } from "../presentation/query/useOperationPolling.ts";
+import { createApiClient } from "../api/client.ts";
+import { ownerQueryKey } from "../api/queryKeys.ts";
+import type { Operation } from "../features/operation/operation.ts";
+import {
+  type PollingResult,
+  type PollOperation,
+  pollOperation,
+} from "../features/operation/pollOperation.ts";
+import { useOperationPolling } from "../features/operation/useOperationPolling.ts";
 import { mockApiOrigin } from "./mockApi.ts";
 
 const startLabel = "監視を開始";
@@ -31,6 +35,7 @@ const loadInstances = async (): Promise<number> => {
 interface Props {
   readonly operation: Operation;
   readonly timeoutMs: number;
+  readonly poll?: PollOperation;
   readonly pollIntervalMs?: number;
   readonly onResult?: (result: PollingResult) => void;
 }
@@ -40,9 +45,10 @@ export const OperationPollingExample = ({
   timeoutMs,
   onResult,
   pollIntervalMs = intervalMs,
+  poll = pollOperation,
 }: Props): ReactElement => {
   const instances = useQuery({ queryFn: loadInstances, queryKey: key });
-  const run = useOperationPolling();
+  const run = useOperationPolling(poll);
   const { data, mutate } = useMutation({
     mutationFn: async (): Promise<PollingResult> => {
       const result = await run(operation, { intervalMs: pollIntervalMs, timeoutMs }, [key]);

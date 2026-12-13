@@ -3,9 +3,9 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import type { ComponentProps, ReactElement } from "react";
 import { createMemoryRouter, Link, RouterProvider } from "react-router";
 import { describe, expect, it, vi } from "vitest";
-import { browserBorrowerRegistrationDraft as store } from "../infrastructure/lending/borrowerRegistrationDraftStorage.ts";
-import { BorrowerRegistrationPresentational } from "../presentation/lending/registration/BorrowerRegistrationPresentational.tsx";
-import { useBorrowerRegistrationDraft } from "../presentation/lending/registration/useBorrowerRegistrationDraft.ts";
+import { browserBorrowerRegistrationDraft as store } from "../features/lending/browserRegistrationDraftStorage.ts";
+import { BorrowerRegistrationPresentational } from "../features/lending/registration/BorrowerRegistrationPresentational.tsx";
+import { useBorrowerRegistrationDraft } from "../features/lending/registration/useBorrowerRegistrationDraft.ts";
 
 type View = ComponentProps<typeof BorrowerRegistrationPresentational>;
 const viewer = "owner-a";

@@ -18,98 +18,6 @@
       }
     },
     {
-      "name": "domain-stays-in-domain",
-      "severity": "error",
-      "from": {
-        "path": "^frontend/src/domain/"
-      },
-      "to": {
-        "pathNot": "^frontend/src/domain/"
-      }
-    },
-    {
-      "name": "application-depends-inward",
-      "severity": "error",
-      "from": {
-        "path": "^frontend/src/application/"
-      },
-      "to": {
-        "pathNot": "^frontend/src/(application|domain)/"
-      }
-    },
-    {
-      "name": "infrastructure-depends-inward",
-      "severity": "error",
-      "from": {
-        "path": "^frontend/src/infrastructure/"
-      },
-      "to": {
-        "path": "^frontend/(main\\.ts|src/presentation/)"
-      }
-    },
-    {
-      "name": "presentation-uses-application",
-      "severity": "error",
-      "from": {
-        "path": "^frontend/src/presentation/"
-      },
-      "to": {
-        "path": "^frontend/(main\\.ts|src/(domain|infrastructure)/)"
-      }
-    },
-    {
-      "name": "ui-stays-generic",
-      "severity": "error",
-      "comment": "共通部品（presentation/ui）は業務の意味を持たない。画面・ユースケース・他の層に依存しない。",
-      "from": {
-        "path": "^frontend/src/presentation/ui/"
-      },
-      "to": {
-        "path": "^frontend/",
-        "pathNot": "^frontend/src/presentation/ui/"
-      }
-    },
-    {
-      "name": "presentational-uses-props-only",
-      "severity": "error",
-      "comment": "画面のプレゼンテーショナル部品（*Presentational.tsx）は props だけから描く。取得・ユースケース・Router・コンテナ・フックはコンテナが扱う。",
-      "from": {
-        "path": "^frontend/src/presentation/.+Presentational\\.tsx$"
-      },
-      "to": {
-        "path": [
-          "^frontend/src/application/",
-          "node_modules/(react-router|@tanstack/react-query|openapi-fetch)/",
-          "^frontend/src/presentation/.+Container\\.tsx$",
-          "^frontend/src/presentation/.*/use[A-Z][^/]*\\.tsx?$"
-        ]
-      }
-    },
-    {
-      "name": "catalog-is-dev-only",
-      "severity": "error",
-      "comment": "部品の一覧は開発用。画面から読み込まない（routes.tsx の開発時だけの読み込みを除く）。",
-      "from": {
-        "path": "^frontend/",
-        "pathNot": "^frontend/src/presentation/(catalog/|app/routes\\.tsx$)"
-      },
-      "to": {
-        "path": "^frontend/src/presentation/catalog/"
-      }
-    },
-    {
-      "name": "catalog-is-loaded-dynamically",
-      "severity": "error",
-      "comment": "routes.tsx の開発用カタログは dynamic import で読み込む。",
-      "from": {
-        "path": "^frontend/src/presentation/app/routes\\.tsx$"
-      },
-      "to": {
-        "path": "^frontend/src/presentation/catalog/",
-        "dependencyTypesNot": ["dynamic-import"]
-      }
-    },
-    {
       "name": "product-does-not-import-e2e",
       "severity": "error",
       "from": {
@@ -130,47 +38,148 @@
       }
     },
     {
-      "name": "identity-domain-is-isolated",
+      "name": "api-does-not-import-app",
       "severity": "error",
       "from": {
-        "path": "^frontend/src/(domain|application|infrastructure|presentation)/identity/"
+        "path": "^frontend/src/api/"
       },
       "to": {
-        "path": "^frontend/src/domain/",
-        "pathNot": "^frontend/src/domain/identity/"
+        "path": "^frontend/src/app/"
       }
     },
     {
-      "name": "lending-domain-is-isolated",
+      "name": "api-does-not-import-features",
       "severity": "error",
+      "comment": "型を含む通信の契約は API 側で定義する。",
       "from": {
-        "path": "^frontend/src/(domain|application|infrastructure|presentation)/lending/"
+        "path": "^frontend/src/api/"
       },
       "to": {
-        "path": "^frontend/src/domain/",
-        "pathNot": "^frontend/src/domain/lending/"
+        "path": "^frontend/src/features/"
       }
     },
     {
-      "name": "compute-domain-is-isolated",
+      "name": "components-ui-stays-generic",
       "severity": "error",
+      "comment": "共通 UI は業務機能やアプリ枠に依存しない。",
       "from": {
-        "path": "^frontend/src/(domain|application|infrastructure|presentation)/compute/"
+        "path": "^frontend/src/components/ui/"
       },
       "to": {
-        "path": "^frontend/src/domain/",
-        "pathNot": "^frontend/src/domain/compute/"
+        "path": "^frontend/src/(app|api|features|lib)/"
       }
     },
     {
-      "name": "publication-domain-is-isolated",
+      "name": "lib-stays-independent",
       "severity": "error",
+      "comment": "汎用処理はアプリ領域に依存しない。",
       "from": {
-        "path": "^frontend/src/(domain|application|infrastructure|presentation)/publication/"
+        "path": "^frontend/src/lib/"
       },
       "to": {
-        "path": "^frontend/src/domain/",
-        "pathNot": "^frontend/src/domain/publication/"
+        "path": "^frontend/src/(app|api|features|components/ui)/"
+      }
+    },
+    {
+      "name": "presentational-uses-props-only",
+      "severity": "error",
+      "comment": "プレゼンテーショナル部品は props だけから描く。",
+      "from": {
+        "path": "^frontend/src/(features|app)/.+Presentational\\.tsx$"
+      },
+      "to": {
+        "path": [
+          "^frontend/src/api/",
+          "node_modules/(react-router|@tanstack/react-query|openapi-fetch)/",
+          "^frontend/src/(features|app)/.+Container\\.tsx$",
+          "^frontend/src/use[A-Z][^/]*\\.tsx?$",
+          "^frontend/src/.*/use[A-Z][^/]*\\.tsx?$",
+          "^frontend/src/app/errors/(ApiReadFeedback|ApiErrorRedirect)\\.tsx$"
+        ]
+      }
+    },
+    {
+      "name": "catalog-is-dev-only",
+      "severity": "error",
+      "comment": "UI カタログは開発用で、通常画面から読み込まない。",
+      "from": {
+        "path": "^frontend/",
+        "pathNot": "^frontend/src/app/(catalog/|routes\\.tsx$)"
+      },
+      "to": {
+        "path": "^frontend/src/app/catalog/"
+      }
+    },
+    {
+      "name": "catalog-is-loaded-dynamically",
+      "severity": "error",
+      "comment": "routes.tsx の開発用カタログは dynamic import で読み込む。",
+      "from": {
+        "path": "^frontend/src/app/routes\\.tsx$"
+      },
+      "to": {
+        "path": "^frontend/src/app/catalog/",
+        "dependencyTypesNot": ["dynamic-import"]
+      }
+    },
+    {
+      "name": "features-identity-uses-public-context-entries",
+      "severity": "error",
+      "comment": "他コンテキストの内部は直接読み込まず、公開 entry を使う。",
+      "from": {
+        "path": "^frontend/src/features/identity/"
+      },
+      "to": {
+        "path": "^frontend/src/features/(lending|compute|publication|operation)/",
+        "pathNot": "^frontend/src/features/[^/]+/public\\.ts$"
+      }
+    },
+    {
+      "name": "features-lending-uses-public-context-entries",
+      "severity": "error",
+      "comment": "他コンテキストの内部は直接読み込まず、公開 entry を使う。",
+      "from": {
+        "path": "^frontend/src/features/lending/"
+      },
+      "to": {
+        "path": "^frontend/src/features/(identity|compute|publication|operation)/",
+        "pathNot": "^frontend/src/features/[^/]+/public\\.ts$"
+      }
+    },
+    {
+      "name": "features-compute-uses-public-context-entries",
+      "severity": "error",
+      "comment": "他コンテキストの内部は直接読み込まず、公開 entry を使う。",
+      "from": {
+        "path": "^frontend/src/features/compute/"
+      },
+      "to": {
+        "path": "^frontend/src/features/(identity|lending|publication|operation)/",
+        "pathNot": "^frontend/src/features/[^/]+/public\\.ts$"
+      }
+    },
+    {
+      "name": "features-publication-uses-public-context-entries",
+      "severity": "error",
+      "comment": "他コンテキストの内部は直接読み込まず、公開 entry を使う。",
+      "from": {
+        "path": "^frontend/src/features/publication/"
+      },
+      "to": {
+        "path": "^frontend/src/features/(identity|lending|compute|operation)/",
+        "pathNot": "^frontend/src/features/[^/]+/public\\.ts$"
+      }
+    },
+    {
+      "name": "features-operation-uses-public-context-entries",
+      "severity": "error",
+      "comment": "他コンテキストの内部は直接読み込まず、公開 entry を使う。",
+      "from": {
+        "path": "^frontend/src/features/operation/"
+      },
+      "to": {
+        "path": "^frontend/src/features/(identity|lending|compute|publication)/",
+        "pathNot": "^frontend/src/features/[^/]+/public\\.ts$"
       }
     }
   ],

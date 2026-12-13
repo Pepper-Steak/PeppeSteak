@@ -1,9 +1,9 @@
 // biome-ignore-all lint/security/noSecrets: 合成の画面データを使う。
 import { screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { InstanceListPresentational } from "../presentation/compute/instances/InstanceListPresentational.tsx";
-import { OperationListPresentational } from "../presentation/lending/operations/OperationListPresentational.tsx";
-import type { OperationListItem } from "../presentation/lending/operations/operationListTypes.ts";
+import { InstanceListPresentational } from "../features/compute/instances/InstanceListPresentational.tsx";
+import { OperationListPresentational } from "../features/lending/operations/OperationListPresentational.tsx";
+import type { OperationListItem } from "../features/lending/operations/operationListTypes.ts";
 import {
   activeLending,
   noAction,
@@ -14,14 +14,9 @@ import {
 } from "./borrower-workflow-presentational-fixtures.tsx";
 
 describe("一覧の状態", () => {
-  it("一覧の読み込み中・持ち主なし・空を表示する", () => {
+  it("一覧の読み込み中を表示する", () => {
     renderScreen(<InstanceListPresentational ownerLabel="個人（Alice）" state="loading" />);
     expect(screen.getByRole("status", { name: "VM を読み込んでいます" })).toBeDefined();
-  });
-
-  it("一覧の持ち主なしを表示する", () => {
-    renderScreen(<InstanceListPresentational ownerLabel={undefined} state="no-owner" />);
-    expect(screen.getByText("表示できる持ち主がありません。")).toBeDefined();
   });
 
   it("一覧の空状態と VM の行を表示する", () => {
@@ -55,14 +50,9 @@ describe("一覧の状態", () => {
 });
 
 describe("操作履歴の状態", () => {
-  it("操作履歴の読み込み中・持ち主なし・空を表示する", () => {
+  it("操作履歴の読み込み中を表示する", () => {
     renderScreen(<OperationListPresentational ownerLabel="個人（Alice）" state="loading" />);
     expect(screen.getByText("操作履歴を読み込んでいます")).toBeDefined();
-  });
-
-  it("操作履歴の持ち主なしを表示する", () => {
-    renderScreen(<OperationListPresentational ownerLabel={undefined} state="no-owner" />);
-    expect(screen.getByText("表示できる持ち主がありません。")).toBeDefined();
   });
 
   it("操作履歴の空状態を表示する", () => {

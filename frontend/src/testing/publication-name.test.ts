@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { publicNameIssue } from "../domain/publication/publicName.ts";
+import { publicNameIssue } from "../features/publication/publicName.ts";
 
 const maxNameLength = 32;
 const tooLong: number = maxNameLength + 1;

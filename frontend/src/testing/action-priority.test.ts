@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type ActionNotice, rankActions } from "../domain/operation/actionPriority.ts";
+import { type ActionNotice, rankActions } from "../features/operation/actionPriority.ts";
 
 const sample = (id: string, reason: ActionNotice["reason"], detectedAt: string): ActionNotice => ({
   detectedAt,

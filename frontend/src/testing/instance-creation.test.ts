@@ -1,6 +1,6 @@
 // biome-ignore-all lint/security/noSecrets: 合成の貸出上限と利用量を使う。
 import { describe, expect, it } from "vitest";
-import { instanceCreationBlockReason } from "../domain/lending/instanceCreation.ts";
+import { instanceCreationBlockReason } from "../features/lending/instanceCreationRules.ts";
 
 const limits = { cpuCores: 8, memoryMiB: 16_384, storageGiB: 200, instanceCount: 4 };
 const usage = { cpuCores: 2, memoryMiB: 4096, storageGiB: 40, instanceCount: 1 };

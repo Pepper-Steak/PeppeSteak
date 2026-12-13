@@ -3,12 +3,11 @@ import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import type { HttpHandler } from "msw/http";
 import { setupServer } from "msw/node";
 import { describe, expect, it } from "vitest";
-import type {
-  PollingClock,
-  PollingResult,
-  PollingSignal,
-} from "../application/operation/pollOperation.ts";
-import { toOperation } from "../infrastructure/operation/operationApi.ts";
+import { browserApiClient } from "../api/client.ts";
+import { createGetOperation, toOperation } from "../api/operation.ts";
+import type { PollingClock } from "../features/operation/browserOperationPorts.ts";
+import type { PollingResult, PollingSignal } from "../features/operation/pollOperation.ts";
+import { createOperationPoller } from "../features/operation/pollOperation.ts";
 import { mockApiJson } from "./mockApi.ts";
 import { OperationPollingExample } from "./OperationPollingExample.tsx";
 import { pendingOperation } from "./operationFixture.ts";
@@ -157,12 +156,13 @@ describe("同じ操作の監視の再開", () => {
       const view = renderApiContainer(
         <OperationPollingExample
           onResult={report}
+          poll={createOperationPoller(
+            createGetOperation(browserApiClient),
+            controlledClock(captured.waits),
+          )}
           operation={toOperation(pendingOperation)}
           timeoutMs={timeout}
         />,
-        [],
-        undefined,
-        controlledClock(captured.waits),
       );
       await restartAndRead(captured.results, captured.waits);
       expect(captured.reads).toHaveLength(1);

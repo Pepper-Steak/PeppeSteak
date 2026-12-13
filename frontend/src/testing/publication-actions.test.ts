@@ -1,8 +1,8 @@
 import { HttpResponse, http } from "msw/http";
 import { describe, expect, it } from "vitest";
-import { createPublicationActionUseCases } from "../application/publication/publications.ts";
-import { createApiClient } from "../infrastructure/api/client.ts";
-import { createPublicationActionApi } from "../infrastructure/publication/publicationApi.ts";
+import { createApiClient } from "../api/client.ts";
+import { createPublicationActionApi } from "../api/publication.ts";
+import { createPublicationActionUseCases } from "../features/publication/publications.ts";
 import { listenConsole } from "./consoleFixtures.ts";
 import { mockApiOrigin } from "./mockApi.ts";
 import { pendingOperation } from "./operationFixture.ts";

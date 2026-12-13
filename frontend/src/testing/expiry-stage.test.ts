@@ -1,6 +1,6 @@
 // biome-ignore-all lint/security/noSecrets: 日本語のテスト名だけを使う。
 import { describe, expect, it } from "vitest";
-import { expiryStage } from "../domain/lending/expiryStage.ts";
+import { expiryStage } from "../features/lending/expiryStage.ts";
 
 const millisecondsPerDay = 86_400_000;
 const now = new Date("2026-12-07T00:00:00.000Z");

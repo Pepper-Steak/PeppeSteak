@@ -1,18 +1,18 @@
 // biome-ignore-all lint/security/noSecrets: 日本語のテスト名と固定のテストデータを使う。
 import { describe, expect, it, vi } from "vitest";
-import type { ApiResult } from "../application/api/ApiResult.ts";
-import { createPrepareInstanceStart } from "../application/compute/instancePower.ts";
+import type { ApiResult } from "../api/client.ts";
+import { createPrepareInstanceStart } from "../features/compute/instancePower.ts";
+import type { PollingClock } from "../features/operation/browserOperationPorts.ts";
 import {
   type Operation,
   type OperationStatus,
   prepareOperationSubmission,
-} from "../application/operation/operation.ts";
+} from "../features/operation/operation.ts";
 import {
   createOperationPoller,
   type GetOperation,
-  type PollingClock,
   type PollingOptions,
-} from "../application/operation/pollOperation.ts";
+} from "../features/operation/pollOperation.ts";
 
 const snapshot = (status: OperationStatus): Operation => ({
   borrower: { id: "viewer-1", kind: "user" },

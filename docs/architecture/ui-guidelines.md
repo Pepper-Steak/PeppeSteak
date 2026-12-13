@@ -2,7 +2,7 @@
 
 状態: 設計たたき台
 
-管理画面の見た目と振る舞いの決まりを、理由と一緒に置く。値（色・文字の大きさ・余白）の正本は `frontend/src/presentation/ui/tokens/tokens.json`、部品の形は `frontend/src/presentation/ui/` と「PeppeSteak デザインシステム」（Claude のデザインシステム）に置き、ここには値を書き写さない。各画面の内容と状態は [画面ごとの仕様](screens.md)、画面の見本は「PeppeSteak 管理画面モック」に置く。
+管理画面の見た目と振る舞いの決まりを、理由と一緒に置く。値（色・文字の大きさ・余白）の正本は `frontend/src/components/ui/tokens/tokens.json`、部品の形は `frontend/src/components/ui/` と「PeppeSteak デザインシステム」（Claude のデザインシステム）に置き、ここには値を書き写さない。各画面の内容と状態は [画面ごとの仕様](screens.md)、画面の見本は「PeppeSteak 管理画面モック」に置く。
 
 決まりを変えるときはこのファイルを更新し、モックとデザインシステムも合わせて直す。
 

@@ -29,7 +29,7 @@ Go の SQL query は sqlc v1.31.1 で型付きコードを生成する。設定�
 
 ## 依存方向の検査
 
-dependency-cruiser の SWC parser で解析し、TypeScript 7 の compiler API は使わない（[ADR](adr/2026-11-20-frontend-react-vite.md)）。SWC parser は非推奨なので、dependency-cruiser を上げるときに対応を確かめる。`enhancedResolveOptions` は、`exports` だけで公開する React Router を解決するために指定する。
+dependency-cruiser の SWC parser で解析し、TypeScript 7 の compiler API は使わない（[React/Vite ADR](adr/2026-11-20-frontend-react-vite.md)）。SWC parser は非推奨なので、dependency-cruiser を上げるときに対応を確かめる。`enhancedResolveOptions` は、`exports` だけで公開する React Router を解決するために指定する。Frontend の構成と依存ルールは[機能ごとの構成 ADR](adr/2026-12-13-frontend-feature-structure.md)に従う。`api/` から機能やアプリ枠への import、プレゼンテーショナル部品の取得処理への import、他コンテキストの内部への直接 import を依存検査で禁止する。
 
 ## ビルドしないスクリプト
 

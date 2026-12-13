@@ -4,7 +4,7 @@ import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { HttpHandler } from "msw/http";
 import { describe, expect, it } from "vitest";
-import type { components } from "../infrastructure/api/schema.gen.ts";
+import type { components } from "../api/schema.gen.ts";
 import { listenConsole, mockMe, ok } from "./consoleFixtures.ts";
 import { mockApiJson } from "./mockApi.ts";
 import { renderConsole } from "./renderApiContainer.tsx";

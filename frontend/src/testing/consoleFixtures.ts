@@ -1,6 +1,6 @@
 import type { HttpHandler } from "msw/http";
 import { setupServer } from "msw/node";
-import type { components } from "../infrastructure/api/schema.gen.ts";
+import type { components } from "../api/schema.gen.ts";
 import { mockApiJson } from "./mockApi.ts";
 
 type Me = components["schemas"]["Me"];

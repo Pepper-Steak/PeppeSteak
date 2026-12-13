@@ -2,9 +2,9 @@
 import type { HttpHandler } from "msw/http";
 import { setupServer } from "msw/node";
 import { describe, expect, it, vi } from "vitest";
-import { createBorrowerRegistration } from "../application/lending/registerBorrower.ts";
-import { createApiClient } from "../infrastructure/api/client.ts";
-import { createBorrowerRegistrationApi } from "../infrastructure/lending/borrowerRegistrationApi.ts";
+import { createApiClient } from "../api/client.ts";
+import { createBorrowerRegistrationApi } from "../api/lending.ts";
+import { createBorrowerRegistration } from "../features/lending/registerBorrower.ts";
 import { mockApiJson, mockApiNetworkError, mockApiOrigin } from "./mockApi.ts";
 
 const created = 201;

@@ -3,16 +3,13 @@
 import { setupServer } from "msw/node";
 import createClient from "openapi-fetch";
 import { describe, expect, it, vi } from "vitest";
-import { createPrepareInstanceStart } from "../application/compute/instancePower.ts";
-import {
-  createOperationPoller,
-  type PollingResult,
-} from "../application/operation/pollOperation.ts";
-import { apiBasePath, createApiClient } from "../infrastructure/api/client.ts";
-import type { paths } from "../infrastructure/api/schema.gen.ts";
-import { createInstancePowerApi } from "../infrastructure/compute/instancePowerApi.ts";
-import { browserPollingClock } from "../infrastructure/operation/browserOperationPorts.ts";
-import { createGetOperation, toOperation } from "../infrastructure/operation/operationApi.ts";
+import { apiBasePath, createApiClient } from "../api/client.ts";
+import { createInstancePowerApi } from "../api/compute.ts";
+import { createGetOperation, toOperation } from "../api/operation.ts";
+import type { paths } from "../api/schema.gen.ts";
+import { createPrepareInstanceStart } from "../features/compute/instancePower.ts";
+import { browserPollingClock } from "../features/operation/browserOperationPorts.ts";
+import { createOperationPoller, type PollingResult } from "../features/operation/pollOperation.ts";
 import { mockApiJson, mockApiOrigin } from "./mockApi.ts";
 import { pendingOperation as operation } from "./operationFixture.ts";
 

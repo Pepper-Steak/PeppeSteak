@@ -1,4 +1,4 @@
-import type { components } from "../infrastructure/api/schema.gen.ts";
+import type { components } from "../api/schema.gen.ts";
 
 export const pendingOperation: components["schemas"]["Operation"] = {
   borrower: { id: "user-1", kind: "user" },

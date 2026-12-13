@@ -4,7 +4,7 @@
 // - CSS: 色コード（#rgb、rgb()、hsl() など）と px の直書き。px は @media の条件だけ許す。
 // - CSS・TSX: 基本の色（tokens.json で値が直接の色のもの）の直接参照。役割の名前を使う。
 // - CSS・TSX: どの CSS でも宣言されていないカスタムプロパティの参照（var(--…)）。
-// - TSX: 共通部品（presentation/ui）以外での style 属性。
+// - TSX: 共通部品（components/ui）以外での style 属性。
 
 import { readdir, readFile } from "node:fs/promises";
 import { relative, resolve, sep } from "node:path";
@@ -30,8 +30,8 @@ interface Names {
 }
 
 const root = resolve(import.meta.dirname, "../..");
-const presentation = resolve(root, "frontend/src/presentation");
-const uiDirectory = resolve(presentation, "ui");
+const sourceDirectory = resolve(root, "frontend/src");
+const uiDirectory = resolve(sourceDirectory, "components/ui");
 const tokenSource = resolve(uiDirectory, "tokens/tokens.json");
 const colorLiteral = /#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?|oklch|oklab|lab|lch|hwb)\(/u;
 const pixelLiteral = /(?<![\w-])\d*\.?\d+px\b/u;
@@ -141,7 +141,7 @@ const findingsFor = (path: string, text: string, names: Names): Finding[] => {
   return [];
 };
 
-// 生成した tokens.gen.css なども含め、presentation の CSS で宣言された名前を集める。
+// 生成した tokens.gen.css なども含め、Frontend の CSS で宣言された名前を集める。
 const declaredNames = async (files: readonly string[]): Promise<ReadonlySet<string>> => {
   const texts = await Promise.all(
     files
@@ -167,7 +167,7 @@ const problemsFor = async (path: string, names: Names): Promise<Problem[]> => {
 };
 
 const main = async (): Promise<void> => {
-  const files = await listFiles(presentation);
+  const files = await listFiles(sourceDirectory);
   const names: Names = { declared: await declaredNames(files), palette: await paletteNames() };
   const problems = (
     await Promise.all(files.map((path): Promise<Problem[]> => problemsFor(path, names)))
@@ -179,7 +179,7 @@ const main = async (): Promise<void> => {
     );
     throw new Error(`Raw design values found:\n${lines.join("\n")}`);
   }
-  process.stdout.write("No raw design values in presentation.\n");
+  process.stdout.write("No raw design values in frontend.\n");
 };
 
 const messageOf = (error: unknown): string => {

@@ -21,11 +21,11 @@ import {
 type Entry = readonly [name: string, value: string];
 
 const root = resolve(import.meta.dirname, "../..");
-const tokenDirectory = resolve(root, "frontend/src/presentation/ui/tokens");
+const tokenDirectory = resolve(root, "frontend/src/components/ui/tokens");
 const sourcePath = resolve(tokenDirectory, "tokens.json");
 const cssPath = resolve(tokenDirectory, "tokens.gen.css");
 const typesPath = resolve(tokenDirectory, "tokens.gen.ts");
-const swatchesPath = resolve(root, "frontend/src/presentation/catalog/swatches.gen.css");
+const swatchesPath = resolve(root, "frontend/src/app/catalog/swatches.gen.css");
 const header = "Generated from tokens.json by scripts/design/generate-tokens.mts. Do not edit.";
 
 const toCssValue = (value: string): string => {

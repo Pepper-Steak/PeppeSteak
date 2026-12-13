@@ -1,6 +1,6 @@
 PeppeSteak の管理画面（借り手・貸し手）を作るためのルール集。色・文字・余白はすべて `tokens.json` の名前で指定し、部品は `components/bundle.css` のクラスで組む。
 
-**2026-11-23 から、値の正本はリポジトリの `frontend/src/presentation/ui/tokens/tokens.json`、部品の実装は `frontend/src/presentation/ui/`（React）。** このデザインシステムは見本と考え方の置き場で、値を変えるときはリポジトリを先に直し、ここを合わせる。画面の組み立て方と各画面の状態は、リポジトリの `docs/architecture/ui-guidelines.md` と `docs/architecture/screens.md` に書く。
+**2026-11-23 から、値の正本はリポジトリの `frontend/src/components/ui/tokens/tokens.json`、部品の実装は `frontend/src/components/ui/`（React）。** このデザインシステムは見本と考え方の置き場で、値を変えるときはリポジトリを先に直し、ここを合わせる。画面の組み立て方と各画面の状態は、リポジトリの `docs/architecture/ui-guidelines.md` と `docs/architecture/screens.md` に書く。
 
 ## 言葉づかい
 
@@ -62,6 +62,6 @@ Button、StatusPill、Card、PageHeader、NavRail、Notice、ConfirmPanel、Info
 
 ## 使い方
 
-- 管理画面は React と Vite で作る（2026-11-20 の ADR）。実装の部品はリポジトリの `frontend/src/presentation/ui/` にあり、開発サーバーの `/console/_ui` で全部品の状態を見られる。ここの `components/bundle.css` は部品の見本で、クラス名は実装と同じではない。
+- 管理画面は React と Vite で作る（2026-11-20 の ADR）。実装の部品はリポジトリの `frontend/src/components/ui/` にあり、開発サーバーの `/console/_ui` で全部品の状態を見られる。ここの `components/bundle.css` は部品の見本で、クラス名は実装と同じではない。
 - 値を直接書かない。色・大きさ・余白は `var(--token)` で参照する。
 - 画面の見本は「PeppeSteak 管理画面モック」のデザイン。各画面のとりうる状態は、その中の「モックの見方」ページにある。
