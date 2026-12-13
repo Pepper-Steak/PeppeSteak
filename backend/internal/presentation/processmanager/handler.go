@@ -15,14 +15,9 @@ type Handler struct {
 	retrier *app.Retrier
 }
 
-// NewHandler wires the Operation queries.
-func NewHandler(queries *app.Queries) Handler { return Handler{queries: queries, retrier: nil} }
-
-// WithRetry wires the retry use case to the same HTTP handler.
-func (h Handler) WithRetry(retrier *app.Retrier) Handler {
-	h.retrier = retrier
-
-	return h
+// NewHandler wires the Operation queries and the retry use case.
+func NewHandler(queries *app.Queries, retrier *app.Retrier) Handler {
+	return Handler{queries: queries, retrier: retrier}
 }
 
 // ListOperations returns the borrower's Operation history.

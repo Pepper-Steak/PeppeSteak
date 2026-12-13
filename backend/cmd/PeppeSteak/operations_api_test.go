@@ -111,7 +111,7 @@ func newOperationHTTP(
 	server := httpapi.NewServer(
 		httpapi.Handlers{
 			Instances:        compute.Handler{},
-			OperationQueries: pres.NewHandler(queries).WithRetry(retrier),
+			OperationQueries: pres.NewHandler(queries, retrier),
 		},
 	)
 

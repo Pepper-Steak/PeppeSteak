@@ -73,7 +73,14 @@ func newActionClient(
 ) *apiClient {
 	t.Helper()
 
-	ownerAccess := identity.NewService(actionUsers{}, nil, nil, nil, nil)
+	ownerAccess := identity.NewService(
+		actionUsers{},
+		identity.NoOrganizations{},
+		nil,
+		nil,
+		nil,
+		nil,
+	)
 	service := app.NewService(store, ownerAccess, appclock.Func(func() time.Time { return now }))
 	// The action list links to the shared Operation detail served by the process manager.
 	operationQueries := appoperations.NewQueries(
@@ -85,7 +92,7 @@ func newActionClient(
 		httpapi.Handlers{
 			Instances:        prescompute.Handler{},
 			ActionRequired:   pres.NewHandler(service),
-			OperationQueries: presoperations.NewHandler(operationQueries),
+			OperationQueries: presoperations.NewHandler(operationQueries, nil),
 		},
 	)
 
