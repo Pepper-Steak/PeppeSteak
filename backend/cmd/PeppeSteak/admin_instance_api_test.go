@@ -364,6 +364,12 @@ func TestAdminInstancesWithoutStore(t *testing.T) {
 		api.call(t, "owner", http.MethodGet, adminLendingPath, "", ""),
 		http.StatusNotImplemented,
 	)
+	// 台帳が未接続でも、貸し手でない利用者には 501 ではなく 403 を返す（認可が先）。
+	expectVMStatus(
+		t,
+		api.call(t, "alice", http.MethodGet, adminLendingPath, "", ""),
+		http.StatusForbidden,
+	)
 	expectVMStatus(
 		t,
 		api.call(t, "owner", http.MethodDelete, adminDeletePath, adminKey, ""),
