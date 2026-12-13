@@ -2,18 +2,14 @@ import type { QueryKey } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { computeKeys } from "../../../api/compute.ts";
 import { lendingKeys } from "../../../api/lending.ts";
-import { operationKeys } from "../../../api/operation.ts";
+import { operationKeys, retryOperation } from "../../../api/operation.ts";
 import { copyText as clipboard } from "../../../lib/copyText.ts";
 import type { BorrowerOwner } from "../../identity/public.ts";
-import type {
-  Operation,
-  OperationReads,
-  PollingResult,
-  SubmitOperation,
-} from "../../operation/public.ts";
+import type { Operation, PollingResult, SubmitOperation } from "../../operation/public.ts";
 import {
-  operations,
+  generateIdempotencyKey,
   pollOperation,
+  prepareOperationSubmission,
   runOperation,
   useOperationPolling,
 } from "../../operation/public.ts";
@@ -100,16 +96,14 @@ const finishRetry = (state: OperationControlState): void => {
   state.setRetryingId(undefined);
 };
 
-const retryCommandFor = (
-  operation: Operation,
-  operationApi: OperationReads,
-  state: OperationControlState,
-): SubmitOperation => {
+const retryCommandFor = (operation: Operation, state: OperationControlState): SubmitOperation => {
   const existing = state.retryCommandsRef.current.get(operation.id);
   if (existing !== undefined) {
     return existing;
   }
-  const command = operationApi.retry(operation.id);
+  const command = prepareOperationSubmission(generateIdempotencyKey, (key) =>
+    retryOperation(operation.id, key),
+  );
   state.retryCommandsRef.current.set(operation.id, command);
   return command;
 };
@@ -128,19 +122,18 @@ const recordRetryResult = (
   }
 };
 
-const retryOperation = async (options: {
+const retryAndRefresh = async (options: {
   readonly operation: Operation;
   readonly owner: BorrowerOwner | undefined;
-  readonly operations: OperationReads;
   readonly poll: ReturnType<typeof useOperationPolling>;
   readonly state: OperationControlState;
 }): Promise<void> => {
-  const { operation, owner, operations: operationApi, poll, state } = options;
+  const { operation, owner, poll, state } = options;
   if (!canBeginRetry(operation, state)) {
     return;
   }
   try {
-    const command = retryCommandFor(operation, operationApi, state);
+    const command = retryCommandFor(operation, state);
     const result = await runOperation({ submit: command }, poll, {
       affectedKeys: retryAffectedKeys(owner),
       onRejected: (): void => {
@@ -182,7 +175,7 @@ const useOperationControls = (owner: BorrowerOwner | undefined, now: Date): Oper
   const poll = useOperationPolling(pollOperation);
   const state = useOperationControlState();
   const onRetry = (operation: Operation): Promise<void> =>
-    retryOperation({ operation, owner, operations, poll, state });
+    retryAndRefresh({ operation, owner, poll, state });
   const onCopy = (operation: Operation): Promise<void> =>
     copyOperation(operation, now, clipboard, state.setCopyFeedback);
   return {

@@ -1,18 +1,17 @@
 import type { ReactElement } from "react";
 import { Navigate, useNavigate, useParams } from "react-router";
-import { ApiQueryError } from "../../../api/apiErrors.ts";
+import { ApiQueryError, httpStatus } from "../../../api/apiErrors.ts";
+import type { LendingEndImpact } from "../../../api/lending.ts";
 import { Notice } from "../../../components/ui/Notice/Notice.tsx";
 import { ConsolePagePresentational } from "../../../shell/ConsolePagePresentational.tsx";
 import { ApiErrorRedirect } from "../../../shell/errors/ApiErrorRedirect.tsx";
 import { ApiReadFeedback } from "../../../shell/errors/ApiReadFeedback.tsx";
 import { type ApiErrorState, apiErrorRoute } from "../../../shell/errors/apiErrorRoute.ts";
-import type { LendingEndImpact } from "../lendingEnd.ts";
 import { LendingEndPresentational } from "./LendingEndPresentational.tsx";
 import { confirmationFacts } from "./lendingEndView.ts";
 import { useLendingEndOperation } from "./useLendingEndOperation.ts";
 import { useLendingImpact } from "./useLendingImpact.ts";
 
-const notFound = 404;
 const returnTo = "/lender/borrowers";
 const title = "貸出の終了";
 
@@ -68,7 +67,7 @@ const LoadImpact = ({ lendingId, onBack }: Props): ReactElement => {
   if (
     query.error instanceof ApiQueryError &&
     query.error.failure.kind === "problem" &&
-    query.error.failure.status === notFound &&
+    query.error.failure.status === httpStatus.notFound &&
     query.error.failure.code === "lending.not_found"
   ) {
     return (

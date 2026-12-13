@@ -6,6 +6,13 @@ const messages = new Map<string, string>([
   ["auth.owner_required", "この操作を行う権限がありません。"],
   ["auth.unauthenticated", "ログインしてください。"],
   ["borrower.not_found", "指定した持ち主が見つかりません。"],
+  [
+    "compute_host.capacity_below_allocated",
+    "貸出容量を割当済みの使用量より小さくすることはできません。",
+  ],
+  ["compute_host.not_found", "提供ホストが見つかりません。"],
+  ["template.not_found", "テンプレートが見つかりません。"],
+  ["template.source_not_found", "指定した VMID のテンプレートが提供ホストにありません。"],
   ["github.not_connected", "GitHub App がまだつながっていません。"],
   ["github_org.not_installed", "この Org には GitHub App がインストールされていません。"],
   ["github_user.not_found", "GitHub にそのユーザー名のアカウントがありません。"],
@@ -69,6 +76,16 @@ const firstServerError = 500;
 const lastServerError = 599;
 const notImplemented = 501;
 const firstClientErrorStatus = 400;
+export const httpStatus = {
+  conflict: 409,
+  forbidden: 403,
+  notFound: 404,
+  unauthorized: 401,
+} as const;
+
+export const isUnauthenticated = (failure: ApiFailure): boolean =>
+  failure.kind !== "network" && failure.status === httpStatus.unauthorized;
+
 export const problemMessage = (code: string): string =>
   messages.get(code) ?? "処理を完了できませんでした。";
 

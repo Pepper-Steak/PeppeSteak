@@ -1,15 +1,14 @@
 // biome-ignore-all lint/security/noSecrets: Japanese application copy does not contain secrets.
 import { type ReactElement, useState } from "react";
-import { ApiQueryError } from "../../../api/apiErrors.ts";
+import { ApiQueryError, isUnauthenticated } from "../../../api/apiErrors.ts";
 import { computeKeys } from "../../../api/compute.ts";
 import { publicationKeys } from "../../../api/publication.ts";
 import { ApiErrorRedirect } from "../../../shell/errors/ApiErrorRedirect.tsx";
-import { apiErrorRoute, isUnauthenticated } from "../../../shell/errors/apiErrorRoute.ts";
+import { apiErrorRoute } from "../../../shell/errors/apiErrorRoute.ts";
 import { useOwnedConsoleScope } from "../../../shell/layouts/consoleScope.ts";
 import { type BorrowerOwner, ownerKey } from "../../identity/public.ts";
 import type { ConsoleLendingStatus, Lending } from "../../lending/public.ts";
 import { pollOperation } from "../../operation/public.ts";
-import { publicationActions } from "../publications.ts";
 import { PublicationsFormContainer } from "./PublicationsFormContainer.tsx";
 import {
   availableVmOptions,
@@ -142,7 +141,6 @@ const OwnerPublications = ({
   const reads = usePublicationPageReads(owner);
   const operation = usePublicationOperations(
     owner,
-    publicationActions,
     [publicationKeys.endpoints(owner), publicationKeys.names(owner), computeKeys.instances(owner)],
     pollOperation,
   );

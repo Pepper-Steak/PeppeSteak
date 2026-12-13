@@ -1,14 +1,18 @@
 import { useRef, useState } from "react";
 import type { ApiFailure } from "../../../api/client.ts";
-import { lendingKeys } from "../../../api/lending.ts";
+import { endLending, lendingKeys } from "../../../api/lending.ts";
 import type {
   Operation,
   OperationInput,
   PollingResult,
   SubmitOperation,
 } from "../../operation/public.ts";
-import { pollOperation, useOperationMutation } from "../../operation/public.ts";
-import { lendingEnd } from "../lendingEnd.ts";
+import {
+  generateIdempotencyKey,
+  pollOperation,
+  prepareOperationSubmission,
+  useOperationMutation,
+} from "../../operation/public.ts";
 import type { Progress } from "./lendingEndProps.ts";
 import { asProgress } from "./lendingEndView.ts";
 
@@ -70,7 +74,9 @@ const useLendingEndOperation = (lendingId: string): EndOperation => {
   const { begin, busy, error, progress, failure } = useEndProgress(clearSubmit);
   const confirm = (): void => {
     if (!busy) {
-      const submit = submitRef.current ?? lendingEnd.prepare(lendingId);
+      const submit =
+        submitRef.current ??
+        prepareOperationSubmission(generateIdempotencyKey, (key) => endLending(lendingId, key));
       submitRef.current = submit;
       begin({ submit });
     }

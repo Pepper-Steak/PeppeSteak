@@ -1,25 +1,30 @@
 // biome-ignore-all lint/security/noSecrets: Japanese display copy is not a credential.
 import { type QueryKey, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
-import { ApiQueryError, apiFailureMessage } from "../../../api/apiErrors.ts";
+import { useRef, useState } from "react";
+import { ApiQueryError, apiFailureMessage, httpStatus } from "../../../api/apiErrors.ts";
 import type { ApiFailure } from "../../../api/client.ts";
+import {
+  type PublicationInput,
+  type PublicEndpointDetail,
+  publicationActionApi,
+} from "../../../api/publication.ts";
 import type { BorrowerOwner } from "../../identity/public.ts";
 import type { Operation, PollOperation, SubmitOperation } from "../../operation/public.ts";
-import { runOperation, useOperationPolling } from "../../operation/public.ts";
-import type {
-  PublicationActionUseCases,
-  PublicationInput,
-  PublicEndpointDetail,
-} from "../publications.ts";
-import { inspectReadiness } from "../publications.ts";
+import {
+  generateIdempotencyKey,
+  prepareOperationSubmission,
+  runOperation,
+  useOperationPolling,
+} from "../../operation/public.ts";
+import { readiness } from "../readiness.ts";
 import type { PublicationNotice } from "./publicationProps.ts";
 import { failureNotice } from "./publicationViewState.ts";
 
-const notFound = 404;
 const timeoutMs = 300_000;
 
 interface PublicationAction {
   readonly submit: SubmitOperation;
+  readonly key: string;
   readonly removed?: PublicationInput | undefined;
 }
 
@@ -38,15 +43,12 @@ interface PublicationOperations {
   readonly undo: (() => void) | undefined;
 }
 
-const afterCreate = async (
-  publication: PublicationActionUseCases,
-  id: string,
-): Promise<SubmissionResult> => {
-  const result = await publication.get(id);
-  if (result.kind === "success" && inspectReadiness(result.data) === "ready") {
+const afterCreate = async (id: string): Promise<SubmissionResult> => {
+  const result = await publicationActionApi.get(id);
+  if (result.kind === "success" && readiness(result.data) === "ready") {
     return { notice: { kind: "success", title: "公開サービスが利用可能になりました。" } };
   }
-  if (result.kind === "success" && inspectReadiness(result.data) === "failed") {
+  if (result.kind === "success" && readiness(result.data) === "failed") {
     return { notice: { kind: "error", title: "公開サービスの確認で問題が見つかりました。" } };
   }
   return {
@@ -58,11 +60,11 @@ const afterCreate = async (
 };
 
 const afterRemove = async (
-  publication: PublicationActionUseCases,
+  listNames: typeof publicationActionApi.names,
   borrowerId: string,
   removed: PublicationInput,
 ): Promise<SubmissionResult> => {
-  const result = await publication.names(borrowerId);
+  const result = await listNames(borrowerId);
   const notice = { kind: "success", title: "公開を解除しました。" } as const;
   if (
     result.kind === "success" &&
@@ -95,7 +97,6 @@ const pendingResult = (result: OperationResult): SubmissionResult | undefined =>
 
 const finishOperation = (
   result: OperationResult,
-  publication: PublicationActionUseCases,
   ownerId: string,
   removed: PublicationInput | undefined,
 ): Promise<SubmissionResult> | SubmissionResult => {
@@ -107,13 +108,13 @@ const finishOperation = (
     return { notice: failureNotice(result.operation) };
   }
   if (removed !== undefined) {
-    return afterRemove(publication, ownerId, removed);
+    return afterRemove(publicationActionApi.names, ownerId, removed);
   }
-  return afterCreate(publication, result.operation.target.id);
+  return afterCreate(result.operation.target.id);
 };
 
 const requiresReconcile = (failure: ApiFailure): boolean =>
-  failure.kind !== "network" && failure.status === notFound;
+  failure.kind !== "network" && failure.status === httpStatus.notFound;
 
 const mutationFailureMessage = (failure: ApiFailure): string => {
   if (requiresReconcile(failure)) {
@@ -123,57 +124,83 @@ const mutationFailureMessage = (failure: ApiFailure): string => {
 };
 
 const mutationResult = (
-  mutation: {
-    readonly error: Error | null;
-    readonly data: SubmissionResult | undefined;
-    readonly isPending: boolean;
-  },
-  operation: Operation | undefined,
-  register: PublicationOperations["register"],
-  remove: PublicationOperations["remove"],
-): PublicationOperations => {
-  if (mutation.error instanceof ApiQueryError) {
+  error: Error | null,
+  data: SubmissionResult | undefined,
+): Pick<PublicationOperations, "error" | "notice"> => {
+  if (error instanceof ApiQueryError) {
     return {
-      error: mutation.error.failure,
-      isBusy: false,
-      notice: { kind: "error", title: mutationFailureMessage(mutation.error.failure) },
-      operation,
-      register,
-      remove,
-      undo: undefined,
+      error: error.failure,
+      notice: { kind: "error", title: mutationFailureMessage(error.failure) },
     };
   }
-  const undoInput = mutation.data?.undo;
-  return {
-    error: undefined,
-    isBusy: mutation.isPending,
-    notice: mutation.data?.notice,
-    operation,
-    register,
-    remove,
-    undo: undoInput && ((): void => register(undoInput)),
-  };
+  return { error: undefined, notice: data?.notice };
+};
+
+interface RequestState {
+  action: PublicationAction | undefined;
+  active: boolean;
+}
+
+const prepareAction = (
+  previous: PublicationAction | undefined,
+  key: string,
+  command: Parameters<typeof prepareOperationSubmission>[1],
+  removed: PublicationInput | undefined,
+): PublicationAction => {
+  if (previous?.key === key) {
+    return previous;
+  }
+  return { key, removed, submit: prepareOperationSubmission(generateIdempotencyKey, command) };
+};
+
+interface NewPublicationAction {
+  readonly key: string;
+  readonly command: Parameters<typeof prepareOperationSubmission>[1];
+  readonly removed?: PublicationInput;
+}
+
+const submitPublication = (
+  state: RequestState,
+  mutate: (action: PublicationAction) => void,
+  { key, command, removed }: NewPublicationAction,
+): void => {
+  if (state.active) {
+    return;
+  }
+  const action = prepareAction(state.action, key, command, removed);
+  state.action = action;
+  state.active = true;
+  mutate(action);
 };
 
 const usePublicationOperations = (
   owner: BorrowerOwner,
-  publication: PublicationActionUseCases,
   affectedKeys: readonly QueryKey[],
   pollOperation: PollOperation,
 ): PublicationOperations => {
   const poll = useOperationPolling(pollOperation);
   const queryClient = useQueryClient();
   const [operation, setOperation] = useState<Operation | undefined>();
+  const requestRef = useRef<RequestState>({ action: undefined, active: false });
   const mutation = useMutation({
     mutationFn: async ({ submit, removed }: PublicationAction): Promise<SubmissionResult> => {
       setOperation(undefined);
       const result = await runOperation({ submit }, poll, {
         affectedKeys,
         onProgress: setOperation,
+        onRejected: (): void => {
+          requestRef.current.action = undefined;
+        },
         timeoutMs,
       });
       setOperation(result.operation);
-      return finishOperation(result, publication, owner.id, removed);
+      if (result.kind === "finished") {
+        requestRef.current.action = undefined;
+      }
+      return finishOperation(result, owner.id, removed);
+    },
+    onSettled: (): void => {
+      requestRef.current.active = false;
     },
     onError: async (error: Error): Promise<void> => {
       if (error instanceof ApiQueryError && requiresReconcile(error.failure)) {
@@ -183,16 +210,26 @@ const usePublicationOperations = (
       }
     },
   });
-  const register = (input: PublicationInput): void => {
-    mutation.mutate({ submit: publication.prepareCreate(owner.id, input) });
-  };
-  const remove = ({ id, instanceId, port, publicName }: PublicEndpointDetail): void => {
-    mutation.mutate({
-      removed: { instanceId, port, publicName },
-      submit: publication.prepareRemove(id),
+  const register = (input: PublicationInput): void =>
+    submitPublication(requestRef.current, mutation.mutate, {
+      key: `register:${input.instanceId}:${input.port}:${input.publicName}`,
+      command: (key: string) => publicationActionApi.create(owner.id, input, key),
     });
+  const remove = ({ id, instanceId, port, publicName }: PublicEndpointDetail): void =>
+    submitPublication(requestRef.current, mutation.mutate, {
+      key: `remove:${id}`,
+      command: (key: string) => publicationActionApi.remove(id, key),
+      removed: { instanceId, port, publicName },
+    });
+  const undoInput = mutation.data?.undo;
+  return {
+    ...mutationResult(mutation.error, mutation.data),
+    isBusy: mutation.isPending,
+    operation,
+    register,
+    remove,
+    undo: undoInput && ((): void => register(undoInput)),
   };
-  return mutationResult(mutation, operation, register, remove);
 };
 
 export type { PublicationOperations };

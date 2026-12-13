@@ -65,17 +65,6 @@ interface OperationFilters {
 
 type OperationKind = components["schemas"]["OperationKind"];
 
-interface OperationHistoryPort {
-  readonly list: (filters: OperationFilters) => Promise<ApiResult<readonly Operation[]>>;
-  readonly get: (operationId: string) => Promise<ApiResult<Operation>>;
-  readonly retry: (operationId: string, key: string) => Promise<ApiResult<Operation>>;
-}
-
-interface OperationReadPort {
-  readonly list: (borrowerId: string) => Promise<ApiResult<readonly Operation[]>>;
-  readonly retry: (operationId: string, key: string) => Promise<ApiResult<Operation>>;
-}
-
 const toOperation = (wire: components["schemas"]["Operation"]): Operation => ({
   borrower: { id: wire.borrower.id, kind: wire.borrower.kind },
   createdAt: wire.createdAt,
@@ -114,24 +103,11 @@ const createGetOperation =
     }
   };
 
-const operationHistoryApi: OperationHistoryPort = {
-  get: (operationId: string): Promise<ApiResult<Operation>> =>
-    getOperation(browserApiClient, operationId),
-  list: (filters: OperationFilters): Promise<ApiResult<readonly Operation[]>> =>
-    sendApiRequest(
-      () => browserApiClient.request("get", "/admin/operations", { params: { query: filters } }),
-      ({ items }) => items.map(toOperation),
-    ),
-  retry: (operationId: string, key: string): Promise<ApiResult<Operation>> =>
-    retryOperation(browserApiClient, operationId, key),
-};
-
-const operationReadsApi: OperationReadPort = {
-  list: (borrowerId: string): ReturnType<OperationReadPort["list"]> =>
-    listOperations(browserApiClient, borrowerId),
-  retry: (operationId: string, key: string): ReturnType<OperationReadPort["retry"]> =>
-    retryOperation(browserApiClient, operationId, key),
-};
+const listAdminOperations = (filters: OperationFilters): Promise<ApiResult<readonly Operation[]>> =>
+  sendApiRequest(
+    () => browserApiClient.request("get", "/admin/operations", { params: { query: filters } }),
+    ({ items }) => items.map(toOperation),
+  );
 
 const listOperations = (
   client: ApiClient,
@@ -145,14 +121,10 @@ const listOperations = (
     ({ items }) => items.map(toOperation),
   );
 
-const retryOperation = (
-  client: ApiClient,
-  operationId: string,
-  key: string,
-): Promise<ApiResult<Operation>> =>
+const retryOperation = (operationId: string, key: string): Promise<ApiResult<Operation>> =>
   sendApiRequest(
     () =>
-      client.request("post", "/operations/{operationId}/retry", {
+      browserApiClient.request("post", "/operations/{operationId}/retry", {
         params: { header: { "Idempotency-Key": key }, path: { operationId } },
       }),
     toOperation,
@@ -187,7 +159,7 @@ const adminOperationsOptions = (
   owner: QueryOwner,
   filters: OperationFilters,
 ): ApiQueryOptions<readonly Operation[]> =>
-  apiQueryOptions([...adminOperationsKey(owner), filters], () => operationHistoryApi.list(filters));
+  apiQueryOptions([...adminOperationsKey(owner), filters], () => listAdminOperations(filters));
 
 const adminOperationOptions = (owner: QueryOwner, id: string): ApiQueryOptions<Operation> =>
   apiQueryOptions(adminOperationKey(owner, id), () => getOperation(browserApiClient, id));
@@ -207,9 +179,7 @@ export type {
   NamedHistoryResource,
   Operation,
   OperationFilters,
-  OperationHistoryPort,
   OperationKind,
-  OperationReadPort,
   OperationStatus,
   PollingSignal,
 };
@@ -218,9 +188,8 @@ export {
   adminOperationOptions,
   adminOperationsOptions,
   createGetOperation,
-  operationHistoryApi,
   operationKeys,
-  operationReadsApi,
   operationsOptions,
+  retryOperation,
   toOperation,
 };

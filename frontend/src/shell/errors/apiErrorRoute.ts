@@ -1,8 +1,5 @@
+import { httpStatus } from "../../api/apiErrors.ts";
 import type { ApiFailure } from "../../api/client.ts";
-
-const unauthorized = 401;
-const forbidden = 403;
-const notFound = 404;
 
 export type ApiErrorState =
   | { readonly kind: "session"; readonly returnTo: string }
@@ -14,19 +11,16 @@ export interface ApiErrorRoute {
   readonly state: ApiErrorState;
 }
 
-export const isUnauthenticated = (failure: ApiFailure): boolean =>
-  failure.kind !== "network" && failure.status === unauthorized;
-
 export const apiErrorRoute = (failure: ApiFailure, returnTo: string): ApiErrorRoute | undefined => {
   if (failure.kind === "network") {
     return undefined;
   }
   switch (failure.status) {
-    case unauthorized:
+    case httpStatus.unauthorized:
       return { state: { kind: "session", returnTo }, to: "/error" };
-    case forbidden:
+    case httpStatus.forbidden:
       return { state: { kind: "forbidden" }, to: "/error" };
-    case notFound:
+    case httpStatus.notFound:
       return { state: { kind: "notfound" }, to: "/error" };
     default:
       return undefined;

@@ -6,13 +6,13 @@ import {
   adminUsersOptions,
   type Organization,
 } from "../../../api/identity.ts";
+import type { LendingEndImpact } from "../../../api/lending.ts";
 import {
   adminLendingEndpointsOptions,
   adminLendingInstancesOptions,
   adminLendingOptions,
   type BorrowerLending,
 } from "../../../api/lending.ts";
-import type { LendingEndImpact } from "../lendingEnd.ts";
 import type { LendingRead } from "../useNamedLendings.ts";
 
 const missingBorrowerName = new ApiQueryError({ kind: "unexpected", status: undefined });

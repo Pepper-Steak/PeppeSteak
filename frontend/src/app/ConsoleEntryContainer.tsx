@@ -1,13 +1,12 @@
 import type { UseQueryResult } from "@tanstack/react-query";
 import { type ReactElement, useEffect, useState } from "react";
 import { Navigate } from "react-router";
-import { ApiQueryError } from "../api/apiErrors.ts";
+import { ApiQueryError, isUnauthenticated } from "../api/apiErrors.ts";
 import type { CurrentUser } from "../api/identity.ts";
 import { Notice } from "../components/ui/Notice/Notice.tsx";
 import { LoginPresentational } from "../features/identity/login/LoginPresentational.tsx";
 import { useMe } from "../features/identity/useMe.ts";
 import { ApiReadFeedback } from "../shell/errors/ApiReadFeedback.tsx";
-import { isUnauthenticated } from "../shell/errors/apiErrorRoute.ts";
 import { browserLoginReturn as loginReturn } from "../shell/layouts/consolePreferences.ts";
 import { resumeConsole, safeConsoleReturn } from "./consoleReturn.ts";
 import "../shell/app.css";

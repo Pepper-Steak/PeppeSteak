@@ -1,20 +1,15 @@
 import { describe, expect, it } from "vitest";
 import type { ApiResult } from "../../../api/client.ts";
-import type { PublicationActionUseCases } from "../publications.ts";
+import type { publicationActionApi } from "../../../api/publication.ts";
 import { afterRemove } from "./usePublicationOperations.ts";
 
-type Names = Awaited<ReturnType<PublicationActionUseCases["names"]>>;
+type Names = Awaited<ReturnType<typeof publicationActionApi.names>>;
 
 const removed = { instanceId: "vm-1", port: 8080, publicName: "demo" } as const;
-const unused = (): never => {
-  throw new Error("呼ばれない想定");
-};
-const withNames = (result: Names): PublicationActionUseCases => ({
-  get: unused,
-  names: (): Promise<Names> => Promise.resolve(result),
-  prepareCreate: unused,
-  prepareRemove: unused,
-});
+const withNames =
+  (result: Names): typeof publicationActionApi.names =>
+  (): Promise<Names> =>
+    Promise.resolve(result);
 const listed = (
   items: readonly { readonly name: string; readonly status: "held" | "in_use" }[],
 ): ApiResult<typeof items> => ({ data: items, kind: "success" });

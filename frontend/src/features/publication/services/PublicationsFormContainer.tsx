@@ -1,6 +1,6 @@
 import { type ReactElement, useState } from "react";
 import { copyText as clipboard } from "../../../lib/copyText.ts";
-import { checkPublicName } from "../publications.ts";
+import { publicNameIssue } from "../publicName.ts";
 import { PublicationsPresentational } from "./PublicationsPresentational.tsx";
 import type {
   Props,
@@ -21,7 +21,7 @@ const withPublicUrl = (
   host: string | undefined,
   copy: (url: string) => void,
 ): PublicationRow => {
-  if (host === undefined || row.status !== "ready" || checkPublicName(row.name) !== undefined) {
+  if (host === undefined || row.status !== "ready" || publicNameIssue(row.name) !== undefined) {
     return { ...row, onCopyUrl: undefined, url: undefined };
   }
   const url = `https://${row.name}.${host}`;

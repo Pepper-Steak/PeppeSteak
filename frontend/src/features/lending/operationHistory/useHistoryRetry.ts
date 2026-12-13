@@ -1,9 +1,14 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRef } from "react";
 import { isRetryableApiFailure, unwrapApiResult } from "../../../api/apiErrors.ts";
-import { operationKeys } from "../../../api/operation.ts";
+import { adminOperationOptions, retryOperation } from "../../../api/operation.ts";
 import type { Operation, SubmitOperation } from "../../operation/public.ts";
-import { operationHistory, type QueryOwner } from "../../operation/public.ts";
+import {
+  canRetryOperation,
+  generateIdempotencyKey,
+  prepareOperationSubmission,
+  type QueryOwner,
+} from "../../operation/public.ts";
 
 interface RetryInput {
   readonly operation: Operation;
@@ -43,7 +48,7 @@ export const useHistoryRetry = (
       inFlightRef.current.active = false;
     },
     onSuccess: async (operation: Operation): Promise<void> => {
-      client.setQueryData(operationKeys.adminDetail(owner, operation.id), operation);
+      client.setQueryData(adminOperationOptions(owner, operation.id).queryKey, operation);
       onDetail(operation.id);
       await client.invalidateQueries({ queryKey: listKey });
     },
@@ -53,13 +58,18 @@ export const useHistoryRetry = (
     if (inFlightRef.current.active) {
       return;
     }
-    const key = retryKey(operation);
-    const submit = preparedRef.current.get(key) ?? operationHistory.prepareRetry(operation);
-    if (submit !== undefined) {
-      preparedRef.current.set(key, submit);
-      inFlightRef.current.active = true;
-      retry.mutate({ operation, submit });
+    if (!canRetryOperation(operation, "owner")) {
+      return;
     }
+    const key = retryKey(operation);
+    const submit =
+      preparedRef.current.get(key) ??
+      prepareOperationSubmission(generateIdempotencyKey, (idempotencyKey) =>
+        retryOperation(operation.id, idempotencyKey),
+      );
+    preparedRef.current.set(key, submit);
+    inFlightRef.current.active = true;
+    retry.mutate({ operation, submit });
   };
   return { busy: retry.isPending, error: retry.error, send };
 };

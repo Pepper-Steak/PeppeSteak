@@ -3,7 +3,7 @@
 import type { PublicationEndpoint } from "../../../api/publication.ts";
 import type { SelectOption } from "../../../components/ui/Field/Select.tsx";
 import type { ComputeInstance } from "../../compute/public.ts";
-import { inspectReadiness } from "../publications.ts";
+import { readiness } from "../readiness.ts";
 import type { PublicationList, PublicationNotice, PublicationRow } from "./publicationProps.ts";
 import type { PublicationOperations } from "./usePublicationOperations.ts";
 import type { PublicationPageReads } from "./usePublicationPageReads.ts";
@@ -22,7 +22,7 @@ const publicationRow = (
     id: endpoint.id,
     name: endpoint.publicName,
     onRemove: (): void => remove(endpoint),
-    status: inspectReadiness(endpoint),
+    status: readiness(endpoint),
     target: `${displayName}:${endpoint.port}`,
   };
 };

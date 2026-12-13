@@ -1,5 +1,6 @@
 // biome-ignore-all lint/style/noExcessiveLinesPerFile: ADR に従い、このコンテキストの通信とキャッシュ定義を一箇所に置く。
 import type { QueryKey } from "@tanstack/react-query";
+import { httpStatus } from "./apiErrors.ts";
 import type { ApiResponse, ApiResult } from "./client.ts";
 import { type ApiClient, browserApiClient, sendApiRequest } from "./client.ts";
 import { type ActionNotice as LenderAction, type Operation, toOperation } from "./operation.ts";
@@ -119,10 +120,6 @@ interface LendingEndImpact {
   readonly publications: readonly string[];
 }
 
-interface LendingEndPort {
-  readonly end: (lendingId: string, key: string) => Promise<ApiResult<Operation>>;
-}
-
 const borrowerRegistrationApi: BorrowerRegistrationPort = {
   issueInvitation: (displayName: string): Promise<ApiResult<IssuedInvitation>> =>
     sendApiRequest(
@@ -143,8 +140,6 @@ const borrowerRegistrationApi: BorrowerRegistrationPort = {
     ),
 };
 
-const notFound = 404;
-
 const consoleReads: ConsoleReads = {
   getLending: async (borrowerId: string): Promise<ApiResult<ConsoleLending | NoConsoleLending>> => {
     const result = await sendApiRequest(
@@ -162,7 +157,7 @@ const consoleReads: ConsoleReads = {
     );
     if (
       result.kind === "problem" &&
-      result.status === notFound &&
+      result.status === httpStatus.notFound &&
       result.code === "lending.not_found"
     ) {
       return { data: { kind: "none" }, kind: "success" };
@@ -294,16 +289,14 @@ const lendingAdmin: LendingAdminPort = {
     ),
 };
 
-const lendingEndApi: LendingEndPort = {
-  end: (lendingId: string, key: string): Promise<ApiResult<Operation>> =>
-    sendApiRequest(
-      () =>
-        browserApiClient.request("post", "/admin/lendings/{lendingId}/terminate", {
-          params: { header: { "Idempotency-Key": key }, path: { lendingId } },
-        }),
-      toOperation,
-    ),
-};
+const endLending = (lendingId: string, key: string): Promise<ApiResult<Operation>> =>
+  sendApiRequest(
+    () =>
+      browserApiClient.request("post", "/admin/lendings/{lendingId}/terminate", {
+        params: { header: { "Idempotency-Key": key }, path: { lendingId } },
+      }),
+    toOperation,
+  );
 
 const requestLendings = (
   client: ApiClient,
@@ -425,7 +418,6 @@ export type {
   LendingAdminPort,
   LendingDeadline,
   LendingEndImpact,
-  LendingEndPort,
   LendingLimits,
   LendingStatus,
   LendingSummary,
@@ -442,10 +434,10 @@ export {
   adminLendingsOptions,
   borrowerRegistrationApi,
   consoleReads,
+  endLending,
   lenderActionsOptions,
   lenderBorrowerApi,
   lendingAdmin,
-  lendingEndApi,
   lendingKeys,
   lendingOptions,
 };

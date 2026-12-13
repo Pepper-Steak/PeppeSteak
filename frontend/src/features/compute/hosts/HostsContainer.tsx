@@ -20,26 +20,9 @@ import { apiErrorRoute } from "../../../shell/errors/apiErrorRoute.ts";
 import { HostsPresentational } from "./HostsPresentational.tsx";
 import type { DisableConfirmation, Listing, Update } from "./hostTypes.ts";
 
-const messages = new Map<string, string>([
-  [
-    "compute_host.capacity_below_allocated",
-    "貸出容量を割当済みの使用量より小さくすることはできません。",
-  ],
-  ["compute_host.not_found", "提供ホストが見つかりません。"],
-  ["template.not_found", "テンプレートが見つかりません。"],
-  ["template.source_not_found", "指定した VMID のテンプレートが提供ホストにありません。"],
-]);
-
-const failureMessage = (error: Error): string => {
-  if (error instanceof ApiQueryError && error.failure.kind === "problem") {
-    return messages.get(error.failure.code) ?? error.message;
-  }
-  return error.message;
-};
-
 const optionalFailure = (error: Error | null): string | undefined => {
   if (error !== null) {
-    return failureMessage(error);
+    return error.message;
   }
   return undefined;
 };
@@ -52,7 +35,7 @@ const listing = <T,>(query: UseQueryResult<readonly T[]>): Listing<T> => {
     const onRetry = (): void => {
       query.refetch().catch(() => undefined);
     };
-    return { message: failureMessage(query.error), onRetry, status: "error" };
+    return { message: query.error.message, onRetry, status: "error" };
   }
   if (query.data.length === 0) {
     return { status: "empty" };

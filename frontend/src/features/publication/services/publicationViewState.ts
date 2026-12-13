@@ -2,10 +2,12 @@
 
 import { fieldErrorMessages } from "../../../api/apiErrors.ts";
 import type { ApiFailure } from "../../../api/client.ts";
+import type { PublicEndpointDetail } from "../../../api/publication.ts";
 import type { Step } from "../../../components/ui/Stepper/Stepper.tsx";
 import type { ConsoleLendingStatus } from "../../lending/public.ts";
 import type { Operation } from "../../operation/public.ts";
-import { checkPublicName, inspectProgress } from "../publications.ts";
+import { publicNameIssue } from "../publicName.ts";
+import { readiness, registrationProgress } from "../readiness.ts";
 import type {
   PublicationField,
   PublicationFieldErrors,
@@ -15,7 +17,7 @@ import type {
 
 const numericPort = /^\d{1,5}$/u;
 const maxPort = 65_535;
-type RegistrationStage = ReturnType<typeof inspectProgress>[number]["label"];
+type RegistrationStage = ReturnType<typeof registrationProgress>[number]["label"];
 const stageLabel: Readonly<Record<RegistrationStage, string>> = {
   available: "利用可能",
   certificate: "証明書の準備",
@@ -41,7 +43,7 @@ const publicNameError = (
   value: string,
   reservedNames?: ReadonlySet<string>,
 ): string | undefined => {
-  const issue = checkPublicName(value, reservedNames);
+  const issue = publicNameIssue(value, reservedNames);
   if (issue === undefined) {
     return undefined;
   }
@@ -90,12 +92,12 @@ const inputFailure = (failure: ApiFailure): PublicationFieldErrors => ({
  */
 const visibleProgress = (
   operation: Operation | undefined,
-  endpoint?: Parameters<typeof inspectProgress>[1],
+  endpoint?: PublicEndpointDetail,
 ): readonly Step[] | undefined => {
   if (operation?.kind !== "create_endpoint") {
     return undefined;
   }
-  const stages = inspectProgress(operation.steps, endpoint);
+  const stages = registrationProgress(operation.steps, endpoint && readiness(endpoint));
   const steps: Step[] = [];
   for (const { label, state } of stages) {
     if (state === "failed") {

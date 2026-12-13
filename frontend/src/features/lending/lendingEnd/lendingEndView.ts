@@ -1,8 +1,8 @@
 import { problemMessage } from "../../../api/apiErrors.ts";
+import type { LendingEndImpact } from "../../../api/lending.ts";
 import type { ConfirmFact } from "../../../components/ui/ConfirmPanel/ConfirmPanel.tsx";
 import type { Step, StepState } from "../../../components/ui/Stepper/Stepper.tsx";
 import type { Operation, PollingResult } from "../../operation/public.ts";
-import type { LendingEndImpact } from "../lendingEnd.ts";
 import type { Progress } from "./lendingEndProps.ts";
 
 const requiredSteps = [
