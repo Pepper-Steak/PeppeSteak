@@ -6,7 +6,6 @@ import (
 	"time"
 
 	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/lending"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/lending/lendingtest"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/outcome"
@@ -46,9 +45,9 @@ func newHostFixture(t *testing.T) hostFixture {
 	store.Allocations[host.ID()] = hostResources(t, 4, 8192, 100)
 
 	access := &lendingtest.Access{
-		Profiles: map[string]identity.MeView{
-			"owner": {ID: "owner", Role: "owner"},
-			"alice": {ID: "alice", Role: "borrower"},
+		Roles: map[string]string{
+			"owner": "owner",
+			"alice": "borrower",
 		},
 		Borrowers:   map[string]appactor.BorrowerReference{},
 		Memberships: map[string][]lendingtest.Membership{},

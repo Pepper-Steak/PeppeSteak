@@ -7,7 +7,6 @@ import (
 	"time"
 
 	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/lending"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/lending/lendingtest"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/openapi"
@@ -43,10 +42,10 @@ func newLendingAPI(t *testing.T) lendingAPI {
 
 	store := lendingtest.NewStore()
 	access := &lendingtest.Access{
-		Profiles: map[string]identity.MeView{
-			"dev-owner": {ID: "dev-owner", Role: "owner"},
-			"dev-alice": {ID: "dev-alice", Role: "borrower"},
-			"dev-bob":   {ID: "dev-bob", Role: "borrower"},
+		Roles: map[string]string{
+			"dev-owner": "owner",
+			"dev-alice": "borrower",
+			"dev-bob":   "borrower",
 		},
 		Borrowers: map[string]appactor.BorrowerReference{
 			"dev-alice": {
