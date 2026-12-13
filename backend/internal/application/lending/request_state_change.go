@@ -137,7 +137,7 @@ func (s *Service) acceptStateChange(
 	return operation, nil
 }
 
-// replayStateChange は同じ依頼キーの再送に、受け付けた Operation を返す。別の依頼なら 409。
+// replayStateChange は同じ依頼キーの再送に、受け付けた Operation を返す。別の依頼に使われたキーなら 422。
 func replayStateChange(
 	ctx context.Context,
 	tx Transaction,
