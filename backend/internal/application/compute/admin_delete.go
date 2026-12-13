@@ -177,7 +177,10 @@ func acceptAdminDelete(
 		return empty, false, err
 	}
 
-	instance := domain.Restore(&state)
+	instance, err := domain.Restore(&state)
+	if err != nil {
+		return empty, false, err
+	}
 
 	err = instance.CheckAdminDeletion(lendingProgress(lease.Status))
 	if err == nil {

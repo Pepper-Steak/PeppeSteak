@@ -42,3 +42,31 @@ type BorrowerReference struct {
 	UserID         string
 	OrganizationID string
 }
+
+// ID は参照している借り手の ID を返す。個人なら利用者 ID、組織なら組織 ID。
+func (b BorrowerReference) ID() string {
+	if b.OrganizationID != "" {
+		return b.OrganizationID
+	}
+
+	return b.UserID
+}
+
+// Kind は借り手の種別（BorrowerKindUser か BorrowerKindOrganization）を返す。
+func (b BorrowerReference) Kind() string {
+	if b.OrganizationID != "" {
+		return BorrowerKindOrganization
+	}
+
+	return BorrowerKindUser
+}
+
+// Is は参照が borrowerID の借り手だけを指しているかを返す。
+func (b BorrowerReference) Is(borrowerID string) bool {
+	return borrowerID != "" && b.valid() && b.ID() == borrowerID
+}
+
+// valid は個人と組織のどちらか一方だけを指しているかを返す。
+func (b BorrowerReference) valid() bool {
+	return (b.UserID == "") != (b.OrganizationID == "")
+}

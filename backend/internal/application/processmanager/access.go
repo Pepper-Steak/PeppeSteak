@@ -6,6 +6,7 @@ import (
 
 	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/authorization"
 )
 
 // AuthorizeDetail checks the current profile and compares both parts of the saved borrower.
@@ -68,28 +69,10 @@ func actingBorrower(
 	now time.Time,
 	notFound string,
 ) (BorrowerData, error) {
-	if borrowerID == "" {
-		return BorrowerData{}, apperror.NotFound(notFound)
-	}
-
-	ref, err := access.ActingBorrower(ctx, userID, borrowerID, now)
-
-	problem, ok := apperror.As(err)
-	if ok && problem.Kind == apperror.KindNotFound {
-		return BorrowerData{}, apperror.NotFound(notFound)
-	}
-
+	ref, err := authorization.ActingBorrower(ctx, access, userID, borrowerID, now, notFound)
 	if err != nil {
 		return BorrowerData{}, err
 	}
 
-	if borrowerID == userID && ref.UserID == userID && ref.OrganizationID == "" {
-		return BorrowerData{Kind: appactor.BorrowerKindUser, ID: borrowerID}, nil
-	}
-
-	if ref.OrganizationID == borrowerID && ref.UserID == "" {
-		return BorrowerData{Kind: appactor.BorrowerKindOrganization, ID: borrowerID}, nil
-	}
-
-	return BorrowerData{}, apperror.NotFound(notFound)
+	return BorrowerData{Kind: ref.Kind(), ID: ref.ID()}, nil
 }

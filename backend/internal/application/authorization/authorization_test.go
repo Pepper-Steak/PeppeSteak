@@ -90,3 +90,93 @@ func TestRequireLender(t *testing.T) {
 		})
 	}
 }
+
+type borrowers struct {
+	ref actor.BorrowerReference
+	err error
+}
+
+func (b borrowers) ActingBorrower(
+	context.Context,
+	string,
+	string,
+	time.Time,
+) (actor.BorrowerReference, error) {
+	return b.ref, b.err
+}
+
+func TestActingBorrower(t *testing.T) {
+	t.Parallel()
+
+	user := actor.BorrowerReference{UserID: "alice", OrganizationID: ""}
+	team := actor.BorrowerReference{UserID: "", OrganizationID: "team"}
+
+	for _, testCase := range []struct {
+		name       string
+		borrowerID string
+		borrowers  borrowers
+		want       actor.BorrowerReference
+		wantErr    error
+		wantCode   string
+	}{
+		{name: "self", borrowerID: "alice", borrowers: borrowers{ref: user}, want: user},
+		{name: "organization", borrowerID: "team", borrowers: borrowers{ref: team}, want: team},
+		{name: "empty id", borrowerID: "", borrowers: borrowers{ref: user}, wantCode: "x.not_found"},
+		{
+			name:       "not found is renamed",
+			borrowerID: "team",
+			borrowers:  borrowers{err: apperror.NotFound("borrower.not_found")},
+			wantCode:   "x.not_found",
+		},
+		{
+			name:       "mismatched reference",
+			borrowerID: "team",
+			borrowers:  borrowers{ref: actor.BorrowerReference{OrganizationID: "other"}},
+			wantCode:   "x.not_found",
+		},
+		{
+			name:       "another user",
+			borrowerID: "bob",
+			borrowers:  borrowers{ref: actor.BorrowerReference{UserID: "bob"}},
+			wantCode:   "x.not_found",
+		},
+		{
+			name:       "both kinds set",
+			borrowerID: "team",
+			borrowers:  borrowers{ref: actor.BorrowerReference{UserID: "alice", OrganizationID: "team"}},
+			wantCode:   "x.not_found",
+		},
+		{
+			name:       "lookup failure",
+			borrowerID: "team",
+			borrowers:  borrowers{err: errLookup},
+			wantErr:    errLookup,
+		},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			got, err := authorization.ActingBorrower(
+				t.Context(), testCase.borrowers, "alice", testCase.borrowerID,
+				time.Unix(100, 0), "x.not_found",
+			)
+
+			switch {
+			case testCase.wantErr != nil:
+				if !errors.Is(err, testCase.wantErr) {
+					t.Fatalf("ActingBorrower() error = %v, want %v", err, testCase.wantErr)
+				}
+			case testCase.wantCode != "":
+				problem, ok := apperror.As(err)
+				if !ok || problem.Kind != apperror.KindNotFound ||
+					problem.Code != testCase.wantCode {
+					t.Fatalf("ActingBorrower() error = %v, want 404 %s", err, testCase.wantCode)
+				}
+			default:
+				if err != nil || got != testCase.want {
+					t.Fatalf("ActingBorrower() = %+v, %v; want %+v", got, err, testCase.want)
+				}
+			}
+		})
+	}
+}

@@ -29,7 +29,7 @@ func TestCheckAdminDeletion(t *testing.T) {
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
-			instance := compute.Restore(&compute.Snapshot{Lifecycle: testCase.lifecycle})
+			instance := mustRestore(t, &compute.Snapshot{Lifecycle: testCase.lifecycle})
 
 			err := instance.CheckAdminDeletion(testCase.lending)
 			if !errors.Is(err, testCase.want) {

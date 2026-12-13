@@ -7,6 +7,7 @@ import (
 
 	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/authorization"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/clock"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/publication"
 )
@@ -84,25 +85,7 @@ func (q *Queries) authorizeBorrower(
 	caller appactor.Principal,
 	borrowerID string,
 ) (appactor.BorrowerReference, error) {
-	if borrowerID == "" {
-		return appactor.BorrowerReference{}, apperror.NotFound(apperror.CodeBorrowerNotFound)
-	}
-
-	borrower, err := q.access.ActingBorrower(ctx, caller.UserID, borrowerID, q.clock.Now())
-
-	problem, ok := apperror.As(err)
-	if ok && problem.Kind == apperror.KindNotFound {
-		return appactor.BorrowerReference{}, apperror.NotFound(apperror.CodeBorrowerNotFound)
-	}
-
-	if err != nil {
-		return appactor.BorrowerReference{}, err
-	}
-
-	if (borrower.UserID != borrowerID || borrower.OrganizationID != "") &&
-		(borrower.OrganizationID != borrowerID || borrower.UserID != "") {
-		return appactor.BorrowerReference{}, apperror.NotFound(apperror.CodeBorrowerNotFound)
-	}
-
-	return borrower, nil
+	return authorization.ActingBorrower(
+		ctx, q.access, caller.UserID, borrowerID, q.clock.Now(), apperror.CodeBorrowerNotFound,
+	)
 }

@@ -62,6 +62,12 @@ func (endpoint *Endpoint) Snapshot() EndpointSnapshot {
 	return endpoint.state
 }
 
+// ID は公開サービスの ID を返す。
+func (endpoint *Endpoint) ID() EndpointID { return endpoint.state.ID }
+
+// PublicName は公開に使っている名前を返す。
+func (endpoint *Endpoint) PublicName() string { return endpoint.state.PublicName }
+
 // RequestRemoval records the operation without changing any external observations.
 func (endpoint *Endpoint) RequestRemoval(operationID string) error {
 	if endpoint.state.ID == "" || operationID == "" {

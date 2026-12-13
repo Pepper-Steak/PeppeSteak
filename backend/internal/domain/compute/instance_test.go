@@ -47,6 +47,7 @@ func TestInstanceTransitions(t *testing.T) {
 			t.Parallel()
 
 			state := compute.Snapshot{
+				ID:                "vm-1",
 				Lifecycle:         compute.Lifecycle(testCase.stage),
 				Desired:           compute.PowerState(testCase.desired),
 				Observed:          compute.PowerState(testCase.observed),
@@ -54,7 +55,7 @@ func TestInstanceTransitions(t *testing.T) {
 				ActiveOperationID: testCase.busy,
 				LookupEnabled:     true,
 			}
-			instance := compute.Restore(&state)
+			instance := mustRestore(t, &state)
 
 			var err error
 
@@ -144,7 +145,7 @@ func TestDeleteAfterInterruptedCreation(t *testing.T) {
 				HostID: "host", IPAddress: "192.0.2.2", LendingID: "loan",
 				Desired: compute.PowerRunning, Observed: compute.PowerUnknown, LookupEnabled: true,
 			}
-			instance := compute.Restore(&state)
+			instance := mustRestore(t, &state)
 
 			err := instance.DeleteAfterInterruptedCreation(
 				testCase.creationID,

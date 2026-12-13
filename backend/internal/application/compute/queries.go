@@ -6,6 +6,7 @@ import (
 
 	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/authorization"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/clock"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/compute"
 )
@@ -97,7 +98,7 @@ func (q *InstanceQueries) Get(
 		return InstanceView{}, err
 	}
 
-	borrower, err := q.authorize(ctx, caller, borrowerIDOf(view.Borrower))
+	borrower, err := q.authorize(ctx, caller, view.Borrower.ID())
 	if isNotFound(err) {
 		return InstanceView{}, apperror.NotFound(apperror.CodeInstanceNotFound)
 	}
@@ -150,28 +151,9 @@ func (q *InstanceQueries) authorize(
 	caller appactor.Principal,
 	borrowerID string,
 ) (appactor.BorrowerReference, error) {
-	borrower, err := q.access.ActingBorrower(ctx, caller.UserID, borrowerID, q.clock.Now())
-	if isNotFound(err) {
-		return appactor.BorrowerReference{}, apperror.NotFound(apperror.CodeBorrowerNotFound)
-	}
-
-	if err != nil {
-		return appactor.BorrowerReference{}, err
-	}
-
-	if borrowerID == "" || borrowerIDOf(borrower) != borrowerID {
-		return appactor.BorrowerReference{}, apperror.NotFound(apperror.CodeBorrowerNotFound)
-	}
-
-	return borrower, nil
-}
-
-func borrowerIDOf(borrower appactor.BorrowerReference) string {
-	if borrower.OrganizationID != "" {
-		return borrower.OrganizationID
-	}
-
-	return borrower.UserID
+	return authorization.ActingBorrower(
+		ctx, q.access, caller.UserID, borrowerID, q.clock.Now(), apperror.CodeBorrowerNotFound,
+	)
 }
 
 func isNotFound(err error) bool {

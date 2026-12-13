@@ -42,9 +42,20 @@ func (l Lifecycle) Connectable() bool {
 	return l == LifecycleAwaitingFirstBoot || l == LifecycleReady
 }
 
+// desirable は希望する電源の状態として取りうる値かを返す。
+func (p PowerState) desirable() bool { return p == PowerRunning || p == PowerStopped }
+
+// valid は観測した電源の状態として取りうる値かを返す。
+func (p PowerState) valid() bool { return p.desirable() || p == PowerUnknown }
+
 // manageable は借り手が設定や電源、削除を依頼できる段階かを返す。
 func (l Lifecycle) manageable() bool {
 	return l == LifecycleCreating || l == LifecycleAwaitingFirstBoot || l == LifecycleReady
+}
+
+// valid は保存された段階が定義された値かを返す。
+func (l Lifecycle) valid() bool {
+	return l.manageable() || l == LifecycleDeleting
 }
 
 // beforeFirstUse は作成の Operation がまだ終わっていない段階かを返す。
@@ -66,6 +77,8 @@ const (
 var (
 	ErrInvalid = errors.New("invalid instance definition")
 	ErrState   = errors.New("instance state conflicts with request")
+	// ErrInvalidSnapshot は保存された VM の記録が壊れていることを示す。利用者の入力の誤りではない。
+	ErrInvalidSnapshot = errors.New("stored instance is invalid")
 )
 
 // Snapshot is the immutable-by-copy representation used for persistence and responses.
@@ -122,8 +135,16 @@ func CreateVM(creation *Creation) (Instance, error) {
 	}}, nil
 }
 
-// Restore reconstructs the state recorded by the adapter.
-func Restore(state *Snapshot) Instance { return Instance{state: *state} }
+// Restore reconstructs the state recorded by the adapter. 保存された値が段階や電源の状態として
+// 取りえないときは ErrInvalidSnapshot を返し、壊れた記録から状態遷移を始めない。
+func Restore(state *Snapshot) (Instance, error) {
+	if state.ID == "" || !state.Lifecycle.valid() || !state.Desired.desirable() ||
+		!state.Observed.valid() {
+		return Instance{}, ErrInvalidSnapshot
+	}
+
+	return Instance{state: *state}, nil
+}
 
 // Snapshot returns a copy suitable for persistence.
 func (i *Instance) Snapshot() Snapshot { return i.state }
