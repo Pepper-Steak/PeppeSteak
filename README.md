@@ -35,11 +35,11 @@ PRD とアーキテクチャ全体から読む。決定は ADR、未決事項は
 
 ## 開発の入口
 
-Node.js 26、pnpm 12.9.1、Go 1.27、golangci-lint 2.14.0、GNU Make を用意する。TypeScript は7系を使用する。
+Node.js 26、pnpm 12.23.0、Go 1.27、golangci-lint 2.15.0、GNU Make を用意する。mise を使う場合は `mise install` でまとめて入る。TypeScript は7系を使用する。
 
 ```sh
 pnpm install --frozen-lockfile
 pnpm run check
 ```
 
-起動入口は配置を示す雛形であり、サーバーや UI はまだ起動しない。E2E の spec も未実装。
+手元での起動方法と E2E の実行は [セットアップ](docs/setup.md) を参照する。
