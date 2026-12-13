@@ -1,39 +1,170 @@
 import { createBrowserRouter, type DataRouter, type RouteObject } from "react-router";
-import { InstanceCreateContainer } from "../features/compute/create/InstanceCreateContainer.tsx";
-import { InstanceDetailContainer } from "../features/compute/detail/InstanceDetailContainer.tsx";
-import { HostsContainer } from "../features/compute/hosts/HostsContainer.tsx";
-import { InstanceListContainer } from "../features/compute/instances/InstanceListContainer.tsx";
-import { IntroductionContainer } from "../features/identity/introduction/IntroductionContainer.tsx";
-import { LenderOrganizationsContainer } from "../features/identity/lenderOrganizations/LenderOrganizationsContainer.tsx";
-import { OrganizationContainer } from "../features/identity/organizations/OrganizationContainer.tsx";
-import type { ConsoleRole } from "../features/identity/session.ts";
-import { SshKeysContainer } from "../features/identity/sshKeys/SshKeysContainer.tsx";
-import { LenderActionsContainer } from "../features/lending/actions/LenderActionsContainer.tsx";
-import {
-  BorrowerGuideContainer,
-  LenderGuideContainer,
-} from "../features/lending/guide/guideContainers.tsx";
-import { BorrowerHomeContainer } from "../features/lending/home/BorrowerHomeContainer.tsx";
-import { LenderBorrowersContainer } from "../features/lending/lenderBorrowers/LenderBorrowersContainer.tsx";
-import { LendingEndContainer } from "../features/lending/lendingEnd/LendingEndContainer.tsx";
-import { OperationHistoryContainer } from "../features/lending/operationHistory/OperationHistoryContainer.tsx";
-import { OperationListContainer } from "../features/lending/operations/OperationListContainer.tsx";
-import { LenderHomeContainer } from "../features/lending/overview/LenderHomeContainer.tsx";
-import { BorrowerStartContainer } from "../features/lending/start/BorrowerStartContainer.tsx";
-import { PublicationsContainer } from "../features/publication/services/PublicationsContainer.tsx";
+import { Notice } from "../components/ui/Notice/Notice.tsx";
 import { ConsoleEntryContainer } from "./ConsoleEntryContainer.tsx";
-import { ConsolePageContainer } from "./ConsolePageContainer.tsx";
 import { ConsoleErrorContainer } from "./errors/ConsoleErrorContainer.tsx";
 import { RouteErrorContainer } from "./errors/RouteErrorContainer.tsx";
 import { BorrowerOwnerLayout } from "./layouts/BorrowerOwnerLayout.tsx";
 import { ConsoleLayoutContainer } from "./layouts/ConsoleLayoutContainer.tsx";
-import { menuPages, roleHome } from "./layouts/consoleMenu.ts";
+import { roleHome } from "./layouts/consoleMenu.ts";
+
+import "../shell/app.css";
 
 const trailingSlash = /\/$/u;
 
-const homeElements: Readonly<Record<ConsoleRole, RouteObject["element"]>> = {
-  borrower: <BorrowerHomeContainer />,
-  owner: <LenderHomeContainer />,
+const lazyScreen =
+  <Key extends string>(
+    load: () => Promise<Record<Key, NonNullable<RouteObject["Component"]>>>,
+    name: Key,
+  ): (() => Promise<Pick<RouteObject, "Component">>) =>
+  async (): Promise<Pick<RouteObject, "Component">> => {
+    const module = await load();
+    // biome-ignore lint/style/useNamingConvention: react-router の lazy が返す決まった名前。
+    return { Component: module[name] };
+  };
+
+const borrowerRoute: RouteObject = {
+  children: [
+    {
+      path: "guide",
+      lazy: lazyScreen(
+        () => import("../features/lending/guide/guideContainers.tsx"),
+        "BorrowerGuideContainer",
+      ),
+    },
+    {
+      path: "keys",
+      lazy: lazyScreen(
+        () => import("../features/identity/sshKeys/SshKeysContainer.tsx"),
+        "SshKeysContainer",
+      ),
+    },
+    {
+      path: "organizations",
+      lazy: lazyScreen(
+        () => import("../features/identity/organizations/OrganizationContainer.tsx"),
+        "OrganizationContainer",
+      ),
+    },
+    {
+      children: [
+        {
+          index: true,
+          lazy: lazyScreen(
+            () => import("../features/lending/home/BorrowerHomeContainer.tsx"),
+            "BorrowerHomeContainer",
+          ),
+        },
+        {
+          path: "operations",
+          lazy: lazyScreen(
+            () => import("../features/lending/operations/OperationListContainer.tsx"),
+            "OperationListContainer",
+          ),
+        },
+        {
+          path: "publications",
+          lazy: lazyScreen(
+            () => import("../features/publication/services/PublicationsContainer.tsx"),
+            "PublicationsContainer",
+          ),
+        },
+        {
+          path: "start",
+          lazy: lazyScreen(
+            () => import("../features/lending/start/BorrowerStartContainer.tsx"),
+            "BorrowerStartContainer",
+          ),
+        },
+        {
+          path: "vms",
+          lazy: lazyScreen(
+            () => import("../features/compute/instances/InstanceListContainer.tsx"),
+            "InstanceListContainer",
+          ),
+        },
+        {
+          path: "vms/create",
+          lazy: lazyScreen(
+            () => import("../features/compute/create/InstanceCreateContainer.tsx"),
+            "InstanceCreateContainer",
+          ),
+        },
+        {
+          path: "vms/:instanceId",
+          lazy: lazyScreen(
+            () => import("../features/compute/detail/InstanceDetailContainer.tsx"),
+            "InstanceDetailContainer",
+          ),
+        },
+      ],
+      element: <BorrowerOwnerLayout />,
+    },
+  ],
+  element: <ConsoleLayoutContainer consoleRole="borrower" />,
+  path: roleHome.borrower,
+};
+
+const lenderRoute: RouteObject = {
+  children: [
+    {
+      index: true,
+      lazy: lazyScreen(
+        () => import("../features/lending/overview/LenderHomeContainer.tsx"),
+        "LenderHomeContainer",
+      ),
+    },
+    {
+      path: "actions",
+      lazy: lazyScreen(
+        () => import("../features/lending/actions/LenderActionsContainer.tsx"),
+        "LenderActionsContainer",
+      ),
+    },
+    {
+      path: "borrowers",
+      lazy: lazyScreen(
+        () => import("../features/lending/lenderBorrowers/LenderBorrowersContainer.tsx"),
+        "LenderBorrowersContainer",
+      ),
+    },
+    {
+      path: "borrowers/:lendingId/end",
+      lazy: lazyScreen(
+        () => import("../features/lending/lendingEnd/LendingEndContainer.tsx"),
+        "LendingEndContainer",
+      ),
+    },
+    {
+      path: "guide",
+      lazy: lazyScreen(
+        () => import("../features/lending/guide/guideContainers.tsx"),
+        "LenderGuideContainer",
+      ),
+    },
+    {
+      path: "hosts",
+      lazy: lazyScreen(
+        () => import("../features/compute/hosts/HostsContainer.tsx"),
+        "HostsContainer",
+      ),
+    },
+    {
+      path: "operations",
+      lazy: lazyScreen(
+        () => import("../features/lending/operationHistory/OperationHistoryContainer.tsx"),
+        "OperationHistoryContainer",
+      ),
+    },
+    {
+      path: "organizations",
+      lazy: lazyScreen(
+        () => import("../features/identity/lenderOrganizations/LenderOrganizationsContainer.tsx"),
+        "LenderOrganizationsContainer",
+      ),
+    },
+  ],
+  element: <ConsoleLayoutContainer consoleRole="owner" />,
+  path: roleHome.owner,
 };
 
 // TODO(#96): 公開 URL の実行時設定を接続する。
@@ -41,73 +172,19 @@ const homeElements: Readonly<Record<ConsoleRole, RouteObject["element"]>> = {
 // 利用者別の下書き保存先を使う。送信中・結果確認中は移動確認を無効にし、
 // 貸出作成まで成功したときにだけ下書きを消す（明示的な破棄・消去を除く）。
 // TODO(#100): 招待受け入れ画面をルートと acceptInvitation に接続する。
-const pageElements: Readonly<
-  Record<ConsoleRole, Readonly<Record<string, RouteObject["element"]>>>
-> = {
-  borrower: {
-    guide: <BorrowerGuideContainer />,
-    keys: <SshKeysContainer />,
-    operations: <OperationListContainer />,
-    organizations: <OrganizationContainer />,
-    publications: <PublicationsContainer />,
-    vms: <InstanceListContainer />,
-  },
-  owner: {
-    borrowers: <LenderBorrowersContainer />,
-    guide: <LenderGuideContainer />,
-    hosts: <HostsContainer />,
-    operations: <OperationHistoryContainer />,
-    organizations: <LenderOrganizationsContainer />,
-  },
-};
-
-const pageElement = (role: ConsoleRole, path: string, label: string): RouteObject["element"] =>
-  pageElements[role][path] ?? <ConsolePageContainer title={label} />;
-
-const roleRoute = (role: ConsoleRole): RouteObject => {
-  const pages = menuPages[role].map(({ label, path }) => ({
-    element: pageElement(role, path, label),
-    path,
-  }));
-  if (role === "borrower") {
-    const ownedPaths = new Set(["vms", "publications", "operations"]);
-    return {
-      children: [
-        ...pages.filter(({ path }) => !ownedPaths.has(path)),
-        {
-          children: [
-            { element: homeElements.borrower, index: true },
-            ...pages.filter(({ path }) => ownedPaths.has(path)),
-            { element: <BorrowerStartContainer />, path: "start" },
-            { element: <InstanceCreateContainer />, path: "vms/create" },
-            { element: <InstanceDetailContainer />, path: "vms/:instanceId" },
-          ],
-          element: <BorrowerOwnerLayout />,
-        },
-      ],
-      element: <ConsoleLayoutContainer role={role} />,
-      path: roleHome[role],
-    };
-  }
-  return {
-    children: [
-      { element: homeElements.owner, index: true },
-      ...pages,
-      { element: <LenderActionsContainer />, path: "actions" },
-      { element: <LendingEndContainer />, path: "borrowers/:lendingId/end" },
-    ],
-    element: <ConsoleLayoutContainer role={role} />,
-    path: roleHome[role],
-  };
-};
-
-const productRoutes = (): RouteObject[] => [
+const productRoutes: readonly RouteObject[] = [
   { element: <ConsoleEntryContainer />, index: true },
-  { element: <IntroductionContainer />, path: "intro" },
+  {
+    path: "intro",
+    lazy: lazyScreen(
+      () => import("../features/identity/introduction/IntroductionContainer.tsx"),
+      "IntroductionContainer",
+    ),
+  },
   { element: <ConsoleEntryContainer login={true} />, path: "login" },
   { element: <ConsoleErrorContainer />, path: "error" },
-  roleRoute("borrower"),
-  roleRoute("owner"),
+  borrowerRoute,
+  lenderRoute,
   { element: <ConsoleErrorContainer />, path: "*" },
 ];
 
@@ -122,13 +199,22 @@ const pageRoutes = (): RouteObject[] => {
       },
       path: "_ui",
     };
-    return [catalogRoute, ...productRoutes()];
+    return [catalogRoute, ...productRoutes];
   }
-  return productRoutes();
+  return [...productRoutes];
 };
 
 export const appRoutes = (): RouteObject[] => [
-  { children: pageRoutes(), errorElement: <RouteErrorContainer />, path: "/" },
+  {
+    children: pageRoutes(),
+    errorElement: <RouteErrorContainer />,
+    hydrateFallbackElement: (
+      <main className="ps-standalone">
+        <Notice title="画面を読み込み中" tone="note" />
+      </main>
+    ),
+    path: "/",
+  },
 ];
 
 export const createAppRouter = (basePath: string): DataRouter =>

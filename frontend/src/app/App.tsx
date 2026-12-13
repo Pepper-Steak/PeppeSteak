@@ -12,14 +12,18 @@ import "@fontsource/ibm-plex-sans-jp/700.css";
 import "@fontsource/ibm-plex-mono/400.css";
 import "../components/ui/base/base.css";
 
-let ManualMockControls: ReturnType<typeof lazy> | undefined;
-if (import.meta.env.MODE === "mock") {
-  ManualMockControls = lazy(() =>
-    import("./ManualMockControls.tsx").then(({ ManualMockControls: component }) => ({
-      default: component,
-    })),
-  );
-}
+const devMockControls = (): ReturnType<typeof lazy> | undefined => {
+  if (import.meta.env.MODE === "mock") {
+    return lazy(() =>
+      import("./ManualMockControls.tsx").then(({ ManualMockControls: component }) => ({
+        default: component,
+      })),
+    );
+  }
+  return undefined;
+};
+
+const ManualMockControls = devMockControls();
 
 export interface AppProps {
   readonly queryClient: QueryClient;

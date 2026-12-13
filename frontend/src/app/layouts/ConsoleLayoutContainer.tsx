@@ -80,7 +80,11 @@ const AuthenticatedLayout = ({ user }: { readonly user: CurrentUser }): ReactEle
   );
 };
 
-export const ConsoleLayoutContainer = ({ role }: { readonly role: ConsoleRole }): ReactElement => {
+export const ConsoleLayoutContainer = ({
+  consoleRole,
+}: {
+  readonly consoleRole: ConsoleRole;
+}): ReactElement => {
   const me = useMe();
   if (me.isError) {
     return (
@@ -100,7 +104,7 @@ export const ConsoleLayoutContainer = ({ role }: { readonly role: ConsoleRole })
       </main>
     );
   }
-  if (me.data.role !== role) {
+  if (me.data.role !== consoleRole) {
     return <Navigate replace={true} state={{ kind: "forbidden" }} to="/error" />;
   }
   return <AuthenticatedLayout key={me.data.id} user={me.data} />;
