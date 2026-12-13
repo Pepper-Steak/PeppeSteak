@@ -136,50 +136,86 @@ func acceptAdminDelete(
 ) (processmanager.OperationView, bool, error) {
 	var empty processmanager.OperationView
 
-	owner, err := tx.IsOwner(actor)
+	err := requireOwner(tx, actor)
 	if err != nil {
 		return empty, false, err
 	}
 
+	request := computeRequestIdentity(AdminDelete, instanceID, key, "", "", "", false)
+
+	replay, found, err := findAdminDeleteReplay(ctx, tx, actor, key, request)
+	if err != nil || found {
+		return replay, false, err
+	}
+
+	state, err := requestAdminDeletion(tx, instanceID, now)
+	if err != nil {
+		return empty, false, err
+	}
+
+	view := acceptedOperation(Delete, actor, state.ActiveOperationID, &state, now)
+
+	receipt := processmanager.Receipt{
+		ActorID: actor, Key: key, Request: request, Operation: view,
+	}
+	err = tx.AddReceipt(ctx, &receipt)
+
+	return view, err == nil, err
+}
+
+// requireOwner は、保存された役割で呼び出し元が貸し手であることを transaction の中で確かめる。
+func requireOwner(tx Tx, actor string) error {
+	owner, err := tx.IsOwner(actor)
+	if err != nil {
+		return err
+	}
+
 	if !owner {
-		return empty, false, apperror.New(
+		return apperror.New(
 			apperror.KindForbidden,
 			apperror.CodeAuthOwnerRequired,
 			"owner role required",
 		)
 	}
 
-	request := computeRequestIdentity(AdminDelete, instanceID, key, "", "", "", false)
+	return nil
+}
 
+// findAdminDeleteReplay は同じ依頼キーで受け付けた削除があれば、その Operation を返す。
+func findAdminDeleteReplay(
+	ctx context.Context,
+	tx Tx,
+	actor, key string,
+	request processmanager.RequestIdentity,
+) (processmanager.OperationView, bool, error) {
 	receipt, found, err := tx.FindReceipt(ctx, actor, key)
+	if err != nil || !found {
+		return processmanager.OperationView{}, false, err
+	}
+
+	err = processmanager.ValidateReplay(&receipt, request, "key belongs to another request")
 	if err != nil {
-		return empty, false, err
+		return processmanager.OperationView{}, false, err
 	}
 
-	if found {
-		err = processmanager.ValidateReplay(
-			&receipt, request, "key belongs to another request",
-		)
-		if err != nil {
-			return empty, false, err
-		}
+	return receipt.Operation, true, nil
+}
 
-		return receipt.Operation, false, nil
-	}
-
+// requestAdminDeletion は終了した貸出に残った VM の削除を受け付け、保存した状態を返す。
+func requestAdminDeletion(tx Tx, instanceID string, now time.Time) (domain.Snapshot, error) {
 	state, err := tx.Instance(instanceID)
 	if err != nil {
-		return empty, false, err
+		return domain.Snapshot{}, err
 	}
 
 	lease, err := tx.Lease(state.BorrowerID, state.LendingID)
 	if err != nil {
-		return empty, false, err
+		return domain.Snapshot{}, err
 	}
 
 	instance, err := domain.Restore(&state)
 	if err != nil {
-		return empty, false, err
+		return domain.Snapshot{}, err
 	}
 
 	err = instance.CheckAdminDeletion(lendingProgress(lease.Status))
@@ -189,24 +225,17 @@ func acceptAdminDelete(
 
 	err = mapAdminDeleteError(err)
 	if err != nil {
-		return empty, false, err
+		return domain.Snapshot{}, err
 	}
 
 	state = instance.Snapshot()
 
 	err = tx.Save(&state)
 	if err != nil {
-		return empty, false, err
+		return domain.Snapshot{}, err
 	}
 
-	view := acceptedOperation(Delete, actor, state.ActiveOperationID, &state, now)
-
-	receipt = processmanager.Receipt{
-		ActorID: actor, Key: key, Request: request, Operation: view,
-	}
-	err = tx.AddReceipt(ctx, &receipt)
-
-	return view, err == nil, err
+	return state, nil
 }
 
 // lendingProgress は貸出の状態を、VM の削除判断に必要な終了済みかどうかへ変換する。

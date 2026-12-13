@@ -141,19 +141,10 @@ func (s *OrganizationMemberService) AddOrganizationMember(
 ) (OrganizationMemberView, error) {
 	const action = "organization.member.add"
 
+	// GitHub への問い合わせは transaction の外で行うため、先に追加できる組織かを確かめる。
 	err := s.authorizeOrganization(ctx, caller, action, id,
 		func(tx ManagementTransaction, actor organizationActor, now time.Time) error {
-			organization, err := managedOrganization(ctx, tx, actor, id, now)
-			if err != nil {
-				return err
-			}
-
-			eligible, err := eligibleOrganizationAdmins(ctx, tx, &organization, now)
-			if err != nil {
-				return err
-			}
-
-			return organization.CheckInvitationIssuance(now, eligible)
+			return checkMemberAddition(ctx, tx, actor, id, now)
 		})
 	if err != nil {
 		return OrganizationMemberView{}, err
@@ -172,32 +163,68 @@ func (s *OrganizationMemberService) AddOrganizationMember(
 
 	err = s.organizationTransact(ctx, caller, action, id,
 		func(tx ManagementTransaction, actor organizationActor, now time.Time) error {
-			organization, findErr := managedOrganization(ctx, tx, actor, id, now)
-			if findErr != nil {
-				return findErr
-			}
+			var addErr error
 
-			user, findErr := s.githubMemberUser(ctx, tx, account, now)
-			if findErr != nil {
-				return findErr
-			}
+			view, addErr = s.addGitHubMember(ctx, tx, actor, id, account, now)
 
-			eligible, findErr := eligibleOrganizationAdmins(ctx, tx, &organization, now)
-			if findErr != nil {
-				return findErr
-			}
-
-			findErr = organization.AddGitHubAccount(user.ID(), now, eligible)
-			if findErr != nil {
-				return findErr
-			}
-
-			view, findErr = saveOrganizationMemberView(ctx, tx, &organization, &user, now)
-
-			return findErr
+			return addErr
 		})
 
 	return view, err
+}
+
+// checkMemberAddition は呼び出し元が管理する組織で、招待の経路のメンバーを増やせるかを確かめる。
+func checkMemberAddition(
+	ctx context.Context,
+	tx ManagementTransaction,
+	actor organizationActor,
+	id string,
+	now time.Time,
+) error {
+	organization, err := managedOrganization(ctx, tx, actor, id, now)
+	if err != nil {
+		return err
+	}
+
+	eligible, err := eligibleOrganizationAdmins(ctx, tx, &organization, now)
+	if err != nil {
+		return err
+	}
+
+	return organization.CheckInvitationIssuance(now, eligible)
+}
+
+// addGitHubMember は確かめた GitHub のアカウントの利用者を組織に加え、保存したメンバーを返す。
+// GitHub への問い合わせの間に状態が変わりうるため、組織と作成資格を読み直してから加える。
+func (s *OrganizationMemberService) addGitHubMember(
+	ctx context.Context,
+	tx ManagementTransaction,
+	actor organizationActor,
+	id string,
+	account GitHubAccount,
+	now time.Time,
+) (OrganizationMemberView, error) {
+	organization, err := managedOrganization(ctx, tx, actor, id, now)
+	if err != nil {
+		return OrganizationMemberView{}, err
+	}
+
+	user, err := s.githubMemberUser(ctx, tx, account, now)
+	if err != nil {
+		return OrganizationMemberView{}, err
+	}
+
+	eligible, err := eligibleOrganizationAdmins(ctx, tx, &organization, now)
+	if err != nil {
+		return OrganizationMemberView{}, err
+	}
+
+	err = organization.AddGitHubAccount(user.ID(), now, eligible)
+	if err != nil {
+		return OrganizationMemberView{}, err
+	}
+
+	return saveOrganizationMemberView(ctx, tx, &organization, &user, now)
 }
 
 func (s *OrganizationMemberService) githubMemberUser(

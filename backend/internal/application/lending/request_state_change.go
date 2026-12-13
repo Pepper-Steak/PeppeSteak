@@ -38,16 +38,7 @@ func (s *Service) RequestStateChange(
 		}
 
 		if found {
-			err = processmanager.ValidateReplay(
-				&receipt,
-				lendingRequestIdentity(action, lendingID),
-				"key was used for a different request",
-			)
-			if err != nil {
-				return err
-			}
-
-			result, err = replayAcceptedOperation(ctx, tx, &receipt.Operation, lendingID, action)
+			result, err = replayStateChange(ctx, tx, &receipt, lendingID, action)
 
 			return err
 		}
@@ -109,17 +100,9 @@ func (s *Service) acceptStateChange(
 		return processmanager.OperationView{}, err
 	}
 
-	hasUnfinishedOperation, err := tx.HasUnfinishedOperation(ctx, lending.ID())
+	err = requireNoUnfinishedOperation(ctx, tx, lending.ID())
 	if err != nil {
 		return processmanager.OperationView{}, err
-	}
-
-	if hasUnfinishedOperation {
-		return processmanager.OperationView{}, apperror.New(
-			apperror.KindConflict,
-			"lending.operation_in_progress",
-			"an operation is still pending or running",
-		)
 	}
 
 	now := s.clock.Now()
@@ -129,25 +112,10 @@ func (s *Service) acceptStateChange(
 		return processmanager.OperationView{}, err
 	}
 
-	operation := processmanager.OperationView{
-		ID:          string(s.ids.NewOperationID()),
-		Kind:        string(action),
-		TargetType:  targetLending,
-		TargetID:    lendingID,
-		Borrower:    borrowerData(changed.Borrower()),
-		LendingID:   string(changed.ID()),
-		RequestedBy: caller.UserID,
-		Status:      processmanager.StatusPending,
-		Steps:       []processmanager.OperationStepView{},
-		Failure:     nil,
-		CreatedAt:   now.UTC(),
-		UpdatedAt:   now.UTC(),
+	operation, err := s.newStateChangeOperation(caller, action, changed, now)
+	if err != nil {
+		return processmanager.OperationView{}, err
 	}
-	if operation.ID == "" {
-		return processmanager.OperationView{}, errInvalidOperationID
-	}
-
-	operation = operationView(&operation, changed)
 
 	err = tx.Save(ctx, changed)
 	if err != nil {
@@ -167,6 +135,72 @@ func (s *Service) acceptStateChange(
 	}
 
 	return operation, nil
+}
+
+// replayStateChange は同じ依頼キーの再送に、受け付けた Operation を返す。別の依頼なら 409。
+func replayStateChange(
+	ctx context.Context,
+	tx Transaction,
+	receipt *processmanager.Receipt,
+	lendingID string,
+	action Action,
+) (processmanager.OperationView, error) {
+	err := processmanager.ValidateReplay(
+		receipt,
+		lendingRequestIdentity(action, lendingID),
+		"key was used for a different request",
+	)
+	if err != nil {
+		return processmanager.OperationView{}, err
+	}
+
+	return replayAcceptedOperation(ctx, tx, &receipt.Operation, lendingID, action)
+}
+
+// requireNoUnfinishedOperation は、貸出に待機中か実行中の Operation があれば 409 にする。
+func requireNoUnfinishedOperation(ctx context.Context, tx Transaction, id domain.ID) error {
+	unfinished, err := tx.HasUnfinishedOperation(ctx, id)
+	if err != nil {
+		return err
+	}
+
+	if unfinished {
+		return apperror.New(
+			apperror.KindConflict,
+			"lending.operation_in_progress",
+			"an operation is still pending or running",
+		)
+	}
+
+	return nil
+}
+
+// newStateChangeOperation は受け付けた状態変更の Operation を、未着手の段階とともに作る。
+func (s *Service) newStateChangeOperation(
+	caller appactor.Principal,
+	action Action,
+	changed domain.Lending,
+	now time.Time,
+) (processmanager.OperationView, error) {
+	operation := processmanager.OperationView{
+		ID:          string(s.ids.NewOperationID()),
+		Kind:        string(action),
+		TargetType:  targetLending,
+		TargetID:    string(changed.ID()),
+		Borrower:    borrowerData(changed.Borrower()),
+		LendingID:   string(changed.ID()),
+		RequestedBy: caller.UserID,
+		Status:      processmanager.StatusPending,
+		Steps:       []processmanager.OperationStepView{},
+		Failure:     nil,
+		CreatedAt:   now.UTC(),
+		UpdatedAt:   now.UTC(),
+	}
+	if operation.ID == "" {
+		return processmanager.OperationView{}, errInvalidOperationID
+	}
+
+	return operationView(&operation, changed), nil
 }
 
 func lendingRequestIdentity(action Action, lendingID string) processmanager.RequestIdentity {
