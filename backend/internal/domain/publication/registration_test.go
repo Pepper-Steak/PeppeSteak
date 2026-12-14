@@ -188,3 +188,25 @@ func mustPublicName(t *testing.T, label string) publication.PublicName {
 
 	return name
 }
+
+func TestRegisterKeepsTheClaimedLabel(t *testing.T) {
+	t.Parallel()
+
+	held, err := publication.RestorePublicName("demo", publication.Held)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	claim, err := publication.RestoreNameClaim(held, "mine", time.Time{})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	before := claim
+	quota := &publication.NameQuota{Limit: 1, Used: 1}
+
+	_, err = claim.Register(mustPublicName(t, "other"), "mine", quota, time.Now())
+	if !errors.Is(err, publication.ErrInvalidNameClaim) || claim != before {
+		t.Fatalf("register with another label: claim = %+v, error = %v", claim, err)
+	}
+}

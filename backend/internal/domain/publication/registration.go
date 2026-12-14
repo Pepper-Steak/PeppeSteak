@@ -70,14 +70,15 @@ type NameQuota struct {
 
 // Register claims the name for the lending when it is free, held by the same lending, or past
 // its cooling deadline, and reports whether registration needs one more slot in the lending quota.
-// The claim is unchanged when registration is refused.
+// The claim is unchanged when registration is refused, and a claim never changes to another label.
 func (claim *NameClaim) Register(
 	name PublicName,
 	lendingID string,
 	quota *NameQuota,
 	now time.Time,
 ) (bool, error) {
-	if name.Status() != InUse || lendingID == "" {
+	current := claim.name.Name()
+	if name.Status() != InUse || lendingID == "" || (current != "" && current != name.Name()) {
 		return false, ErrInvalidNameClaim
 	}
 
