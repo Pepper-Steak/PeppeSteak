@@ -97,7 +97,10 @@ func TestRegistrationNameClaim(t *testing.T) {
 				}
 			}
 
-			reserve, err := claim.CheckRegistration("mine", testCase.quota, now)
+			before := claim
+			requested := mustPublicName(t, "demo")
+
+			reserve, err := claim.Register(requested, "mine", testCase.quota, now)
 			if !errors.Is(err, testCase.want) || reserve != testCase.reserve {
 				t.Fatalf(
 					"reserve = %t, error = %v; want %t, %v",
@@ -106,6 +109,14 @@ func TestRegistrationNameClaim(t *testing.T) {
 					testCase.reserve,
 					testCase.want,
 				)
+			}
+
+			if testCase.want == nil {
+				if claim.LendingID() != "mine" || claim.PublicName().Status() != publication.InUse {
+					t.Fatalf("registered claim = %+v, want the name in use by mine", claim)
+				}
+			} else if claim != before {
+				t.Fatalf("refused registration changed the claim: %+v", claim)
 			}
 		})
 	}
@@ -165,4 +176,15 @@ func TestNewEndpointStartsUnobserved(t *testing.T) {
 		state.ActiveOperationID != "operation" {
 		t.Fatalf("unexpected initial state: %+v", state)
 	}
+}
+
+func mustPublicName(t *testing.T, label string) publication.PublicName {
+	t.Helper()
+
+	name, err := publication.NewPublicName(label, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return name
 }

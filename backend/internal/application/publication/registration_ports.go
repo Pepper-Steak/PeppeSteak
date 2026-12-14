@@ -74,10 +74,13 @@ type RemovalEndpoint struct {
 	LendingID string
 }
 
-// Registration contains the changes that must be committed together.
+// Registration contains the changes that must be committed together. Claim is the name as the
+// lending now holds it, Borrower owns the endpoint, and ReserveQuota uses one more slot of the
+// lending that holds the claim. The store saves these values without deciding anything.
 type Registration struct {
-	Name         domain.PublicName
+	Claim        domain.NameClaim
 	Endpoint     domain.Endpoint
+	Borrower     appactor.BorrowerReference
 	ReserveQuota bool
 }
 

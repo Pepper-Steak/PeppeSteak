@@ -205,23 +205,18 @@ func (tx *Tx) NewID(kind string) string {
 	return fmt.Sprintf("%s-%d", kind, tx.seq)
 }
 
-// Register は公開名の確保と公開先を保存し、必要なら貸出の公開名の枠を1つ使う。
+// Register は確保した公開名と公開先を保存し、ReserveQuota なら貸出の公開名の枠を1つ使う。
 func (tx *Tx) Register(
 	_ context.Context,
 	registration *app.Registration,
 ) error {
 	endpoint := registration.Endpoint.Snapshot()
-	lendingID := tx.Instances[endpoint.InstanceID].LendingID
+	lendingID := registration.Claim.LendingID()
 
-	claim, err := domain.RestoreNameClaim(registration.Name, lendingID, time.Time{})
-	if err != nil {
-		return err
-	}
-
-	tx.Names[registration.Name.Name()] = claim
+	tx.Names[registration.Claim.PublicName().Name()] = registration.Claim
 	tx.Endpoints[endpoint.ID] = app.RemovalEndpoint{
 		Endpoint:  registration.Endpoint,
-		Borrower:  tx.Instances[endpoint.InstanceID].Borrower,
+		Borrower:  registration.Borrower,
 		LendingID: lendingID,
 	}
 

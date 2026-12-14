@@ -79,7 +79,14 @@ func TestRemovedNameStaysHeldUntilLendingEnds(t *testing.T) {
 		t.Fatalf("expected the original claim to remain held: %+v, %v", claim, err)
 	}
 
-	reserve, err := claim.CheckRegistration("original", quota, now)
+	held := claim
+
+	reserve, err := held.Register(
+		mustPublicName(t, claim.PublicName().Name()),
+		"original",
+		quota,
+		now,
+	)
 	if err != nil || reserve {
 		t.Fatalf("reusing a held name must reuse its slot: reserve=%t error=%v", reserve, err)
 	}
@@ -98,7 +105,7 @@ func TestRemovedNameStaysHeldUntilLendingEnds(t *testing.T) {
 		t.Fatalf("late completion changed the cooling claim: %+v, %v", claim, err)
 	}
 
-	_, err = claim.CheckRegistration("other", quota, now)
+	_, err = claim.Register(mustPublicName(t, claim.PublicName().Name()), "other", quota, now)
 	if !errors.Is(err, publication.ErrPublicNameOccupied) {
 		t.Fatalf("expected the cooling name to stay unavailable: %v", err)
 	}
