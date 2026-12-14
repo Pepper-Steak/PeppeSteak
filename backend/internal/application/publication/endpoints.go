@@ -51,12 +51,7 @@ func (q *Queries) ListEndpoints(
 		return nil, err
 	}
 
-	views := make([]EndpointView, 0, len(endpoints))
-	for index := range endpoints {
-		views = append(views, endpointView(&endpoints[index]))
-	}
-
-	return views, nil
+	return endpointViews(endpoints), nil
 }
 
 // GetEndpoint verifies access using the borrower recorded with the endpoint.
@@ -94,6 +89,15 @@ func hideEndpointNotFound(err error) error {
 	}
 
 	return err
+}
+
+func endpointViews(endpoints []domain.Endpoint) []EndpointView {
+	views := make([]EndpointView, 0, len(endpoints))
+	for index := range endpoints {
+		views = append(views, endpointView(&endpoints[index]))
+	}
+
+	return views
 }
 
 func endpointView(endpoint *domain.Endpoint) EndpointView {

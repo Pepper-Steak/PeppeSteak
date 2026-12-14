@@ -23,12 +23,7 @@ func (h *Handler) ListEndpoints(
 		return nil, err
 	}
 
-	items := make([]openapi.Endpoint, 0, len(views))
-	for index := range views {
-		items = append(items, toEndpoint(&views[index]))
-	}
-
-	return openapi.ListEndpoints200JSONResponse{Items: items}, nil
+	return openapi.ListEndpoints200JSONResponse{Items: toEndpoints(views)}, nil
 }
 
 // GetEndpoint returns the recorded state of one published service.
@@ -47,6 +42,15 @@ func (h *Handler) GetEndpoint(
 	}
 
 	return openapi.GetEndpoint200JSONResponse(toEndpoint(&view)), nil
+}
+
+func toEndpoints(views []app.EndpointView) []openapi.Endpoint {
+	items := make([]openapi.Endpoint, 0, len(views))
+	for index := range views {
+		items = append(items, toEndpoint(&views[index]))
+	}
+
+	return items
 }
 
 func toEndpoint(view *app.EndpointView) openapi.Endpoint {
