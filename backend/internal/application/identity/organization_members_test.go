@@ -1,6 +1,7 @@
 package identity_test
 
 import (
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -30,6 +31,13 @@ func TestAddGitHubAccountMember(t *testing.T) {
 
 	_, err = fixture.members.LookupGitHubUser(ctx, fixture.alice, fixture.orgID, "missing")
 	requireCode(t, err, "github_user.not_found")
+
+	_, err = fixture.members.LookupGitHubUser(ctx, fixture.alice, fixture.orgID, "rate-limited")
+	requireCode(t, err, "github.unavailable")
+
+	if !errors.Is(err, app.ErrGitHubUnavailable) {
+		t.Fatalf("the upstream failure must stay in the error for the log: %v", err)
+	}
 
 	member, err := fixture.members.AddOrganizationMember(
 		ctx,

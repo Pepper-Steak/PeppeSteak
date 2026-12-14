@@ -125,6 +125,14 @@ func (s *OrganizationMemberService) findGitHubUser(
 		return GitHubAccount{}, apperror.NotFound("github_user.not_found")
 	}
 
+	if errors.Is(err, ErrGitHubUnavailable) {
+		return GitHubAccount{}, apperror.ServiceUnavailable(
+			"github.unavailable",
+			"GitHub is unavailable; try again later",
+			err,
+		)
+	}
+
 	if err != nil {
 		return GitHubAccount{}, err
 	}

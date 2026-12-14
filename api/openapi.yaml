@@ -718,6 +718,7 @@ paths:
         `GET /organizations/{organizationId}/github-users/{username}` で確かめた GitHub のアカウントを、数値の ID で加える（D-58）。
         組織の管理者と貸し手が行える。それ以外のメンバーは 403 `organization.admin_required`。
         承認前の組織は 409 `organization.not_approved`、GitHub の Org 連携の組織は 409 `organization.invitation_not_supported`。
+        GitHub に問い合わせられなければ 503 `github.unavailable`。
       requestBody:
         required: true
         content:
@@ -745,6 +746,8 @@ paths:
           $ref: "#/components/responses/Conflict"
         "422":
           $ref: "#/components/responses/Unprocessable"
+        "503":
+          $ref: "#/components/responses/GitHubUnavailable"
   /organizations/{organizationId}/members/{userId}:
     parameters:
       - $ref: "#/components/parameters/OrganizationId"
@@ -865,7 +868,7 @@ paths:
       description: |
         組織の管理者と貸し手が行える。GitHub の `GET /users/{username}` を読み、数値の ID・表示名・アバターを返す（D-58）。
         画面で相手を確かめてから、返した ID で `POST /organizations/{organizationId}/members` を呼ぶ。
-        見つからなければ 404 `github_user.not_found`。
+        見つからなければ 404 `github_user.not_found`。GitHub に問い合わせられなければ 503 `github.unavailable`。
       responses:
         default:
           $ref: "#/components/responses/DefaultProblem"
@@ -881,6 +884,8 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "503":
+          $ref: "#/components/responses/GitHubUnavailable"
   /admin/users:
     get:
       tags: [identity]
@@ -1818,6 +1823,12 @@ components:
             $ref: "#/components/schemas/Problem"
     PublicationQuotaUnavailable:
       description: 公開名の上限または使用量を確認できない（`publication.quota_unavailable`）
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    GitHubUnavailable:
+      description: GitHub に問い合わせられない（`github.unavailable`）
       content:
         application/problem+json:
           schema:

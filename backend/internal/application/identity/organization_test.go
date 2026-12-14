@@ -2,6 +2,7 @@ package identity_test
 
 import (
 	"context"
+	"fmt"
 	"testing"
 
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
@@ -18,6 +19,10 @@ type fakeGitHub struct {
 
 func (f *fakeGitHub) FindByLogin(_ context.Context, login string) (app.GitHubAccount, error) {
 	f.calls++
+
+	if login == "rate-limited" {
+		return app.GitHubAccount{}, fmt.Errorf("github status 429: %w", app.ErrGitHubUnavailable)
+	}
 
 	for _, account := range f.accounts {
 		if account.Login == login {

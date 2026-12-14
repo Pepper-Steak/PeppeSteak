@@ -512,6 +512,7 @@ export interface paths {
          * @description `GET /organizations/{organizationId}/github-users/{username}` で確かめた GitHub のアカウントを、数値の ID で加える（D-58）。
          *     組織の管理者と貸し手が行える。それ以外のメンバーは 403 `organization.admin_required`。
          *     承認前の組織は 409 `organization.not_approved`、GitHub の Org 連携の組織は 409 `organization.invitation_not_supported`。
+         *     GitHub に問い合わせられなければ 503 `github.unavailable`。
          */
         post: operations["addOrganizationMember"];
         delete?: never;
@@ -594,7 +595,7 @@ export interface paths {
          * GitHub のユーザー名から、加える相手を確かめる
          * @description 組織の管理者と貸し手が行える。GitHub の `GET /users/{username}` を読み、数値の ID・表示名・アバターを返す（D-58）。
          *     画面で相手を確かめてから、返した ID で `POST /organizations/{organizationId}/members` を呼ぶ。
-         *     見つからなければ 404 `github_user.not_found`。
+         *     見つからなければ 404 `github_user.not_found`。GitHub に問い合わせられなければ 503 `github.unavailable`。
          */
         get: operations["lookupGitHubUser"];
         put?: never;
@@ -1797,6 +1798,15 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
+        /** @description GitHub に問い合わせられない（`github.unavailable`） */
+        GitHubUnavailable: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
     };
     parameters: {
         OrganizationId: string;
@@ -2623,6 +2633,7 @@ export interface operations {
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             422: components["responses"]["Unprocessable"];
+            503: components["responses"]["GitHubUnavailable"];
             default: components["responses"]["DefaultProblem"];
         };
     };
@@ -2744,6 +2755,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            503: components["responses"]["GitHubUnavailable"];
             default: components["responses"]["DefaultProblem"];
         };
     };

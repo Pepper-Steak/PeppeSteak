@@ -117,6 +117,7 @@ func organizationError(err error) error {
 			Code:    problem.code,
 			Field:   problem.field,
 			Message: problem.target.Error(),
+			Cause:   nil,
 		}
 	}
 
