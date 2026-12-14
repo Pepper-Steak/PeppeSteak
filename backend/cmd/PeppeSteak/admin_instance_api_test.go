@@ -253,8 +253,9 @@ func TestAdminDeleteInstanceRejections(t *testing.T) {
 		api.unchanged(t)
 
 		if got := api.audit.actions(); len(got) != 1 ||
-			got[0] != "authorization.denied/auth.owner_required" {
-			t.Fatalf("denial audit = %v", got)
+			got[0] != "authorization.denied/auth.owner_required" ||
+			api.audit.events[0].Target != "vm-1" {
+			t.Fatalf("denial audit = %v %+v", got, api.audit.events)
 		}
 	})
 

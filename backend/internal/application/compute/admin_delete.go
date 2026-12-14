@@ -63,7 +63,7 @@ func (s *AdminDeletion) Delete(
 		return view, err
 	}
 
-	err = authorization.RequireLender(ctx, s.lenders, s.clock, s.audit, caller, "instance")
+	err = authorization.RequireLender(ctx, s.lenders, s.clock, s.audit, caller, instanceID)
 	if err != nil {
 		return view, err
 	}
