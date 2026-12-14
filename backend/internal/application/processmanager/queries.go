@@ -51,10 +51,6 @@ func (q *Queries) List(
 ) ([]OperationView, error) {
 	var err error
 
-	if q == nil {
-		return nil, unavailable()
-	}
-
 	owner, err := actingBorrower(
 		ctx,
 		q.access,
@@ -104,12 +100,6 @@ func (q *Queries) Get(
 	caller appactor.Principal,
 	id string,
 ) (OperationView, error) {
-	var err error
-
-	if q == nil {
-		return OperationView{}, unavailable()
-	}
-
 	if len(q.legacy) > 0 {
 		return q.getLegacy(ctx, caller, id)
 	}

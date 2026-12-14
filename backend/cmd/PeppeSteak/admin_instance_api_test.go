@@ -14,6 +14,7 @@ import (
 	appaudit "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/audit"
 	appclock "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/clock"
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/compute"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/compute/computetest"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/processmanager"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/unavailable"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/compute"
@@ -92,13 +93,13 @@ type adminFixture struct {
 func newAdminFixture(t *testing.T, lendingStatus string) *adminFixture {
 	t.Helper()
 
-	store := newVMStore()
+	store := computetest.NewStore(time.Now())
 	audit := &adminAudit{}
 
-	store.data.lease.Status = lendingStatus
-	store.data.lease.Free.Instances = 0
-	store.data.count = 1
-	store.data.vm = domain.Snapshot{
+	store.Data.ActiveLease.Status = lendingStatus
+	store.Data.ActiveLease.Free.Instances = 0
+	store.Data.Reserved = 1
+	store.Data.VM = domain.Snapshot{
 		ID: "vm-1", Name: "demo", BorrowerID: "team", BorrowerKind: "organization",
 		LendingID: "lease", TemplateID: "linux", SizeID: "size", HostID: "host",
 		IPAddress: "192.0.2.10", Lifecycle: domain.LifecycleReady,
@@ -140,9 +141,9 @@ func (*adminFixture) problem(
 func (f *adminFixture) unchanged(t *testing.T) {
 	t.Helper()
 
-	vm := f.store.data.vm
+	vm := f.store.Data.VM
 	if vm.Lifecycle != domain.LifecycleReady || vm.ActiveOperationID != "" ||
-		len(f.store.data.operations) != 0 || len(f.store.data.receipts) != 0 {
+		len(f.store.Data.Operations) != 0 || len(f.store.Data.Receipts) != 0 {
 		t.Fatalf("rejected deletion changed state: %+v", vm)
 	}
 }
@@ -164,14 +165,14 @@ func TestAdminDeleteInstanceAcceptsTerminatedLending(t *testing.T) {
 		t.Fatalf("unexpected acceptance: %s", res.Body)
 	}
 
-	saved := api.store.data.vm
+	saved := api.store.Data.VM
 	if saved.Lifecycle != domain.LifecycleDeleting || saved.ActiveOperationID != operation.Id {
 		t.Fatalf("instance was not marked deleting: %+v", saved)
 	}
 
 	// 容量と IP は Worker が削除を確認するまで戻さない（D-46）。
-	if saved.IPAddress != "192.0.2.10" || api.store.data.count != 1 ||
-		api.store.data.lease.Free.Instances != 0 {
+	if saved.IPAddress != "192.0.2.10" || api.store.Data.Reserved != 1 ||
+		api.store.Data.ActiveLease.Free.Instances != 0 {
 		t.Fatal("acceptance must not release capacity or the IP")
 	}
 
@@ -198,8 +199,8 @@ func TestAdminDeleteInstanceReplay(t *testing.T) {
 	expectVMStatus(t, first, http.StatusAccepted)
 	expectVMStatus(t, second, http.StatusAccepted)
 
-	if first.Body.String() != second.Body.String() || len(api.store.data.operations) != 1 ||
-		len(api.store.data.receipts) != 1 || len(api.audit.actions()) != 1 {
+	if first.Body.String() != second.Body.String() || len(api.store.Data.Operations) != 1 ||
+		len(api.store.Data.Receipts) != 1 || len(api.audit.actions()) != 1 {
 		t.Fatalf("replay created another operation: %s / %s", first.Body, second.Body)
 	}
 
@@ -281,22 +282,22 @@ func TestAdminDeleteInterruptedCreation(t *testing.T) {
 	t.Parallel()
 
 	api := newAdminFixture(t, "terminated")
-	api.store.data.vm.Lifecycle = domain.LifecycleCreating
-	api.store.data.vm.ActiveOperationID = "operation-0"
-	api.store.data.operations["operation-0"] = operationView("operation-0", "failed")
+	api.store.Data.VM.Lifecycle = domain.LifecycleCreating
+	api.store.Data.VM.ActiveOperationID = "operation-0"
+	api.store.Data.Operations["operation-0"] = operationView("operation-0", "failed")
 
 	res := api.call(t, "owner", http.MethodDelete, adminDeletePath, adminKey, "")
 	expectVMStatus(t, res, http.StatusAccepted)
 
-	if api.store.data.operations["operation-0"].Status != "canceled" ||
-		api.store.data.vm.Lifecycle != domain.LifecycleDeleting {
+	if api.store.Data.Operations["operation-0"].Status != "canceled" ||
+		api.store.Data.VM.Lifecycle != domain.LifecycleDeleting {
 		t.Fatal("interrupted creation was not replaced by the deletion")
 	}
 
 	running := newAdminFixture(t, "terminated")
-	running.store.data.vm.Lifecycle = domain.LifecycleCreating
-	running.store.data.vm.ActiveOperationID = "operation-0"
-	running.store.data.operations["operation-0"] = operationView("operation-0", "running")
+	running.store.Data.VM.Lifecycle = domain.LifecycleCreating
+	running.store.Data.VM.ActiveOperationID = "operation-0"
+	running.store.Data.Operations["operation-0"] = operationView("operation-0", "running")
 	running.problem(
 		t,
 		running.call(t, "owner", http.MethodDelete, adminDeletePath, adminKey, ""),
@@ -343,7 +344,7 @@ func TestAdminListLendingInstances(t *testing.T) {
 func TestAdminInstancesWithoutStore(t *testing.T) {
 	t.Parallel()
 
-	api := newVMAPIWithServer(t, newVMStore(), httpapi.NewServer(
+	api := newVMAPIWithServer(t, computetest.NewStore(time.Now()), httpapi.NewServer(
 		httpapi.Handlers{Instances: pres.Handler{}, AdminInstances: pres.NewAdminHandler(
 			app.NewAdminInstanceQueries(
 				app.UnavailableInventory{},

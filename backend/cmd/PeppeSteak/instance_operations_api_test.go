@@ -7,10 +7,13 @@ import (
 	"time"
 
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
+	appclock "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/clock"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/compute/computetest"
+	appoperations "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/processmanager"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/compute"
 	pres "github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/compute"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/httpapi"
-	lendinghandler "github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/lending"
+	presoperations "github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/processmanager"
 )
 
 func TestOperationPollingWithoutLending(t *testing.T) {
@@ -19,13 +22,13 @@ func TestOperationPollingWithoutLending(t *testing.T) {
 	api := newVMAPI(t)
 	path := "/api/v1/operations/missing"
 	expectVMStatus(t, api.call(t, "alice", http.MethodGet, path, "", ""), http.StatusNotImplemented)
-	api.store.data.readError = errVMWrite
+	api.store.Data.ReadError = computetest.ErrWrite
 	expectVMStatus(
 		t,
 		api.call(t, "alice", http.MethodGet, path, "", ""),
 		http.StatusInternalServerError,
 	)
-	api.store.data.readError = apperror.New(
+	api.store.Data.ReadError = apperror.New(
 		apperror.KindForbidden,
 		"auth.owner_required",
 		"forbidden",
@@ -36,33 +39,23 @@ func TestOperationPollingWithoutLending(t *testing.T) {
 func TestOperationPollingWithoutStore(t *testing.T) {
 	t.Parallel()
 
-	for _, testCase := range []struct {
-		name    string
-		handler *lendinghandler.Handler
-	}{
-		{name: "missing handler"},
-		{name: "unwired handler", handler: lendinghandler.NewHandler(nil)},
-	} {
-		t.Run(testCase.name, func(t *testing.T) {
-			t.Parallel()
-
-			server := httpapi.NewServer(
-				httpapi.Handlers{Lending: testCase.handler, Instances: pres.Handler{}},
-			)
-			api := newVMAPIWithServer(t, newVMStore(), server)
-			path := "/api/v1/operations/missing"
-			expectVMStatus(
-				t,
-				api.call(t, "", http.MethodGet, path, "", ""),
-				http.StatusUnauthorized,
-			)
-			expectVMStatus(
-				t,
-				api.call(t, "alice", http.MethodGet, path, "", ""),
-				http.StatusNotImplemented,
-			)
-		})
-	}
+	operations := appoperations.NewLegacyQueries(
+		operationAccess{},
+		appclock.Func(time.Now),
+		appoperations.UnavailableDetails{},
+	)
+	server := httpapi.NewServer(httpapi.Handlers{
+		Instances:        pres.Handler{},
+		OperationQueries: presoperations.NewHandler(operations, nil),
+	})
+	api := newVMAPIWithServer(t, computetest.NewStore(time.Now()), server)
+	path := "/api/v1/operations/missing"
+	expectVMStatus(t, api.call(t, "", http.MethodGet, path, "", ""), http.StatusUnauthorized)
+	expectVMStatus(
+		t,
+		api.call(t, "alice", http.MethodGet, path, "", ""),
+		http.StatusNotImplemented,
+	)
 }
 
 func TestDeleteRejectedForUnavailableLending(t *testing.T) {
@@ -78,14 +71,14 @@ func TestDeleteRejectedForUnavailableLending(t *testing.T) {
 				api.call(t, "alice", http.MethodPost, createPath, "create-key", createBody),
 				202,
 			)
-			instance := &api.store.data.vm
+			instance := &api.store.Data.VM
 			instance.Lifecycle = domain.LifecycleReady
 			instance.ActiveOperationID = ""
 
 			if leaseStatus == "expired" {
-				api.store.data.lease.ExpiresAt = time.Now()
+				api.store.Data.ActiveLease.ExpiresAt = time.Now()
 			} else {
-				api.store.data.lease.Status = leaseStatus
+				api.store.Data.ActiveLease.Status = leaseStatus
 			}
 
 			res := api.call(
@@ -99,8 +92,8 @@ func TestDeleteRejectedForUnavailableLending(t *testing.T) {
 			expectVMStatus(t, res, 409)
 
 			if !strings.Contains(res.Body.String(), "lending.inactive") ||
-				instance.Lifecycle != domain.LifecycleReady || api.store.data.count != 1 ||
-				len(api.store.data.receipts) != 1 {
+				instance.Lifecycle != domain.LifecycleReady || api.store.Data.Reserved != 1 ||
+				len(api.store.Data.Receipts) != 1 {
 				t.Fatalf("unexpected rejection: %s", res.Body)
 			}
 		})

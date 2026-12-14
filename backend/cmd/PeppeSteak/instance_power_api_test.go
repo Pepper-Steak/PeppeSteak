@@ -29,13 +29,13 @@ func TestInstancePowerAlreadyAtTarget(t *testing.T) {
 			created := api.call(t, "alice", http.MethodPost, createPath, "create-key", createBody)
 			expectVMStatus(t, created, http.StatusAccepted)
 
-			instance := api.store.data.vm
+			instance := api.store.Data.VM
 			instance.Lifecycle = domain.LifecycleReady
 			instance.Desired = testCase.power
 			instance.Observed = testCase.power
 			instance.ObservedAt = time.Unix(100, 0).UTC()
 			instance.ActiveOperationID = ""
-			api.store.data.vm = instance
+			api.store.Data.VM = instance
 			path := "/api/v1/instances/" + instance.ID + "/" + testCase.action
 
 			first := api.call(t, "alice", http.MethodPost, path, "power-key", "")
@@ -78,8 +78,8 @@ func TestInstancePowerAlreadyAtTarget(t *testing.T) {
 			)
 
 			instance.ActiveOperationID = operation.Id
-			if api.store.data.vm != instance || len(api.store.data.operations) != 2 ||
-				len(api.store.data.receipts) != 2 || api.store.data.count != 1 {
+			if api.store.Data.VM != instance || len(api.store.Data.Operations) != 2 ||
+				len(api.store.Data.Receipts) != 2 || api.store.Data.Reserved != 1 {
 				t.Fatal(
 					"power requests changed observations or duplicated the operation or reservation",
 				)

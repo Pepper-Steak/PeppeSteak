@@ -15,7 +15,7 @@ func TestPersonalInstanceKeys(t *testing.T) {
 	t.Parallel()
 
 	api := newVMAPI(t)
-	api.store.data.scope = app.Scope{
+	api.store.Data.CallerScope = app.Scope{
 		Borrower: appoperations.BorrowerData{ID: "alice", Kind: "user"},
 	}
 	path := "/api/v1/borrowers/alice/instances"
@@ -23,22 +23,22 @@ func TestPersonalInstanceKeys(t *testing.T) {
 	create := func() *httptest.ResponseRecorder {
 		return api.call(t, "alice", http.MethodPost, path, "personal-vm", body)
 	}
-	api.store.data.offer.Enabled = false
+	api.store.Data.SizeOffer.Enabled = false
 
 	expectVMStatus(t, create(), 422)
 
-	api.store.data.offer.Enabled = true
-	expiry := api.store.data.lease.ExpiresAt
-	api.store.data.lease.ExpiresAt = time.Now().Add(-time.Minute)
+	api.store.Data.SizeOffer.Enabled = true
+	expiry := api.store.Data.ActiveLease.ExpiresAt
+	api.store.Data.ActiveLease.ExpiresAt = time.Now().Add(-time.Minute)
 
 	expectVMStatus(t, create(), 409)
 
-	api.store.data.lease.ExpiresAt = expiry
+	api.store.Data.ActiveLease.ExpiresAt = expiry
 
 	expectVMStatus(t, create(), 202)
 
-	if api.store.data.vm.LookupEnabled ||
-		!slices.Equal(api.store.data.keys, []string{"alice-key"}) {
+	if api.store.Data.VM.LookupEnabled ||
+		!slices.Equal(api.store.Data.Keys, []string{"alice-key"}) {
 		t.Fatal("keys must come from the borrower even with lookup disabled")
 	}
 }

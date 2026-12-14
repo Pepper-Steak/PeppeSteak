@@ -11,6 +11,7 @@ import (
 	"time"
 
 	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
+	applending "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/lending"
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/processmanager"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/processmanager"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/httpapi"
@@ -615,5 +616,18 @@ func assertConcurrentRetry(t *testing.T, pair [2]response) {
 
 	if pair[1].status != http.StatusAccepted {
 		t.Fatalf("different key: %d %s", pair[1].status, pair[1].body)
+	}
+}
+
+// 再試行の判定は、貸出の一時停止を貸出コンテキストと同じ種類の文字列で見分ける。
+func TestRetryRecognizesLendingPauseKind(t *testing.T) {
+	t.Parallel()
+
+	if domain.KindPauseLending != string(applending.Pause) {
+		t.Fatalf(
+			"KindPauseLending = %q, lending.Pause = %q",
+			domain.KindPauseLending,
+			applending.Pause,
+		)
 	}
 }
