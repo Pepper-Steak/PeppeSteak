@@ -55,71 +55,79 @@ func newHandler(
 		)
 	}
 
-	return newHandlerWithLending(ctx, cfg, db, logger, nil, nil, consoleFiles)
-}
-
-func newHandlerWithLending(
-	ctx context.Context,
-	cfg config,
-	db *sql.DB,
-	logger *slog.Logger,
-	lendings *applending.Service,
-	hosts *applending.HostService,
-	consoleFiles fs.FS,
-) (http.Handler, *appaudit.Service, error) {
-	err := migrateDatabase(ctx, db)
+	deps, err := newAPIDependencies(ctx, db, logger)
 	if err != nil {
 		return nil, nil, err
 	}
 
-	clock := system.Clock{}
-	users := infraidentity.NewRepository(db)
-	borrowerAccess := appidentity.NewAccess(users, users)
-	auditRecorder := infraidentity.NewAuditRecorder(db)
-	auditLogger := appaudit.NewService(auditRecorder, logger)
+	return newRootHandler(ctx, cfg, logger, deps, consoleFiles)
+}
 
-	if hosts == nil {
-		// 提供ホストの保存先は #209 で接続する。
-		hosts = applending.NewHostService(
-			unavailable.Store[applending.HostTransaction]{
-				Reason: "compute host persistence is unavailable",
-			},
-			borrowerAccess,
-			clock,
-			auditLogger,
-		)
+// newAPIDependencies は DB を移行し、API の各コンテキストが共有する依存を組み立てる。
+func newAPIDependencies(
+	ctx context.Context,
+	db *sql.DB,
+	logger *slog.Logger,
+) (*apiDependencies, error) {
+	err := migrateDatabase(ctx, db)
+	if err != nil {
+		return nil, err
 	}
 
-	identityService := appidentity.NewService(
-		users,
-		users,
-		infraidentity.SSHKeyParser{},
-		clock,
-		infraidentity.RandomIDs{},
-		auditLogger,
-	)
-	if lendings == nil {
-		lendings = applending.NewService(
+	clock := system.Clock{}
+	users := infraidentity.NewRepository(db)
+	access := appidentity.NewAccess(users, users)
+	auditLogger := appaudit.NewService(infraidentity.NewAuditRecorder(db), logger)
+
+	return &apiDependencies{
+		db:    db,
+		users: users,
+		identity: appidentity.NewService(
+			users,
+			users,
+			infraidentity.SSHKeyParser{},
+			clock,
+			infraidentity.RandomIDs{},
+			auditLogger,
+		),
+		lendings: applending.NewService(
 			infralending.NewStore(db),
-			borrowerAccess,
+			access,
 			clock,
 			infralending.RandomIDs{},
 			auditLogger,
-		)
-	}
+		),
+		// 提供ホストの保存先は #209 で接続する。
+		hosts: applending.NewHostService(
+			unavailable.Store[applending.HostTransaction]{
+				Reason: "compute host persistence is unavailable",
+			},
+			access,
+			clock,
+			auditLogger,
+		),
+		access: access,
+		clock:  clock,
+		audit:  auditLogger,
+	}, nil
+}
 
+// newRootHandler は API・コンソール・開発用のログインを1つの handler にまとめる。
+func newRootHandler(
+	ctx context.Context,
+	cfg config,
+	logger *slog.Logger,
+	deps *apiDependencies,
+	consoleFiles fs.FS,
+) (http.Handler, *appaudit.Service, error) {
 	// Production IdP authentication and persistent session management are not implemented yet.
-	sessions := infraidentity.NewDevSessions(users, httpapi.SessionCookieName, cfg.allowedOrigin)
+	sessions := infraidentity.NewDevSessions(
+		deps.users,
+		httpapi.SessionCookieName,
+		cfg.allowedOrigin,
+	)
 
-	api, err := newAPIHandler(cfg, logger, sessions, &apiDependencies{
-		db:       db,
-		identity: identityService,
-		lendings: lendings,
-		hosts:    hosts,
-		access:   borrowerAccess,
-		clock:    clock,
-		audit:    auditLogger,
-	})
+	api, err := newAPIHandler(cfg, logger, sessions, deps)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -129,7 +137,7 @@ func newHandlerWithLending(
 	root.Handle("/console/", newConsoleHandler(consoleFiles, cfg, logger))
 
 	if cfg.devAuth {
-		err := seedDevUsers(ctx, users)
+		err := seedDevUsers(ctx, deps.users)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -137,7 +145,7 @@ func newHandlerWithLending(
 		root.Handle("/dev/", requireDirectLoopback(sessions.LoginHandler()))
 	}
 
-	return root, auditLogger, nil
+	return root, deps.audit, nil
 }
 
 func newAPIHandler(
@@ -192,6 +200,7 @@ func migrateDatabase(ctx context.Context, db *sql.DB) error {
 // apiDependencies は API の各コンテキストが共有する、組み立て済みの依存。
 type apiDependencies struct {
 	db       *sql.DB
+	users    *infraidentity.Repository
 	identity *appidentity.Service
 	lendings *applending.Service
 	hosts    *applending.HostService

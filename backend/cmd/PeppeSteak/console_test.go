@@ -67,15 +67,14 @@ func serveConsoleWithLogs(t *testing.T, files fs.FS, target, message string) log
 		devAuth:        false,
 	}
 
-	handler, _, err := newHandlerWithLending(
-		ctx,
-		cfg,
-		db,
-		slog.New(slog.NewJSONHandler(&logs, nil)),
-		nil,
-		nil,
-		files,
-	)
+	logger := slog.New(slog.NewJSONHandler(&logs, nil))
+
+	deps, err := newAPIDependencies(ctx, db, logger)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	handler, _, err := newRootHandler(ctx, cfg, logger, deps, files)
 	if err != nil {
 		t.Fatal(err)
 	}
