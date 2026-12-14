@@ -17,10 +17,21 @@
 版の正本は、Node.js が `.node-version`、pnpm が `package.json` の `packageManager`、Go が `backend/go.mod`、golangci-lint が `backend/makefile` の `GOLANGCI_LINT_VERSION`。CI も同じ値を読む。
 
 [mise](https://mise.jdx.dev/) を使うと、Git と Make 以外はルートの `mise.toml` の版でまとめて入る。
+`mise install` は入れるだけで PATH には通さない。先に、使っているシェルの設定ファイルに mise を有効にする1行を足す（[公式の手順](https://mise.jdx.dev/getting-started.html#activate-mise)）。
+
+```sh
+# zsh の場合。bash なら ~/.bashrc に mise activate bash を足す。
+echo 'eval "$(mise activate zsh)"' >> ~/.zshrc
+exec zsh
+```
+
+その後、リポジトリのルートで入れて、`mise.toml` の版が使われていることを確かめる。
 
 ```sh
 mise trust
 mise install
+node --version   # v26 系
+pnpm --version   # 12.23.0
 ```
 
 Windows は各ツールの実行ファイルを PATH に通す。GNU Make は MSYS2 等で用意する。
