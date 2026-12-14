@@ -134,6 +134,26 @@ func TestTimestampFormatIsEnforced(t *testing.T) {
 		t.Error("accepted a receipt for a missing operation")
 	}
 
+	// 受付記録の時刻の CHECK は、指す Operation がある行で確かめる。形だけが違う行は断り、正しい形なら入る。
+	_, err = db.ExecContext(t.Context(), `INSERT INTO lending_operations VALUES
+		('operation-1', 'owner', 'pause_lending', 'lending-1', 'pending', '2030-01-02T03:04:05.000000000Z')`)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	receipt := `INSERT INTO lending_operation_receipts VALUES
+		('owner', 'key-2', 'operation-1', 'pause_lending', 'lending-1', 'pending', ?, '[]')`
+
+	_, err = db.ExecContext(t.Context(), receipt, "2030-01-02T03:04:05Z")
+	if err == nil {
+		t.Error("accepted a receipt with a variable-length timestamp")
+	}
+
+	_, err = db.ExecContext(t.Context(), receipt, "2030-01-02T03:04:05.000000000Z")
+	if err != nil {
+		t.Fatalf("rejected a receipt with the enforced format: %v", err)
+	}
+
 	err = infra.NewStore(db).Transact(t.Context(), func(tx app.Transaction) error {
 		borrower, borrowerErr := domain.NewBorrower("alice", "")
 		if borrowerErr != nil {
