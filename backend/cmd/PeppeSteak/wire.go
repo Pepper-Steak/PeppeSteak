@@ -74,7 +74,7 @@ func newHandlerWithLending(
 
 	clock := system.Clock{}
 	users := infraidentity.NewRepository(db)
-	borrowerAccess := infraidentity.NewLendingAccess(users, users, clock)
+	borrowerAccess := appidentity.NewAccess(users, users)
 	auditRecorder := infraidentity.NewAuditRecorder(db)
 	auditLogger := appaudit.NewService(auditRecorder, logger)
 
@@ -195,7 +195,7 @@ type apiDependencies struct {
 	identity *appidentity.Service
 	lendings *applending.Service
 	hosts    *applending.HostService
-	access   *infraidentity.LendingAccess
+	access   *appidentity.Access
 	clock    appclock.Clock
 	audit    *appaudit.Service
 }

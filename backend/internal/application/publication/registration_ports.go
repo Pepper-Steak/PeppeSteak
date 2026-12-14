@@ -17,12 +17,8 @@ var ErrConcurrentUpdate = errors.New("publication: concurrent update")
 // RegistrationAccess reads the current caller and the borrower they can act for.
 // These reads run before or after a registration transaction, never on a second connection within it.
 type RegistrationAccess interface {
-	ActingBorrower(
-		ctx context.Context,
-		userID, borrowerID string,
-		now time.Time,
-	) (appactor.BorrowerReference, error)
 	authorization.Lenders
+	authorization.Borrowers
 }
 
 // RegistrationStore serializes conflicting reservations and atomically rolls back on error.

@@ -65,11 +65,7 @@ type Store interface {
 // Access reads current identity and membership information outside Operation transactions.
 type Access interface {
 	authorization.Lenders
-	ActingBorrower(
-		ctx context.Context,
-		userID, borrowerID string,
-		now time.Time,
-	) (appactor.BorrowerReference, error)
+	authorization.Borrowers
 }
 
 // RequestIdentity is the normalized command used to detect idempotency key reuse.

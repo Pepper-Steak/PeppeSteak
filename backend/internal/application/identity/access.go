@@ -8,62 +8,43 @@ import (
 
 	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
-	appclock "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/clock"
-	appidentity "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/identity"
 )
 
-// LendingAccess implements the identity contract exposed to lending.
-// Users and organizations are reread on every call; no external IdP is contacted.
-type LendingAccess struct {
+// Access は他のコンテキストに、貸し手か（authorization.Lenders）、どの借り手として操作できるか
+// （authorization.Borrowers）、借り手が登録済みか（lending の VerifyBorrower）を答える。
+// セッションの役割は信用せず、呼ぶたびに保存された利用者と組織を読み直す。外部の IdP には問い合わせない。
+type Access struct {
 	users         domain.Repository
 	organizations domain.OrganizationReader
-	clock         appclock.Clock
 }
 
-// NewLendingAccess creates the identity adapter consumed by lending use cases.
-func NewLendingAccess(
-	users domain.Repository,
-	organizations domain.OrganizationReader,
-	clock appclock.Clock,
-) *LendingAccess {
-	return &LendingAccess{users: users, organizations: organizations, clock: clock}
+// NewAccess は利用者と組織の読み取り先を受け取る。
+func NewAccess(users domain.Repository, organizations domain.OrganizationReader) *Access {
+	return &Access{users: users, organizations: organizations}
 }
 
-// GetMe returns the current persisted profile and does not trust the session role.
-func (a *LendingAccess) GetMe(
-	ctx context.Context,
-	caller appactor.Principal,
-) (appidentity.MeView, error) {
+// IsLender は保存された役割で、呼び出し元が貸し手かを返す。
+// 利用者がいなければ apperror.Unauthenticated を返す。
+func (a *Access) IsLender(ctx context.Context, caller appactor.Principal) (bool, error) {
+	if caller.UserID == "" {
+		return false, apperror.Unauthenticated()
+	}
+
 	user, err := a.users.FindByID(ctx, domain.UserID(caller.UserID))
 	if errors.Is(err, domain.ErrUserNotFound) {
-		return appidentity.MeView{}, apperror.Unauthenticated()
+		return false, apperror.Unauthenticated()
 	}
 
 	if err != nil {
-		return appidentity.MeView{}, fmt.Errorf("find lending caller: %w", err)
+		return false, fmt.Errorf("find caller: %w", err)
 	}
 
-	organizations, err := a.organizations.ListOrganizationsForUser(ctx, user.ID())
-	if err != nil {
-		return appidentity.MeView{}, fmt.Errorf("list organizations: %w", err)
-	}
-
-	return appidentity.NewMeView(&user, organizations, a.clock.Now()), nil
+	return user.Role() == domain.RoleOwner, nil
 }
 
-// IsLender satisfies authorization.Lenders with the current persisted role.
-func (a *LendingAccess) IsLender(ctx context.Context, caller appactor.Principal) (bool, error) {
-	profile, err := a.GetMe(ctx, caller)
-	if err != nil {
-		return false, err
-	}
-
-	return appidentity.ProfileIsLender(&profile, caller)
-}
-
-// VerifyBorrower accepts a registered individual or an approved organization (D-79).
-func (a *LendingAccess) VerifyBorrower(
+// VerifyBorrower は登録済みの個人か承認済みの組織であることを確かめる（D-79）。
+func (a *Access) VerifyBorrower(
 	ctx context.Context,
 	borrower appactor.BorrowerReference,
 ) error {
@@ -95,9 +76,9 @@ func (a *LendingAccess) VerifyBorrower(
 	}
 }
 
-// ActingBorrower accepts the caller as an individual, or an approved organization in which
-// the caller's membership is active at now (D-78, D-80).
-func (a *LendingAccess) ActingBorrower(
+// ActingBorrower は本人の個人の借り手か、now 時点で所属が有効な承認済みの組織を返す（D-78、D-80）。
+// それ以外は apperror.NotFound。
+func (a *Access) ActingBorrower(
 	ctx context.Context,
 	userID, borrowerID string,
 	now time.Time,
@@ -122,10 +103,7 @@ func (a *LendingAccess) ActingBorrower(
 	return appactor.BorrowerReference{UserID: "", OrganizationID: borrowerID}, nil
 }
 
-func (a *LendingAccess) findOrganization(
-	ctx context.Context,
-	id string,
-) (domain.Organization, error) {
+func (a *Access) findOrganization(ctx context.Context, id string) (domain.Organization, error) {
 	organization, err := a.organizations.FindOrganization(ctx, domain.OrganizationID(id))
 	if errors.Is(err, domain.ErrOrganizationNotFound) {
 		return domain.Organization{}, apperror.NotFound(apperror.CodeBorrowerNotFound)

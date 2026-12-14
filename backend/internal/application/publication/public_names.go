@@ -3,7 +3,6 @@ package publication
 
 import (
 	"context"
-	"time"
 
 	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
@@ -21,15 +20,6 @@ type PublicNameReader interface {
 	) ([]domain.PublicName, error)
 }
 
-// BorrowerAccess is the subset of the identity contract required by publication.
-type BorrowerAccess interface {
-	ActingBorrower(
-		ctx context.Context,
-		userID, borrowerID string,
-		now time.Time,
-	) (appactor.BorrowerReference, error)
-}
-
 // PublicNameView contains the fields exposed in a borrower's list.
 type PublicNameView struct {
 	Name   string
@@ -40,7 +30,7 @@ type PublicNameView struct {
 type Queries struct {
 	publicNames PublicNameReader
 	endpoints   EndpointReader
-	access      BorrowerAccess
+	access      authorization.Borrowers
 	clock       clock.Clock
 }
 
@@ -48,7 +38,7 @@ type Queries struct {
 func NewQueries(
 	publicNames PublicNameReader,
 	endpoints EndpointReader,
-	access BorrowerAccess,
+	access authorization.Borrowers,
 	current clock.Clock,
 ) *Queries {
 	return &Queries{publicNames: publicNames, endpoints: endpoints, access: access, clock: current}

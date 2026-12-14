@@ -12,7 +12,6 @@ import (
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
 	appaudit "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/audit"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/compute"
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/compute"
 )
 
@@ -29,17 +28,14 @@ type templateFixture struct {
 	inTx      bool
 	readInTx  bool
 	nextID    int
-	profiles  map[string]identity.MeView
+	roles     map[string]string
 }
 
 func newTemplateFixture() *templateFixture {
 	return &templateFixture{
 		items:    map[string]domain.RegisteredTemplate{},
 		existing: map[string]bool{"a/100": true, "b/200": true},
-		profiles: map[string]identity.MeView{
-			"owner": {ID: "owner", Role: "owner"},
-			"alice": {ID: "alice", Role: "borrower"},
-		},
+		roles:    map[string]string{"owner": "owner", "alice": "borrower"},
 	}
 }
 
@@ -130,12 +126,12 @@ func (f *templateFixture) Now() time.Time {
 }
 
 func (f *templateFixture) IsLender(_ context.Context, caller appactor.Principal) (bool, error) {
-	profile, found := f.profiles[caller.UserID]
+	role, found := f.roles[caller.UserID]
 	if !found {
 		return false, apperror.Unauthenticated()
 	}
 
-	return identity.ProfileIsLender(&profile, caller)
+	return role == "owner", nil
 }
 
 func (f *templateFixture) Record(_ context.Context, event *appaudit.Event) {
