@@ -24,12 +24,23 @@ var errAuditDatabaseUnavailable = errors.New("audit database unavailable")
 func TestNewHTTPServerBoundsHeadersAndWrites(t *testing.T) {
 	t.Parallel()
 
-	server := newHTTPServer(config{listen: "127.0.0.1:8080"}, http.NotFoundHandler())
+	var output bytes.Buffer
+
+	logger := slog.New(slog.NewJSONHandler(&output, nil))
+
+	server := newHTTPServer(config{listen: "127.0.0.1:8080"}, http.NotFoundHandler(), logger)
 	if server.ReadHeaderTimeout != readHeaderTimeout ||
 		server.ReadTimeout != readTimeout ||
 		server.WriteTimeout != writeTimeout ||
 		server.MaxHeaderBytes != maxHeaderBytes {
 		t.Fatalf("server limits = %+v", server)
+	}
+
+	server.ErrorLog.Print("http: TLS handshake error")
+
+	if !strings.Contains(output.String(), `"level":"ERROR"`) ||
+		!strings.Contains(output.String(), "TLS handshake error") {
+		t.Fatalf("server errors must go to the structured log: %s", output.String())
 	}
 }
 

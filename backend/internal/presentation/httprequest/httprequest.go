@@ -15,7 +15,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	appaudit "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/audit"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/outcome"
 )
@@ -24,9 +23,15 @@ import (
 const RequestIDHeader = "X-Request-ID"
 
 type (
-	requestIDContextKey struct{}
-	sourceIPContextKey  struct{}
+	requestIDContextKey   struct{}
+	sourceIPContextKey    struct{}
+	accessEntryContextKey struct{}
 )
+
+// accessEntry collects what inner handlers learn about the request for its access log line.
+type accessEntry struct {
+	userID string
+}
 
 // WithRequestID gives each request a random ID, puts it in the context and the response header.
 func WithRequestID(logger *slog.Logger) func(http.Handler) http.Handler {
@@ -70,14 +75,16 @@ func WithSourceIP(trustedProxies []netip.Prefix) func(http.Handler) http.Handler
 	}
 }
 
-// LogAccess writes one access log line per request after the response is written.
-// user_id comes from the Principal that authentication put in the context; it is empty when
-// the request was not authenticated, as for the console.
+// LogAccess writes one access log line per request after the response is written, including
+// requests that authentication rejected. user_id is what authentication reported through
+// SetUserID; it is empty when the request was not authenticated, as for the console.
 func LogAccess(logger *slog.Logger) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			entry := &accessEntry{userID: ""}
+			ctx := context.WithValue(r.Context(), accessEntryContextKey{}, entry)
 			response := &statusRecorder{ResponseWriter: w, status: 0}
-			next.ServeHTTP(response, r)
+			next.ServeHTTP(response, r.WithContext(ctx))
 
 			status := response.status
 			if status == 0 {
@@ -86,13 +93,12 @@ func LogAccess(logger *slog.Logger) func(http.Handler) http.Handler {
 
 			result := ResultFromStatus(status)
 
-			principal, _ := appactor.PrincipalFromContext(r.Context())
 			logger.LogAttrs(
 				r.Context(),
 				result.Level(),
 				"http request",
 				slog.String("request_id", RequestID(r.Context())),
-				slog.String("user_id", principal.UserID),
+				slog.String("user_id", entry.userID),
 				slog.String("source_ip", SourceIP(r.Context())),
 				slog.String("method", r.Method),
 				slog.String("path", appaudit.TruncateTarget(r.URL.Path)),
@@ -119,6 +125,25 @@ func ResultFromStatus(status int) outcome.Result {
 		// 5xx 以上
 		return outcome.Error()
 	}
+}
+
+// SetUserID reports the authenticated user to the access log of the request.
+// It does nothing outside LogAccess.
+func SetUserID(ctx context.Context, userID string) {
+	entry, ok := ctx.Value(accessEntryContextKey{}).(*accessEntry)
+	if ok {
+		entry.userID = userID
+	}
+}
+
+// UserID returns the user reported by SetUserID, or "" before authentication.
+func UserID(ctx context.Context) string {
+	entry, ok := ctx.Value(accessEntryContextKey{}).(*accessEntry)
+	if !ok {
+		return ""
+	}
+
+	return entry.userID
 }
 
 // RequestID returns the ID set by WithRequestID, or "" outside of it.

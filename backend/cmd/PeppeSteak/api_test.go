@@ -70,12 +70,15 @@ func newTestAPI(t *testing.T, options ...testAPIOption) *apiClient {
 	}
 
 	if testConfig.custom {
-		handler := httpapi.NewHandler(httpapi.Config{
+		handler, err := httpapi.NewHandler(httpapi.Config{
 			Server:        testConfig.server,
 			Authenticator: testConfig.auth,
 			AllowedOrigin: testOrigin,
 			Logger:        slog.New(slog.DiscardHandler),
 		})
+		if err != nil {
+			t.Fatal(err)
+		}
 
 		return startTestAPI(t, handler, nil)
 	}

@@ -110,24 +110,22 @@ func newHandlerWithLending(
 
 	// Production IdP authentication and persistent session management are not implemented yet.
 	sessions := infraidentity.NewDevSessions(users, httpapi.SessionCookieName, cfg.allowedOrigin)
-	root := http.NewServeMux()
-	root.Handle("/api/v1/", httpapi.NewHandler(httpapi.Config{
-		Server: newAPIServer(&apiDependencies{
-			db:       db,
-			identity: identityService,
-			lendings: lendings,
-			hosts:    hosts,
-			access:   borrowerAccess,
-			clock:    clock,
-			audit:    auditLogger,
-		}),
-		Authenticator:  sessions,
-		AuditLogger:    auditLogger,
-		TrustedProxies: cfg.trustedProxies,
-		AllowedOrigin:  cfg.allowedOrigin,
-		Logger:         logger,
-	}))
 
+	api, err := newAPIHandler(cfg, logger, sessions, &apiDependencies{
+		db:       db,
+		identity: identityService,
+		lendings: lendings,
+		hosts:    hosts,
+		access:   borrowerAccess,
+		clock:    clock,
+		audit:    auditLogger,
+	})
+	if err != nil {
+		return nil, nil, err
+	}
+
+	root := http.NewServeMux()
+	root.Handle("/api/v1/", api)
 	root.Handle("/console/", newConsoleHandler(consoleFiles, cfg, logger))
 
 	if cfg.devAuth {
@@ -140,6 +138,27 @@ func newHandlerWithLending(
 	}
 
 	return root, auditLogger, nil
+}
+
+func newAPIHandler(
+	cfg config,
+	logger *slog.Logger,
+	sessions *infraidentity.DevSessions,
+	deps *apiDependencies,
+) (http.Handler, error) {
+	handler, err := httpapi.NewHandler(httpapi.Config{
+		Server:         newAPIServer(deps),
+		Authenticator:  sessions,
+		AuditLogger:    deps.audit,
+		TrustedProxies: cfg.trustedProxies,
+		AllowedOrigin:  cfg.allowedOrigin,
+		Logger:         logger,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("build API handler: %w", err)
+	}
+
+	return handler, nil
 }
 
 func migrateDatabase(ctx context.Context, db *sql.DB) error {

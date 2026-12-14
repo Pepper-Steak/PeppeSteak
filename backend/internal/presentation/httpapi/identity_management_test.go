@@ -48,12 +48,14 @@ func (a managementAuth) VerifySession(
 	}, nil
 }
 
-func managementHTTP() (http.Handler, *identitytest.Store) {
+func managementHTTP(t *testing.T) (http.Handler, *identitytest.Store) {
+	t.Helper()
+
 	store := identitytest.NewStore()
 	deps := &identitytest.Dependencies{}
 	service := app.NewManagementService(store, deps, deps, nil)
 
-	return httpapi.NewHandler(
+	handler, err := httpapi.NewHandler(
 		httpapi.Config{
 			Server: httpapi.NewServer(httpapi.Handlers{
 				Identity: presentation.NewHandler(nil, presentation.ManagementServices{
@@ -77,7 +79,12 @@ func managementHTTP() (http.Handler, *identitytest.Store) {
 			AllowedOrigin:  "https://console.example",
 			Logger:         slog.New(slog.DiscardHandler),
 		},
-	), store
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return handler, store
 }
 
 func managementRequest(
@@ -134,7 +141,7 @@ func TestManagementHTTPAuthorization(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 
-			handler, store := managementHTTP()
+			handler, store := managementHTTP(t)
 
 			seedErr := identitytest.SeedOrganizationInvitation(
 				store,
@@ -172,7 +179,7 @@ func TestManagementHTTPAuthorization(t *testing.T) {
 func TestManagementHTTPLifecycle(t *testing.T) {
 	t.Parallel()
 
-	handler, _ := managementHTTP()
+	handler, _ := managementHTTP(t)
 	created := managementRequest(
 		t,
 		handler,
@@ -297,7 +304,7 @@ func TestOrganizationInvitationHTTP(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 
-			handler, store := managementHTTP()
+			handler, store := managementHTTP(t)
 
 			err := identitytest.SeedOrganizationInvitation(
 				store,
@@ -395,7 +402,7 @@ func TestManagementHTTPInvalidRequests(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 
-			handler, _ := managementHTTP()
+			handler, _ := managementHTTP(t)
 			response := managementRequest(t, handler, test.method, test.path, test.body, "owner")
 			managementStatus(t, response, test.status)
 
@@ -413,7 +420,7 @@ func TestManagementHTTPInvalidRequests(t *testing.T) {
 		t.Run(testCase.name+" field details", func(t *testing.T) {
 			t.Parallel()
 
-			handler, _ := managementHTTP()
+			handler, _ := managementHTTP(t)
 			response := managementRequest(
 				t,
 				handler,
