@@ -113,7 +113,7 @@ func TestUnconnectedIdentitySessionOperations(t *testing.T) {
 				return
 			}
 
-			requireProblem(t, res, http.StatusNotImplemented, "identity.not_connected")
+			requireProblem(t, res, http.StatusNotImplemented, "api.not_implemented")
 
 			var count int
 

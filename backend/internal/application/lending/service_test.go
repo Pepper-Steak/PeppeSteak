@@ -199,7 +199,11 @@ func TestCreateValidation(t *testing.T) {
 			edit: func(f *fixture) { f.command.Borrower = organization("alice") },
 			code: "borrower.not_found",
 		},
-		{name: "expiry", edit: func(f *fixture) { f.command.ExpiresAt = f.clock.Time }, code: "lending.invalid_expiry"},
+		{
+			name: "expiry",
+			edit: func(f *fixture) { f.command.ExpiresAt = f.clock.Time },
+			code: "lending.expires_at_not_future",
+		},
 		{name: "zero cpu", edit: func(f *fixture) { f.command.Limits.CPUCores = 0 }, code: "lending.invalid_limits"},
 		{
 			name: "negative names",

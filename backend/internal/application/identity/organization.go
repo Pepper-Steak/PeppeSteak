@@ -309,11 +309,7 @@ func googleAccounts(input GoogleAccountsInput) (domain.GoogleAccounts, error) {
 }
 
 func githubNotConnected() error {
-	return apperror.New(
-		apperror.KindUnavailable,
-		"github.not_connected",
-		"GitHub is not connected",
-	)
+	return apperror.NotImplemented("GitHub App is not connected")
 }
 
 func organizationView(organization *domain.Organization, now time.Time) OrganizationView {

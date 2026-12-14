@@ -141,7 +141,7 @@ var managementErrors = []apperror.Mapping{
 	{
 		Target:  ErrSessionStoreUnavailable,
 		Kind:    apperror.KindUnavailable,
-		Code:    "identity.not_connected",
+		Code:    apperror.CodeNotImplemented,
 		Field:   "",
 		Message: "identity session management ports are not connected",
 	},

@@ -18,4 +18,6 @@ const (
 	CodeOperationNotFound = "operation.not_found"
 	// CodeIdempotencyMismatch は冪等キーが別の内容の依頼で使われたことを示す。
 	CodeIdempotencyMismatch = "request.idempotency_mismatch"
+	// CodeNotImplemented は契約にある操作を、必要な保存先や外部の仕組みがつながるまで実行できないことを示す。
+	CodeNotImplemented = "api.not_implemented"
 )

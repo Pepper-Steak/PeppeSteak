@@ -51,8 +51,13 @@ func New(
 	limits Resources,
 	now time.Time,
 ) (Lending, error) {
+	expiresAt, err := normalizeExpiry(expiresAt)
+	if err != nil {
+		return Lending{}, err
+	}
+
 	if !expiresAt.After(now) {
-		return Lending{}, ErrInvalidExpiry
+		return Lending{}, ErrExpiryNotFuture
 	}
 
 	return Restore(id, borrower, expiresAt, limits, Active, 1)

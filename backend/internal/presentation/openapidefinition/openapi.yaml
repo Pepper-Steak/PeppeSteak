@@ -998,6 +998,7 @@ paths:
       description: |
         登録済みの個人または承認済み組織を借り手とし、未来の期限と上限を設定する。貸出の作成は同期で行う。
         借り手が存在しないか未承認なら 404 `borrower.not_found`、借り手に未終了の貸出があれば 409 `lending.already_exists`。
+        期限が未来でなければ 422 `lending.expires_at_not_future`、表せない日時なら 422 `lending.invalid_expiry`。
       requestBody:
         required: true
         content:
@@ -1051,7 +1052,7 @@ paths:
       summary: 貸出の期限・上限を変更する（貸し手のみ）
       description: |
         有効か一時停止中の貸出の期限と上限を変える。外部製品を変えないので同期で行う。
-        期限は未来の時刻だけ受け付ける（422 `lending.expires_at_not_future`）。期限を今すぐ切るときは終了を使う。
+        期限は未来の時刻だけ受け付ける（422 `lending.expires_at_not_future`）。期限を今すぐ切るときは終了を使う。表せない日時は 422 `lending.invalid_expiry`。
         上限は現在の使用量と予約を下回れない（409 `lending.limits_below_usage`）。終了処理中・終了の貸出は 409 `lending.not_modifiable`。
         上限は割当台帳と同じトランザクションで変える（D-18）。
       x-open-question: "#26"

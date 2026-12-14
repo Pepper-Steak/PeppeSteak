@@ -298,7 +298,7 @@ func TestOrganizationRequestValidation(t *testing.T) {
 	}
 
 	installations := api.request(api.owner, http.MethodGet, "/admin/github-installations", "")
-	requireProblem(t, installations, http.StatusNotImplemented, "github.not_connected")
+	requireProblem(t, installations, http.StatusNotImplemented, "api.not_implemented")
 
 	unauthenticated := api.client.raw(http.MethodGet, "/api/v1/organizations", nil, nil)
 	if unauthenticated.status != http.StatusUnauthorized {

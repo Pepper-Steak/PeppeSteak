@@ -83,7 +83,7 @@ func ServiceUnavailable(code, message string, cause error) *Error {
 
 // NotImplemented はユースケースに必要な保存先などがまだ接続されていない場合に返す（HTTP 501）。
 func NotImplemented(message string) *Error {
-	return New(KindUnavailable, "api.not_implemented", message)
+	return New(KindUnavailable, CodeNotImplemented, message)
 }
 
 // codeConcurrentUpdate は保存の競合を再試行し尽くしたことを示す code。

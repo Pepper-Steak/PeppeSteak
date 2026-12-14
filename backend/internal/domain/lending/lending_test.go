@@ -109,7 +109,7 @@ func TestNewAndRestore(t *testing.T) {
 			borrower: valid.Borrower(),
 			expiry:   now,
 			limits:   valid.Limits(),
-			want:     lending.ErrInvalidExpiry,
+			want:     lending.ErrExpiryNotFuture,
 		},
 		{
 			name:     "past",
@@ -117,7 +117,7 @@ func TestNewAndRestore(t *testing.T) {
 			borrower: valid.Borrower(),
 			expiry:   now.Add(-time.Nanosecond),
 			limits:   valid.Limits(),
-			want:     lending.ErrInvalidExpiry,
+			want:     lending.ErrExpiryNotFuture,
 		},
 		{
 			name:     "zero expiry",

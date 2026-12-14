@@ -161,11 +161,7 @@ func managementCaller[T any](
 
 func (h *Handler) requireSessionManagement() error {
 	if !h.sessionManagement {
-		return apperror.New(
-			apperror.KindUnavailable,
-			"identity.not_connected",
-			"identity session management ports are not connected",
-		)
+		return apperror.NotImplemented("identity session management ports are not connected")
 	}
 
 	if h.management.Users == nil {
@@ -176,11 +172,7 @@ func (h *Handler) requireSessionManagement() error {
 }
 
 func managementUnavailable() error {
-	return apperror.New(
-		apperror.KindUnavailable,
-		"identity.not_connected",
-		"identity management ports are not connected",
-	)
+	return apperror.NotImplemented("identity management ports are not connected")
 }
 
 func toUser(view app.UserView) openapi.User {
