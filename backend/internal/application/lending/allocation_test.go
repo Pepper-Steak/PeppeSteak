@@ -14,7 +14,7 @@ func TestAllocateVM(t *testing.T) {
 	host := func(id string, maintenance, unreachable bool) lending.PlacementHost {
 		return lending.PlacementHost{
 			ID:          id,
-			Free:        oneVM,
+			Free:        lending.HostCapacity{Cores: 1, MemoryMiB: 512, StorageGiB: 4},
 			Maintenance: maintenance,
 			Unreachable: unreachable,
 		}

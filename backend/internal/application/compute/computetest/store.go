@@ -88,7 +88,16 @@ func NewStore(now time.Time) *Store {
 				Enabled: true,
 				Size:    resources,
 				Hosts: []app.Host{
-					{ID: "host", Free: resources, Maintenance: false, Unreachable: false},
+					{
+						ID: "host",
+						Free: lending.HostCapacity{
+							Cores:      resources.Cores,
+							MemoryMiB:  resources.MemoryMiB,
+							StorageGiB: resources.StorageGiB,
+						},
+						Maintenance: false,
+						Unreachable: false,
+					},
 				},
 			},
 			VM:          notCreated,

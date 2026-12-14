@@ -11,10 +11,13 @@ import (
 // Capacity は割当台帳で数える資源の量。
 type Capacity struct{ Cores, MemoryMiB, StorageGiB, Instances int }
 
+// HostCapacity は提供ホストの空き。ホストは台数を数えない。
+type HostCapacity struct{ Cores, MemoryMiB, StorageGiB int }
+
 // PlacementHost はテンプレートを置ける提供ホストと、その空き。保守中と未到達のホストには置かない。
 type PlacementHost struct {
 	ID          string
-	Free        Capacity
+	Free        HostCapacity
 	Maintenance bool
 	Unreachable bool
 }
@@ -39,7 +42,7 @@ func AllocateVM(allocation *Allocation, amount Capacity) (Reservation, error) {
 	for _, host := range allocation.Hosts {
 		hosts = append(hosts, domain.PlacementHost{
 			ID:          host.ID,
-			Free:        domain.Capacity(host.Free),
+			Free:        domain.HostCapacity(host.Free),
 			Maintenance: host.Maintenance,
 			Unreachable: host.Unreachable,
 		})
