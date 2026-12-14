@@ -5,6 +5,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/identity"
 )
@@ -22,18 +23,27 @@ func (s *ManagementService) AcceptInvitation(ctx context.Context, token string) 
 		return apperror.NotFound("invitation.not_found")
 	}
 
-	return s.transact(
+	// 初めて受け入れるセッションには利用者がまだない。トークンを持つことは招待先の本人の証明に
+	// ならないので、受け入れが済んだときだけ招待先の利用者を呼び出し元として記録する。
+	subject := auditSubject{
+		caller: appactor.Principal{UserID: session.UserID, Role: ""},
+		target: "invitation",
+	}
+
+	return s.transactFor(
 		ctx,
-		Principal{UserID: session.UserID, Role: ""},
+		&subject,
 		"invitation.accept",
-		"invitation",
 		managementAuthorizationNone,
 		func(tx ManagementTransaction) error {
+			subject.caller.UserID = session.UserID
+
 			invitation, err := tx.FindInvitation(ctx, s.invitations.secrets.Digest(token))
 			if err != nil {
 				return err
 			}
 
+			subject.target = string(invitation.ID())
 			now := s.clock.Now()
 
 			invitation, err = invitation.Consume(now)
@@ -51,7 +61,16 @@ func (s *ManagementService) AcceptInvitation(ctx context.Context, token string) 
 				return err
 			}
 
-			return tx.SaveInvitation(ctx, invitation)
+			err = tx.SaveInvitation(ctx, invitation)
+			if err != nil {
+				return err
+			}
+
+			if session.UserID == "" {
+				subject.caller.UserID = string(invitation.UserID())
+			}
+
+			return nil
 		},
 	)
 }

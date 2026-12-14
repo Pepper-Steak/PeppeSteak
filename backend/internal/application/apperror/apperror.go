@@ -30,11 +30,13 @@ const (
 )
 
 // Error はクライアントが対処できるエラーを表す。Code は安定した識別子として Frontend に返す。
+// Cause は記録のために元のエラーを保つ。応答には出さない。
 type Error struct {
 	Kind    Kind
 	Code    string
 	Field   string
 	Message string
+	Cause   error
 }
 
 // Error は error インターフェースを実装する。
@@ -42,14 +44,19 @@ func (e *Error) Error() string {
 	return e.Code + ": " + e.Message
 }
 
+// Unwrap は記録のために保った元のエラーを返す。
+func (e *Error) Unwrap() error {
+	return e.Cause
+}
+
 // New は対象フィールドを持たない Error を作る。
 func New(kind Kind, code, message string) *Error {
-	return &Error{Kind: kind, Code: code, Field: "", Message: message}
+	return &Error{Kind: kind, Code: code, Field: "", Message: message, Cause: nil}
 }
 
 // Invalid はリクエストの1フィールドに対する検証エラーを作る。
 func Invalid(field, code, message string) *Error {
-	return &Error{Kind: KindInvalid, Code: code, Field: field, Message: message}
+	return &Error{Kind: KindInvalid, Code: code, Field: field, Message: message, Cause: nil}
 }
 
 // NotFound は対象が存在しない場合と他の利用者に属する場合の両方で返す。
@@ -63,9 +70,20 @@ func Unauthenticated() *Error {
 	return New(KindUnauthenticated, "auth.unauthenticated", "login required")
 }
 
+// ServiceUnavailable は依存先に問い合わせられない場合に返す（HTTP 503）。cause はログにだけ残す。
+func ServiceUnavailable(code, message string, cause error) *Error {
+	return &Error{
+		Kind:    KindServiceUnavailable,
+		Code:    code,
+		Field:   "",
+		Message: message,
+		Cause:   cause,
+	}
+}
+
 // NotImplemented はユースケースに必要な保存先などがまだ接続されていない場合に返す（HTTP 501）。
 func NotImplemented(message string) *Error {
-	return New(KindUnavailable, "api.not_implemented", message)
+	return New(KindUnavailable, CodeNotImplemented, message)
 }
 
 // codeConcurrentUpdate は保存の競合を再試行し尽くしたことを示す code。
@@ -132,6 +150,7 @@ func Convert(err error, mappings []Mapping) (bool, error) {
 
 		return true, &Error{
 			Kind: mapping.Kind, Code: mapping.Code, Field: mapping.Field, Message: mapping.Message,
+			Cause: nil,
 		}
 	}
 

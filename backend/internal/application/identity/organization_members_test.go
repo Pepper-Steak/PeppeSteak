@@ -1,10 +1,12 @@
 package identity_test
 
 import (
+	"errors"
 	"strings"
 	"testing"
 	"time"
 
+	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity/identitytest"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/identity"
@@ -30,6 +32,13 @@ func TestAddGitHubAccountMember(t *testing.T) {
 
 	_, err = fixture.members.LookupGitHubUser(ctx, fixture.alice, fixture.orgID, "missing")
 	requireCode(t, err, "github_user.not_found")
+
+	_, err = fixture.members.LookupGitHubUser(ctx, fixture.alice, fixture.orgID, "rate-limited")
+	requireCode(t, err, "github.unavailable")
+
+	if !errors.Is(err, app.ErrGitHubUnavailable) {
+		t.Fatalf("the upstream failure must stay in the error for the log: %v", err)
+	}
 
 	member, err := fixture.members.AddOrganizationMember(
 		ctx,
@@ -104,7 +113,7 @@ func TestOrganizationMemberAuthorization(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	carol := app.Principal{UserID: invitation.UserID, Role: "borrower"}
+	carol := appactor.Principal{UserID: invitation.UserID, Role: "borrower"}
 
 	organization := fixture.store.Organizations[domain.OrganizationID(fixture.orgID)]
 

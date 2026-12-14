@@ -24,12 +24,23 @@ var errAuditDatabaseUnavailable = errors.New("audit database unavailable")
 func TestNewHTTPServerBoundsHeadersAndWrites(t *testing.T) {
 	t.Parallel()
 
-	server := newHTTPServer(config{listen: "127.0.0.1:8080"}, http.NotFoundHandler())
+	var output bytes.Buffer
+
+	logger := slog.New(slog.NewJSONHandler(&output, nil))
+
+	server := newHTTPServer(config{listen: "127.0.0.1:8080"}, http.NotFoundHandler(), logger)
 	if server.ReadHeaderTimeout != readHeaderTimeout ||
 		server.ReadTimeout != readTimeout ||
 		server.WriteTimeout != writeTimeout ||
 		server.MaxHeaderBytes != maxHeaderBytes {
 		t.Fatalf("server limits = %+v", server)
+	}
+
+	server.ErrorLog.Print("http: TLS handshake error")
+
+	if !strings.Contains(output.String(), `"level":"ERROR"`) ||
+		!strings.Contains(output.String(), "TLS handshake error") {
+		t.Fatalf("server errors must go to the structured log: %s", output.String())
 	}
 }
 
@@ -471,13 +482,9 @@ func TestShutdownTimeoutStillPersistsFailureAuditEvent(t *testing.T) {
 		t.Fatalf("shutdown error = %v, want deadline exceeded", err)
 	}
 
-	var logs bytes.Buffer
-
-	logger := slog.New(slog.NewJSONHandler(&logs, nil))
 	recordLifecycleAudit(
 		shutdownCtx,
 		auditRecorder,
-		logger,
 		"application.stopped",
 		outcome.Error(),
 		"shutdown.failed",
@@ -492,7 +499,7 @@ func TestShutdownTimeoutStillPersistsFailureAuditEvent(t *testing.T) {
 		ORDER BY id DESC
 		LIMIT 1`).Scan(&requestID, &result, &reason)
 	if err != nil {
-		t.Fatalf("query shutdown audit after timed-out context: %v; logs = %s", err, logs.String())
+		t.Fatalf("query shutdown audit after timed-out context: %v", err)
 	}
 
 	if requestID == "" || result != "error" || reason != "shutdown.failed" {
@@ -520,7 +527,6 @@ func TestLifecycleAuditFailureIsLoggedAndDoesNotStopCaller(t *testing.T) {
 	recordLifecycleAudit(
 		context.Background(),
 		appaudit.NewService(recorder, logger),
-		logger,
 		"application.started",
 		outcome.Success(),
 		"",

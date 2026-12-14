@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/identity"
 )
@@ -16,7 +17,7 @@ import (
 // AdminListOrganizations は貸し手に、承認を待つ申請を含むすべての組織を返す。
 func (s *OrganizationAdminService) AdminListOrganizations(
 	ctx context.Context,
-	caller Principal,
+	caller appactor.Principal,
 ) ([]OrganizationView, error) {
 	views := make([]OrganizationView, 0)
 	err := s.organizationTransact(ctx, caller, "organization.admin.list", "organizations",
@@ -31,6 +32,7 @@ func (s *OrganizationAdminService) AdminListOrganizations(
 				return err
 			}
 
+			views = make([]OrganizationView, 0, len(organizations))
 			for index := range organizations {
 				views = append(views, organizationView(&organizations[index], now))
 			}
@@ -44,7 +46,7 @@ func (s *OrganizationAdminService) AdminListOrganizations(
 // AdminApproveOrganization は申請を承認し、Google のアカウントの扱いを決める。貸出は作らない。
 func (s *OrganizationAdminService) AdminApproveOrganization(
 	ctx context.Context,
-	caller Principal,
+	caller appactor.Principal,
 	id string,
 	google GoogleAccountsInput,
 	workspaceCanCreate bool,
@@ -68,7 +70,7 @@ func (s *OrganizationAdminService) AdminApproveOrganization(
 // AdminUpdateOrganization は招待制の組織の Google のアカウントの扱いを変える（D-78）。
 func (s *OrganizationAdminService) AdminUpdateOrganization(
 	ctx context.Context,
-	caller Principal,
+	caller appactor.Principal,
 	id string,
 	input UpdateOrganizationInput,
 ) (OrganizationView, error) {
@@ -97,7 +99,7 @@ func (s *OrganizationAdminService) AdminUpdateOrganization(
 // AdminRejectOrganization は申請を却下する。組織は残さず、監査の記録に残す（D-79）。
 func (s *OrganizationAdminService) AdminRejectOrganization(
 	ctx context.Context,
-	caller Principal,
+	caller appactor.Principal,
 	id string,
 ) error {
 	return s.organizationTransact(ctx, caller, "organization.reject", id,
@@ -124,7 +126,7 @@ func (s *OrganizationAdminService) AdminRejectOrganization(
 // AdminListGitHubInstallations は GitHub App のインストール先と、連携している組織を返す（D-80）。
 func (s *OrganizationAdminService) AdminListGitHubInstallations(
 	ctx context.Context,
-	caller Principal,
+	caller appactor.Principal,
 ) ([]GitHubInstallationView, error) {
 	const action = "github_installation.list"
 
@@ -141,6 +143,7 @@ func (s *OrganizationAdminService) AdminListGitHubInstallations(
 				return listErr
 			}
 
+			views = make([]GitHubInstallationView, 0, len(installations))
 			for _, installation := range installations {
 				linked := ""
 
@@ -165,7 +168,7 @@ func (s *OrganizationAdminService) AdminListGitHubInstallations(
 // AdminCreateGitHubOrganization はインストール先の Org から組織を作る。貸出は付けない（D-80）。
 func (s *OrganizationAdminService) AdminCreateGitHubOrganization(
 	ctx context.Context,
-	caller Principal,
+	caller appactor.Principal,
 	githubOrgID string,
 ) (OrganizationView, error) {
 	const action = "organization.github.create"
@@ -209,7 +212,7 @@ func (s *OrganizationAdminService) AdminCreateGitHubOrganization(
 // AdminPreviewGitHubConversion は何も変えずに、GitHub の Org 連携に変えたときに失われるものを返す。
 func (s *OrganizationAdminService) AdminPreviewGitHubConversion(
 	ctx context.Context,
-	caller Principal,
+	caller appactor.Principal,
 	id string,
 ) (GitHubConversionView, error) {
 	var view GitHubConversionView
@@ -267,7 +270,7 @@ func conversionConfirmation(organization *domain.Organization, unused []string) 
 // AdminConvertOrganizationToGitHub は招待制の組織を GitHub の Org 連携の組織に変える（D-80）。
 func (s *OrganizationAdminService) AdminConvertOrganizationToGitHub(
 	ctx context.Context,
-	caller Principal,
+	caller appactor.Principal,
 	id, githubOrgID, confirmation string,
 ) (OrganizationView, error) {
 	const action = "organization.github.convert"
@@ -308,7 +311,7 @@ func (s *OrganizationAdminService) AdminConvertOrganizationToGitHub(
 
 func (s *OrganizationAdminService) updateOrganizationAsLender(
 	ctx context.Context,
-	caller Principal,
+	caller appactor.Principal,
 	action, id string,
 	change func(tx ManagementTransaction, organization *domain.Organization, now time.Time) error,
 ) (OrganizationView, error) {
@@ -342,7 +345,7 @@ func (s *OrganizationAdminService) updateOrganizationAsLender(
 // lenderInstallations は貸し手であることを確かめてから、トランザクションの外で GitHub を読む。
 func (s *OrganizationAdminService) lenderInstallations(
 	ctx context.Context,
-	caller Principal,
+	caller appactor.Principal,
 	action, target string,
 ) ([]GitHubOrgRef, error) {
 	err := s.authorizeOrganization(ctx, caller, action, target,
@@ -365,7 +368,7 @@ func (s *OrganizationAdminService) lenderInstallations(
 
 func (s *OrganizationAdminService) installedOrg(
 	ctx context.Context,
-	caller Principal,
+	caller appactor.Principal,
 	action, githubOrgID string,
 ) (domain.GitHubOrg, error) {
 	installations, err := s.lenderInstallations(ctx, caller, action, githubOrgID)

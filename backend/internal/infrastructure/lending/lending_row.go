@@ -98,7 +98,11 @@ func parseStatus(value string) (domain.Status, error) {
 	}
 }
 
-func formatTime(value time.Time) string { return value.UTC().Format(time.RFC3339Nano) }
+// timestampLayout は秒未満を9桁に固定した UTC の表記。文字列の順が時刻の順と一致する。
+// 表の CHECK が同じ形だけを受け付ける。
+const timestampLayout = "2006-01-02T15:04:05.000000000Z"
+
+func formatTime(value time.Time) string { return value.UTC().Format(timestampLayout) }
 
 func parseTime(value string) (time.Time, error) {
 	parsedTime, err := time.Parse(time.RFC3339Nano, value)

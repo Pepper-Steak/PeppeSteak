@@ -44,26 +44,17 @@ type InstanceReader interface {
 	ReadConnection(ctx context.Context, id string) (domain.ConnectionDetails, error)
 }
 
-// BorrowerAccess is the subset of the identity contract needed by the VM queries.
-type BorrowerAccess interface {
-	ActingBorrower(
-		ctx context.Context,
-		userID, borrowerID string,
-		now time.Time,
-	) (appactor.BorrowerReference, error)
-}
-
 // InstanceQueries serves read-only requests for the logged-in borrower.
 type InstanceQueries struct {
 	reader InstanceReader
-	access BorrowerAccess
+	access authorization.Borrowers
 	clock  clock.Clock
 }
 
 // NewInstanceQueries wires the inventory, identity access and time source.
 func NewInstanceQueries(
 	reader InstanceReader,
-	access BorrowerAccess,
+	access authorization.Borrowers,
 	current clock.Clock,
 ) *InstanceQueries {
 	return &InstanceQueries{reader: reader, access: access, clock: current}

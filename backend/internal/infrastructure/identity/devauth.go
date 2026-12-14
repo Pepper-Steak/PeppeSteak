@@ -9,6 +9,7 @@ import (
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/identity"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/system"
 )
 
 // DevSessions is a development-only login that stands in for the production IdPs (D-77).
@@ -20,7 +21,7 @@ type DevSessions struct {
 	allowedOrigin string
 
 	mu       sync.Mutex
-	sessions map[string]app.Principal
+	sessions map[string]app.AuthenticatedSession
 }
 
 // NewDevSessions creates an empty session store.
@@ -30,21 +31,25 @@ func NewDevSessions(users domain.Repository, cookieName, allowedOrigin string) *
 		cookieName:    cookieName,
 		allowedOrigin: allowedOrigin,
 		mu:            sync.Mutex{},
-		sessions:      map[string]app.Principal{},
+		sessions:      map[string]app.AuthenticatedSession{},
 	}
 }
 
-// Authenticate implements app.SessionAuthenticator.
-func (d *DevSessions) Authenticate(_ context.Context, token string) (app.Principal, error) {
+// Authenticate implements the application SessionAuthenticator port. Development sessions carry no
+// IdP identity, so operations that need one (accepting an invitation) cannot use them.
+func (d *DevSessions) Authenticate(
+	_ context.Context,
+	token string,
+) (app.AuthenticatedSession, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 
-	principal, ok := d.sessions[token]
+	session, ok := d.sessions[token]
 	if !ok {
-		return app.Principal{UserID: "", Role: ""}, apperror.Unauthenticated()
+		return app.AuthenticatedSession{}, apperror.Unauthenticated()
 	}
 
-	return principal, nil
+	return session, nil
 }
 
 // LoginHandler serves POST /dev/login/{userID}: it sets the session cookie for an existing user.
@@ -74,10 +79,16 @@ func (d *DevSessions) LoginHandler() http.Handler {
 			return
 		}
 
-		token := randomHex()
+		token := system.RandomToken()
 
 		d.mu.Lock()
-		d.sessions[token] = app.Principal{UserID: string(user.ID()), Role: string(user.Role())}
+		d.sessions[token] = app.AuthenticatedSession{
+			Reference:   system.RandomToken(),
+			UserID:      string(user.ID()),
+			Issuer:      "",
+			Subject:     "",
+			DisplayName: user.DisplayName(),
+		}
 		d.mu.Unlock()
 
 		http.SetCookie(w, &http.Cookie{

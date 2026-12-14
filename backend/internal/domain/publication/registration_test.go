@@ -97,7 +97,10 @@ func TestRegistrationNameClaim(t *testing.T) {
 				}
 			}
 
-			reserve, err := claim.CheckRegistration("mine", testCase.quota, now)
+			before := claim
+			requested := mustPublicName(t, "demo")
+
+			reserve, err := claim.Register(requested, "mine", testCase.quota, now)
 			if !errors.Is(err, testCase.want) || reserve != testCase.reserve {
 				t.Fatalf(
 					"reserve = %t, error = %v; want %t, %v",
@@ -106,6 +109,14 @@ func TestRegistrationNameClaim(t *testing.T) {
 					testCase.reserve,
 					testCase.want,
 				)
+			}
+
+			if testCase.want == nil {
+				if claim.LendingID() != "mine" || claim.PublicName().Status() != publication.InUse {
+					t.Fatalf("registered claim = %+v, want the name in use by mine", claim)
+				}
+			} else if claim != before {
+				t.Fatalf("refused registration changed the claim: %+v", claim)
 			}
 		})
 	}
@@ -164,5 +175,59 @@ func TestNewEndpointStartsUnobserved(t *testing.T) {
 		state.TLS != publication.Pending || !state.ObservedAt.IsZero() ||
 		state.ActiveOperationID != "operation" {
 		t.Fatalf("unexpected initial state: %+v", state)
+	}
+}
+
+func mustPublicName(t *testing.T, label string) publication.PublicName {
+	t.Helper()
+
+	name, err := publication.NewPublicName(label, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return name
+}
+
+// 確保できない依頼では、確保を変えずに ErrInvalidNameClaim を返す。
+func TestRegisterRejectsInvalidRequests(t *testing.T) {
+	t.Parallel()
+
+	held, err := publication.RestorePublicName("demo", publication.Held)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	heldClaim, err := publication.RestoreNameClaim(held, "mine", time.Time{})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, testCase := range []struct {
+		name      string
+		claim     publication.NameClaim
+		requested publication.PublicName
+		lendingID string
+	}{
+		{name: "another label", claim: heldClaim, requested: mustPublicName(t, "other"), lendingID: "mine"},
+		{name: "no lending", claim: publication.NameClaim{}, requested: mustPublicName(t, "demo"), lendingID: ""},
+		{name: "name not in use", claim: publication.NameClaim{}, requested: held, lendingID: "mine"},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			claim := testCase.claim
+			quota := &publication.NameQuota{Limit: 2, Used: 1}
+
+			_, registerErr := claim.Register(
+				testCase.requested,
+				testCase.lendingID,
+				quota,
+				time.Now(),
+			)
+			if !errors.Is(registerErr, publication.ErrInvalidNameClaim) || claim != testCase.claim {
+				t.Fatalf("claim = %+v, error = %v", claim, registerErr)
+			}
+		})
 	}
 }

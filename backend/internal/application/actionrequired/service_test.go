@@ -3,19 +3,29 @@ package actionrequired_test
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actionrequired"
 	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
+	appaudit "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/audit"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/clock"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/actionrequired"
 )
 
-type ownerCheck struct{ err error }
+type lenders struct{ lender bool }
 
-func (check ownerCheck) RequireOwner(context.Context, appactor.Principal) error { return check.err }
+func (l lenders) IsLender(context.Context, appactor.Principal) (bool, error) {
+	return l.lender, nil
+}
+
+type denials struct{ events []appaudit.Event }
+
+func (d *denials) Record(_ context.Context, event *appaudit.Event) {
+	d.events = append(d.events, *event)
+}
 
 type snapshotReader struct {
 	snapshot *domain.Snapshot
@@ -35,8 +45,8 @@ func TestListAuthorizesBeforeReading(t *testing.T) {
 	t.Parallel()
 
 	store := &snapshotReader{}
-	denied := apperror.New(apperror.KindForbidden, "auth.owner_required", "owner required")
-	service := app.NewService(store, ownerCheck{err: denied}, clock.Func(time.Now))
+	audit := &denials{}
+	service := app.NewService(store, lenders{lender: false}, clock.Func(time.Now), audit)
 
 	_, err := service.List(t.Context(), appactor.Principal{})
 	assertProblem(t, err, "auth.unauthenticated")
@@ -48,6 +58,11 @@ func TestListAuthorizesBeforeReading(t *testing.T) {
 
 	if store.calls != 0 {
 		t.Fatalf("unauthorized requests read the source %d times", store.calls)
+	}
+
+	if len(audit.events) != 1 || audit.events[0].Action != "authorization.denied" ||
+		audit.events[0].Target != "action_required" {
+		t.Fatalf("denial audit = %+v", audit.events)
 	}
 }
 
@@ -72,7 +87,12 @@ func TestListReturnsFindingsFromDifferentSources(t *testing.T) {
 			},
 		},
 	}}
-	service := app.NewService(reader, ownerCheck{}, clock.Func(func() time.Time { return now }))
+	service := app.NewService(
+		reader,
+		lenders{lender: true},
+		clock.Func(func() time.Time { return now }),
+		nil,
+	)
 
 	items, err := service.List(ctx, appactor.Principal{UserID: "owner"})
 	if err != nil || len(items) != 2 {
@@ -98,7 +118,12 @@ func TestListUsesSnapshotAndReportsSourceFailures(t *testing.T) {
 		appactor.Principal{UserID: "owner", Role: "borrower"},
 	)
 	reader := &snapshotReader{snapshot: &domain.Snapshot{}}
-	service := app.NewService(reader, ownerCheck{}, clock.Func(func() time.Time { return now }))
+	service := app.NewService(
+		reader,
+		lenders{lender: true},
+		clock.Func(func() time.Time { return now }),
+		nil,
+	)
 
 	items, err := service.List(ctx, appactor.Principal{UserID: "owner"})
 	if err != nil || items == nil || len(items) != 0 || reader.calls != 1 || !reader.at.Equal(now) {
@@ -108,8 +133,15 @@ func TestListUsesSnapshotAndReportsSourceFailures(t *testing.T) {
 	reader.err = errSource
 
 	items, err = service.List(ctx, appactor.Principal{UserID: "owner"})
-	if err == nil || errors.Is(err, errSource) || items != nil {
-		t.Fatalf("source failure = %v, %v", items, err)
+	if _, ok := apperror.As(err); ok || !errors.Is(err, errSource) || items != nil {
+		t.Fatalf("source failure must keep its cause for the log only = %v, %v", items, err)
+	}
+
+	reader.err = apperror.New(apperror.KindInvalid, "provider.error", "private detail")
+
+	_, err = service.List(ctx, appactor.Principal{UserID: "owner"})
+	if _, ok := apperror.As(err); ok || strings.Contains(err.Error(), "private detail") {
+		t.Fatalf("source problem must not become the response = %v", err)
 	}
 
 	reader.err, reader.snapshot = nil, nil

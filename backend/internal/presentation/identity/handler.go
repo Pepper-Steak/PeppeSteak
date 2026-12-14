@@ -13,9 +13,15 @@ import (
 
 // Handler serves the identity operations of the OpenAPI contract.
 type Handler struct {
-	service           *appidentity.Service
-	management        ManagementServices
-	sessionManagement bool
+	service    *appidentity.Service
+	management ManagementServices
+	sessions   SessionOperations
+}
+
+// SessionOperations are the operations that need a session verified by an IdP.
+type SessionOperations interface {
+	AcceptInvitation(ctx context.Context, token string) error
+	Logout(ctx context.Context) error
 }
 
 // ManagementServices holds the application services used by each identity API group.
@@ -26,13 +32,14 @@ type ManagementServices struct {
 	OrganizationAdmin *appidentity.OrganizationAdminService
 }
 
-// NewHandler creates the handler and connects the selected management capabilities.
+// NewHandler creates the handler and connects the selected management capabilities. Pass
+// appidentity.SessionsNotConnected as sessions until IdP sessions are connected.
 func NewHandler(
 	service *appidentity.Service,
 	management ManagementServices,
-	sessionManagement bool,
+	sessions SessionOperations,
 ) *Handler {
-	return &Handler{service: service, management: management, sessionManagement: sessionManagement}
+	return &Handler{service: service, management: management, sessions: sessions}
 }
 
 // GetMe returns the logged-in user.

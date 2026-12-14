@@ -8,6 +8,7 @@ import (
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/lending"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/openapi"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/payload"
+	presprocessmanager "github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/processmanager"
 )
 
 // Handler は貸出 API を application へ転送する。
@@ -173,24 +174,6 @@ func (h *Handler) AdminTerminateLending(
 	return openapi.AdminTerminateLending202JSONResponse{AcceptedJSONResponse: accepted}, nil
 }
 
-// GetOperation は Operation の借り手として操作できる利用者と貸し手に進み具合を返す。
-func (h *Handler) GetOperation(
-	ctx context.Context,
-	request openapi.GetOperationRequestObject,
-) (openapi.GetOperationResponseObject, error) {
-	caller, err := appactor.PrincipalFromContext(ctx)
-	if err != nil {
-		return nil, err
-	}
-
-	view, err := h.service.GetOperation(ctx, caller, request.OperationId)
-	if err != nil {
-		return nil, err
-	}
-
-	return openapi.GetOperation200JSONResponse(OperationDTO(&view)), nil
-}
-
 func (h *Handler) change(
 	ctx context.Context,
 	id, key string,
@@ -206,7 +189,7 @@ func (h *Handler) change(
 		return openapi.AcceptedJSONResponse{}, err
 	}
 
-	return AcceptedOperation(&view), nil
+	return presprocessmanager.AcceptedOperation(&view), nil
 }
 
 // fromQuota は API の上限を application の資源量に変換する。

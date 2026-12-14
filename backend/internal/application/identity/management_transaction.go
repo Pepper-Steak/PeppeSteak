@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 
+	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
+	appaudit "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/audit"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/outcome"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/retry"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/identity"
@@ -17,13 +19,39 @@ const (
 	managementAuthorizationOwner
 )
 
+// auditSubject は監査に残す呼び出し元と対象。作成した ID や受け入れた招待のように
+// transaction の中で初めて分かる値は、callback が書き換えてから記録する。
+type auditSubject struct {
+	caller appactor.Principal
+	target string
+}
+
 func (s *managementCore) transact(
 	ctx context.Context,
-	caller Principal,
+	caller appactor.Principal,
 	action, target string,
 	authorization managementAuthorization,
 	fn func(ManagementTransaction) error,
 ) error {
+	return s.transactFor(
+		ctx,
+		&auditSubject{caller: caller, target: target},
+		action,
+		authorization,
+		fn,
+	)
+}
+
+// transactFor は subject の呼び出し元で認可し、callback の後の subject を監査に残す。
+func (s *managementCore) transactFor(
+	ctx context.Context,
+	subject *auditSubject,
+	action string,
+	authorization managementAuthorization,
+	fn func(ManagementTransaction) error,
+) error {
+	caller := subject.caller
+
 	err := retry.Run(domain.ErrVersionConflict, func() error {
 		return s.store.Transact(ctx, func(tx ManagementTransaction) error {
 			if authorization == managementAuthorizationOwner {
@@ -38,12 +66,16 @@ func (s *managementCore) transact(
 	})
 
 	err = managementError(err)
-	s.recordManagement(ctx, caller, action, target, err)
+	s.recordManagement(ctx, subject.caller, action, subject.target, err)
 
 	return err
 }
 
-func managementOwner(ctx context.Context, tx ManagementTransaction, caller Principal) error {
+func managementOwner(
+	ctx context.Context,
+	tx ManagementTransaction,
+	caller appactor.Principal,
+) error {
 	user, err := findCallerUser(ctx, tx, caller)
 	if err != nil {
 		return err
@@ -56,7 +88,7 @@ func managementOwner(ctx context.Context, tx ManagementTransaction, caller Princ
 func findCallerUser(
 	ctx context.Context,
 	tx ManagementTransaction,
-	caller Principal,
+	caller appactor.Principal,
 ) (domain.User, error) {
 	if caller.UserID == "" {
 		return domain.User{}, apperror.Unauthenticated()
@@ -107,6 +139,13 @@ func managementError(err error) error {
 //nolint:gochecknoglobals // immutable domain-to-API error lookup table
 var managementErrors = []apperror.Mapping{
 	{
+		Target:  ErrSessionStoreUnavailable,
+		Kind:    apperror.KindUnavailable,
+		Code:    apperror.CodeNotImplemented,
+		Field:   "",
+		Message: "identity session management ports are not connected",
+	},
+	{
 		Target:  domain.ErrUserNotFound,
 		Kind:    apperror.KindNotFound,
 		Code:    "user.not_found",
@@ -153,7 +192,7 @@ var managementErrors = []apperror.Mapping{
 
 func (s *managementCore) recordManagement(
 	ctx context.Context,
-	caller Principal,
+	caller appactor.Principal,
 	action, target string,
 	err error,
 ) {
@@ -167,7 +206,7 @@ func (s *managementCore) recordManagement(
 		}
 	}
 
-	RecordRequestDecision(ctx, s.audit, s.clock, caller, AuditDecision{
+	appaudit.RecordRequestDecision(ctx, s.audit, s.clock, caller, appaudit.Decision{
 		Action: action, Target: target, Result: result, Reason: reason,
 	})
 }

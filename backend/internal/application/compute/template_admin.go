@@ -29,14 +29,14 @@ type TemplateStore interface {
 // TemplateTx は同じトランザクションの中で登録簿を読み書きする。
 type TemplateTx interface {
 	// Templates は無効にしたものを含む全件を返す。
-	Templates() ([]domain.RegisteredTemplate, error)
+	Templates(ctx context.Context) ([]domain.RegisteredTemplate, error)
 	// Template は存在しなければ domain.ErrTemplateNotFound を返す。
-	Template(id string) (domain.RegisteredTemplate, error)
+	Template(ctx context.Context, id string) (domain.RegisteredTemplate, error)
 	// Save は登録と変更の両方に使う。公開カタログ（TemplateReader）も同じ登録簿を読む。
 	// 同じ提供ホストと VMID の組を別のテンプレートに保存できないよう、実装は
 	// (提供ホスト, VMID) の一意制約かロックで競合しても重複を許さない。
 	// 違反したときは domain.ErrTemplateSourceRegistered を返す。
-	Save(template domain.RegisteredTemplate) error
+	Save(ctx context.Context, template domain.RegisteredTemplate) error
 }
 
 // TemplateSourceReader は提供ホストの Proxmox を読み、VMID がテンプレートとして存在するかを調べる。
@@ -92,7 +92,7 @@ type TemplateAdmin struct {
 	audit  appaudit.Logger
 }
 
-// NewTemplateAdmin は port を受け取る。store・reader・ids のどれかが nil の間は 501 を返す。
+// NewTemplateAdmin は port を受け取る。保存先や Proxmox の読み取りが未接続なら、それぞれの adapter が 501 を返す。
 func NewTemplateAdmin(
 	store TemplateStore,
 	reader TemplateSourceReader,
@@ -124,7 +124,7 @@ func (s *TemplateAdmin) List(
 	var views []AdminTemplateView
 
 	err = s.transact(ctx, func(tx TemplateTx) error {
-		templates, readErr := tx.Templates()
+		templates, readErr := tx.Templates(ctx)
 		if readErr != nil {
 			return readErr
 		}
@@ -186,7 +186,7 @@ func (s *TemplateAdmin) Register(
 	}
 
 	err = s.transact(ctx, func(tx TemplateTx) error {
-		existing, readErr := tx.Templates()
+		existing, readErr := tx.Templates(ctx)
 		if readErr != nil {
 			return readErr
 		}
@@ -196,7 +196,7 @@ func (s *TemplateAdmin) Register(
 			return ensureErr
 		}
 
-		return tx.Save(registered)
+		return tx.Save(ctx, registered)
 	})
 	if err != nil {
 		return AdminTemplateView{}, templateError(err)
@@ -230,7 +230,7 @@ func (s *TemplateAdmin) Update(
 	var changed domain.RegisteredTemplate
 
 	err = s.transact(ctx, func(tx TemplateTx) error {
-		current, findErr := tx.Template(id)
+		current, findErr := tx.Template(ctx, id)
 		if findErr != nil {
 			return findErr
 		}
@@ -242,7 +242,7 @@ func (s *TemplateAdmin) Update(
 			return applyErr
 		}
 
-		return tx.Save(changed)
+		return tx.Save(ctx, changed)
 	})
 	if err != nil {
 		return AdminTemplateView{}, templateError(err)
@@ -277,30 +277,13 @@ func applyTemplateUpdate(
 	return current, nil
 }
 
-// authorize は未認証を 401、貸し手でない利用者を 403 にし、配線前なら 501 にする。
+// authorize は未認証を 401、貸し手でない利用者を 403 にする。
 func (s *TemplateAdmin) authorize(ctx context.Context, caller appactor.Principal) error {
 	if caller.UserID == "" {
 		return apperror.Unauthenticated()
 	}
 
-	if s == nil || s.access == nil {
-		return unavailable()
-	}
-
-	err := authorization.RequireLender(ctx, s.access, s.clock, s.audit, caller, "template")
-	if err != nil {
-		return err
-	}
-
-	if s.store == nil || s.reader == nil || s.ids == nil {
-		return unavailable()
-	}
-
-	return nil
-}
-
-func unavailable() error {
-	return apperror.NotImplemented("template registry is unavailable")
+	return authorization.RequireLender(ctx, s.access, s.clock, s.audit, caller, "template")
 }
 
 func (s *TemplateAdmin) transact(ctx context.Context, apply func(TemplateTx) error) error {

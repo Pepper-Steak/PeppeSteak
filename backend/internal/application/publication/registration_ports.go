@@ -17,12 +17,8 @@ var ErrConcurrentUpdate = errors.New("publication: concurrent update")
 // RegistrationAccess reads the current caller and the borrower they can act for.
 // These reads run before or after a registration transaction, never on a second connection within it.
 type RegistrationAccess interface {
-	ActingBorrower(
-		ctx context.Context,
-		userID, borrowerID string,
-		now time.Time,
-	) (appactor.BorrowerReference, error)
 	authorization.Lenders
+	authorization.Borrowers
 }
 
 // RegistrationStore serializes conflicting reservations and atomically rolls back on error.
@@ -78,10 +74,13 @@ type RemovalEndpoint struct {
 	LendingID string
 }
 
-// Registration contains the changes that must be committed together.
+// Registration contains the changes that must be committed together. Claim is the name as the
+// lending now holds it, Borrower owns the endpoint, and ReserveQuota uses one more slot of the
+// lending that holds the claim. The store saves these values without deciding anything.
 type Registration struct {
-	Name         domain.PublicName
+	Claim        domain.NameClaim
 	Endpoint     domain.Endpoint
+	Borrower     appactor.BorrowerReference
 	ReserveQuota bool
 }
 

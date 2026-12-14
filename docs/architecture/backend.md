@@ -152,7 +152,7 @@ GitHub の Org の同期は、Worker が10分ごとに行う（D-80）。
 ## VM 台帳の保存
 
 - VM の台帳は管理 DB の `compute_instances` に保存する（`infrastructure/compute`、マイグレーションの範囲は `compute`）。貸出と同じ DB を使う。
-- 時刻の列は UTC の固定長の文字列（`2006-01-02T15:04:05.000000000Z` の形、小数9桁）で保存し、文字の順と時刻の順を一致させる。形はテーブルの CHECK 制約で守る。
+- 時刻の列は、貸出の表（`lending_*`）も含めて UTC の固定長の文字列（`2006-01-02T15:04:05.000000000Z` の形、小数9桁）で保存し、文字の順と時刻の順を一致させる。形はテーブルの CHECK 制約で守る。
 - 現在つないであるのは読み取り（一覧・詳細・接続情報）だけである。確認済みの削除（`deleted_at`）は台帳から外れたものとして返さない。
 - 接続情報の宛先は、VM が `awaiting_first_boot` か `ready` のときだけ返す。予約しただけの IP は返さない。踏み台の接続情報は起動設定から渡し、決まるまで空で、接続の状態は `preparing` になる（#169、#212）。
 - VM の作成・変更の保存、テンプレート、ホスト、IP の割当は未接続である（#209 の続き）。
@@ -276,7 +276,8 @@ D-73〜D-76。置き場と保存期間は [インフラ構成](infrastructure.md
 - アプリのログは `log/slog` の JSON を stdout に出す。
 - 全行に `time`（UTC）・`level`・`msg`・`version`・`part` を付ける。
 - 操作の結果を記録する行（アクセスログ、エラーの記録、監査の記録、起動・停止）には、さらに `request_id`（Operation の記録では Operation ID）・`user_id`・`source_ip`・`result` を付ける。
-- 管理 API（`/api/v1/`）と画面の配信（`/console/`）は、どちらも `presentation/httprequest` の middleware で要求 ID（応答の `X-Request-ID`）と送信元の IP を決め、アクセスログを1要求1行で出す。画面の配信はセッションを読まないので、`user_id` は空文字にする。
+- 管理 API（`/api/v1/`）と画面の配信（`/console/`）は、どちらも `presentation/httprequest` の middleware で要求 ID（応答の `X-Request-ID`）と送信元の IP を決め、アクセスログを1要求1行で出す。認証で断った要求も1行出す。画面の配信と認証前に断った要求は `user_id` を空文字にする。
+- handler の panic は管理 API の入口で 500 の problem にし、要求 ID と stack を付けて記録する。応答を書き始めた後の panic は接続を切り、アクセスログに `aborted` を付けて `error` で出す。`http.Server` 自身のエラーも slog に出す。
 - 状態の知らせ（画面のビルドがない、要求 ID の生成の失敗など）には `result` を付けず、レベルで探す。
 - `result` は操作の結果で、次の4値に固定する。レベルは `result` から決める（アクセスログと監査の行も同じ）。値は `application/outcome` の `Result` 型で、`result` キーの直書きは lint で禁止する。決定は [ADR](../adr/2026-12-01-log-result-values.md)。
 

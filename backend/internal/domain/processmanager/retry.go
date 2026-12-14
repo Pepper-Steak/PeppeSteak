@@ -51,23 +51,37 @@ func (status Status) Retry(
 	return RetryTransition{}, ErrInvalidRetryProgress
 }
 
+// LendingState is the lending state used to decide whether a step may run. It uses the API notation.
+type LendingState string
+
+// Lending states that decide whether a step may run.
+const (
+	LendingActive      LendingState = "active"
+	LendingPaused      LendingState = "paused"
+	LendingTerminating LendingState = "terminating"
+	LendingTerminated  LendingState = "terminated"
+)
+
+// KindPauseLending is the operation that pauses a lending. It does not run while the lending is active.
+const KindPauseLending = "pause_lending"
+
 // LendingProgress is the lending state read with the operation before work is queued or started.
 type LendingProgress struct {
-	State     string
+	State     LendingState
 	ExpiresAt time.Time
 }
 
 // CanRunStep checks the saved operation kind and the current lending state before a step.
-// Known cleanup steps can run even after expiry or termination.
+// Cleanup steps can run even after expiry or termination.
 func (l LendingProgress) CanRunStep(kind, step string, now time.Time) (bool, error) {
 	switch l.State {
-	case "active", "paused":
+	case LendingActive, LendingPaused:
 		if l.ExpiresAt.IsZero() {
 			return false, ErrInvalidRetryProgress
 		}
 
-		if l.State == "active" {
-			if kind == "pause_lending" {
+		if l.State == LendingActive {
+			if kind == KindPauseLending {
 				return false, nil
 			}
 
@@ -75,16 +89,21 @@ func (l LendingProgress) CanRunStep(kind, step string, now time.Time) (bool, err
 				return true, nil
 			}
 		}
-	case "terminating", "terminated":
+	case LendingTerminating, LendingTerminated:
 	default:
 		return false, ErrInvalidRetryProgress
 	}
 
+	return isCleanupStep(step), nil
+}
+
+// isCleanupStep reports whether the step only stops or removes what the lending exposed.
+func isCleanupStep(step string) bool {
 	switch step {
 	case "power_off", "remove_route", "delete_dns_record", "revoke_port", "remove_routes",
 		"block_bastion", "power_off_instances", "delete_dns_records", "start_cooldown":
-		return true, nil
+		return true
 	default:
-		return false, nil
+		return false
 	}
 }

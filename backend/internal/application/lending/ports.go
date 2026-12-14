@@ -3,7 +3,6 @@ package lending
 
 import (
 	"context"
-	"time"
 
 	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/authorization"
@@ -46,15 +45,9 @@ type Transaction interface {
 // 同じ単一接続の DB を共有できるが、貸出の読み書きとは別の snapshot になる。
 type Access interface {
 	authorization.Lenders
+	authorization.Borrowers
 	// VerifyBorrower は登録済み個人か承認済み組織であることを確かめる。不明・未承認は NotFound。
 	VerifyBorrower(ctx context.Context, borrower appactor.BorrowerReference) error
-	// ActingBorrower は userID が borrowerID の借り手として操作できるときに参照を返す。
-	// 本人か、now 時点で所属が有効な組織に限る（D-78、D-80）。それ以外は NotFound。
-	ActingBorrower(
-		ctx context.Context,
-		userID, borrowerID string,
-		now time.Time,
-	) (appactor.BorrowerReference, error)
 }
 
 // Clock は現在時刻を提供する。

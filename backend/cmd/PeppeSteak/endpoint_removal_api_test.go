@@ -32,19 +32,10 @@ func (f *endpointRegistrationFixture) confirmRegistration(
 ) {
 	t.Helper()
 
-	record := f.store.data.endpoints[id]
-	snapshot := record.Endpoint.Snapshot()
-	snapshot.ActiveOperationID = ""
-	snapshot.DNS, snapshot.Route, snapshot.TLS = domain.Ready, domain.Ready, domain.Ready
-	snapshot.ObservedAt = f.now
-
-	endpoint, err := domain.RestoreEndpoint(&snapshot)
+	err := f.store.ConfirmRegistration(id, f.now)
 	if err != nil {
 		t.Fatal(err)
 	}
-
-	record.Endpoint = endpoint
-	f.store.data.endpoints[id] = record
 }
 
 func registeredEndpoint(t *testing.T, fixture *endpointRegistrationFixture) domain.EndpointID {
@@ -96,7 +87,7 @@ func TestPublicationRemovalAcceptance(t *testing.T) {
 	fixture.confirmRegistration(t, id)
 
 	alice := appactor.BorrowerReference{UserID: "alice"}
-	lease := fixture.store.data.lendings[alice]
+	lease := fixture.store.Data.Lendings[alice]
 	lease.Quota.Limit = 2
 	other := fixture.post(
 		"alice",
@@ -106,10 +97,10 @@ func TestPublicationRemovalAcceptance(t *testing.T) {
 	)
 	otherOp := assertPublicationAcceptance(t, other, "alice-lease", "user", "alice")
 	otherID := domain.EndpointID(otherOp.Target.Id)
-	otherEndpoint := fixture.store.data.endpoints[otherID]
-	record := fixture.store.data.endpoints[id]
+	otherEndpoint := fixture.store.Data.Endpoints[otherID]
+	record := fixture.store.Data.Endpoints[id]
 	observation := record.Endpoint.Snapshot()
-	instance := fixture.store.data.instances[observation.InstanceID]
+	instance := fixture.store.Data.Instances[observation.InstanceID]
 
 	res := fixture.remove("alice", string(id), removalKey)
 
@@ -118,14 +109,14 @@ func TestPublicationRemovalAcceptance(t *testing.T) {
 		t.Fatalf("unexpected removal scope: %s", res.body)
 	}
 
-	record = fixture.store.data.endpoints[id]
+	record = fixture.store.Data.Endpoints[id]
 	observation.ActiveOperationID = operation.Id
 
-	claim := fixture.store.data.names[observation.PublicName]
+	claim := fixture.store.Data.Names[observation.PublicName]
 	if record.Endpoint.Snapshot() != observation || claim.PublicName().Status() != domain.InUse ||
-		fixture.store.data.lendings[alice].Quota.Used != 2 ||
-		fixture.store.data.instances[observation.InstanceID] != instance ||
-		fixture.store.data.endpoints[otherID] != otherEndpoint {
+		fixture.store.Data.Lendings[alice].Quota.Used != 2 ||
+		fixture.store.Data.Instances[observation.InstanceID] != instance ||
+		fixture.store.Data.Endpoints[otherID] != otherEndpoint {
 		t.Fatal("acceptance changed observations, the name, quota, VM or another endpoint")
 	}
 
@@ -161,8 +152,8 @@ func TestPublicationRemovalAcceptance(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	fixture.store.data.names[observation.PublicName] = claim
-	delete(fixture.store.data.endpoints, id)
+	fixture.store.Data.Names[observation.PublicName] = claim
+	delete(fixture.store.Data.Endpoints, id)
 	requireSameRemovalResponse(t, res, fixture.remove("alice", string(id), removalKey))
 	requireProblem(
 		t,
@@ -176,7 +167,7 @@ func TestPublicationRemovalAcceptance(t *testing.T) {
 	reuse := fixture.post("alice", "alice", "reuse-held-name", endpointRequest)
 	assertPublicationAcceptance(t, reuse, "alice-lease", "user", "alice")
 
-	if fixture.store.data.lendings[alice].Quota.Used != 2 {
+	if fixture.store.Data.Lendings[alice].Quota.Used != 2 {
 		t.Fatal("reusing a held name reserved an extra slot")
 	}
 }
@@ -214,9 +205,9 @@ func TestPublicationRemovalAuthorization(t *testing.T) {
 	)
 
 	// The string "alice" resolves to the user, so it cannot authorize an organization of that name.
-	record := fixture.store.data.endpoints[id]
+	record := fixture.store.Data.Endpoints[id]
 	record.Borrower = appactor.BorrowerReference{OrganizationID: "alice"}
-	fixture.store.data.endpoints[id] = record
+	fixture.store.Data.Endpoints[id] = record
 	requireProblem(t, fixture.remove("alice", string(id), removalKey), 404, "endpoint.not_found")
 }
 
@@ -240,7 +231,7 @@ func TestPublicationRemovalOrganization(t *testing.T) {
 		t.Fatalf("expected the stored organization owner: %s", res.body)
 	}
 
-	fixture.access.memberUntil = fixture.now
+	fixture.access.MemberUntil = fixture.now
 	requireProblem(
 		t,
 		fixture.remove("alice", created.Target.Id, removalKey),
@@ -276,14 +267,14 @@ func TestPublicationRemovalLendingConditions(t *testing.T) {
 
 			alice := appactor.BorrowerReference{UserID: "alice"}
 
-			lease := fixture.store.data.lendings[alice]
+			lease := fixture.store.Data.Lendings[alice]
 			if testCase.status == "expired" {
 				lease.ExpiresAt = fixture.now
 			} else {
 				lease.Status = testCase.status
 			}
 
-			fixture.store.data.lendings[alice] = lease
+			fixture.store.Data.Lendings[alice] = lease
 			requireProblem(
 				t,
 				fixture.remove("alice", string(id), removalKey),
@@ -305,11 +296,11 @@ func TestPublicationRemovalConcurrencyAndRollback(t *testing.T) {
 			id := registeredEndpoint(t, &fixture)
 			fixture.confirmRegistration(t, id)
 
-			fixture.store.data.failWrite = true
+			fixture.store.Data.FailWrite = true
 			requireProblem(t, fixture.remove("alice", string(id), removalKey), 500, "internal")
 
-			fixture.store.data.failWrite = false
-			fixture.store.conflicts = 1
+			fixture.store.Data.FailWrite = false
+			fixture.store.Conflicts = 1
 			results := make(chan response, 2)
 
 			for _, concurrentKey := range []string{removalKey, key} {
@@ -329,7 +320,7 @@ func TestPublicationRemovalConcurrencyAndRollback(t *testing.T) {
 				requireProblem(t, second, 409, "endpoint.state_conflict")
 			}
 
-			if len(fixture.store.data.operations) != 2 || len(fixture.store.data.receipts) != 2 {
+			if len(fixture.store.Data.Operations) != 2 || len(fixture.store.Data.Receipts) != 2 {
 				t.Fatal("expected one registration and one removal")
 			}
 		})

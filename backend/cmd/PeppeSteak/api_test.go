@@ -26,6 +26,17 @@ import (
 
 const testOrigin = "https://ui.example.test"
 
+// tokenSession は Cookie の値を利用者 ID とする、検証済みのセッションを返す。
+func tokenSession(userID string) appidentity.AuthenticatedSession {
+	return appidentity.AuthenticatedSession{
+		Reference:   "session-" + userID,
+		UserID:      userID,
+		Issuer:      "",
+		Subject:     "",
+		DisplayName: "",
+	}
+}
+
 type apiClient struct {
 	t      *testing.T
 	server *httptest.Server
@@ -33,21 +44,28 @@ type apiClient struct {
 }
 
 type testAPIConfig struct {
-	lendings *applending.Service
-	hosts    *applending.HostService
-	server   openapi.StrictServerInterface
-	auth     appidentity.SessionAuthenticator
-	custom   bool
+	overrides []func(*apiDependencies)
+	server    openapi.StrictServerInterface
+	auth      appidentity.SessionAuthenticator
+	custom    bool
 }
 
 type testAPIOption func(*testAPIConfig)
 
 func withLending(service *applending.Service) testAPIOption {
-	return func(config *testAPIConfig) { config.lendings = service }
+	return func(config *testAPIConfig) {
+		config.overrides = append(config.overrides, func(deps *apiDependencies) {
+			deps.lendings = service
+		})
+	}
 }
 
 func withHosts(service *applending.HostService) testAPIOption {
-	return func(config *testAPIConfig) { config.hosts = service }
+	return func(config *testAPIConfig) {
+		config.overrides = append(config.overrides, func(deps *apiDependencies) {
+			deps.hosts = service
+		})
+	}
 }
 
 func withAPI(
@@ -70,12 +88,15 @@ func newTestAPI(t *testing.T, options ...testAPIOption) *apiClient {
 	}
 
 	if testConfig.custom {
-		handler := httpapi.NewHandler(httpapi.Config{
+		handler, err := httpapi.NewHandler(httpapi.Config{
 			Server:        testConfig.server,
 			Authenticator: testConfig.auth,
 			AllowedOrigin: testOrigin,
 			Logger:        slog.New(slog.DiscardHandler),
 		})
+		if err != nil {
+			t.Fatal(err)
+		}
 
 		return startTestAPI(t, handler, nil)
 	}
@@ -91,15 +112,18 @@ func newTestAPI(t *testing.T, options ...testAPIOption) *apiClient {
 
 	cfg := config{listen: "127.0.0.1:0", databasePath: "", allowedOrigin: testOrigin, devAuth: true}
 
-	handler, _, err := newHandlerWithLending(
-		ctx,
-		cfg,
-		db,
-		slog.New(slog.DiscardHandler),
-		testConfig.lendings,
-		testConfig.hosts,
-		testConsoleFiles(),
-	)
+	logger := slog.New(slog.DiscardHandler)
+
+	deps, err := newAPIDependencies(ctx, db, logger)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, override := range testConfig.overrides {
+		override(deps)
+	}
+
+	handler, _, err := newRootHandler(ctx, cfg, logger, deps, testConsoleFiles())
 	if err != nil {
 		t.Fatal(err)
 	}

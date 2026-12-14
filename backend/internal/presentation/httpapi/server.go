@@ -122,23 +122,12 @@ func (s Server) AdminDeleteInstance(
 	return s.handlers.AdminInstances.AdminDeleteInstance(ctx, request)
 }
 
-// templatesOrUnwired returns a handler without a use case when none is connected, which answers 501.
-func templatesOrUnwired(
-	handler *computehandler.TemplateAdminHandler,
-) *computehandler.TemplateAdminHandler {
-	if handler == nil {
-		return computehandler.NewTemplateAdminHandler(nil)
-	}
-
-	return handler
-}
-
 // AdminListTemplates forwards to the template management handler.
 func (s Server) AdminListTemplates(
 	ctx context.Context,
 	request openapi.AdminListTemplatesRequestObject,
 ) (openapi.AdminListTemplatesResponseObject, error) {
-	return templatesOrUnwired(s.handlers.TemplateAdmin).AdminListTemplates(ctx, request)
+	return s.handlers.TemplateAdmin.AdminListTemplates(ctx, request)
 }
 
 // AdminRegisterTemplate forwards to the template management handler.
@@ -146,7 +135,7 @@ func (s Server) AdminRegisterTemplate(
 	ctx context.Context,
 	request openapi.AdminRegisterTemplateRequestObject,
 ) (openapi.AdminRegisterTemplateResponseObject, error) {
-	return templatesOrUnwired(s.handlers.TemplateAdmin).AdminRegisterTemplate(ctx, request)
+	return s.handlers.TemplateAdmin.AdminRegisterTemplate(ctx, request)
 }
 
 // AdminUpdateTemplate forwards to the template management handler.
@@ -154,7 +143,7 @@ func (s Server) AdminUpdateTemplate(
 	ctx context.Context,
 	request openapi.AdminUpdateTemplateRequestObject,
 ) (openapi.AdminUpdateTemplateResponseObject, error) {
-	return templatesOrUnwired(s.handlers.TemplateAdmin).AdminUpdateTemplate(ctx, request)
+	return s.handlers.TemplateAdmin.AdminUpdateTemplate(ctx, request)
 }
 
 // AdminListComputeHosts forwards to the compute host handler.

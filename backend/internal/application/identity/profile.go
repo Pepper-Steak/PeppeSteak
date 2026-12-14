@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/identity"
 )
@@ -31,26 +32,26 @@ type MeView struct {
 
 // NewMeView は保存済みの利用者と組織から、now の時点の MeView を作る。
 // 承認の前の組織は資源を使えないので、借り手に含めない（D-79）。
-func NewMeView(user *domain.User, organizations []domain.Organization, now time.Time) MeView {
-	canCreate := domain.CanCreateOrganization(user, organizations, now)
+func NewMeView(user *domain.User, memberships []domain.UserMembership, now time.Time) MeView {
+	canCreate := domain.CanCreateOrganization(user, memberships, now)
 	borrowers := []BorrowerView{{
-		Kind:              BorrowerKindUser,
+		Kind:              appactor.BorrowerKindUser,
 		ID:                string(user.ID()),
 		DisplayName:       user.DisplayName(),
 		OrganizationAdmin: false,
 	}}
 
-	for index := range organizations {
-		organization := &organizations[index]
-		if !organization.Approved() || !organization.IsActiveMember(user.ID(), now) {
+	for index := range memberships {
+		membership := &memberships[index]
+		if !membership.Approved() || !membership.Active(now) {
 			continue
 		}
 
 		borrowers = append(borrowers, BorrowerView{
-			Kind:              BorrowerKindOrganization,
-			ID:                string(organization.ID()),
-			DisplayName:       organization.Name(),
-			OrganizationAdmin: canCreate && organization.HasActiveAdminRole(user.ID(), now),
+			Kind:              appactor.BorrowerKindOrganization,
+			ID:                string(membership.OrganizationID()),
+			DisplayName:       membership.OrganizationName(),
+			OrganizationAdmin: canCreate && membership.ActiveAdmin(now),
 		})
 	}
 
@@ -64,32 +65,18 @@ func NewMeView(user *domain.User, organizations []domain.Organization, now time.
 }
 
 // GetMe は呼び出し元のプロフィールを返す。
-func (s *Service) GetMe(ctx context.Context, caller Principal) (MeView, error) {
+func (s *Service) GetMe(ctx context.Context, caller appactor.Principal) (MeView, error) {
 	user, err := s.loadCaller(ctx, caller)
 	if err != nil {
 		return MeView{}, err
 	}
 
-	organizations, err := s.organizations.ListOrganizationsForUser(ctx, user.ID())
+	memberships, err := s.organizations.ListOrganizationsForUser(ctx, user.ID())
 	if err != nil {
 		return MeView{}, err
 	}
 
-	return NewMeView(&user, organizations, s.clock.Now()), nil
-}
-
-// RequireOwner checks the caller's current stored role for a lender-only query.
-func (s *Service) RequireOwner(ctx context.Context, caller Principal) error {
-	if caller.UserID == "" {
-		return apperror.Unauthenticated()
-	}
-
-	user, err := s.loadCaller(ctx, caller)
-	if err != nil {
-		return err
-	}
-
-	return requireOwnerRole(user.Role())
+	return NewMeView(&user, memberships, s.clock.Now()), nil
 }
 
 func requireOwnerRole(role domain.Role) error {

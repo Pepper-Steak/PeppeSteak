@@ -13,7 +13,10 @@ const messages = new Map<string, string>([
   ["compute_host.not_found", "提供ホストが見つかりません。"],
   ["template.not_found", "テンプレートが見つかりません。"],
   ["template.source_not_found", "指定した VMID のテンプレートが提供ホストにありません。"],
-  ["github.not_connected", "GitHub App がまだつながっていません。"],
+  [
+    "github.unavailable",
+    "GitHub に問い合わせられませんでした。時間をおいてもう一度お試しください。",
+  ],
   ["github_org.not_installed", "この Org には GitHub App がインストールされていません。"],
   ["github_user.not_found", "GitHub にそのユーザー名のアカウントがありません。"],
   ["lending.already_exists", "この借り手にはすでに貸出があります。"],

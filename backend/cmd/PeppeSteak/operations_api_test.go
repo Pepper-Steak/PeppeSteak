@@ -386,7 +386,7 @@ func TestOperationHistoryStoreErrors(t *testing.T) {
 		status int
 		code   string
 	}{
-		{"unwired store", nil, operationAccess{}, 501, "api.not_implemented"},
+		{"unwired store", app.UnavailableOperations{}, operationAccess{}, 501, "api.not_implemented"},
 		{"store failure", failedStore, operationAccess{}, 500, "internal"},
 		{"access failure", operationInventory{records: history}, operationAccess{err: denied}, 403, "request.denied"},
 	} {

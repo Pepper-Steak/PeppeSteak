@@ -293,6 +293,12 @@ func TestLendingAPIValidation(t *testing.T) {
 			name:   "expiry",
 			body:   strings.ReplaceAll(lendingBody, "2030-01-02", "2030-01-01"),
 			status: http.StatusUnprocessableEntity,
+			code:   "lending.expires_at_not_future",
+		},
+		{
+			name:   "unencodable expiry",
+			body:   strings.ReplaceAll(lendingBody, "2030-01-02T00:00:00Z", "9999-12-31T23:59:59-01:00"),
+			status: http.StatusUnprocessableEntity,
 			code:   "lending.invalid_expiry",
 		},
 		{

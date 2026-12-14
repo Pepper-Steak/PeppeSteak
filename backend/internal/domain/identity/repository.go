@@ -16,8 +16,8 @@ type Repository interface {
 
 // OrganizationReader は組織を読む。所属の判定に使い、書き込みは管理のトランザクションで行う。
 type OrganizationReader interface {
-	// ListOrganizationsForUser は対象の利用者の所属経路とその組織を返す。
-	ListOrganizationsForUser(ctx context.Context, id UserID) ([]Organization, error)
+	// ListOrganizationsForUser は対象の利用者の所属を、組織ごとに読み取り専用の値で返す。
+	ListOrganizationsForUser(ctx context.Context, id UserID) ([]UserMembership, error)
 	// FindOrganization は組織がなければ ErrOrganizationNotFound を返す。
 	FindOrganization(ctx context.Context, id OrganizationID) (Organization, error)
 }

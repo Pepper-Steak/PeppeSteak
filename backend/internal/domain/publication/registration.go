@@ -68,8 +68,31 @@ type NameQuota struct {
 	Used  int
 }
 
-// CheckRegistration reports whether registration needs one more slot in the lending quota.
-func (claim *NameClaim) CheckRegistration(
+// Register claims the name for the lending when it is free, held by the same lending, or past
+// its cooling deadline, and reports whether registration needs one more slot in the lending quota.
+// The claim is unchanged when registration is refused, and a claim never changes to another label.
+func (claim *NameClaim) Register(
+	name PublicName,
+	lendingID string,
+	quota *NameQuota,
+	now time.Time,
+) (bool, error) {
+	current := claim.name.Name()
+	if name.Status() != InUse || lendingID == "" || (current != "" && current != name.Name()) {
+		return false, ErrInvalidNameClaim
+	}
+
+	reserve, err := claim.checkRegistration(lendingID, quota, now)
+	if err != nil {
+		return false, err
+	}
+
+	*claim = NameClaim{name: name, lendingID: lendingID, coolingUntil: time.Time{}}
+
+	return reserve, nil
+}
+
+func (claim *NameClaim) checkRegistration(
 	lendingID string,
 	quota *NameQuota,
 	now time.Time,

@@ -1,4 +1,4 @@
-package identity_test
+package audit_test
 
 import (
 	"bytes"
@@ -10,16 +10,16 @@ import (
 	"testing"
 	"time"
 
-	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
+	appaudit "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/audit"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/outcome"
 )
 
 type auditCapture struct {
-	event      app.AuditEvent
+	event      appaudit.Event
 	contextErr error
 }
 
-func (capture *auditCapture) Record(ctx context.Context, event *app.AuditEvent) error {
+func (capture *auditCapture) Record(ctx context.Context, event *appaudit.Event) error {
 	capture.event = *event
 	capture.contextErr = ctx.Err()
 
@@ -33,12 +33,12 @@ func TestAuditServiceBoundsTargetsAndPersistsAfterRequestCancellation(t *testing
 
 	logger := slog.New(slog.NewJSONHandler(&logs, nil))
 	capture := &auditCapture{}
-	audit := app.NewAuditService(capture, logger)
+	audit := appaudit.NewService(capture, logger)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
 	target := strings.Repeat("é", 600)
-	event := app.AuditEvent{
+	event := appaudit.Event{
 		OccurredAt: time.Date(2026, 11, 6, 7, 0, 0, 0, time.UTC),
 		RequestID:  "request-123",
 		ActorID:    "alice",
@@ -91,8 +91,8 @@ func TestAuditServiceReplacesNonPrintableTargetCharacters(t *testing.T) {
 
 	logger := slog.New(slog.NewJSONHandler(&logs, nil))
 	capture := &auditCapture{}
-	audit := app.NewAuditService(capture, logger)
-	event := app.AuditEvent{Target: "ssh_key_id/missing\r\n\x00"}
+	audit := appaudit.NewService(capture, logger)
+	event := appaudit.Event{Target: "ssh_key_id/missing\r\n\x00"}
 
 	audit.Record(context.Background(), &event)
 
@@ -134,8 +134,8 @@ func TestAuditRecordLevelFollowsResult(t *testing.T) {
 			var logs bytes.Buffer
 
 			logger := slog.New(slog.NewJSONHandler(&logs, nil))
-			audit := app.NewAuditService(&auditCapture{}, logger)
-			audit.Record(context.Background(), &app.AuditEvent{Result: test.result})
+			audit := appaudit.NewService(&auditCapture{}, logger)
+			audit.Record(context.Background(), &appaudit.Event{Result: test.result})
 
 			var record map[string]any
 
@@ -155,7 +155,7 @@ type failingAuditRecorder struct{}
 
 var errAuditStore = errors.New("audit store unavailable")
 
-func (failingAuditRecorder) Record(context.Context, *app.AuditEvent) error {
+func (failingAuditRecorder) Record(context.Context, *appaudit.Event) error {
 	return errAuditStore
 }
 
@@ -166,8 +166,8 @@ func TestAuditPersistFailureLineHasNoResult(t *testing.T) {
 	var logs bytes.Buffer
 
 	logger := slog.New(slog.NewJSONHandler(&logs, nil))
-	audit := app.NewAuditService(failingAuditRecorder{}, logger)
-	audit.Record(context.Background(), &app.AuditEvent{
+	audit := appaudit.NewService(failingAuditRecorder{}, logger)
+	audit.Record(context.Background(), &appaudit.Event{
 		RequestID: "request-123",
 		Action:    "ssh_key.register",
 		Target:    "ssh_key/SHA256:abc",

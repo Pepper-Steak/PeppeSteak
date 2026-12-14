@@ -10,13 +10,11 @@ import (
 	"time"
 
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actionrequired"
-	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
 	appclock "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/clock"
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
+	appidentity "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	appoperations "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/processmanager"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/actionrequired"
-	domainidentity "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/identity"
 	pres "github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/actionrequired"
 	prescompute "github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/compute"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/httpapi"
@@ -40,29 +38,13 @@ func (store *actionStore) Load(context.Context, time.Time) (*domain.Snapshot, er
 	return store.snapshot, store.err
 }
 
-type actionUsers struct{ domainidentity.Repository }
-
-func (actionUsers) FindByID(
-	_ context.Context,
-	id domainidentity.UserID,
-) (domainidentity.User, error) {
-	role := domainidentity.RoleBorrower
-	if id == "owner" {
-		role = domainidentity.RoleOwner
-	}
-
-	return domainidentity.RestoreUser(id, string(id), role, nil, 1), nil
-}
-
 type actionSessions struct{}
 
-func (actionSessions) Authenticate(_ context.Context, token string) (appactor.Principal, error) {
-	role := "borrower"
-	if token == "org-admin" {
-		role = "organization_admin"
-	}
-
-	return appactor.Principal{UserID: token, Role: role}, nil
+func (actionSessions) Authenticate(
+	_ context.Context,
+	token string,
+) (appidentity.AuthenticatedSession, error) {
+	return tokenSession(token), nil
 }
 
 func newActionClient(
@@ -73,15 +55,12 @@ func newActionClient(
 ) *apiClient {
 	t.Helper()
 
-	ownerAccess := identity.NewService(
-		actionUsers{},
-		identity.NoOrganizations{},
-		nil,
-		nil,
-		nil,
+	service := app.NewService(
+		store,
+		adminAccess{},
+		appclock.Func(func() time.Time { return now }),
 		nil,
 	)
-	service := app.NewService(store, ownerAccess, appclock.Func(func() time.Time { return now }))
 	// The action list links to the shared Operation detail served by the process manager.
 	operationQueries := appoperations.NewQueries(
 		operationInventory{records: operations, err: nil},

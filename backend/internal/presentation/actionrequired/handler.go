@@ -7,6 +7,7 @@ import (
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actionrequired"
 	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/openapi"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/payload"
 )
 
 // Handler converts the action list into the existing OpenAPI response.
@@ -38,23 +39,15 @@ func (h Handler) List(ctx context.Context) (openapi.AdminListActionRequiredRespo
 			Id:         view.ID,
 			Reason:     openapi.ActionRequiredItemReason(view.Reason),
 			Summary:    view.Summary,
-			Details:    optional(view.Details),
+			Details:    payload.OptionalString(view.Details),
 			DetectedAt: view.DetectedAt,
 			Target: openapi.ActionRequiredTarget{
 				Type: openapi.ActionRequiredTargetType(view.TargetKind),
-				Id:   optional(view.TargetID),
-				Name: optional(view.TargetName),
+				Id:   payload.OptionalString(view.TargetID),
+				Name: payload.OptionalString(view.TargetName),
 			},
 		})
 	}
 
 	return openapi.AdminListActionRequired200JSONResponse{Items: items}, nil
-}
-
-func optional(value string) *string {
-	if value == "" {
-		return nil
-	}
-
-	return &value
 }

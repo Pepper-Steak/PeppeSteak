@@ -20,33 +20,35 @@ func (s *Service) RequestStateChange(
 	lendingID, idempotencyKey string,
 	action Action,
 ) (processmanager.OperationView, error) {
+	err := idempotency.ValidateKey(idempotencyKey)
+	if err != nil {
+		return processmanager.OperationView{}, err
+	}
+
 	var result processmanager.OperationView
 
 	created := false
 
-	err := s.transact(ctx, caller, lenderRequired, func(tx Transaction) error {
+	err = s.transact(ctx, caller, lenderRequired, func(tx Transaction) error {
 		created = false
 
-		err := idempotency.ValidateKey(idempotencyKey)
-		if err != nil {
-			return err
+		receipt, found, findErr := tx.FindReceipt(ctx, caller.UserID, idempotencyKey)
+		if findErr != nil {
+			return findErr
 		}
 
-		receipt, found, err := tx.FindReceipt(ctx, caller.UserID, idempotencyKey)
-		if err != nil {
-			return err
-		}
+		var acceptErr error
 
 		if found {
-			result, err = replayStateChange(ctx, tx, &receipt, lendingID, action)
+			result, acceptErr = replayStateChange(ctx, tx, &receipt, lendingID, action)
 
-			return err
+			return acceptErr
 		}
 
-		result, err = s.acceptStateChange(ctx, tx, caller, lendingID, idempotencyKey, action)
-		created = err == nil
+		result, acceptErr = s.acceptStateChange(ctx, tx, caller, lendingID, idempotencyKey, action)
+		created = acceptErr == nil
 
-		return err
+		return acceptErr
 	})
 	if err != nil {
 		return processmanager.OperationView{}, err
@@ -185,7 +187,7 @@ func (s *Service) newStateChangeOperation(
 	operation := processmanager.OperationView{
 		ID:          string(s.ids.NewOperationID()),
 		Kind:        string(action),
-		TargetType:  targetLending,
+		TargetType:  processmanager.TargetLending,
 		TargetID:    string(changed.ID()),
 		Borrower:    borrowerData(changed.Borrower()),
 		LendingID:   string(changed.ID()),
@@ -204,7 +206,11 @@ func (s *Service) newStateChangeOperation(
 }
 
 func lendingRequestIdentity(action Action, lendingID string) processmanager.RequestIdentity {
-	return processmanager.NewRequestIdentity("lending", string(action), lendingID)
+	return processmanager.NewRequestIdentity(
+		processmanager.TargetLending,
+		string(action),
+		lendingID,
+	)
 }
 
 func applyStateChange(

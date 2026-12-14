@@ -512,6 +512,7 @@ export interface paths {
          * @description `GET /organizations/{organizationId}/github-users/{username}` で確かめた GitHub のアカウントを、数値の ID で加える（D-58）。
          *     組織の管理者と貸し手が行える。それ以外のメンバーは 403 `organization.admin_required`。
          *     承認前の組織は 409 `organization.not_approved`、GitHub の Org 連携の組織は 409 `organization.invitation_not_supported`。
+         *     GitHub に問い合わせられなければ 503 `github.unavailable`。
          */
         post: operations["addOrganizationMember"];
         delete?: never;
@@ -594,7 +595,7 @@ export interface paths {
          * GitHub のユーザー名から、加える相手を確かめる
          * @description 組織の管理者と貸し手が行える。GitHub の `GET /users/{username}` を読み、数値の ID・表示名・アバターを返す（D-58）。
          *     画面で相手を確かめてから、返した ID で `POST /organizations/{organizationId}/members` を呼ぶ。
-         *     見つからなければ 404 `github_user.not_found`。
+         *     見つからなければ 404 `github_user.not_found`。GitHub に問い合わせられなければ 503 `github.unavailable`。
          */
         get: operations["lookupGitHubUser"];
         put?: never;
@@ -679,6 +680,7 @@ export interface paths {
          * 借り手に上限と期限を設定して貸し出す（貸し手のみ）
          * @description 登録済みの個人または承認済み組織を借り手とし、未来の期限と上限を設定する。貸出の作成は同期で行う。
          *     借り手が存在しないか未承認なら 404 `borrower.not_found`、借り手に未終了の貸出があれば 409 `lending.already_exists`。
+         *     期限が未来でなければ 422 `lending.expires_at_not_future`、表せない日時なら 422 `lending.invalid_expiry`。
          */
         post: operations["adminCreateLending"];
         delete?: never;
@@ -706,7 +708,7 @@ export interface paths {
         /**
          * 貸出の期限・上限を変更する（貸し手のみ）
          * @description 有効か一時停止中の貸出の期限と上限を変える。外部製品を変えないので同期で行う。
-         *     期限は未来の時刻だけ受け付ける（422 `lending.expires_at_not_future`）。期限を今すぐ切るときは終了を使う。
+         *     期限は未来の時刻だけ受け付ける（422 `lending.expires_at_not_future`）。期限を今すぐ切るときは終了を使う。表せない日時は 422 `lending.invalid_expiry`。
          *     上限は現在の使用量と予約を下回れない（409 `lending.limits_below_usage`）。終了処理中・終了の貸出は 409 `lending.not_modifiable`。
          *     上限は割当台帳と同じトランザクションで変える（D-18）。
          */
@@ -1797,6 +1799,15 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
+        /** @description GitHub に問い合わせられない（`github.unavailable`） */
+        GitHubUnavailable: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
     };
     parameters: {
         OrganizationId: string;
@@ -2623,6 +2634,7 @@ export interface operations {
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             422: components["responses"]["Unprocessable"];
+            503: components["responses"]["GitHubUnavailable"];
             default: components["responses"]["DefaultProblem"];
         };
     };
@@ -2744,6 +2756,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            503: components["responses"]["GitHubUnavailable"];
             default: components["responses"]["DefaultProblem"];
         };
     };

@@ -5,17 +5,27 @@ import (
 	"log/slog"
 	"net/http"
 
+	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/httprequest"
 )
 
 // withRouteProblemErrors converts the ServeMux's own 404 and 405 responses to the API error
 // format. The generated operation handlers use their configured error handler directly.
+// A session without a user gets 401 instead, as from requireLinkedUser, so that it cannot tell
+// which routes exist before accepting an invitation.
 func withRouteProblemErrors(next http.Handler, logger *slog.Logger) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		response := &routeErrorResponseWriter{ResponseWriter: w, status: 0, wroteHeader: false}
 		next.ServeHTTP(response, r)
 
 		if response.status == 0 {
+			return
+		}
+
+		_, err := appactor.PrincipalFromContext(r.Context())
+		if err != nil {
+			handleResponseError(logger)(w, r, err)
+
 			return
 		}
 

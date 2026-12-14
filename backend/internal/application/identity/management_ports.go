@@ -2,10 +2,14 @@ package identity
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/identity"
 )
+
+// ErrSessionStoreUnavailable は、セッションを保存する先がまだなく、失効させられないことを示す。
+var ErrSessionStoreUnavailable = errors.New("identity: session storage is not connected")
 
 // ManagementStore serializes authorization, token consumption, global issuer/subject uniqueness,
 // membership insertion and revocation. All writes roll back on callback or commit failure.
@@ -32,6 +36,7 @@ type UserTransaction interface {
 	FindInvitation(ctx context.Context, digest string) (domain.Invitation, error)
 	// SaveInvitation enforces unique IDs/digests and prevents concurrent reuse.
 	SaveInvitation(ctx context.Context, invitation domain.Invitation) error
+	// RevokeSession と RevokeUserSessions は、保存先がなければ ErrSessionStoreUnavailable を返す。
 	RevokeSession(ctx context.Context, reference string) error
 	RevokeUserSessions(ctx context.Context, userID domain.UserID) error
 }
@@ -41,7 +46,7 @@ type OrganizationTransaction interface {
 	// FindOrganization returns domain.ErrOrganizationNotFound when the organization does not exist.
 	FindOrganization(ctx context.Context, id domain.OrganizationID) (domain.Organization, error)
 	ListOrganizations(ctx context.Context) ([]domain.Organization, error)
-	ListOrganizationsForUser(ctx context.Context, id domain.UserID) ([]domain.Organization, error)
+	ListOrganizationsForUser(ctx context.Context, id domain.UserID) ([]domain.UserMembership, error)
 	HasPendingOrganizationApplication(ctx context.Context, id domain.UserID) (bool, error)
 	AddOrganization(ctx context.Context, organization *domain.Organization) error
 	// SaveOrganization replaces members, routes and exclusions when the stored version matches.
@@ -64,7 +69,7 @@ type InvitationSecrets interface {
 	NewID() string
 	// NewOrganizationID returns an identifier that never collides with user IDs (organization prefix).
 	NewOrganizationID() string
-	NewToken() (string, error)
+	NewToken() string
 	Digest(token string) string
 }
 
@@ -77,10 +82,11 @@ type AuthenticatedSession struct {
 	DisplayName string
 }
 
-// VerifiedSessionAuthenticator verifies lifetime/revocation and resolves the provider identity from session storage.
-// No external IdP requests are made in the application transaction.
-type VerifiedSessionAuthenticator interface {
-	VerifySession(ctx context.Context, token string) (AuthenticatedSession, error)
+// SessionAuthenticator verifies a session token's lifetime and revocation against session storage and
+// returns its evidence. Unknown, expired or revoked sessions answer apperror.Unauthenticated.
+// It makes no external IdP requests.
+type SessionAuthenticator interface {
+	Authenticate(ctx context.Context, token string) (AuthenticatedSession, error)
 }
 type authenticatedSessionKey struct{}
 

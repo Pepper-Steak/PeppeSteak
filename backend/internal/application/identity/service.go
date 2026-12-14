@@ -6,7 +6,10 @@ import (
 	"errors"
 	"time"
 
+	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
+	appaudit "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/audit"
+	appclock "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/clock"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/outcome"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/retry"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/identity"
@@ -16,10 +19,10 @@ import (
 type Service struct {
 	users  domain.Repository
 	parser KeyParser
-	clock  Clock
+	clock  appclock.Clock
 	ids    IDGenerator
-	audit  AuditLogger
-	// organizations は GET /me の所属の判定に使う。nil なら組織を返さない。
+	audit  appaudit.Logger
+	// organizations は GET /me の所属の判定に使う。組織を読まない組み立てでは NoOrganizations を渡す。
 	organizations domain.OrganizationReader
 }
 
@@ -28,9 +31,9 @@ func NewService(
 	users domain.Repository,
 	organizations domain.OrganizationReader,
 	parser KeyParser,
-	clock Clock,
+	clock appclock.Clock,
 	ids IDGenerator,
-	audit AuditLogger,
+	audit appaudit.Logger,
 ) *Service {
 	return &Service{
 		users:         users,
@@ -51,7 +54,10 @@ type SSHKeyView struct {
 }
 
 // ListSSHKeys は呼び出し元の公開鍵の一覧を返す。
-func (s *Service) ListSSHKeys(ctx context.Context, caller Principal) ([]SSHKeyView, error) {
+func (s *Service) ListSSHKeys(
+	ctx context.Context,
+	caller appactor.Principal,
+) ([]SSHKeyView, error) {
 	user, err := s.loadCaller(ctx, caller)
 	if err != nil {
 		return nil, err
@@ -70,7 +76,7 @@ func (s *Service) ListSSHKeys(ctx context.Context, caller Principal) ([]SSHKeyVi
 // RegisterSSHKey は新しい公開鍵を解析し、呼び出し元に登録する。
 func (s *Service) RegisterSSHKey(
 	ctx context.Context,
-	caller Principal,
+	caller appactor.Principal,
 	name, authorizedKey string,
 ) (SSHKeyView, error) {
 	publicKey, err := s.parser.Parse(authorizedKey)
@@ -88,7 +94,7 @@ func (s *Service) RegisterSSHKey(
 		return SSHKeyView{}, err
 	}
 
-	RecordRequestDecision(ctx, s.audit, s.clock, caller, AuditDecision{
+	appaudit.RecordRequestDecision(ctx, s.audit, s.clock, caller, appaudit.Decision{
 		Action: "ssh_key.register",
 		Target: "ssh_key/" + publicKey.Fingerprint(),
 		Result: outcome.Success(),
@@ -105,7 +111,7 @@ func (s *Service) RegisterSSHKey(
 
 // DeleteSSHKey は呼び出し元の公開鍵を削除する。他の利用者の鍵 ID は、
 // 存在しない ID と同じく対象なしとして扱う。
-func (s *Service) DeleteSSHKey(ctx context.Context, caller Principal, keyID string) error {
+func (s *Service) DeleteSSHKey(ctx context.Context, caller appactor.Principal, keyID string) error {
 	var removedKey domain.SSHKey
 
 	err := s.updateCaller(ctx, caller, func(user *domain.User) error {
@@ -116,7 +122,7 @@ func (s *Service) DeleteSSHKey(ctx context.Context, caller Principal, keyID stri
 		return removeErr
 	})
 	if err == nil {
-		RecordRequestDecision(ctx, s.audit, s.clock, caller, AuditDecision{
+		appaudit.RecordRequestDecision(ctx, s.audit, s.clock, caller, appaudit.Decision{
 			Action: "ssh_key.delete",
 			Target: "ssh_key/" + removedKey.PublicKey().Fingerprint(),
 			Result: outcome.Success(),
@@ -130,11 +136,11 @@ func (s *Service) DeleteSSHKey(ctx context.Context, caller Principal, keyID stri
 		return err
 	}
 
-	RecordRequestDecision(ctx, s.audit, s.clock, caller, AuditDecision{
+	appaudit.RecordRequestDecision(ctx, s.audit, s.clock, caller, appaudit.Decision{
 		Action: "ssh_key.delete",
 		Target: "ssh_key_id/" + keyID,
 		Result: outcome.Rejected(),
-		Reason: "ssh_key.not_found",
+		Reason: codeSSHKeyNotFound,
 	})
 
 	return err
@@ -143,10 +149,10 @@ func (s *Service) DeleteSSHKey(ctx context.Context, caller Principal, keyID stri
 func isSSHKeyNotFound(err error) bool {
 	appErr, ok := apperror.As(err)
 
-	return ok && appErr.Kind == apperror.KindNotFound && appErr.Code == "ssh_key.not_found"
+	return ok && appErr.Kind == apperror.KindNotFound && appErr.Code == codeSSHKeyNotFound
 }
 
-func (s *Service) loadCaller(ctx context.Context, caller Principal) (domain.User, error) {
+func (s *Service) loadCaller(ctx context.Context, caller appactor.Principal) (domain.User, error) {
 	user, err := s.users.FindByID(ctx, domain.UserID(caller.UserID))
 	if errors.Is(err, domain.ErrUserNotFound) {
 		return domain.User{}, apperror.Unauthenticated()
@@ -163,7 +169,7 @@ func (s *Service) loadCaller(ctx context.Context, caller Principal) (domain.User
 // 読み直して変更を再適用し、業務ルールを再確認する。
 func (s *Service) updateCaller(
 	ctx context.Context,
-	caller Principal,
+	caller appactor.Principal,
 	change func(*domain.User) error,
 ) error {
 	return retry.Run(domain.ErrVersionConflict, func() error {
@@ -193,38 +199,49 @@ func sshKeyView(key domain.SSHKey) SSHKeyView {
 // toKeyError はドメインのエラーをクライアントが対処できるエラーに変換する。
 // 未知のエラーはそのまま返し、presentation で HTTP 500 に変換する。
 func toKeyError(err error) error {
-	switch {
-	case errors.Is(err, domain.ErrUnsupportedKeyType):
-		return apperror.Invalid(
-			"publicKey",
-			"ssh_key.unsupported_type",
-			"only ssh-ed25519 keys are accepted",
-		)
-	case errors.Is(err, domain.ErrPrivateKey):
-		return apperror.Invalid(
-			"publicKey",
-			"ssh_key.private_key",
-			"this looks like a private key; paste the .pub file",
-		)
-	case errors.Is(err, domain.ErrMalformedKey):
-		return apperror.Invalid("publicKey", "ssh_key.malformed", "not a valid OpenSSH public key")
-	case errors.Is(err, domain.ErrInvalidSSHKeyName):
-		return apperror.Invalid("name", "ssh_key.invalid_name", "name must be 1 to 64 characters")
-	case errors.Is(err, domain.ErrSSHKeyLimitExceeded):
-		return apperror.New(
-			apperror.KindConflict,
-			"ssh_key.limit_reached",
-			"this account has reached the SSH key limit",
-		)
-	case errors.Is(err, domain.ErrDuplicateSSHKey), errors.Is(err, domain.ErrFingerprintTaken):
-		return apperror.New(
-			apperror.KindConflict,
-			"ssh_key.already_registered",
-			"this key is already registered",
-		)
-	case errors.Is(err, domain.ErrSSHKeyNotFound):
-		return apperror.NotFound("ssh_key.not_found")
-	default:
-		return err
-	}
+	return apperror.Map(err, keyErrors)
+}
+
+const (
+	publicKeyField     = "publicKey"
+	codeSSHKeyNotFound = "ssh_key.not_found"
+)
+
+//nolint:gochecknoglobals // immutable domain-to-API error lookup table
+var keyErrors = []apperror.Mapping{
+	{
+		Target: domain.ErrUnsupportedKeyType, Kind: apperror.KindInvalid,
+		Code: "ssh_key.unsupported_type", Field: publicKeyField,
+		Message: "only ssh-ed25519 keys are accepted",
+	},
+	{
+		Target: domain.ErrPrivateKey, Kind: apperror.KindInvalid,
+		Code: "ssh_key.private_key", Field: publicKeyField,
+		Message: "this looks like a private key; paste the .pub file",
+	},
+	{
+		Target: domain.ErrMalformedKey, Kind: apperror.KindInvalid,
+		Code: "ssh_key.malformed", Field: publicKeyField, Message: "not a valid OpenSSH public key",
+	},
+	{
+		Target: domain.ErrInvalidSSHKeyName, Kind: apperror.KindInvalid,
+		Code: "ssh_key.invalid_name", Field: "name", Message: "name must be 1 to 64 characters",
+	},
+	{
+		Target: domain.ErrSSHKeyLimitExceeded, Kind: apperror.KindConflict,
+		Code: "ssh_key.limit_reached", Field: "",
+		Message: "this account has reached the SSH key limit",
+	},
+	{
+		Target: domain.ErrDuplicateSSHKey, Kind: apperror.KindConflict,
+		Code: "ssh_key.already_registered", Field: "", Message: "this key is already registered",
+	},
+	{
+		Target: domain.ErrFingerprintTaken, Kind: apperror.KindConflict,
+		Code: "ssh_key.already_registered", Field: "", Message: "this key is already registered",
+	},
+	{
+		Target: domain.ErrSSHKeyNotFound, Kind: apperror.KindNotFound,
+		Code: codeSSHKeyNotFound, Field: "", Message: "",
+	},
 }

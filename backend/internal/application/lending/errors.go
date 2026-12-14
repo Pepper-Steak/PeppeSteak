@@ -44,7 +44,7 @@ var lendingErrors = []apperror.Mapping{
 		Kind:    apperror.KindInvalid,
 		Code:    "lending.invalid_expiry",
 		Field:   "expiresAt",
-		Message: "expiry must be a future RFC 3339 date",
+		Message: "expiry must be an RFC 3339 date between years 1 and 9999",
 	},
 	{
 		Target:  domain.ErrInvalidResources,

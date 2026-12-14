@@ -28,7 +28,7 @@ func serve(
 	auditLogger appaudit.Logger,
 	logger *slog.Logger,
 ) error {
-	server := newHTTPServer(cfg, handler)
+	server := newHTTPServer(cfg, handler, logger)
 
 	listener, err := new(net.ListenConfig).Listen(ctx, "tcp", cfg.listen)
 	if err != nil {
@@ -42,7 +42,7 @@ func serve(
 		serveErr <- server.Serve(listener)
 	}()
 
-	recordLifecycleAudit(ctx, auditLogger, logger, "application.started", outcome.Success(), "")
+	recordLifecycleAudit(ctx, auditLogger, "application.started", outcome.Success(), "")
 	logger.Info(
 		"application started",
 		slog.String("request_id", ""),
@@ -58,7 +58,6 @@ func serve(
 		recordLifecycleAudit(
 			context.WithoutCancel(ctx),
 			auditLogger,
-			logger,
 			"application.stopped",
 			outcome.Error(),
 			"serve.failed",
@@ -86,7 +85,6 @@ func shutdown(
 		recordLifecycleAudit(
 			shutdownCtx,
 			auditLogger,
-			logger,
 			"application.stopped",
 			outcome.Error(),
 			"shutdown.failed",
@@ -98,7 +96,6 @@ func shutdown(
 	recordLifecycleAudit(
 		shutdownCtx,
 		auditLogger,
-		logger,
 		"application.stopped",
 		outcome.Success(),
 		"",
@@ -114,7 +111,9 @@ func shutdown(
 	return nil
 }
 
-func newHTTPServer(cfg config, handler http.Handler) *http.Server {
+// newHTTPServer sends the server's own errors (TLS handshakes, broken connections) to the
+// structured log instead of the standard logger.
+func newHTTPServer(cfg config, handler http.Handler, logger *slog.Logger) *http.Server {
 	return &http.Server{
 		Addr:              cfg.listen,
 		Handler:           handler,
@@ -122,5 +121,6 @@ func newHTTPServer(cfg config, handler http.Handler) *http.Server {
 		ReadTimeout:       readTimeout,
 		WriteTimeout:      writeTimeout,
 		MaxHeaderBytes:    maxHeaderBytes,
+		ErrorLog:          slog.NewLogLogger(logger.Handler(), slog.LevelError),
 	}
 }

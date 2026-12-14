@@ -12,7 +12,7 @@ import (
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
 	appaudit "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/audit"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/compute"
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/unavailable"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/compute"
 )
 
@@ -29,17 +29,14 @@ type templateFixture struct {
 	inTx      bool
 	readInTx  bool
 	nextID    int
-	profiles  map[string]identity.MeView
+	roles     map[string]string
 }
 
 func newTemplateFixture() *templateFixture {
 	return &templateFixture{
 		items:    map[string]domain.RegisteredTemplate{},
 		existing: map[string]bool{"a/100": true, "b/200": true},
-		profiles: map[string]identity.MeView{
-			"owner": {ID: "owner", Role: "owner"},
-			"alice": {ID: "alice", Role: "borrower"},
-		},
+		roles:    map[string]string{"owner": "owner", "alice": "borrower"},
 	}
 }
 
@@ -62,7 +59,7 @@ func (f *templateFixture) Transact(_ context.Context, apply func(compute.Templat
 	return err
 }
 
-func (f *templateFixture) Templates() ([]domain.RegisteredTemplate, error) {
+func (f *templateFixture) Templates(context.Context) ([]domain.RegisteredTemplate, error) {
 	result := make([]domain.RegisteredTemplate, 0, len(f.items))
 	for _, item := range f.items {
 		result = append(result, item)
@@ -71,7 +68,10 @@ func (f *templateFixture) Templates() ([]domain.RegisteredTemplate, error) {
 	return result, nil
 }
 
-func (f *templateFixture) Template(id string) (domain.RegisteredTemplate, error) {
+func (f *templateFixture) Template(
+	_ context.Context,
+	id string,
+) (domain.RegisteredTemplate, error) {
 	item, found := f.items[id]
 	if !found {
 		return domain.RegisteredTemplate{}, domain.ErrTemplateNotFound
@@ -80,7 +80,7 @@ func (f *templateFixture) Template(id string) (domain.RegisteredTemplate, error)
 	return item, nil
 }
 
-func (f *templateFixture) Save(item domain.RegisteredTemplate) error {
+func (f *templateFixture) Save(_ context.Context, item domain.RegisteredTemplate) error {
 	f.events = append(f.events, "save")
 	f.items[item.ID()] = item
 
@@ -130,12 +130,12 @@ func (f *templateFixture) Now() time.Time {
 }
 
 func (f *templateFixture) IsLender(_ context.Context, caller appactor.Principal) (bool, error) {
-	profile, found := f.profiles[caller.UserID]
+	role, found := f.roles[caller.UserID]
 	if !found {
 		return false, apperror.Unauthenticated()
 	}
 
-	return identity.ProfileIsLender(&profile, caller)
+	return role == "owner", nil
 }
 
 func (f *templateFixture) Record(_ context.Context, event *appaudit.Event) {
@@ -235,26 +235,36 @@ func TestTemplateAdminUnwired(t *testing.T) {
 	t.Parallel()
 
 	fixture := newTemplateFixture()
+	unwired := compute.NewTemplateAdmin(
+		unavailable.Store[compute.TemplateTx]{Reason: "template registry is unavailable"},
+		compute.UnavailableTemplateSources{},
+		fixture,
+		fixture,
+		fixture,
+		fixture,
+	)
 
-	var unwired *compute.TemplateAdmin
-
-	_, err := unwired.List(asUser("owner"), callerFrom(asUser("owner")))
-	requireCode(t, err, apperror.KindUnavailable, "api.not_implemented")
-
-	_, err = unwired.List(context.Background(), callerFrom(context.Background()))
+	_, err := unwired.List(context.Background(), callerFrom(context.Background()))
 	requireCode(t, err, apperror.KindUnauthenticated, "auth.unauthenticated")
 
-	noStore := compute.NewTemplateAdmin(nil, nil, fixture, nil, fixture, nil)
-
-	_, err = noStore.Register(asUser("owner"), callerFrom(asUser("owner")), validRegistration())
-	requireCode(t, err, apperror.KindUnavailable, "api.not_implemented")
-
-	_, err = noStore.List(asUser("alice"), callerFrom(asUser("alice")))
+	// 未接続でも、貸し手の確認が先に働く。
+	_, err = unwired.List(asUser("alice"), callerFrom(asUser("alice")))
 	requireCode(t, err, apperror.KindForbidden, "auth.owner_required")
 
-	noIDs := compute.NewTemplateAdmin(fixture, fixture, fixture, nil, fixture, fixture)
+	_, err = unwired.List(asUser("owner"), callerFrom(asUser("owner")))
+	requireCode(t, err, apperror.KindUnavailable, "api.not_implemented")
 
-	_, err = noIDs.Register(asUser("owner"), callerFrom(asUser("owner")), validRegistration())
+	_, err = unwired.Register(asUser("owner"), callerFrom(asUser("owner")), validRegistration())
+	requireCode(t, err, apperror.KindUnavailable, "api.not_implemented")
+
+	enabled := false
+
+	_, err = unwired.Update(
+		asUser("owner"),
+		callerFrom(asUser("owner")),
+		"x",
+		compute.UpdateTemplateCommand{Name: nil, Enabled: &enabled},
+	)
 	requireCode(t, err, apperror.KindUnavailable, "api.not_implemented")
 }
 
@@ -498,8 +508,8 @@ func TestUpdateTemplate(t *testing.T) {
 
 type catalogOf struct{ fixture *templateFixture }
 
-func (c catalogOf) ListTemplates(context.Context) ([]domain.Template, error) {
-	items, err := c.fixture.Templates()
+func (c catalogOf) ListTemplates(ctx context.Context) ([]domain.Template, error) {
+	items, err := c.fixture.Templates(ctx)
 	if err != nil {
 		return nil, err
 	}

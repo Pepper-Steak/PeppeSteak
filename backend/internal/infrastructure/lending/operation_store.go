@@ -45,11 +45,18 @@ func (t *transaction) FindReceipt(
 		Key:     row.IdempotencyKey,
 		Request: processmanager.RequestIdentity(row.RequestIdentity),
 		Operation: processmanager.OperationView{
-			ID: row.OperationID, Kind: row.Kind, TargetType: "lending", TargetID: row.TargetID,
-			Borrower:  processmanager.BorrowerData{Kind: "", ID: ""},
-			LendingID: "", RequestedBy: row.ActorID,
-			Status: row.Status, Steps: []processmanager.OperationStepView{}, Failure: nil,
-			CreatedAt: parsedTime, UpdatedAt: parsedTime,
+			ID:          row.OperationID,
+			Kind:        row.Kind,
+			TargetType:  processmanager.TargetLending,
+			TargetID:    row.TargetID,
+			Borrower:    processmanager.BorrowerData{Kind: "", ID: ""},
+			LendingID:   "",
+			RequestedBy: row.ActorID,
+			Status:      row.Status,
+			Steps:       []processmanager.OperationStepView{},
+			Failure:     nil,
+			CreatedAt:   parsedTime,
+			UpdatedAt:   parsedTime,
 		},
 	}
 
@@ -77,11 +84,18 @@ func (t *transaction) FindOperation(
 	}
 
 	operation := processmanager.OperationView{
-		ID: row.ID, Kind: row.Kind, TargetType: "lending", TargetID: row.TargetID,
-		Borrower:  processmanager.BorrowerData{Kind: "", ID: ""},
-		LendingID: "", RequestedBy: row.ActorID,
-		Status: row.Status, Steps: []processmanager.OperationStepView{}, Failure: nil,
-		CreatedAt: parsedTime, UpdatedAt: parsedTime,
+		ID:          row.ID,
+		Kind:        row.Kind,
+		TargetType:  processmanager.TargetLending,
+		TargetID:    row.TargetID,
+		Borrower:    processmanager.BorrowerData{Kind: "", ID: ""},
+		LendingID:   "",
+		RequestedBy: row.ActorID,
+		Status:      row.Status,
+		Steps:       []processmanager.OperationStepView{},
+		Failure:     nil,
+		CreatedAt:   parsedTime,
+		UpdatedAt:   parsedTime,
 	}
 
 	return operation, nil

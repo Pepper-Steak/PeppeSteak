@@ -3,7 +3,6 @@ package identity
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -20,8 +19,6 @@ const (
 	githubMaxResponseBytes = 1 << 20
 	githubMaxLoginBytes    = 39
 )
-
-var errGitHubStatus = errors.New("identity: unexpected github status")
 
 // GitHubUsers reads public GitHub accounts through the REST API (D-58).
 // It sends no credentials; the account is identified by its numeric ID afterwards.
@@ -90,7 +87,11 @@ func (g *GitHubUsers) get(
 
 	response, err := g.client.Do(request)
 	if err != nil {
-		return appidentity.GitHubAccount{}, fmt.Errorf("call github: %w", err)
+		return appidentity.GitHubAccount{}, fmt.Errorf(
+			"%w: call github: %w",
+			appidentity.ErrGitHubUnavailable,
+			err,
+		)
 	}
 
 	defer func() { _ = response.Body.Close() }()
@@ -101,9 +102,9 @@ func (g *GitHubUsers) get(
 
 	if response.StatusCode != http.StatusOK {
 		return appidentity.GitHubAccount{}, fmt.Errorf(
-			"%w: %d",
-			errGitHubStatus,
+			"github status %d: %w",
 			response.StatusCode,
+			appidentity.ErrGitHubUnavailable,
 		)
 	}
 
@@ -111,11 +112,18 @@ func (g *GitHubUsers) get(
 
 	err = json.NewDecoder(io.LimitReader(response.Body, githubMaxResponseBytes)).Decode(&body)
 	if err != nil {
-		return appidentity.GitHubAccount{}, fmt.Errorf("decode github user: %w", err)
+		return appidentity.GitHubAccount{}, fmt.Errorf(
+			"%w: decode github user: %w",
+			appidentity.ErrGitHubUnavailable,
+			err,
+		)
 	}
 
 	if body.ID <= 0 || body.Login == "" {
-		return appidentity.GitHubAccount{}, fmt.Errorf("%w: missing id", errGitHubStatus)
+		return appidentity.GitHubAccount{}, fmt.Errorf(
+			"github user without id or login: %w",
+			appidentity.ErrGitHubUnavailable,
+		)
 	}
 
 	name := ""

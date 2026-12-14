@@ -70,7 +70,7 @@ func handleResponseError(logger *slog.Logger) func(http.ResponseWriter, *http.Re
 				logger,
 				r,
 				http.StatusNotImplemented,
-				"api.not_implemented",
+				apperror.CodeNotImplemented,
 				outcome.Error(),
 				err,
 			)
@@ -78,7 +78,7 @@ func handleResponseError(logger *slog.Logger) func(http.ResponseWriter, *http.Re
 				w,
 				logger,
 				http.StatusNotImplemented,
-				"api.not_implemented",
+				apperror.CodeNotImplemented,
 				"this operation is not implemented yet",
 				nil,
 			)

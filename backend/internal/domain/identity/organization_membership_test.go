@@ -132,17 +132,17 @@ func TestAppointAndDismissAdmin(t *testing.T) {
 		t.Fatalf("last admin: %v", err)
 	}
 
-	err = org.AppointAdmin(&lender, organizations, orgNow())
+	err = org.AppointAdmin(&lender, domain.UserMemberships(lender.ID(), organizations), orgNow())
 	if !errors.Is(err, domain.ErrMemberNotEligible) {
 		t.Fatalf("not eligible: %v", err)
 	}
 
-	err = org.AppointAdmin(&nobody, organizations, orgNow())
+	err = org.AppointAdmin(&nobody, domain.UserMemberships(nobody.ID(), organizations), orgNow())
 	if !errors.Is(err, domain.ErrOrganizationMemberNotFound) {
 		t.Fatalf("missing: %v", err)
 	}
 
-	err = org.AppointAdmin(&bob, organizations, orgNow())
+	err = org.AppointAdmin(&bob, domain.UserMemberships(bob.ID(), organizations), orgNow())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -280,7 +280,11 @@ func TestCannotAppointAnInactiveMemberAsAdministrator(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	err = target.AppointAdmin(&bob, []domain.Organization{target, other}, orgNow())
+	err = target.AppointAdmin(
+		&bob,
+		domain.UserMemberships(bob.ID(), []domain.Organization{target, other}),
+		orgNow(),
+	)
 	if !errors.Is(err, domain.ErrMemberNotEligible) {
 		t.Fatalf("appoint inactive member: %v", err)
 	}

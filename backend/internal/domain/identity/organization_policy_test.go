@@ -53,7 +53,11 @@ func TestWorkspaceMembershipEndsWhenPolicyChanges(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if domain.CanCreateOrganization(&borrower, []domain.Organization{org}, orgNow()) {
+	if domain.CanCreateOrganization(
+		&borrower,
+		domain.UserMemberships(borrower.ID(), []domain.Organization{org}),
+		orgNow(),
+	) {
 		t.Fatal("revoked workspace member became eligible to create an organization")
 	}
 
@@ -121,7 +125,11 @@ func TestCanCreateOrganization(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 
-			got := domain.CanCreateOrganization(test.user, test.orgs, orgNow())
+			got := domain.CanCreateOrganization(
+				test.user,
+				domain.UserMemberships(test.user.ID(), test.orgs),
+				orgNow(),
+			)
 			if got != test.want {
 				t.Fatalf("got %v", got)
 			}

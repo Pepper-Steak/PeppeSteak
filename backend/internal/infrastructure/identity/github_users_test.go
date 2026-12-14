@@ -33,6 +33,10 @@ func githubServer(t *testing.T) *infra.GitHubUsers {
 			)
 		case "/users/broken":
 			w.WriteHeader(http.StatusInternalServerError)
+		case "/users/limited":
+			w.WriteHeader(http.StatusTooManyRequests)
+		case "/users/malformed":
+			_, _ = w.Write([]byte(`{"login":"malformed"}`))
 		default:
 			w.WriteHeader(http.StatusNotFound)
 		}
@@ -90,8 +94,23 @@ func TestGitHubUsers(t *testing.T) {
 		t.Fatalf("non-numeric id: %v", err)
 	}
 
-	_, err = users.FindByLogin(t.Context(), "broken")
-	if err == nil || errors.Is(err, appidentity.ErrGitHubUserNotFound) {
-		t.Fatalf("server error: %v", err)
+	for _, login := range []string{"broken", "limited", "malformed"} {
+		_, err = users.FindByLogin(t.Context(), login)
+		if !errors.Is(err, appidentity.ErrGitHubUnavailable) {
+			t.Fatalf("%s: %v", login, err)
+		}
+	}
+}
+
+func TestGitHubUsersUnreachable(t *testing.T) {
+	t.Parallel()
+
+	server := httptest.NewServer(http.NotFoundHandler())
+	users := infra.NewGitHubUsers(server.Client(), server.URL)
+	server.Close()
+
+	_, err := users.FindByID(t.Context(), "583231")
+	if !errors.Is(err, appidentity.ErrGitHubUnavailable) {
+		t.Fatalf("unreachable: %v", err)
 	}
 }

@@ -122,7 +122,7 @@ func (s *Registrations) accept(
 		return processmanager.OperationView{}, err
 	}
 
-	reserve, err := claim.CheckRegistration(lease.ID, lease.Quota, attempt.now)
+	reserve, err := claim.Register(name, lease.ID, lease.Quota, attempt.now)
 	if err != nil {
 		return processmanager.OperationView{}, registrationError(err)
 	}
@@ -137,7 +137,7 @@ func (s *Registrations) accept(
 	operation := registrationOperation(attempt, lease.ID, endpointID, operationID)
 
 	err = tx.Register(ctx, &Registration{
-		Name: name, Endpoint: endpoint, ReserveQuota: reserve,
+		Claim: claim, Endpoint: endpoint, Borrower: attempt.borrower, ReserveQuota: reserve,
 	})
 	if err != nil {
 		return processmanager.OperationView{}, err

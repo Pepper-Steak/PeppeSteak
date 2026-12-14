@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/compute"
+	appidentity "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/compute"
 	handler "github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/compute"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/httpapi"
@@ -20,8 +20,11 @@ var errCatalogRead = errors.New("private catalog failure")
 
 type catalogSession struct{}
 
-func (catalogSession) Authenticate(context.Context, string) (appactor.Principal, error) {
-	return appactor.Principal{UserID: "reader", Role: "borrower"}, nil
+func (catalogSession) Authenticate(
+	context.Context,
+	string,
+) (appidentity.AuthenticatedSession, error) {
+	return tokenSession("reader"), nil
 }
 
 type templateRegistry struct {

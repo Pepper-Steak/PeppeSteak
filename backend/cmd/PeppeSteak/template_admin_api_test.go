@@ -13,6 +13,8 @@ import (
 
 	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/compute"
+	appidentity "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/unavailable"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/compute"
 	pres "github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/compute"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/httpapi"
@@ -33,7 +35,7 @@ func (f *templateRegistryFake) Transact(_ context.Context, apply func(app.Templa
 	return apply(f)
 }
 
-func (f *templateRegistryFake) Templates() ([]domain.RegisteredTemplate, error) {
+func (f *templateRegistryFake) Templates(context.Context) ([]domain.RegisteredTemplate, error) {
 	result := make([]domain.RegisteredTemplate, 0, len(f.items))
 	for _, item := range f.items {
 		result = append(result, item)
@@ -42,7 +44,10 @@ func (f *templateRegistryFake) Templates() ([]domain.RegisteredTemplate, error) 
 	return result, nil
 }
 
-func (f *templateRegistryFake) Template(id string) (domain.RegisteredTemplate, error) {
+func (f *templateRegistryFake) Template(
+	_ context.Context,
+	id string,
+) (domain.RegisteredTemplate, error) {
 	item, found := f.items[id]
 	if !found {
 		return domain.RegisteredTemplate{}, domain.ErrTemplateNotFound
@@ -51,7 +56,7 @@ func (f *templateRegistryFake) Template(id string) (domain.RegisteredTemplate, e
 	return item, nil
 }
 
-func (f *templateRegistryFake) Save(item domain.RegisteredTemplate) error {
+func (f *templateRegistryFake) Save(_ context.Context, item domain.RegisteredTemplate) error {
 	f.items[item.ID()] = item
 
 	return nil
@@ -89,15 +94,15 @@ func (*templateRegistryFake) Now() time.Time {
 }
 
 func (*templateRegistryFake) IsLender(_ context.Context, caller appactor.Principal) (bool, error) {
-	return caller.Role == "owner", nil
+	return caller.UserID == "owner", nil
 }
 
 // ListTemplates は公開カタログが同じ登録簿を読む様子を再現する。
-func (f *templateRegistryFake) ListTemplates(context.Context) ([]domain.Template, error) {
+func (f *templateRegistryFake) ListTemplates(ctx context.Context) ([]domain.Template, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 
-	items, _ := f.Templates()
+	items, _ := f.Templates(ctx)
 	projected := make([]domain.Template, 0, len(items))
 
 	for _, item := range items {
@@ -110,13 +115,11 @@ func (f *templateRegistryFake) ListTemplates(context.Context) ([]domain.Template
 // templateSessions は Cookie の値を利用者 ID とし、"owner" だけを貸し手にする。
 type templateSessions struct{}
 
-func (templateSessions) Authenticate(_ context.Context, token string) (appactor.Principal, error) {
-	role := "borrower"
-	if token == "owner" {
-		role = "owner"
-	}
-
-	return appactor.Principal{UserID: token, Role: role}, nil
+func (templateSessions) Authenticate(
+	_ context.Context,
+	token string,
+) (appidentity.AuthenticatedSession, error) {
+	return tokenSession(token), nil
 }
 
 type templateAPI struct {
@@ -138,7 +141,14 @@ func newUnwiredTemplateAPI(t *testing.T) *templateAPI {
 	t.Helper()
 
 	registry := &templateRegistryFake{items: map[string]domain.RegisteredTemplate{}}
-	service := app.NewTemplateAdmin(nil, nil, registry, nil, registry, nil)
+	service := app.NewTemplateAdmin(
+		unavailable.Store[app.TemplateTx]{Reason: "template registry is unavailable"},
+		app.UnavailableTemplateSources{},
+		registry,
+		registry,
+		registry,
+		nil,
+	)
 
 	return newTemplateAPIWith(t, registry, service)
 }
@@ -457,6 +467,38 @@ func TestTemplateAdminHTTPUnwired(t *testing.T) {
 				api.call(t, "owner", request.method, request.path, request.body),
 				http.StatusNotImplemented,
 				"api.not_implemented",
+			)
+		})
+	}
+}
+
+// 登録の本文の検証と、何も変えない変更の拒否は、未接続の 501 より先に動く。
+func TestTemplateAdminHTTPUnwiredValidatesInputFirst(t *testing.T) {
+	t.Parallel()
+
+	api := newUnwiredTemplateAPI(t)
+
+	for _, request := range []struct {
+		name, method, path, body, code string
+	}{
+		{"empty name", http.MethodPost, "/admin/templates", `{"name":"","sources":[]}`, "template.invalid_name"},
+		{
+			"duplicate host",
+			http.MethodPost,
+			"/admin/templates",
+			`{"name":"Linux","sources":[{"computeHostId":"h","vmid":100},{"computeHostId":"h","vmid":101}]}`,
+			"template.duplicate_host",
+		},
+		{"no changes", http.MethodPatch, "/admin/templates/x", `{}`, "template.no_changes"},
+	} {
+		t.Run(request.name, func(t *testing.T) {
+			t.Parallel()
+
+			expectTemplateProblem(
+				t,
+				api.call(t, "owner", request.method, request.path, request.body),
+				http.StatusUnprocessableEntity,
+				request.code,
 			)
 		})
 	}

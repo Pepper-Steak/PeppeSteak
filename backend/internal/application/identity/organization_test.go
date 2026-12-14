@@ -2,9 +2,12 @@ package identity_test
 
 import (
 	"context"
+	"fmt"
 	"testing"
 
+	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
+	appaudit "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/audit"
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity/identitytest"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/identity"
@@ -18,6 +21,10 @@ type fakeGitHub struct {
 
 func (f *fakeGitHub) FindByLogin(_ context.Context, login string) (app.GitHubAccount, error) {
 	f.calls++
+
+	if login == "rate-limited" {
+		return app.GitHubAccount{}, fmt.Errorf("github status 429: %w", app.ErrGitHubUnavailable)
+	}
 
 	for _, account := range f.accounts {
 		if account.Login == login {
@@ -51,9 +58,9 @@ type organizationFixture struct {
 	admin         *app.OrganizationAdminService
 	store         *identitytest.Store
 	github        *fakeGitHub
-	owner         app.Principal
-	alice         app.Principal
-	bob           app.Principal
+	owner         appactor.Principal
+	alice         appactor.Principal
+	bob           appactor.Principal
 	orgID         string
 }
 
@@ -84,9 +91,9 @@ func newOrganizationFixture(t *testing.T) organizationFixture {
 		admin:         admin,
 		store:         store,
 		github:        github,
-		owner:         app.Principal{UserID: "owner", Role: "owner"},
-		alice:         app.Principal{UserID: "alice", Role: "borrower"},
-		bob:           app.Principal{UserID: "bob", Role: "borrower"},
+		owner:         appactor.Principal{UserID: "owner", Role: "owner"},
+		alice:         appactor.Principal{UserID: "alice", Role: "borrower"},
+		bob:           appactor.Principal{UserID: "bob", Role: "borrower"},
 		orgID:         "",
 	}
 
@@ -367,8 +374,172 @@ func (s *conflictingStore) Transact(
 	return s.ManagementStore.Transact(ctx, fn)
 }
 
-type auditEvents struct{ events []app.AuditEvent }
+type auditEvents struct{ events []appaudit.Event }
 
-func (a *auditEvents) Record(_ context.Context, event *app.AuditEvent) {
+func (a *auditEvents) Record(_ context.Context, event *appaudit.Event) {
 	a.events = append(a.events, *event)
+}
+
+func TestApplyOrganizationAuditsCreatedOrganization(t *testing.T) {
+	t.Parallel()
+
+	store := identitytest.NewStore()
+	store.Users["alice"] = domain.RestoreUser("alice", "Alice", domain.RoleBorrower, nil, 1).
+		WithPersonalInvitation()
+	recorder := &managementAuditRecorder{}
+	deps := &identitytest.Dependencies{}
+	organizations := app.NewOrganizationService(store, deps, deps, recorder)
+
+	view, err := organizations.ApplyOrganization(
+		t.Context(),
+		appactor.Principal{UserID: "alice", Role: "borrower"},
+		app.ApplyOrganizationInput{
+			Name:           "Lab",
+			Purpose:        "research",
+			GoogleAccounts: app.GoogleAccountsInput{Mode: "invited_only", Domain: ""},
+		},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if len(recorder.events) != 1 || recorder.events[0].Action != "organization.apply" ||
+		recorder.events[0].Target != view.ID || view.ID == "" {
+		t.Fatalf("audit = %+v, organization = %s", recorder.events, view.ID)
+	}
+}
+
+func TestOrganizationErrorsDoNotExposeDomainText(t *testing.T) {
+	t.Parallel()
+
+	fixture := newOrganizationFixture(t)
+
+	_, err := fixture.organizations.ApplyOrganization(
+		t.Context(),
+		fixture.bob,
+		app.ApplyOrganizationInput{
+			Name:           "",
+			Purpose:        "research",
+			GoogleAccounts: app.GoogleAccountsInput{Mode: "invited_only", Domain: ""},
+		},
+	)
+
+	problem, ok := apperror.As(err)
+	if !ok || problem.Code != "organization.invalid" || problem.Field != "name" ||
+		problem.Message == domain.ErrInvalidOrganizationName.Error() {
+		t.Fatalf("problem = %+v", problem)
+	}
+}
+
+// conflictAfterCallbackStore は conflictAt の番号の transaction を、callback を実行した後に
+// 版の競合で取り消す。読み直しで結果が重ならないことを確かめる。
+type conflictAfterCallbackStore struct {
+	app.ManagementStore
+
+	conflictAt map[int]bool
+	calls      int
+}
+
+func (s *conflictAfterCallbackStore) Transact(
+	ctx context.Context,
+	fn func(app.ManagementTransaction) error,
+) error {
+	s.calls++
+	if !s.conflictAt[s.calls] {
+		return s.ManagementStore.Transact(ctx, fn)
+	}
+
+	return s.ManagementStore.Transact(ctx, func(tx app.ManagementTransaction) error {
+		err := fn(tx)
+		if err != nil {
+			return err
+		}
+
+		return domain.ErrVersionConflict
+	})
+}
+
+func TestOrganizationListsDoNotRepeatAfterRetry(t *testing.T) {
+	t.Parallel()
+
+	for _, test := range []struct {
+		name       string
+		conflictAt int
+		list       func(t *testing.T, fixture *organizationFixture, store app.ManagementStore) int
+	}{
+		{name: "borrower organizations", conflictAt: 1, list: listBorrowerOrganizations},
+		{name: "lender organizations", conflictAt: 1, list: listLenderOrganizations},
+		// 1回目は貸し手の確認、2回目が一覧の transaction。
+		{name: "github installations", conflictAt: 2, list: listGitHubInstallations},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			fixture := newOrganizationFixture(t)
+			store := &conflictAfterCallbackStore{
+				ManagementStore: fixture.store,
+				conflictAt:      map[int]bool{test.conflictAt: true},
+				calls:           0,
+			}
+
+			got := test.list(t, &fixture, store)
+			if got != 1 || store.calls != test.conflictAt+1 {
+				t.Fatalf("items = %d after %d transactions, want 1 after a retry", got, store.calls)
+			}
+		})
+	}
+}
+
+func listBorrowerOrganizations(
+	t *testing.T,
+	fixture *organizationFixture,
+	store app.ManagementStore,
+) int {
+	t.Helper()
+
+	deps := &identitytest.Dependencies{}
+
+	views, err := app.NewOrganizationService(store, deps, deps, nil).
+		ListOrganizations(t.Context(), fixture.alice)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return len(views)
+}
+
+func listLenderOrganizations(
+	t *testing.T,
+	fixture *organizationFixture,
+	store app.ManagementStore,
+) int {
+	t.Helper()
+
+	deps := &identitytest.Dependencies{}
+
+	views, err := app.NewOrganizationAdminService(store, deps, deps, nil, fixture.github).
+		AdminListOrganizations(t.Context(), fixture.owner)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return len(views)
+}
+
+func listGitHubInstallations(
+	t *testing.T,
+	fixture *organizationFixture,
+	store app.ManagementStore,
+) int {
+	t.Helper()
+
+	deps := &identitytest.Dependencies{}
+
+	views, err := app.NewOrganizationAdminService(store, deps, deps, nil, fixture.github).
+		AdminListGitHubInstallations(t.Context(), fixture.owner)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return len(views)
 }

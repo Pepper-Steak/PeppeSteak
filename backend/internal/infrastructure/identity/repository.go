@@ -22,74 +22,22 @@ type Repository struct {
 // NewRepository は開いている SQLite データベースから Repository を作る。
 func NewRepository(db *sql.DB) *Repository { return &Repository{db: db} }
 
-// Add は新しい利用者と公開鍵を1つのトランザクションで保存する。
+// Add は新しい利用者を、公開鍵と外部 ID を含めて1つのトランザクションで保存する。
 func (r *Repository) Add(ctx context.Context, account domain.User) error {
 	return r.inTx(ctx, func(queries *identitysql.Queries) error {
-		err := queries.AddUser(ctx, identitysql.AddUserParams{
-			ID: string(
-				account.ID(),
-			),
-			DisplayName:    account.DisplayName(),
-			Role:           string(account.Role()),
-			PersonalInvite: account.PersonallyInvited(),
-			Version:        int64(account.Version()),
-		})
-		if err != nil {
-			return fmt.Errorf("insert user: %w", err)
-		}
-
-		return insertKeys(ctx, queries, account.ID(), account.SSHKeys())
+		return insertUser(ctx, queries, account)
 	})
 }
 
-// FindByID は利用者とその公開鍵を読み込む。
+// FindByID は利用者を、公開鍵と外部 ID を含めて読み込む。
 func (r *Repository) FindByID(ctx context.Context, id domain.UserID) (domain.User, error) {
-	row, err := identitysql.New(r.db).GetUser(ctx, string(id))
-	if errors.Is(err, sql.ErrNoRows) {
-		return domain.User{}, domain.ErrUserNotFound
-	}
-
-	if err != nil {
-		return domain.User{}, fmt.Errorf("get user: %w", err)
-	}
-
-	keys, err := loadSSHKeys(ctx, identitysql.New(r.db), domain.UserID(row.ID))
-	if err != nil {
-		return domain.User{}, err
-	}
-
-	account := domain.RestoreUser(
-		domain.UserID(row.ID), row.DisplayName, domain.Role(row.Role), keys, int(row.Version),
-	)
-	if row.PersonalInvite {
-		account = account.WithPersonalInvitation()
-	}
-
-	return account, nil
+	return loadUser(ctx, identitysql.New(r.db), id)
 }
 
 // Save は保存済みのバージョンが account.Version() と一致する場合に変更を保存する。
 func (r *Repository) Save(ctx context.Context, account domain.User) error {
 	return r.inTx(ctx, func(queries *identitysql.Queries) error {
-		updated, err := queries.UpdateUser(ctx, identitysql.UpdateUserParams{
-			DisplayName: account.DisplayName(),
-			ID:          string(account.ID()),
-			Version:     int64(account.Version()),
-		})
-		if err != nil {
-			return fmt.Errorf("update user: %w", err)
-		}
-
-		if updated == 0 {
-			return domain.ErrVersionConflict
-		}
-
-		err = queries.DeleteUserSSHKeys(ctx, string(account.ID()))
-		if err != nil {
-			return fmt.Errorf("delete ssh keys: %w", err)
-		}
-
-		return insertKeys(ctx, queries, account.ID(), account.SSHKeys())
+		return updateUser(ctx, queries, account)
 	})
 }
 

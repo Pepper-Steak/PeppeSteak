@@ -20,7 +20,7 @@ func TestInstanceCreationWithEmptyRegisteredKeys(t *testing.T) {
 			t.Parallel()
 
 			api := newVMAPI(t)
-			api.store.data.noKeys = true
+			api.store.Data.NoKeys = true
 			body := strings.TrimSuffix(createBody, "}") + `,"keyLookupEnabled":` + lookup + "}"
 			expectVMStatus(
 				t,
@@ -28,8 +28,8 @@ func TestInstanceCreationWithEmptyRegisteredKeys(t *testing.T) {
 				202,
 			)
 
-			if len(api.store.data.keys) != 0 ||
-				api.store.data.vm.LookupEnabled != (lookup == "true") {
+			if len(api.store.Data.Keys) != 0 ||
+				api.store.Data.VM.LookupEnabled != (lookup == "true") {
 				t.Fatal("an empty key snapshot must not change the requested lookup setting")
 			}
 		})
@@ -57,7 +57,7 @@ func TestInstanceHTTPFlow(t *testing.T) {
 	var operation openapi.Operation
 
 	err := json.Unmarshal(first.Body.Bytes(), &operation)
-	if err != nil || operation.Target.Id != api.store.data.vm.ID || len(operation.Steps) != 5 ||
+	if err != nil || operation.Target.Id != api.store.Data.VM.ID || len(operation.Steps) != 5 ||
 		operation.Status != "pending" {
 		t.Fatalf("unexpected Operation %s", first.Body)
 	}
@@ -67,22 +67,22 @@ func TestInstanceHTTPFlow(t *testing.T) {
 	expectVMStatus(t, api.call(t, "bob", http.MethodGet, location, "", ""), 200)
 	expectVMStatus(t, api.call(t, "outsider", http.MethodGet, location, "", ""), 404)
 
-	if !slices.Equal(api.store.data.keys, []string{"alice-key", "bob-key"}) ||
-		!api.store.data.vm.LookupEnabled {
+	if !slices.Equal(api.store.Data.Keys, []string{"alice-key", "bob-key"}) ||
+		!api.store.Data.VM.LookupEnabled {
 		t.Fatal("incorrect key snapshot or lookup default")
 	}
 
 	replay := create("alice", createBody)
-	if replay.Body.String() != first.Body.String() || api.store.data.count != 1 {
+	if replay.Body.String() != first.Body.String() || api.store.Data.Reserved != 1 {
 		t.Fatal("non-idempotent replay")
 	}
 
-	members := api.store.data.scope.Members
-	api.store.data.scope.Members = []string{"bob"}
+	members := api.store.Data.CallerScope.Members
+	api.store.Data.CallerScope.Members = []string{"bob"}
 
 	expectVMStatus(t, create("alice", createBody), 404)
 
-	api.store.data.scope.Members = members
+	api.store.Data.CallerScope.Members = members
 
 	expectVMStatus(t, create("alice", strings.Replace(createBody, "demo", "other", 1)), 422)
 
@@ -105,15 +105,15 @@ func TestInstanceHTTPFlow(t *testing.T) {
 		t.Fatalf("PATCH response: %+v", instance)
 	}
 
-	if api.store.data.vm.LookupEnabled || api.store.data.vm.Lifecycle != domain.LifecycleCreating ||
-		api.store.data.vm.ActiveOperationID != operation.Id || len(api.store.data.receipts) != 1 {
+	if api.store.Data.VM.LookupEnabled || api.store.Data.VM.Lifecycle != domain.LifecycleCreating ||
+		api.store.Data.VM.ActiveOperationID != operation.Id || len(api.store.Data.Receipts) != 1 {
 		t.Fatal("PATCH must only change lookup")
 	}
 
 	expectVMStatus(t, api.call(t, "bob", http.MethodPost, path+"/stop", "stop-001", ""), 409)
-	api.store.data.vm.Lifecycle = "ready"
-	api.store.data.vm.Observed = "running"
-	api.store.data.vm.ActiveOperationID = ""
+	api.store.Data.VM.Lifecycle = "ready"
+	api.store.Data.VM.Observed = "running"
+	api.store.Data.VM.ActiveOperationID = ""
 
 	for _, action := range []string{"stop", "start", "delete"} {
 		method, url := http.MethodPost, path+"/"+action
@@ -123,11 +123,11 @@ func TestInstanceHTTPFlow(t *testing.T) {
 
 		expectVMStatus(t, api.call(t, "outsider", method, url, "foreign-key", ""), 404)
 		expectVMStatus(t, api.call(t, "bob", method, url, action+"-request", ""), 202)
-		api.store.data.vm.ActiveOperationID = ""
-		api.store.data.vm.Observed = api.store.data.vm.Desired
+		api.store.Data.VM.ActiveOperationID = ""
+		api.store.Data.VM.Observed = api.store.Data.VM.Desired
 	}
 
-	if api.store.data.vm.Lifecycle != "deleting" || api.store.data.count != 1 {
+	if api.store.Data.VM.Lifecycle != "deleting" || api.store.Data.Reserved != 1 {
 		t.Fatal("delete must retain reservation")
 	}
 
@@ -143,27 +143,27 @@ func TestInstanceReservation(t *testing.T) {
 
 	api := newVMAPI(t)
 	submit := func(key string) int { return api.call(t, "alice", http.MethodPost, createPath, key, createBody).Code }
-	api.store.data.lease.Status = "paused"
+	api.store.Data.ActiveLease.Status = "paused"
 
 	if submit("paused-001") != 409 {
 		t.Fatal("paused loan accepted")
 	}
 
-	api.store.data.lease.Status = "active"
-	api.store.data.offer.Hosts[0].Free.Cores = 0
+	api.store.Data.ActiveLease.Status = "active"
+	api.store.Data.SizeOffer.Hosts[0].Free.Cores = 0
 
 	if submit("no-host-001") != 409 {
 		t.Fatal("exceeded host capacity")
 	}
 
-	api.store.data.offer.Hosts[0].Free.Cores = 1
+	api.store.Data.SizeOffer.Hosts[0].Free.Cores = 1
 
-	api.store.data.fail = true
-	if submit("retry-001") != 500 || api.store.data.count != 0 || api.store.data.vm.ID != "" {
+	api.store.Data.FailReceipt = true
+	if submit("retry-001") != 500 || api.store.Data.Reserved != 0 || api.store.Data.VM.ID != "" {
 		t.Fatal("partial transaction")
 	}
 
-	api.store.data.fail = false
+	api.store.Data.FailReceipt = false
 	results := make(chan int, 2)
 
 	for _, key := range []string{"retry-001", "other-001"} {
@@ -173,7 +173,7 @@ func TestInstanceReservation(t *testing.T) {
 	got := []int{<-results, <-results}
 	slices.Sort(got)
 
-	if !slices.Equal(got, []int{202, 409}) || api.store.data.count != 1 {
+	if !slices.Equal(got, []int{202, 409}) || api.store.Data.Reserved != 1 {
 		t.Fatalf("concurrent reservations: %v", got)
 	}
 }
@@ -182,7 +182,7 @@ func TestInstanceConflictRetry(t *testing.T) {
 	t.Parallel()
 
 	api := newVMAPI(t)
-	api.store.conflicts = 3
+	api.store.Conflicts = 3
 	submit := func() *httptest.ResponseRecorder {
 		return api.call(t, "alice", http.MethodPost, createPath, "retry-key", createBody)
 	}
@@ -193,15 +193,15 @@ func TestInstanceConflictRetry(t *testing.T) {
 		t.Fatalf("unexpected exhausted-retry response: %s", res.Body)
 	}
 
-	if api.store.data.count != 0 {
+	if api.store.Data.Reserved != 0 {
 		t.Fatal("conflicted reservations committed")
 	}
 
-	api.store.conflicts = 1
+	api.store.Conflicts = 1
 
 	expectVMStatus(t, submit(), 202)
 
-	if api.store.data.count != 1 {
+	if api.store.Data.Reserved != 1 {
 		t.Fatal("retry must reserve exactly once")
 	}
 }

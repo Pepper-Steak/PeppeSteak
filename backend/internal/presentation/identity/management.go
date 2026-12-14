@@ -90,11 +90,6 @@ func (h *Handler) AdminUnlinkExternalIdentity(
 		return nil, err
 	}
 
-	err = h.requireSessionManagement()
-	if err != nil {
-		return nil, err
-	}
-
 	err = h.management.Users.UnlinkExternalIdentity(
 		ctx,
 		caller,
@@ -113,16 +108,11 @@ func (h *Handler) AcceptInvitation(
 	ctx context.Context,
 	request openapi.AcceptInvitationRequestObject,
 ) (openapi.AcceptInvitationResponseObject, error) {
-	err := h.requireSessionManagement()
-	if err != nil {
-		return nil, err
-	}
-
 	if request.Body == nil {
 		return nil, payload.BodyRequired()
 	}
 
-	err = h.management.Users.AcceptInvitation(ctx, request.Body.Token)
+	err := h.sessions.AcceptInvitation(ctx, request.Body.Token)
 	if err != nil {
 		return nil, err
 	}
@@ -135,12 +125,7 @@ func (h *Handler) Logout(
 	ctx context.Context,
 	_ openapi.LogoutRequestObject,
 ) (openapi.LogoutResponseObject, error) {
-	err := h.requireSessionManagement()
-	if err != nil {
-		return nil, err
-	}
-
-	err = h.management.Users.Logout(ctx)
+	err := h.sessions.Logout(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -164,28 +149,8 @@ func managementCaller[T any](
 	return caller, nil
 }
 
-func (h *Handler) requireSessionManagement() error {
-	if !h.sessionManagement {
-		return apperror.New(
-			apperror.KindUnavailable,
-			"identity.not_connected",
-			"identity session management ports are not connected",
-		)
-	}
-
-	if h.management.Users == nil {
-		return managementUnavailable()
-	}
-
-	return nil
-}
-
 func managementUnavailable() error {
-	return apperror.New(
-		apperror.KindUnavailable,
-		"identity.not_connected",
-		"identity management ports are not connected",
-	)
+	return apperror.NotImplemented("identity management ports are not connected")
 }
 
 func toUser(view app.UserView) openapi.User {

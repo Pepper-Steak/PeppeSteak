@@ -3,6 +3,7 @@
 package httpapi
 
 import (
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/netip"
@@ -25,28 +26,23 @@ type Config struct {
 	Logger        *slog.Logger
 }
 
-// NewHandler returns the handler for everything under /api/v1/.
-func NewHandler(cfg Config) http.Handler {
+// NewHandler returns the handler for everything under /api/v1/. It fails when the embedded
+// OpenAPI document cannot be loaded, so the process does not start with a broken contract.
+func NewHandler(cfg Config) (http.Handler, error) {
 	validator, err := newRequestBodyValidator()
 	if err != nil {
-		cfg.Logger.Error("load OpenAPI request validator", slog.Any("error", err))
-
-		return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-			writeProblem(
-				w,
-				cfg.Logger,
-				http.StatusInternalServerError,
-				"internal",
-				"internal error",
-				nil,
-			)
-		})
+		return nil, fmt.Errorf("load OpenAPI request validator: %w", err)
 	}
 
-	strict := openapi.NewStrictHandlerWithOptions(cfg.Server, nil, openapi.StrictHTTPServerOptions{
-		RequestErrorHandlerFunc:  handleRequestError(cfg.Logger),
-		ResponseErrorHandlerFunc: handleResponseError(cfg.Logger),
-	})
+	middlewares := []openapi.StrictMiddlewareFunc{requireLinkedUser}
+	strict := openapi.NewStrictHandlerWithOptions(
+		cfg.Server,
+		middlewares,
+		openapi.StrictHTTPServerOptions{
+			RequestErrorHandlerFunc:  handleRequestError(cfg.Logger),
+			ResponseErrorHandlerFunc: handleResponseError(cfg.Logger),
+		},
+	)
 
 	routes := http.NewServeMux()
 	openapi.HandlerWithOptions(strict, openapi.StdHTTPServerOptions{
@@ -58,14 +54,17 @@ func NewHandler(cfg Config) http.Handler {
 	routeHandler := withRouteProblemErrors(routes, cfg.Logger)
 
 	// Checks run in this order: cache policy, login, CSRF, body size and JSON. Unknown paths under
-	// /api/v1/ also need a session, so unauthenticated callers learn nothing about the routes.
+	// /api/v1/ also need a session with a user, so callers without one learn nothing about the routes.
+	// The access log wraps login so that rejected requests are logged too, and a panic becomes a
+	// logged 500 inside it.
 	protected := chain(routeHandler,
-		httprequest.WithRequestID(cfg.Logger),
+		httprequest.WithRequestID(),
 		httprequest.WithSourceIP(cfg.TrustedProxies),
+		httprequest.LogAccess(cfg.Logger),
+		recoverPanics(cfg.Logger),
 		withAuditMetadata,
 		secureResponseHeaders,
 		authenticate(cfg.Authenticator, cfg.Logger),
-		httprequest.LogAccess(cfg.Logger),
 		requireSameOrigin(cfg.AllowedOrigin, cfg.AuditLogger, cfg.Logger),
 		limitAndValidateJSONBody(validator, cfg.Logger),
 	)
@@ -73,5 +72,5 @@ func NewHandler(cfg Config) http.Handler {
 	root := http.NewServeMux()
 	root.Handle("/api/v1/", protected)
 
-	return root
+	return root, nil
 }

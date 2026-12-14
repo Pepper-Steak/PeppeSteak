@@ -12,9 +12,9 @@ import (
 	"strings"
 	"testing"
 
-	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
 	appaudit "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/audit"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/outcome"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/httprequest"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/openapi"
@@ -34,8 +34,17 @@ func sessionCookie(value string) *http.Cookie {
 
 type testAuthenticator struct{}
 
-func (testAuthenticator) Authenticate(context.Context, string) (appactor.Principal, error) {
-	return appactor.Principal{UserID: "user-1", Role: "owner"}, nil
+func (testAuthenticator) Authenticate(
+	context.Context,
+	string,
+) (identity.AuthenticatedSession, error) {
+	return identity.AuthenticatedSession{
+		Reference:   "session-1",
+		UserID:      "user-1",
+		Issuer:      "",
+		Subject:     "",
+		DisplayName: "",
+	}, nil
 }
 
 type recordingAuditRecorder struct {
@@ -51,8 +60,11 @@ func (r *recordingAuditRecorder) Record(_ context.Context, event *appaudit.Event
 
 type rejectingAuthenticator struct{}
 
-func (rejectingAuthenticator) Authenticate(context.Context, string) (appactor.Principal, error) {
-	return appactor.Principal{}, apperror.Unauthenticated()
+func (rejectingAuthenticator) Authenticate(
+	context.Context,
+	string,
+) (identity.AuthenticatedSession, error) {
+	return identity.AuthenticatedSession{}, apperror.Unauthenticated()
 }
 
 type readTrackingBody struct{ reads int }
@@ -69,7 +81,7 @@ func TestHandlerValidatesJSONBodies(t *testing.T) {
 	t.Parallel()
 
 	logger := slog.New(slog.DiscardHandler)
-	handler := NewHandler(Config{
+	handler := mustNewHandler(t, Config{
 		Server:        openapi.Unimplemented{},
 		Authenticator: testAuthenticator{},
 		AllowedOrigin: "https://ui.example.test",
@@ -163,7 +175,7 @@ func TestHandlerUsesProblemResponsesForUnknownRoutesAndMethods(t *testing.T) {
 	t.Parallel()
 
 	logger := slog.New(slog.DiscardHandler)
-	handler := NewHandler(Config{
+	handler := mustNewHandler(t, Config{
 		Server:        openapi.Unimplemented{},
 		Authenticator: testAuthenticator{},
 		AllowedOrigin: "https://ui.example.test",
@@ -257,7 +269,7 @@ func TestHandlerAuthenticatesBeforeReadingBody(t *testing.T) {
 	t.Parallel()
 
 	logger := slog.New(slog.DiscardHandler)
-	handler := NewHandler(Config{
+	handler := mustNewHandler(t, Config{
 		Server:        openapi.Unimplemented{},
 		Authenticator: testAuthenticator{},
 		AllowedOrigin: "https://ui.example.test",
@@ -294,7 +306,7 @@ func TestHandlerDoesNotAuditMissingSession(t *testing.T) {
 
 	recorder := &recordingAuditRecorder{}
 	logger := slog.New(slog.DiscardHandler)
-	handler := NewHandler(Config{
+	handler := mustNewHandler(t, Config{
 		Server:        openapi.Unimplemented{},
 		Authenticator: testAuthenticator{},
 		AuditLogger:   appaudit.NewService(recorder, logger),
@@ -324,7 +336,7 @@ func TestHandlerSetsSecurityHeaders(t *testing.T) {
 	t.Parallel()
 
 	logger := slog.New(slog.DiscardHandler)
-	handler := NewHandler(Config{
+	handler := mustNewHandler(t, Config{
 		Server:        openapi.Unimplemented{},
 		Authenticator: testAuthenticator{},
 		AllowedOrigin: "https://ui.example.test",
@@ -379,7 +391,7 @@ func TestHandlerUsesForwardedIPOnlyFromTrustedProxy(t *testing.T) {
 
 			recorder := &recordingAuditRecorder{}
 			logger := slog.New(slog.DiscardHandler)
-			handler := NewHandler(Config{
+			handler := mustNewHandler(t, Config{
 				Server:         openapi.Unimplemented{},
 				Authenticator:  testAuthenticator{},
 				AuditLogger:    appaudit.NewService(recorder, logger),
@@ -419,7 +431,7 @@ func TestHandlerAuditsCSRFRefusalAndIgnoresAuditFailure(t *testing.T) {
 
 	recorder := &recordingAuditRecorder{err: errAuditDatabaseUnavailable}
 	logger := slog.New(slog.DiscardHandler)
-	handler := NewHandler(Config{
+	handler := mustNewHandler(t, Config{
 		Server:        openapi.Unimplemented{},
 		Authenticator: testAuthenticator{},
 		AuditLogger:   appaudit.NewService(recorder, logger),
@@ -467,7 +479,7 @@ func TestHandlerLogsInvalidSessionWithoutAuditingOrRecordingCookie(t *testing.T)
 	var output strings.Builder
 
 	logger := slog.New(slog.NewJSONHandler(&output, nil))
-	handler := NewHandler(Config{
+	handler := mustNewHandler(t, Config{
 		Server:        openapi.Unimplemented{},
 		Authenticator: rejectingAuthenticator{},
 		AuditLogger:   appaudit.NewService(recorder, logger),
@@ -523,7 +535,7 @@ func TestHandlerLogsRequestAndErrorWithCorrelationFields(t *testing.T) {
 	var output strings.Builder
 
 	logger := slog.New(slog.NewJSONHandler(&output, nil))
-	handler := NewHandler(Config{
+	handler := mustNewHandler(t, Config{
 		Server:        openapi.Unimplemented{},
 		Authenticator: testAuthenticator{},
 		AllowedOrigin: "https://ui.example.test",
@@ -564,4 +576,15 @@ func TestHandlerLogsRequestAndErrorWithCorrelationFields(t *testing.T) {
 			t.Fatalf("request correlation fields missing: %+v", record)
 		}
 	}
+}
+
+func mustNewHandler(t *testing.T, cfg Config) http.Handler {
+	t.Helper()
+
+	handler, err := NewHandler(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return handler
 }

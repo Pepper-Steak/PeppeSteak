@@ -385,7 +385,7 @@ func TestUnseekableFileIsAnInternalError(t *testing.T) {
 	var logs bytes.Buffer
 
 	logger := slog.New(slog.NewJSONHandler(&logs, nil))
-	handler := httprequest.WithRequestID(logger)(
+	handler := httprequest.WithRequestID()(
 		httprequest.WithSourceIP(nil)(console.NewHandler(unseekableFS{builtFiles()}, logger)),
 	)
 	handler.ServeHTTP(rec, req)

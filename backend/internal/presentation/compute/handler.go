@@ -5,9 +5,9 @@ import (
 
 	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/compute"
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/lending"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/openapi"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/payload"
+	presprocessmanager "github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/processmanager"
 )
 
 // Handler converts VM requests and responses at the HTTP boundary.
@@ -44,7 +44,7 @@ func (h Handler) CreateInstance(
 	}
 
 	return openapi.CreateInstance202JSONResponse{
-		AcceptedJSONResponse: lending.AcceptedOperation(&operation),
+		AcceptedJSONResponse: presprocessmanager.AcceptedOperation(&operation),
 	}, nil
 }
 
@@ -100,7 +100,7 @@ func (h Handler) DeleteInstance(
 	}
 
 	return openapi.DeleteInstance202JSONResponse{
-		AcceptedJSONResponse: lending.AcceptedOperation(&operation),
+		AcceptedJSONResponse: presprocessmanager.AcceptedOperation(&operation),
 	}, nil
 }
 
@@ -150,5 +150,5 @@ func (h Handler) changePowerState(
 		return openapi.AcceptedJSONResponse{}, err
 	}
 
-	return lending.AcceptedOperation(&operation), nil
+	return presprocessmanager.AcceptedOperation(&operation), nil
 }

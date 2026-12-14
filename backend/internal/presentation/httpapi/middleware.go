@@ -4,9 +4,11 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
+	"runtime/debug"
 	"slices"
 	"time"
 
@@ -186,13 +188,16 @@ func authenticate(
 				return
 			}
 
-			ctx, err := authenticateSession(r.Context(), r.URL.Path, authenticator, cookie.Value)
+			ctx, err := authenticateSession(r.Context(), authenticator, cookie.Value)
 			if err != nil {
 				logAuthenticationFailure(r, logger, err)
 				handleResponseError(logger)(w, r, err)
 
 				return
 			}
+
+			principal, _ := appactor.PrincipalFromContext(ctx)
+			httprequest.SetUserID(ctx, principal.UserID)
 
 			next.ServeHTTP(w, r.WithContext(ctx))
 		})
@@ -221,6 +226,98 @@ func logAuthenticationFailure(r *http.Request, logger *slog.Logger, err error) {
 		result.Attr(),
 		slog.String("reason", reason),
 	)
+}
+
+// recoverPanics turns a panic in a handler into a logged 500 problem response, so one faulty
+// request neither drops the connection silently nor loses the request ID in the log.
+// http.ErrAbortHandler keeps its meaning of aborting the response.
+func recoverPanics(logger *slog.Logger) middleware {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			response := &startedResponseWriter{ResponseWriter: w, started: false}
+
+			defer func(request *http.Request) {
+				recovered := recover()
+				if recovered != nil {
+					respondToPanic(response, request, logger, recovered)
+				}
+			}(r)
+
+			next.ServeHTTP(response, r)
+		})
+	}
+}
+
+// respondToPanic logs a recovered panic and answers 500. When the response has already started,
+// it aborts the response with http.ErrAbortHandler so that net/http drops the connection and the
+// client does not take a truncated body as complete.
+func respondToPanic(
+	w *startedResponseWriter,
+	r *http.Request,
+	logger *slog.Logger,
+	recovered any,
+) {
+	abort, ok := recovered.(error)
+	if ok && errors.Is(abort, http.ErrAbortHandler) {
+		panic(recovered)
+	}
+
+	result := outcome.Error()
+	logger.LogAttrs(
+		r.Context(),
+		result.Level(),
+		"http handler panicked",
+		slog.String("request_id", httprequest.RequestID(r.Context())),
+		slog.String("user_id", httprequest.UserID(r.Context())),
+		slog.String("source_ip", httprequest.SourceIP(r.Context())),
+		slog.String("method", r.Method),
+		slog.String("path", appaudit.TruncateTarget(r.URL.Path)),
+		result.Attr(),
+		slog.String("panic", fmt.Sprint(recovered)),
+		slog.String("stack", string(debug.Stack())),
+	)
+
+	if w.started {
+		panic(http.ErrAbortHandler)
+	}
+
+	writeProblem(
+		w.ResponseWriter,
+		logger,
+		http.StatusInternalServerError,
+		"internal",
+		"internal error",
+		nil,
+	)
+}
+
+// startedResponseWriter remembers whether the response has started, so a recovered panic
+// writes the problem only when nothing has been sent yet.
+type startedResponseWriter struct {
+	http.ResponseWriter
+
+	started bool
+}
+
+func (w *startedResponseWriter) WriteHeader(status int) {
+	w.started = true
+	w.ResponseWriter.WriteHeader(status)
+}
+
+func (w *startedResponseWriter) Write(body []byte) (int, error) {
+	w.started = true
+
+	written, err := w.ResponseWriter.Write(body)
+	if err != nil {
+		return written, fmt.Errorf("write response body: %w", err)
+	}
+
+	return written, nil
+}
+
+// Unwrap lets http.ResponseController reach the original writer when needed.
+func (w *startedResponseWriter) Unwrap() http.ResponseWriter {
+	return w.ResponseWriter
 }
 
 // securityDecision is the outcome of a security check that goes to the audit record.

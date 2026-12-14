@@ -12,10 +12,7 @@ import (
 	"net/http"
 	"net/netip"
 	"strings"
-	"sync/atomic"
-	"time"
 
-	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	appaudit "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/audit"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/outcome"
 )
@@ -24,27 +21,21 @@ import (
 const RequestIDHeader = "X-Request-ID"
 
 type (
-	requestIDContextKey struct{}
-	sourceIPContextKey  struct{}
+	requestIDContextKey   struct{}
+	sourceIPContextKey    struct{}
+	accessEntryContextKey struct{}
 )
 
+// accessEntry collects what inner handlers learn about the request for its access log line.
+type accessEntry struct {
+	userID string
+}
+
 // WithRequestID gives each request a random ID, puts it in the context and the response header.
-func WithRequestID(logger *slog.Logger) func(http.Handler) http.Handler {
+func WithRequestID() func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
-		var fallbackRequestID atomic.Uint64
-
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			requestID, err := newRequestID()
-			if err != nil {
-				logger.ErrorContext(r.Context(), "generate request ID", slog.Any("error", err))
-
-				requestID = fmt.Sprintf(
-					"fallback-%d-%d",
-					time.Now().UTC().UnixNano(),
-					fallbackRequestID.Add(1),
-				)
-			}
-
+			requestID := newRequestID()
 			w.Header().Set(RequestIDHeader, requestID)
 			ctx := context.WithValue(r.Context(), requestIDContextKey{}, requestID)
 			next.ServeHTTP(w, r.WithContext(ctx))
@@ -70,37 +61,69 @@ func WithSourceIP(trustedProxies []netip.Prefix) func(http.Handler) http.Handler
 	}
 }
 
-// LogAccess writes one access log line per request after the response is written.
-// user_id comes from the Principal that authentication put in the context; it is empty when
-// the request was not authenticated, as for the console.
+// LogAccess writes one access log line per request after the response is written, including
+// requests that authentication rejected. user_id is what authentication reported through
+// SetUserID; it is empty when the request was not authenticated, as for the console.
+// A response aborted by a panic is logged as an error with aborted=true, and the panic continues
+// so that net/http drops the connection.
 func LogAccess(logger *slog.Logger) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			entry := &accessEntry{userID: ""}
+			ctx := context.WithValue(r.Context(), accessEntryContextKey{}, entry)
 			response := &statusRecorder{ResponseWriter: w, status: 0}
-			next.ServeHTTP(response, r)
 
-			status := response.status
-			if status == 0 {
-				status = http.StatusOK
-			}
+			defer func() {
+				recovered := recover()
+				if recovered != nil {
+					writeAccessLine(
+						logger,
+						r,
+						entry,
+						response.written(),
+						outcome.Error(),
+						slog.Bool("aborted", true),
+					)
+					panic(recovered)
+				}
+			}()
 
-			result := ResultFromStatus(status)
+			next.ServeHTTP(response, r.WithContext(ctx))
 
-			principal, _ := appactor.PrincipalFromContext(r.Context())
-			logger.LogAttrs(
-				r.Context(),
-				result.Level(),
-				"http request",
-				slog.String("request_id", RequestID(r.Context())),
-				slog.String("user_id", principal.UserID),
-				slog.String("source_ip", SourceIP(r.Context())),
-				slog.String("method", r.Method),
-				slog.String("path", appaudit.TruncateTarget(r.URL.Path)),
-				slog.Int("status", status),
-				result.Attr(),
+			status := response.written()
+			writeAccessLine(
+				logger,
+				r,
+				entry,
+				status,
+				ResultFromStatus(status),
+				slog.Bool("aborted", false),
 			)
 		})
 	}
+}
+
+func writeAccessLine(
+	logger *slog.Logger,
+	r *http.Request,
+	entry *accessEntry,
+	status int,
+	result outcome.Result,
+	aborted slog.Attr,
+) {
+	logger.LogAttrs(
+		r.Context(),
+		result.Level(),
+		"http request",
+		slog.String("request_id", RequestID(r.Context())),
+		slog.String("user_id", entry.userID),
+		slog.String("source_ip", SourceIP(r.Context())),
+		slog.String("method", r.Method),
+		slog.String("path", appaudit.TruncateTarget(r.URL.Path)),
+		slog.Int("status", status),
+		aborted,
+		result.Attr(),
+	)
 }
 
 // ResultFromStatus は HTTP status から result を決める。
@@ -119,6 +142,25 @@ func ResultFromStatus(status int) outcome.Result {
 		// 5xx 以上
 		return outcome.Error()
 	}
+}
+
+// SetUserID reports the authenticated user to the access log of the request.
+// It does nothing outside LogAccess.
+func SetUserID(ctx context.Context, userID string) {
+	entry, ok := ctx.Value(accessEntryContextKey{}).(*accessEntry)
+	if ok {
+		entry.userID = userID
+	}
+}
+
+// UserID returns the user reported by SetUserID, or "" before authentication.
+func UserID(ctx context.Context) string {
+	entry, ok := ctx.Value(accessEntryContextKey{}).(*accessEntry)
+	if !ok {
+		return ""
+	}
+
+	return entry.userID
 }
 
 // RequestID returns the ID set by WithRequestID, or "" outside of it.
@@ -173,15 +215,22 @@ func (w *statusRecorder) Unwrap() http.ResponseWriter {
 	return w.ResponseWriter
 }
 
-func newRequestID() (string, error) {
-	var value [16]byte
-
-	_, err := rand.Read(value[:])
-	if err != nil {
-		return "", fmt.Errorf("read random bytes: %w", err)
+// written は書いた status を返す。まだ書いていなければ net/http と同じく 200 とみなす。
+func (w *statusRecorder) written() int {
+	if w.status == 0 {
+		return http.StatusOK
 	}
 
-	return hex.EncodeToString(value[:]), nil
+	return w.status
+}
+
+// newRequestID returns 16 random bytes in hex. crypto/rand.Read never fails.
+func newRequestID() string {
+	var value [16]byte
+
+	_, _ = rand.Read(value[:])
+
+	return hex.EncodeToString(value[:])
 }
 
 func clientAddress(remoteAddr, forwardedFor string, trustedProxies []netip.Prefix) string {

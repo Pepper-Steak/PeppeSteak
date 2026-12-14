@@ -125,7 +125,10 @@ func TestLendingAllowsStep(t *testing.T) {
 			func(t *testing.T) {
 				t.Parallel()
 
-				lending := processmanager.LendingProgress{State: test.state, ExpiresAt: test.until}
+				lending := processmanager.LendingProgress{
+					State:     processmanager.LendingState(test.state),
+					ExpiresAt: test.until,
+				}
 				got, err := lending.CanRunStep(test.kind, test.step, now)
 
 				if err != nil || got != test.want {

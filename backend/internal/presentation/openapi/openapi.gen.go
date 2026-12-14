@@ -1390,6 +1390,9 @@ type DefaultProblem = Problem
 // Forbidden RFC 9457 の problem details。Frontend は `code` で表示を決める。
 type Forbidden = Problem
 
+// GitHubUnavailable RFC 9457 の problem details。Frontend は `code` で表示を決める。
+type GitHubUnavailable = Problem
+
 // Gone RFC 9457 の problem details。Frontend は `code` で表示を決める。
 type Gone = Problem
 
@@ -3748,6 +3751,8 @@ type ConflictApplicationProblemPlusJSONResponse Problem
 type DefaultProblemApplicationProblemPlusJSONResponse Problem
 
 type ForbiddenApplicationProblemPlusJSONResponse Problem
+
+type GitHubUnavailableApplicationProblemPlusJSONResponse Problem
 
 type GoneApplicationProblemPlusJSONResponse Problem
 
@@ -9093,6 +9098,22 @@ func (response LookupGitHubUser404ApplicationProblemPlusJSONResponse) VisitLooku
 	return err
 }
 
+type LookupGitHubUser503ApplicationProblemPlusJSONResponse struct {
+	GitHubUnavailableApplicationProblemPlusJSONResponse
+}
+
+func (response LookupGitHubUser503ApplicationProblemPlusJSONResponse) VisitLookupGitHubUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type LookupGitHubUserdefaultApplicationProblemPlusJSONResponse struct {
 	Body       Problem
 	StatusCode int
@@ -9432,6 +9453,22 @@ func (response AddOrganizationMember422ApplicationProblemPlusJSONResponse) Visit
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddOrganizationMember503ApplicationProblemPlusJSONResponse struct {
+	GitHubUnavailableApplicationProblemPlusJSONResponse
+}
+
+func (response AddOrganizationMember503ApplicationProblemPlusJSONResponse) VisitAddOrganizationMemberResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
 	_, err := buf.WriteTo(w)
 	return err
 }

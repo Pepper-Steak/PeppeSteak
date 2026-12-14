@@ -63,7 +63,7 @@ func (r *Retrier) retryOnce(
 		return OperationView{}, err
 	}
 
-	if !lender && old.TargetType == "lending" {
+	if !lender && old.TargetType == TargetLending {
 		return OperationView{}, apperror.New(
 			apperror.KindForbidden, apperror.CodeAuthOwnerRequired, "owner role required",
 		)

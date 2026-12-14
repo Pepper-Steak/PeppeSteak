@@ -15,12 +15,12 @@ func canCreateOrganization(
 		return domain.CanCreateOrganization(user, nil, now), nil
 	}
 
-	organizations, err := tx.ListOrganizationsForUser(ctx, user.ID())
+	memberships, err := tx.ListOrganizationsForUser(ctx, user.ID())
 	if err != nil {
 		return false, err
 	}
 
-	return domain.CanCreateOrganization(user, organizations, now), nil
+	return domain.CanCreateOrganization(user, memberships, now), nil
 }
 
 func memberAdminEligible(

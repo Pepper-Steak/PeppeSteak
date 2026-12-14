@@ -55,83 +55,89 @@ func newHandler(
 		)
 	}
 
-	return newHandlerWithLending(ctx, cfg, db, logger, nil, nil, consoleFiles)
-}
-
-func newHandlerWithLending(
-	ctx context.Context,
-	cfg config,
-	db *sql.DB,
-	logger *slog.Logger,
-	lendings *applending.Service,
-	hosts *applending.HostService,
-	consoleFiles fs.FS,
-) (http.Handler, *appaudit.Service, error) {
-	err := migrateDatabase(ctx, db)
+	deps, err := newAPIDependencies(ctx, db, logger)
 	if err != nil {
 		return nil, nil, err
 	}
 
-	clock := system.Clock{}
-	users := infraidentity.NewRepository(db)
-	borrowerAccess := infraidentity.NewLendingAccess(users, users, clock)
-	auditRecorder := infraidentity.NewAuditRecorder(db)
-	auditLogger := appaudit.NewService(auditRecorder, logger)
+	return newRootHandler(ctx, cfg, logger, deps, consoleFiles)
+}
 
-	if hosts == nil {
-		// 提供ホストの保存先は #209 で接続する。
-		hosts = applending.NewHostService(
-			unavailable.Store[applending.HostTransaction]{
-				Reason: "compute host persistence is unavailable",
-			},
-			borrowerAccess,
-			clock,
-			auditLogger,
-		)
+// newAPIDependencies は DB を移行し、API の各コンテキストが共有する依存を組み立てる。
+func newAPIDependencies(
+	ctx context.Context,
+	db *sql.DB,
+	logger *slog.Logger,
+) (*apiDependencies, error) {
+	err := migrateDatabase(ctx, db)
+	if err != nil {
+		return nil, err
 	}
 
-	identityService := appidentity.NewService(
-		users,
-		users,
-		infraidentity.SSHKeyParser{},
-		clock,
-		infraidentity.RandomIDs{},
-		auditLogger,
-	)
-	if lendings == nil {
-		lendings = applending.NewService(
+	clock := system.Clock{}
+	users := infraidentity.NewRepository(db)
+	access := appidentity.NewAccess(users, users)
+	auditLogger := appaudit.NewService(infraidentity.NewAuditRecorder(db), logger)
+
+	return &apiDependencies{
+		db:    db,
+		users: users,
+		identity: appidentity.NewService(
+			users,
+			users,
+			infraidentity.SSHKeyParser{},
+			clock,
+			infraidentity.RandomIDs{},
+			auditLogger,
+		),
+		lendings: applending.NewService(
 			infralending.NewStore(db),
-			borrowerAccess,
+			access,
 			clock,
 			infralending.RandomIDs{},
 			auditLogger,
-		)
+		),
+		// 提供ホストの保存先は #209 で接続する。
+		hosts: applending.NewHostService(
+			unavailable.Store[applending.HostTransaction]{
+				Reason: "compute host persistence is unavailable",
+			},
+			access,
+			clock,
+			auditLogger,
+		),
+		access: access,
+		clock:  clock,
+		audit:  auditLogger,
+	}, nil
+}
+
+// newRootHandler は API・コンソール・開発用のログインを1つの handler にまとめる。
+func newRootHandler(
+	ctx context.Context,
+	cfg config,
+	logger *slog.Logger,
+	deps *apiDependencies,
+	consoleFiles fs.FS,
+) (http.Handler, *appaudit.Service, error) {
+	// Production IdP authentication and persistent session management are not implemented yet.
+	sessions := infraidentity.NewDevSessions(
+		deps.users,
+		httpapi.SessionCookieName,
+		cfg.allowedOrigin,
+	)
+
+	api, err := newAPIHandler(cfg, logger, sessions, deps)
+	if err != nil {
+		return nil, nil, err
 	}
 
-	// Production IdP authentication and persistent session management are not implemented yet.
-	sessions := infraidentity.NewDevSessions(users, httpapi.SessionCookieName, cfg.allowedOrigin)
 	root := http.NewServeMux()
-	root.Handle("/api/v1/", httpapi.NewHandler(httpapi.Config{
-		Server: newAPIServer(&apiDependencies{
-			db:       db,
-			identity: identityService,
-			lendings: lendings,
-			hosts:    hosts,
-			access:   borrowerAccess,
-			clock:    clock,
-			audit:    auditLogger,
-		}),
-		Authenticator:  sessions,
-		AuditLogger:    auditLogger,
-		TrustedProxies: cfg.trustedProxies,
-		AllowedOrigin:  cfg.allowedOrigin,
-		Logger:         logger,
-	}))
-
+	root.Handle("/api/v1/", api)
 	root.Handle("/console/", newConsoleHandler(consoleFiles, cfg, logger))
 
 	if cfg.devAuth {
-		err := seedDevUsers(ctx, users)
+		err := seedDevUsers(ctx, deps.users)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -139,7 +145,28 @@ func newHandlerWithLending(
 		root.Handle("/dev/", requireDirectLoopback(sessions.LoginHandler()))
 	}
 
-	return root, auditLogger, nil
+	return root, deps.audit, nil
+}
+
+func newAPIHandler(
+	cfg config,
+	logger *slog.Logger,
+	sessions *infraidentity.DevSessions,
+	deps *apiDependencies,
+) (http.Handler, error) {
+	handler, err := httpapi.NewHandler(httpapi.Config{
+		Server:         newAPIServer(deps),
+		Authenticator:  sessions,
+		AuditLogger:    deps.audit,
+		TrustedProxies: cfg.trustedProxies,
+		AllowedOrigin:  cfg.allowedOrigin,
+		Logger:         logger,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("build API handler: %w", err)
+	}
+
+	return handler, nil
 }
 
 func migrateDatabase(ctx context.Context, db *sql.DB) error {
@@ -173,10 +200,11 @@ func migrateDatabase(ctx context.Context, db *sql.DB) error {
 // apiDependencies は API の各コンテキストが共有する、組み立て済みの依存。
 type apiDependencies struct {
 	db       *sql.DB
+	users    *infraidentity.Repository
 	identity *appidentity.Service
 	lendings *applending.Service
 	hosts    *applending.HostService
-	access   *infraidentity.LendingAccess
+	access   *appidentity.Access
 	clock    appclock.Clock
 	audit    *appaudit.Service
 }
@@ -199,7 +227,7 @@ func wireIdentity(deps *apiDependencies, handlers *httpapi.Handlers) {
 	handlers.Identity = presidentity.NewHandler(
 		deps.identity,
 		newManagementServices(deps.db, deps.audit),
-		false,
+		appidentity.SessionsNotConnected{},
 	)
 }
 
@@ -225,14 +253,12 @@ func wireCompute(deps *apiDependencies, handlers *httpapi.Handlers) {
 		deps.clock,
 		deps.audit,
 	)
-	adminDeletion := appcompute.NewAdminDeletion(vmStore, deps.clock, deps.audit)
-	// テンプレートの管理は保存先・Proxmox の読み取り・ID の生成がそろって初めて動くため、
-	// TemplateAdmin は3つのどれかが nil なら、貸し手の確認の後に 501 を返す。
+	adminDeletion := appcompute.NewAdminDeletion(vmStore, deps.access, deps.clock, deps.audit)
 	templateAdmin := appcompute.NewTemplateAdmin(
-		nil,
-		nil,
+		unavailable.Store[appcompute.TemplateTx]{Reason: "template registry is unavailable"},
+		appcompute.UnavailableTemplateSources{},
 		deps.access,
-		nil,
+		infracompute.RandomIDs{},
 		deps.clock,
 		deps.audit,
 	)
@@ -279,7 +305,7 @@ func wireProcessManager(deps *apiDependencies, handlers *httpapi.Handlers) {
 
 func wireActionRequired(deps *apiDependencies, handlers *httpapi.Handlers) {
 	handlers.ActionRequired = presactions.NewHandler(
-		appactions.NewService(appactions.UnavailableStore{}, deps.identity, deps.clock),
+		appactions.NewService(appactions.UnavailableStore{}, deps.access, deps.clock, deps.audit),
 	)
 }
 
@@ -291,7 +317,7 @@ func newConsoleHandler(files fs.FS, cfg config, logger *slog.Logger) http.Handle
 	handler = httprequest.LogAccess(logger)(handler)
 	handler = httprequest.WithSourceIP(cfg.trustedProxies)(handler)
 
-	return httprequest.WithRequestID(logger)(handler)
+	return httprequest.WithRequestID()(handler)
 }
 
 func newManagementServices(

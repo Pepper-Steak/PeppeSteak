@@ -3,25 +3,39 @@ package identity
 import (
 	"context"
 
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/identity"
 )
 
-// GitHubNotConnected は GitHub App をつなぐまで組み立てで渡す。どの照会も github.not_connected を返す。
+// GitHubNotConnected は GitHub App をつなぐまで組み立てで渡す。どの照会も 501 を返す。
 type GitHubNotConnected struct{}
 
-// FindByLogin は github.not_connected を返す。
+// FindByLogin は 501 を返す。
 func (GitHubNotConnected) FindByLogin(context.Context, string) (GitHubAccount, error) {
 	return GitHubAccount{}, githubNotConnected()
 }
 
-// FindByID は github.not_connected を返す。
+// FindByID は 501 を返す。
 func (GitHubNotConnected) FindByID(context.Context, string) (GitHubAccount, error) {
 	return GitHubAccount{}, githubNotConnected()
 }
 
-// ListInstallations は github.not_connected を返す。
+// ListInstallations は 501 を返す。
 func (GitHubNotConnected) ListInstallations(context.Context) ([]GitHubOrgRef, error) {
 	return nil, githubNotConnected()
+}
+
+// SessionsNotConnected は IdP のセッションをつなぐまで組み立てで渡す。招待の受け入れとログアウトは 501 を返す。
+type SessionsNotConnected struct{}
+
+// AcceptInvitation は 501 を返す。
+func (SessionsNotConnected) AcceptInvitation(context.Context, string) error {
+	return apperror.NotImplemented("IdP sessions are not connected")
+}
+
+// Logout は 501 を返す。
+func (SessionsNotConnected) Logout(context.Context) error {
+	return apperror.NotImplemented("IdP sessions are not connected")
 }
 
 // NoOrganizations は組織を扱わない組み立て（テストなど）で渡す。どの利用者もどの組織にも属さない。
@@ -31,7 +45,7 @@ type NoOrganizations struct{}
 func (NoOrganizations) ListOrganizationsForUser(
 	context.Context,
 	domain.UserID,
-) ([]domain.Organization, error) {
+) ([]domain.UserMembership, error) {
 	return nil, nil
 }
 

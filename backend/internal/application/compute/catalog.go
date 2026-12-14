@@ -21,7 +21,7 @@ type Catalog struct {
 	sizes     []domain.Size
 }
 
-// NewCatalog takes a snapshot of configured sizes. A nil reader denotes an unconfigured registry.
+// NewCatalog takes a snapshot of configured sizes. Pass NoTemplates while the registry is not connected.
 func NewCatalog(templates TemplateReader, sizes []domain.Size) *Catalog {
 	return &Catalog{templates: templates, sizes: slices.Clone(sizes)}
 }

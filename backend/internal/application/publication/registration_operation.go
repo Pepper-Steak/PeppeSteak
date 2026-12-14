@@ -33,7 +33,7 @@ func pendingEndpointOperation(
 	return processmanager.OperationView{
 		ID:          operationID,
 		Kind:        kind,
-		TargetType:  "endpoint",
+		TargetType:  processmanager.TargetEndpoint,
 		TargetID:    endpointID,
 		Borrower:    borrowerView(attempt.borrower),
 		LendingID:   lendingID,

@@ -28,8 +28,9 @@ func NewQueries(store Store, access Access, current clock.Clock) *Queries {
 }
 
 // NewLegacyQueries preserves existing Location links until Issue #10 supplies a shared store.
-// Legacy readers authorize their own records. The primary reader must be connected to conclude
-// that a detail is missing. The list requires the shared store.
+// Legacy readers authorize their own records and are asked in order; the primary reader is asked
+// last, so a detail is missing only when it does not have it either. Pass UnavailableDetails for a
+// reader that is not connected. The list requires the shared store and answers 501 until then.
 func NewLegacyQueries(
 	access Access,
 	current clock.Clock,
@@ -37,7 +38,7 @@ func NewLegacyQueries(
 	others ...DetailReader,
 ) *Queries {
 	return &Queries{
-		store: nil, access: access, clock: current,
+		store: UnavailableOperations{}, access: access, clock: current,
 		legacy: append(slices.Clone(others), primary),
 	}
 }
@@ -50,10 +51,6 @@ func (q *Queries) List(
 ) ([]OperationView, error) {
 	var err error
 
-	if q == nil || q.access == nil {
-		return nil, unavailable()
-	}
-
 	owner, err := actingBorrower(
 		ctx,
 		q.access,
@@ -64,10 +61,6 @@ func (q *Queries) List(
 	)
 	if err != nil {
 		return nil, err
-	}
-
-	if q.store == nil {
-		return nil, unavailable()
 	}
 
 	records, err := q.store.ListOperations(ctx, owner)
@@ -107,13 +100,7 @@ func (q *Queries) Get(
 	caller appactor.Principal,
 	id string,
 ) (OperationView, error) {
-	var err error
-
-	if q == nil {
-		return OperationView{}, unavailable()
-	}
-
-	if q.store == nil {
+	if len(q.legacy) > 0 {
 		return q.getLegacy(ctx, caller, id)
 	}
 
@@ -142,10 +129,6 @@ func (q *Queries) getLegacy(
 	id string,
 ) (OperationView, error) {
 	for _, reader := range q.legacy {
-		if reader == nil {
-			return OperationView{}, unavailable()
-		}
-
 		view, found, err := reader.FindOperation(ctx, caller, id)
 		if err != nil {
 			return OperationView{}, err
@@ -156,10 +139,6 @@ func (q *Queries) getLegacy(
 
 			return view, err
 		}
-	}
-
-	if len(q.legacy) == 0 {
-		return OperationView{}, unavailable()
 	}
 
 	return OperationView{}, apperror.NotFound(apperror.CodeOperationNotFound)
