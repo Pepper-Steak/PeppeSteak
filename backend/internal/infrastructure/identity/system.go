@@ -10,7 +10,5 @@ type RandomIDs struct{}
 
 // NewSSHKeyID は新しいランダムな公開鍵 ID を返す。
 func (RandomIDs) NewSSHKeyID() domain.SSHKeyID {
-	return domain.SSHKeyID("key_" + randomHex())
+	return domain.SSHKeyID("key_" + system.RandomToken())
 }
-
-func randomHex() string { return system.RandomToken() }

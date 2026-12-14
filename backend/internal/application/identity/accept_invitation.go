@@ -5,6 +5,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/identity"
 )
@@ -25,7 +26,7 @@ func (s *ManagementService) AcceptInvitation(ctx context.Context, token string) 
 	// 初めて受け入れるセッションには利用者がまだない。トークンを持つことは招待先の本人の証明に
 	// ならないので、受け入れが済んだときだけ招待先の利用者を呼び出し元として記録する。
 	subject := auditSubject{
-		caller: Principal{UserID: session.UserID, Role: ""},
+		caller: appactor.Principal{UserID: session.UserID, Role: ""},
 		target: "invitation",
 	}
 

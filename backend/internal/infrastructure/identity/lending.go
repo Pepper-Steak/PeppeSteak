@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"time"
 
+	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
+	appclock "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/clock"
 	appidentity "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/identity"
 )
@@ -16,14 +18,14 @@ import (
 type LendingAccess struct {
 	users         domain.Repository
 	organizations domain.OrganizationReader
-	clock         appidentity.Clock
+	clock         appclock.Clock
 }
 
 // NewLendingAccess creates the identity adapter consumed by lending use cases.
 func NewLendingAccess(
 	users domain.Repository,
 	organizations domain.OrganizationReader,
-	clock appidentity.Clock,
+	clock appclock.Clock,
 ) *LendingAccess {
 	return &LendingAccess{users: users, organizations: organizations, clock: clock}
 }
@@ -31,7 +33,7 @@ func NewLendingAccess(
 // GetMe returns the current persisted profile and does not trust the session role.
 func (a *LendingAccess) GetMe(
 	ctx context.Context,
-	caller appidentity.Principal,
+	caller appactor.Principal,
 ) (appidentity.MeView, error) {
 	user, err := a.users.FindByID(ctx, domain.UserID(caller.UserID))
 	if errors.Is(err, domain.ErrUserNotFound) {
@@ -51,7 +53,7 @@ func (a *LendingAccess) GetMe(
 }
 
 // IsLender satisfies authorization.Lenders with the current persisted role.
-func (a *LendingAccess) IsLender(ctx context.Context, caller appidentity.Principal) (bool, error) {
+func (a *LendingAccess) IsLender(ctx context.Context, caller appactor.Principal) (bool, error) {
 	profile, err := a.GetMe(ctx, caller)
 	if err != nil {
 		return false, err
@@ -63,7 +65,7 @@ func (a *LendingAccess) IsLender(ctx context.Context, caller appidentity.Princip
 // VerifyBorrower accepts a registered individual or an approved organization (D-79).
 func (a *LendingAccess) VerifyBorrower(
 	ctx context.Context,
-	borrower appidentity.BorrowerReference,
+	borrower appactor.BorrowerReference,
 ) error {
 	switch {
 	case borrower.UserID != "" && borrower.OrganizationID == "":
@@ -99,25 +101,25 @@ func (a *LendingAccess) ActingBorrower(
 	ctx context.Context,
 	userID, borrowerID string,
 	now time.Time,
-) (appidentity.BorrowerReference, error) {
+) (appactor.BorrowerReference, error) {
 	if userID == "" || borrowerID == "" {
-		return appidentity.BorrowerReference{}, apperror.NotFound(apperror.CodeBorrowerNotFound)
+		return appactor.BorrowerReference{}, apperror.NotFound(apperror.CodeBorrowerNotFound)
 	}
 
 	if borrowerID == userID {
-		return appidentity.BorrowerReference{UserID: userID, OrganizationID: ""}, nil
+		return appactor.BorrowerReference{UserID: userID, OrganizationID: ""}, nil
 	}
 
 	organization, err := a.findOrganization(ctx, borrowerID)
 	if err != nil {
-		return appidentity.BorrowerReference{}, err
+		return appactor.BorrowerReference{}, err
 	}
 
 	if !organization.Approved() || !organization.IsActiveMember(domain.UserID(userID), now) {
-		return appidentity.BorrowerReference{}, apperror.NotFound(apperror.CodeBorrowerNotFound)
+		return appactor.BorrowerReference{}, apperror.NotFound(apperror.CodeBorrowerNotFound)
 	}
 
-	return appidentity.BorrowerReference{UserID: "", OrganizationID: borrowerID}, nil
+	return appactor.BorrowerReference{UserID: "", OrganizationID: borrowerID}, nil
 }
 
 func (a *LendingAccess) findOrganization(

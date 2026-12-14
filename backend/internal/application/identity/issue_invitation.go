@@ -25,10 +25,7 @@ func (s invitationSupport) issueInvitation(
 	userID domain.UserID,
 	organizationID domain.OrganizationID,
 ) (InvitationView, error) {
-	token, err := s.secrets.NewToken()
-	if err != nil {
-		return InvitationView{}, err
-	}
+	token := s.secrets.NewToken()
 
 	invitation, err := domain.NewInvitation(
 		domain.InvitationID(s.secrets.NewID()),

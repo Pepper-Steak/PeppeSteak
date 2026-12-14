@@ -8,7 +8,9 @@ import (
 	"testing"
 	"time"
 
+	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
+	appaudit "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/audit"
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity/identitytest"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/outcome"
@@ -17,7 +19,9 @@ import (
 
 var errManagementCommit = errors.New("commit failed")
 
-func managementFixture(t *testing.T) (*app.ManagementService, *identitytest.Store, app.Principal) {
+func managementFixture(
+	t *testing.T,
+) (*app.ManagementService, *identitytest.Store, appactor.Principal) {
 	t.Helper()
 
 	store := identitytest.NewStore()
@@ -35,7 +39,7 @@ func managementFixture(t *testing.T) (*app.ManagementService, *identitytest.Stor
 		deps,
 		deps,
 		nil,
-	), store, app.Principal{
+	), store, appactor.Principal{
 		UserID: "owner",
 		Role:   "borrower",
 	}
@@ -140,7 +144,7 @@ func TestManagementAuthorization(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	caller := app.Principal{UserID: user.ID, Role: "owner"}
+	caller := appactor.Principal{UserID: user.ID, Role: "owner"}
 	_, err = service.ListUsers(t.Context(), caller)
 
 	problem, ok := apperror.As(err)
@@ -220,10 +224,10 @@ func TestExpiredInvitationAndFailedCreation(t *testing.T) {
 
 // managementAuditRecorder は ManagementService が記録した監査イベントを保持する。
 type managementAuditRecorder struct {
-	events []app.AuditEvent
+	events []appaudit.Event
 }
 
-func (recorder *managementAuditRecorder) Record(_ context.Context, event *app.AuditEvent) {
+func (recorder *managementAuditRecorder) Record(_ context.Context, event *appaudit.Event) {
 	recorder.events = append(recorder.events, *event)
 }
 
@@ -296,7 +300,7 @@ func TestManagementAuditResultFollowsErrorKind(t *testing.T) {
 			recorder := &managementAuditRecorder{}
 			deps := &identitytest.Dependencies{}
 			service := app.NewManagementService(store, deps, deps, recorder)
-			caller := app.Principal{UserID: test.callerID, Role: ""}
+			caller := appactor.Principal{UserID: test.callerID, Role: ""}
 
 			_, _ = service.InviteUser(t.Context(), caller, test.userID)
 
@@ -335,7 +339,7 @@ func TestManagementAuditIdentifiesTargetsFoundInTransaction(t *testing.T) {
 
 	user, invitation, err := service.CreateUser(
 		t.Context(),
-		app.Principal{UserID: "owner", Role: ""},
+		appactor.Principal{UserID: "owner", Role: ""},
 		"Borrower",
 	)
 	if err != nil {
@@ -494,7 +498,7 @@ func TestOrganizationAcceptanceAtomicity(t *testing.T) {
 
 	link := store.Users["invited"].ExternalIdentities()[0]
 
-	owner := app.Principal{UserID: "owner", Role: "borrower"}
+	owner := appactor.Principal{UserID: "owner", Role: "borrower"}
 
 	err = service.UnlinkExternalIdentity(
 		t.Context(),
@@ -518,7 +522,7 @@ func TestManagementAuthorizationAndRollback(t *testing.T) {
 	store := identitytest.NewStore()
 	deps := &identitytest.Dependencies{}
 	service := app.NewManagementService(store, deps, deps, nil)
-	owner := app.Principal{UserID: "owner"}
+	owner := appactor.Principal{UserID: "owner"}
 	store.Failure = errManagementCommit
 
 	_, _, err := service.CreateUser(t.Context(), owner, "Borrower")
@@ -538,7 +542,7 @@ func TestManagementAuthorizationAndRollback(t *testing.T) {
 		t.Fatal("plaintext token persisted")
 	}
 
-	_, err = service.ListUsers(t.Context(), app.Principal{UserID: user.ID, Role: "owner"})
+	_, err = service.ListUsers(t.Context(), appactor.Principal{UserID: user.ID, Role: "owner"})
 
 	problem, ok := apperror.As(err)
 	if !ok || problem.Code != "auth.owner_required" {

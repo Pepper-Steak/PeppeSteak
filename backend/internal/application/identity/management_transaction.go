@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 
+	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
+	appaudit "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/audit"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/outcome"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/retry"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/identity"
@@ -20,13 +22,13 @@ const (
 // auditSubject は監査に残す呼び出し元と対象。作成した ID や受け入れた招待のように
 // transaction の中で初めて分かる値は、callback が書き換えてから記録する。
 type auditSubject struct {
-	caller Principal
+	caller appactor.Principal
 	target string
 }
 
 func (s *managementCore) transact(
 	ctx context.Context,
-	caller Principal,
+	caller appactor.Principal,
 	action, target string,
 	authorization managementAuthorization,
 	fn func(ManagementTransaction) error,
@@ -69,7 +71,11 @@ func (s *managementCore) transactFor(
 	return err
 }
 
-func managementOwner(ctx context.Context, tx ManagementTransaction, caller Principal) error {
+func managementOwner(
+	ctx context.Context,
+	tx ManagementTransaction,
+	caller appactor.Principal,
+) error {
 	user, err := findCallerUser(ctx, tx, caller)
 	if err != nil {
 		return err
@@ -82,7 +88,7 @@ func managementOwner(ctx context.Context, tx ManagementTransaction, caller Princ
 func findCallerUser(
 	ctx context.Context,
 	tx ManagementTransaction,
-	caller Principal,
+	caller appactor.Principal,
 ) (domain.User, error) {
 	if caller.UserID == "" {
 		return domain.User{}, apperror.Unauthenticated()
@@ -186,7 +192,7 @@ var managementErrors = []apperror.Mapping{
 
 func (s *managementCore) recordManagement(
 	ctx context.Context,
-	caller Principal,
+	caller appactor.Principal,
 	action, target string,
 	err error,
 ) {
@@ -200,7 +206,7 @@ func (s *managementCore) recordManagement(
 		}
 	}
 
-	RecordRequestDecision(ctx, s.audit, s.clock, caller, AuditDecision{
+	appaudit.RecordRequestDecision(ctx, s.audit, s.clock, caller, appaudit.Decision{
 		Action: action, Target: target, Result: result, Reason: reason,
 	})
 }

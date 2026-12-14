@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity/identitytest"
@@ -22,8 +23,8 @@ import (
 
 type managementAuth struct{ store *identitytest.Store }
 
-func (managementAuth) Authenticate(context.Context, string) (app.Principal, error) {
-	return app.Principal{}, apperror.Unauthenticated()
+func (managementAuth) Authenticate(context.Context, string) (appactor.Principal, error) {
+	return appactor.Principal{}, apperror.Unauthenticated()
 }
 
 func (a managementAuth) VerifySession(

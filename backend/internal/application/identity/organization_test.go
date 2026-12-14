@@ -5,7 +5,9 @@ import (
 	"fmt"
 	"testing"
 
+	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
+	appaudit "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/audit"
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity/identitytest"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/identity"
@@ -56,9 +58,9 @@ type organizationFixture struct {
 	admin         *app.OrganizationAdminService
 	store         *identitytest.Store
 	github        *fakeGitHub
-	owner         app.Principal
-	alice         app.Principal
-	bob           app.Principal
+	owner         appactor.Principal
+	alice         appactor.Principal
+	bob           appactor.Principal
 	orgID         string
 }
 
@@ -89,9 +91,9 @@ func newOrganizationFixture(t *testing.T) organizationFixture {
 		admin:         admin,
 		store:         store,
 		github:        github,
-		owner:         app.Principal{UserID: "owner", Role: "owner"},
-		alice:         app.Principal{UserID: "alice", Role: "borrower"},
-		bob:           app.Principal{UserID: "bob", Role: "borrower"},
+		owner:         appactor.Principal{UserID: "owner", Role: "owner"},
+		alice:         appactor.Principal{UserID: "alice", Role: "borrower"},
+		bob:           appactor.Principal{UserID: "bob", Role: "borrower"},
 		orgID:         "",
 	}
 
@@ -372,9 +374,9 @@ func (s *conflictingStore) Transact(
 	return s.ManagementStore.Transact(ctx, fn)
 }
 
-type auditEvents struct{ events []app.AuditEvent }
+type auditEvents struct{ events []appaudit.Event }
 
-func (a *auditEvents) Record(_ context.Context, event *app.AuditEvent) {
+func (a *auditEvents) Record(_ context.Context, event *appaudit.Event) {
 	a.events = append(a.events, *event)
 }
 
@@ -390,7 +392,7 @@ func TestApplyOrganizationAuditsCreatedOrganization(t *testing.T) {
 
 	view, err := organizations.ApplyOrganization(
 		t.Context(),
-		app.Principal{UserID: "alice", Role: "borrower"},
+		appactor.Principal{UserID: "alice", Role: "borrower"},
 		app.ApplyOrganizationInput{
 			Name:           "Lab",
 			Purpose:        "research",

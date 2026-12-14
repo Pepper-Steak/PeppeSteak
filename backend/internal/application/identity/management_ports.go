@@ -5,6 +5,7 @@ import (
 	"errors"
 	"time"
 
+	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/identity"
 )
 
@@ -69,7 +70,7 @@ type InvitationSecrets interface {
 	NewID() string
 	// NewOrganizationID returns an identifier that never collides with user IDs (organization prefix).
 	NewOrganizationID() string
-	NewToken() (string, error)
+	NewToken() string
 	Digest(token string) string
 }
 
@@ -80,6 +81,11 @@ type AuthenticatedSession struct {
 	Issuer      string
 	Subject     string
 	DisplayName string
+}
+
+// SessionAuthenticator resolves a session token to the shared caller contract.
+type SessionAuthenticator interface {
+	Authenticate(ctx context.Context, token string) (appactor.Principal, error)
 }
 
 // VerifiedSessionAuthenticator verifies lifetime/revocation and resolves the provider identity from session storage.

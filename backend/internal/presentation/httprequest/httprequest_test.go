@@ -54,7 +54,7 @@ func TestMiddlewaresPutRequestIDAndSourceIPInContextHeaderAndAccessLog(t *testin
 				http.NotFound(w, r)
 			})
 			trusted := []netip.Prefix{netip.MustParsePrefix("127.0.0.1/32")}
-			handler := httprequest.WithRequestID(logger)(
+			handler := httprequest.WithRequestID()(
 				httprequest.WithSourceIP(trusted)(httprequest.LogAccess(logger)(inner)),
 			)
 

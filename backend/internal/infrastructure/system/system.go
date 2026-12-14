@@ -5,7 +5,6 @@ package system
 import (
 	"crypto/rand"
 	"encoding/hex"
-	"fmt"
 	"time"
 )
 
@@ -20,14 +19,11 @@ func (Clock) Now() time.Time {
 }
 
 // RandomToken は推測しにくい 16 バイトの乱数を16進文字列で返す。
-// OS から乱数を取得できない場合だけ panic する。この場合は復旧できない。
+// crypto/rand.Read はエラーを返さず、OS から乱数を得られなければプロセスを止める。
 func RandomToken() string {
-	buf := make([]byte, randomTokenBytes)
+	var buf [randomTokenBytes]byte
 
-	_, err := rand.Read(buf)
-	if err != nil {
-		panic(fmt.Sprintf("read random bytes: %v", err))
-	}
+	_, _ = rand.Read(buf[:])
 
-	return hex.EncodeToString(buf)
+	return hex.EncodeToString(buf[:])
 }

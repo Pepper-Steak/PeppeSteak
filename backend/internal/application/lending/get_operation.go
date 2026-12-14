@@ -10,26 +10,8 @@ import (
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/lending"
 )
 
-// GetOperation は Operation の借り手として操作できる利用者と貸し手に Operation を返す。
-// それ以外には、存在しない場合と同じ NotFound を返す。
-func (s *Service) GetOperation(
-	ctx context.Context,
-	caller appactor.Principal,
-	id string,
-) (processmanager.OperationView, error) {
-	view, found, err := s.readAuthorizedOperation(ctx, caller, id)
-	if err != nil {
-		return processmanager.OperationView{}, err
-	}
-
-	if !found {
-		return processmanager.OperationView{}, toError(ErrOperationNotFound)
-	}
-
-	return view, nil
-}
-
-// FindOperation reads and authorizes a lending Operation for the compatibility lookup.
+// FindOperation は processmanager の照会に lending の Operation を渡す。借り手として操作できる
+// 利用者と貸し手だけに返し、それ以外には存在しない場合と同じ NotFound を返す。
 func (s *Service) FindOperation(
 	ctx context.Context,
 	caller appactor.Principal,

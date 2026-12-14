@@ -5,9 +5,9 @@ import (
 
 	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/publication"
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/lending"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/openapi"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/payload"
+	presprocessmanager "github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/processmanager"
 )
 
 // RegistrationHandler serves asynchronous publication registration.
@@ -50,7 +50,7 @@ func (h *RegistrationHandler) CreateEndpoint(
 	}
 
 	return openapi.CreateEndpoint202JSONResponse{
-		AcceptedJSONResponse: lending.AcceptedOperation(&view),
+		AcceptedJSONResponse: presprocessmanager.AcceptedOperation(&view),
 	}, nil
 }
 
@@ -75,24 +75,6 @@ func (h *RegistrationHandler) DeleteEndpoint(
 	}
 
 	return openapi.DeleteEndpoint202JSONResponse{
-		AcceptedJSONResponse: lending.AcceptedOperation(&view),
+		AcceptedJSONResponse: presprocessmanager.AcceptedOperation(&view),
 	}, nil
-}
-
-// FindOperation returns the public operation view, or found=false outside publication.
-func (h *RegistrationHandler) FindOperation(
-	ctx context.Context,
-	id string,
-) (openapi.Operation, bool, error) {
-	caller, err := appactor.PrincipalFromContext(ctx)
-	if err != nil {
-		return openapi.Operation{}, false, err
-	}
-
-	view, found, err := h.registrations.FindOperation(ctx, caller, id)
-	if err != nil || !found {
-		return openapi.Operation{}, found, err
-	}
-
-	return lending.OperationDTO(&view), true, nil
 }

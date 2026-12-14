@@ -2,13 +2,13 @@ package database
 
 import (
 	"context"
-	"crypto/rand"
 	"database/sql"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/system"
 )
 
 func beginMigrationAttempt(ctx context.Context, db *sql.DB, scope, name string) (string, error) {
@@ -49,10 +49,7 @@ func beginMigrationAttempt(ctx context.Context, db *sql.DB, scope, name string) 
 		return "", err
 	}
 
-	generation, err = newMigrationGeneration()
-	if err != nil {
-		return "", fmt.Errorf("create migration generation for %s: %w", scope, err)
-	}
+	generation = system.RandomToken()
 
 	backupPath := ""
 	if databasePath != "" {
@@ -84,17 +81,6 @@ func finishMigrationAttempt(ctx context.Context, db *sql.DB, scope string) error
 	}
 
 	return nil
-}
-
-func newMigrationGeneration() (string, error) {
-	var value [16]byte
-
-	_, err := rand.Read(value[:])
-	if err != nil {
-		return "", fmt.Errorf("read random generation: %w", err)
-	}
-
-	return hex.EncodeToString(value[:]), nil
 }
 
 func migrationBackupPath(databasePath, scope, name, generation string) string {

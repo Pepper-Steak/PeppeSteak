@@ -53,7 +53,7 @@ func NewHandler(cfg Config) (http.Handler, error) {
 	// The access log wraps login so that rejected requests are logged too, and a panic becomes a
 	// logged 500 inside it.
 	protected := chain(routeHandler,
-		httprequest.WithRequestID(cfg.Logger),
+		httprequest.WithRequestID(),
 		httprequest.WithSourceIP(cfg.TrustedProxies),
 		httprequest.LogAccess(cfg.Logger),
 		recoverPanics(cfg.Logger),

@@ -12,8 +12,6 @@ import (
 	"net/http"
 	"net/netip"
 	"strings"
-	"sync/atomic"
-	"time"
 
 	appaudit "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/audit"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/outcome"
@@ -34,22 +32,10 @@ type accessEntry struct {
 }
 
 // WithRequestID gives each request a random ID, puts it in the context and the response header.
-func WithRequestID(logger *slog.Logger) func(http.Handler) http.Handler {
+func WithRequestID() func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
-		var fallbackRequestID atomic.Uint64
-
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			requestID, err := newRequestID()
-			if err != nil {
-				logger.ErrorContext(r.Context(), "generate request ID", slog.Any("error", err))
-
-				requestID = fmt.Sprintf(
-					"fallback-%d-%d",
-					time.Now().UTC().UnixNano(),
-					fallbackRequestID.Add(1),
-				)
-			}
-
+			requestID := newRequestID()
 			w.Header().Set(RequestIDHeader, requestID)
 			ctx := context.WithValue(r.Context(), requestIDContextKey{}, requestID)
 			next.ServeHTTP(w, r.WithContext(ctx))
@@ -238,15 +224,13 @@ func (w *statusRecorder) written() int {
 	return w.status
 }
 
-func newRequestID() (string, error) {
+// newRequestID returns 16 random bytes in hex. crypto/rand.Read never fails.
+func newRequestID() string {
 	var value [16]byte
 
-	_, err := rand.Read(value[:])
-	if err != nil {
-		return "", fmt.Errorf("read random bytes: %w", err)
-	}
+	_, _ = rand.Read(value[:])
 
-	return hex.EncodeToString(value[:]), nil
+	return hex.EncodeToString(value[:])
 }
 
 func clientAddress(remoteAddr, forwardedFor string, trustedProxies []netip.Prefix) string {

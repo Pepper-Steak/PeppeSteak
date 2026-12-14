@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity/identitytest"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/identity"
@@ -112,7 +113,7 @@ func TestOrganizationMemberAuthorization(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	carol := app.Principal{UserID: invitation.UserID, Role: "borrower"}
+	carol := appactor.Principal{UserID: invitation.UserID, Role: "borrower"}
 
 	organization := fixture.store.Organizations[domain.OrganizationID(fixture.orgID)]
 

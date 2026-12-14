@@ -3,6 +3,7 @@ package identity_test
 import (
 	"testing"
 
+	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 )
@@ -13,32 +14,32 @@ func TestProfileIsLender(t *testing.T) {
 	for _, testCase := range []struct {
 		name            string
 		profile         app.MeView
-		caller          app.Principal
+		caller          appactor.Principal
 		want            bool
 		wantUnauthorize bool
 	}{
 		{
 			name:    "owner",
 			profile: app.MeView{ID: "owner", Role: "owner"},
-			caller:  app.Principal{UserID: "owner", Role: "owner"},
+			caller:  appactor.Principal{UserID: "owner", Role: "owner"},
 			want:    true,
 		},
 		{
 			name:    "session role is not trusted",
 			profile: app.MeView{ID: "alice", Role: "borrower"},
-			caller:  app.Principal{UserID: "alice", Role: "owner"},
+			caller:  appactor.Principal{UserID: "alice", Role: "owner"},
 			want:    false,
 		},
 		{
 			name:            "another user's profile",
 			profile:         app.MeView{ID: "owner", Role: "owner"},
-			caller:          app.Principal{UserID: "alice", Role: "owner"},
+			caller:          appactor.Principal{UserID: "alice", Role: "owner"},
 			wantUnauthorize: true,
 		},
 		{
 			name:            "anonymous",
 			profile:         app.MeView{ID: "", Role: "owner"},
-			caller:          app.Principal{UserID: "", Role: ""},
+			caller:          appactor.Principal{UserID: "", Role: ""},
 			wantUnauthorize: true,
 		},
 	} {

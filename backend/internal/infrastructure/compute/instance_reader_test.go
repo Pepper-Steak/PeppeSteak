@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
+	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/compute"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/compute"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/database"
@@ -131,7 +131,7 @@ func TestListInstancesFiltersBorrowerAndOrders(t *testing.T) {
 
 	views, err := reader.ListInstances(
 		context.Background(),
-		identity.BorrowerReference{UserID: "same"},
+		appactor.BorrowerReference{UserID: "same"},
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -151,21 +151,21 @@ func TestListInstancesFiltersBorrowerAndOrders(t *testing.T) {
 		t.Fatalf("observed_at = %v / %v", views[0].ObservedAt, views[1].ObservedAt)
 	}
 
-	if views[0].Borrower != (identity.BorrowerReference{UserID: "same"}) ||
+	if views[0].Borrower != (appactor.BorrowerReference{UserID: "same"}) ||
 		!views[0].KeyLookupEnabled ||
 		!views[0].CreatedAt.Equal(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)) {
 		t.Fatalf("unexpected view %+v", views[0])
 	}
 
 	orgViews, err := reader.ListInstances(
-		context.Background(), identity.BorrowerReference{OrganizationID: "same"},
+		context.Background(), appactor.BorrowerReference{OrganizationID: "same"},
 	)
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	if len(orgViews) != 1 || orgViews[0].ID != "org" ||
-		orgViews[0].Borrower != (identity.BorrowerReference{OrganizationID: "same"}) {
+		orgViews[0].Borrower != (appactor.BorrowerReference{OrganizationID: "same"}) {
 		t.Fatalf("org views = %+v", orgViews)
 	}
 }
@@ -188,7 +188,7 @@ func TestListInstancesOrdersBySubSecondTime(t *testing.T) {
 	}
 
 	views, err := compute.NewInstanceReader(db, compute.BastionSettings{}).ListInstances(
-		context.Background(), identity.BorrowerReference{UserID: "same"},
+		context.Background(), appactor.BorrowerReference{UserID: "same"},
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -212,7 +212,7 @@ func TestListInstancesReturnsEmptySlice(t *testing.T) {
 
 	views, err := reader.ListInstances(
 		context.Background(),
-		identity.BorrowerReference{UserID: "nobody"},
+		appactor.BorrowerReference{UserID: "nobody"},
 	)
 	if err != nil {
 		t.Fatal(err)

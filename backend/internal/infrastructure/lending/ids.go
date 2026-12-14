@@ -10,11 +10,9 @@ import (
 type RandomIDs struct{}
 
 // NewLendingID returns a new lending identifier.
-func (RandomIDs) NewLendingID() domain.ID { return domain.ID("lending_" + randomHex()) }
+func (RandomIDs) NewLendingID() domain.ID { return domain.ID("lending_" + system.RandomToken()) }
 
 // NewOperationID returns a new operation identifier.
 func (RandomIDs) NewOperationID() app.OperationID {
-	return app.OperationID("operation_" + randomHex())
+	return app.OperationID("operation_" + system.RandomToken())
 }
-
-func randomHex() string { return system.RandomToken() }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/identity"
 )
@@ -34,7 +35,7 @@ type MeView struct {
 func NewMeView(user *domain.User, organizations []domain.Organization, now time.Time) MeView {
 	canCreate := domain.CanCreateOrganization(user, organizations, now)
 	borrowers := []BorrowerView{{
-		Kind:              BorrowerKindUser,
+		Kind:              appactor.BorrowerKindUser,
 		ID:                string(user.ID()),
 		DisplayName:       user.DisplayName(),
 		OrganizationAdmin: false,
@@ -47,7 +48,7 @@ func NewMeView(user *domain.User, organizations []domain.Organization, now time.
 		}
 
 		borrowers = append(borrowers, BorrowerView{
-			Kind:              BorrowerKindOrganization,
+			Kind:              appactor.BorrowerKindOrganization,
 			ID:                string(organization.ID()),
 			DisplayName:       organization.Name(),
 			OrganizationAdmin: canCreate && organization.HasActiveAdminRole(user.ID(), now),
@@ -64,7 +65,7 @@ func NewMeView(user *domain.User, organizations []domain.Organization, now time.
 }
 
 // GetMe は呼び出し元のプロフィールを返す。
-func (s *Service) GetMe(ctx context.Context, caller Principal) (MeView, error) {
+func (s *Service) GetMe(ctx context.Context, caller appactor.Principal) (MeView, error) {
 	user, err := s.loadCaller(ctx, caller)
 	if err != nil {
 		return MeView{}, err

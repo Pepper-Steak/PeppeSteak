@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity/identitytest"
@@ -86,7 +87,7 @@ func TestGitHubNotConnected(t *testing.T) {
 
 	_, err := service.AdminListGitHubInstallations(
 		t.Context(),
-		app.Principal{UserID: "owner", Role: "owner"},
+		appactor.Principal{UserID: "owner", Role: "owner"},
 	)
 
 	problem, ok := apperror.As(err)

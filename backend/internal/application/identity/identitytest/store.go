@@ -324,8 +324,8 @@ func (*Dependencies) Now() time.Time { return time.Date(2026, 11, 26, 0, 0, 0, 0
 func (d *Dependencies) NewID() string { return fmt.Sprintf("user-test-%d", d.Counter.Add(1)) }
 
 // NewToken returns a unique long test token.
-func (d *Dependencies) NewToken() (string, error) {
-	return fmt.Sprintf("test-token-at-least-32-characters-%d", d.Counter.Add(1)), nil
+func (d *Dependencies) NewToken() string {
+	return fmt.Sprintf("test-token-at-least-32-characters-%d", d.Counter.Add(1))
 }
 
 // Digest produces the stored token hash.

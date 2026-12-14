@@ -6,9 +6,10 @@ import (
 	"net/http"
 	"sync"
 
+	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
-	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/identity"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/system"
 )
 
 // DevSessions is a development-only login that stands in for the production IdPs (D-77).
@@ -20,7 +21,7 @@ type DevSessions struct {
 	allowedOrigin string
 
 	mu       sync.Mutex
-	sessions map[string]app.Principal
+	sessions map[string]appactor.Principal
 }
 
 // NewDevSessions creates an empty session store.
@@ -30,18 +31,18 @@ func NewDevSessions(users domain.Repository, cookieName, allowedOrigin string) *
 		cookieName:    cookieName,
 		allowedOrigin: allowedOrigin,
 		mu:            sync.Mutex{},
-		sessions:      map[string]app.Principal{},
+		sessions:      map[string]appactor.Principal{},
 	}
 }
 
-// Authenticate implements app.SessionAuthenticator.
-func (d *DevSessions) Authenticate(_ context.Context, token string) (app.Principal, error) {
+// Authenticate implements the application SessionAuthenticator port.
+func (d *DevSessions) Authenticate(_ context.Context, token string) (appactor.Principal, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 
 	principal, ok := d.sessions[token]
 	if !ok {
-		return app.Principal{UserID: "", Role: ""}, apperror.Unauthenticated()
+		return appactor.Principal{UserID: "", Role: ""}, apperror.Unauthenticated()
 	}
 
 	return principal, nil
@@ -74,10 +75,10 @@ func (d *DevSessions) LoginHandler() http.Handler {
 			return
 		}
 
-		token := randomHex()
+		token := system.RandomToken()
 
 		d.mu.Lock()
-		d.sessions[token] = app.Principal{UserID: string(user.ID()), Role: string(user.Role())}
+		d.sessions[token] = appactor.Principal{UserID: string(user.ID()), Role: string(user.Role())}
 		d.mu.Unlock()
 
 		http.SetCookie(w, &http.Cookie{

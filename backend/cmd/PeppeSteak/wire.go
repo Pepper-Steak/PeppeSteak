@@ -310,7 +310,7 @@ func newConsoleHandler(files fs.FS, cfg config, logger *slog.Logger) http.Handle
 	handler = httprequest.LogAccess(logger)(handler)
 	handler = httprequest.WithSourceIP(cfg.trustedProxies)(handler)
 
-	return httprequest.WithRequestID(logger)(handler)
+	return httprequest.WithRequestID()(handler)
 }
 
 func newManagementServices(

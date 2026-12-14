@@ -5,8 +5,8 @@ import (
 
 	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/compute"
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/lending"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/openapi"
+	presprocessmanager "github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/processmanager"
 )
 
 // AdminHandler は貸し手向けの VM の一覧と削除を HTTP に結ぶ。
@@ -59,6 +59,6 @@ func (h AdminHandler) AdminDeleteInstance(
 	}
 
 	return openapi.AdminDeleteInstance202JSONResponse{
-		AcceptedJSONResponse: lending.AcceptedOperation(&view),
+		AcceptedJSONResponse: presprocessmanager.AcceptedOperation(&view),
 	}, nil
 }

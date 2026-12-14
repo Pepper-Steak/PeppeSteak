@@ -165,6 +165,11 @@ func TestOperationStepsFollowKind(t *testing.T) {
 	}
 }
 
+// operationQueries は API と同じく、共通の照会から lending の Operation を読む。
+func operationQueries(env *fixture) *processmanager.Queries {
+	return processmanager.NewLegacyQueries(env.access, env.clock, env.service)
+}
+
 func TestOperationVisibleToBorrowerAndOwner(t *testing.T) {
 	t.Parallel()
 
@@ -217,7 +222,7 @@ func TestOperationVisibleToBorrowerAndOwner(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 
-			got, getErr := env.service.GetOperation(t.Context(), test.caller, test.id)
+			got, getErr := operationQueries(&env).Get(t.Context(), test.caller, test.id)
 			if test.code != "" {
 				assertCode(t, getErr, test.code)
 
@@ -251,7 +256,7 @@ func TestOperationHiddenWhenUserIDMatchesOrganizationID(t *testing.T) {
 	}
 
 	// 利用者 alice は、同じ ID を持つ組織のメンバーではない。
-	_, err = env.service.GetOperation(t.Context(), env.alice, operation.ID)
+	_, err = operationQueries(&env).Get(t.Context(), env.alice, operation.ID)
 	assertCode(t, err, "operation.not_found")
 }
 

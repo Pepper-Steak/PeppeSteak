@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/retry"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/identity"
@@ -18,7 +19,7 @@ type organizationActor struct {
 // organizationTransact は呼び出し元を読み直してから fn を実行し、結果を監査に残す。
 func (s *organizationSupport) organizationTransact(
 	ctx context.Context,
-	caller Principal,
+	caller appactor.Principal,
 	action, target string,
 	fn func(tx ManagementTransaction, actor organizationActor, now time.Time) error,
 ) error {
@@ -53,7 +54,7 @@ func (s *organizationSupport) organizationTransactFor(
 func loadOrganizationActor(
 	ctx context.Context,
 	tx ManagementTransaction,
-	caller Principal,
+	caller appactor.Principal,
 ) (organizationActor, error) {
 	user, err := findCallerUser(ctx, tx, caller)
 	if err != nil {
@@ -140,7 +141,7 @@ func managedOrganization(
 // ListOrganizations は所属が有効な組織と、自分が申請して承認を待っている組織を返す。
 func (s *OrganizationService) ListOrganizations(
 	ctx context.Context,
-	caller Principal,
+	caller appactor.Principal,
 ) ([]OrganizationView, error) {
 	views := make([]OrganizationView, 0)
 	err := s.organizationTransact(ctx, caller, "organization.list", "organizations",
@@ -165,7 +166,7 @@ func (s *OrganizationService) ListOrganizations(
 // ApplyOrganization は招待制の組織を申請する。申請は1人1つまで（D-79）。
 func (s *OrganizationService) ApplyOrganization(
 	ctx context.Context,
-	caller Principal,
+	caller appactor.Principal,
 	input ApplyOrganizationInput,
 ) (OrganizationView, error) {
 	var view OrganizationView
@@ -225,7 +226,7 @@ func (s *OrganizationService) ApplyOrganization(
 // GetOrganization は所属が有効なメンバー、申請した本人、貸し手に組織を返す。
 func (s *OrganizationService) GetOrganization(
 	ctx context.Context,
-	caller Principal,
+	caller appactor.Principal,
 	id string,
 ) (OrganizationView, error) {
 	var view OrganizationView
@@ -248,7 +249,7 @@ func (s *OrganizationService) GetOrganization(
 // WithdrawOrganizationApplication は申請した本人が承認の前に取り下げる。組織は残さない（D-79）。
 func (s *OrganizationService) WithdrawOrganizationApplication(
 	ctx context.Context,
-	caller Principal,
+	caller appactor.Principal,
 	id string,
 ) error {
 	return s.organizationTransact(ctx, caller, "organization.withdraw", id,
@@ -270,7 +271,7 @@ func (s *OrganizationService) WithdrawOrganizationApplication(
 // authorizeOrganization は外部の読み取りの前に権限だけを確かめる。失敗したときだけ監査に残す。
 func (s *organizationSupport) authorizeOrganization(
 	ctx context.Context,
-	caller Principal,
+	caller appactor.Principal,
 	action, target string,
 	check func(tx ManagementTransaction, actor organizationActor, now time.Time) error,
 ) error {

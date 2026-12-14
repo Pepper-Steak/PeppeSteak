@@ -5,6 +5,7 @@ import (
 	"errors"
 	"time"
 
+	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/identity"
 )
@@ -12,7 +13,7 @@ import (
 // ListOrganizationMembers は所属が有効なメンバーと貸し手に、メンバーと所属の経路を返す。
 func (s *OrganizationMemberService) ListOrganizationMembers(
 	ctx context.Context,
-	caller Principal,
+	caller appactor.Principal,
 	id string,
 ) ([]OrganizationMemberView, error) {
 	views := make([]OrganizationMemberView, 0)
@@ -34,7 +35,7 @@ func (s *OrganizationMemberService) ListOrganizationMembers(
 // CreateOrganizationInvitation は招待先の利用者を登録し、組織への招待リンクを発行する（D-58、D-82）。
 func (s *OrganizationMemberService) CreateOrganizationInvitation(
 	ctx context.Context,
-	caller Principal,
+	caller appactor.Principal,
 	id, displayName string,
 ) (OrganizationInvitationView, error) {
 	var view OrganizationInvitationView
@@ -90,7 +91,7 @@ func (s *OrganizationMemberService) CreateOrganizationInvitation(
 // 権限を確かめてから、トランザクションの外で GitHub を読む。
 func (s *OrganizationMemberService) LookupGitHubUser(
 	ctx context.Context,
-	caller Principal,
+	caller appactor.Principal,
 	id, login string,
 ) (GitHubAccount, error) {
 	const action = "organization.github_user.lookup"
@@ -144,7 +145,7 @@ func (s *OrganizationMemberService) findGitHubUser(
 // 招待の経路で組織に加える（D-58）。既に紐付いた利用者がいれば、その利用者を加える。
 func (s *OrganizationMemberService) AddOrganizationMember(
 	ctx context.Context,
-	caller Principal,
+	caller appactor.Principal,
 	id, githubUserID string,
 ) (OrganizationMemberView, error) {
 	const action = "organization.member.add"
@@ -281,7 +282,7 @@ func (s *OrganizationMemberService) githubMemberUser(
 // UpdateOrganizationMember は組織の管理者を指名・解除する。指名できるのは組織を作れる立場の人（D-82）。
 func (s *OrganizationMemberService) UpdateOrganizationMember(
 	ctx context.Context,
-	caller Principal,
+	caller appactor.Principal,
 	id, userID string,
 	input UpdateOrganizationMemberInput,
 ) (OrganizationMemberView, error) {
@@ -320,7 +321,7 @@ func (s *OrganizationMemberService) UpdateOrganizationMember(
 // RemoveOrganizationMember は組織の管理者と貸し手がメンバーを外す。本人は自分を外して抜けられる。
 func (s *OrganizationMemberService) RemoveOrganizationMember(
 	ctx context.Context,
-	caller Principal,
+	caller appactor.Principal,
 	id, userID string,
 ) error {
 	return s.organizationTransact(ctx, caller, "organization.member.remove", id,

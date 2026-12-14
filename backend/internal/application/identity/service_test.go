@@ -12,7 +12,9 @@ import (
 	"testing"
 	"time"
 
+	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
+	appaudit "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/audit"
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/outcome"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/identity"
@@ -160,11 +162,11 @@ type sequentialIDs struct {
 
 type recordingAuditRecorder struct {
 	mu     sync.Mutex
-	events []app.AuditEvent
+	events []appaudit.Event
 	err    error
 }
 
-func (r *recordingAuditRecorder) Record(_ context.Context, event *app.AuditEvent) error {
+func (r *recordingAuditRecorder) Record(_ context.Context, event *appaudit.Event) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
@@ -173,11 +175,11 @@ func (r *recordingAuditRecorder) Record(_ context.Context, event *app.AuditEvent
 	return r.err
 }
 
-func (r *recordingAuditRecorder) recordedEvents() []app.AuditEvent {
+func (r *recordingAuditRecorder) recordedEvents() []appaudit.Event {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	return append([]app.AuditEvent(nil), r.events...)
+	return append([]appaudit.Event(nil), r.events...)
 }
 
 func (g *sequentialIDs) NewSSHKeyID() domain.SSHKeyID {
@@ -213,8 +215,8 @@ type fixture struct {
 	service *app.Service
 	repo    *memoryRepository
 	audit   *recordingAuditRecorder
-	alice   app.Principal
-	bob     app.Principal
+	alice   appactor.Principal
+	bob     appactor.Principal
 }
 
 func newFixture(t *testing.T, parser fakeParser) fixture {
@@ -245,12 +247,12 @@ func newFixture(t *testing.T, parser fakeParser) fixture {
 			parser,
 			clock,
 			&sequentialIDs{next: 0},
-			app.NewAuditService(audit, logger),
+			appaudit.NewService(audit, logger),
 		),
 		repo:  repo,
 		audit: audit,
-		alice: app.Principal{UserID: "alice", Role: "borrower"},
-		bob:   app.Principal{UserID: "bob", Role: "borrower"},
+		alice: appactor.Principal{UserID: "alice", Role: "borrower"},
+		bob:   appactor.Principal{UserID: "bob", Role: "borrower"},
 	}
 }
 
@@ -314,7 +316,7 @@ func TestRegisterSSHKeyReturnsSavedKeyAfterConcurrentDeletion(t *testing.T) {
 		parser,
 		fixedClock{now: time.Date(2026, 10, 26, 9, 0, 0, 0, time.UTC)},
 		&sequentialIDs{},
-		app.NewAuditService(env.audit, slog.New(slog.DiscardHandler)),
+		appaudit.NewService(env.audit, slog.New(slog.DiscardHandler)),
 	)
 
 	view, err := service.RegisterSSHKey(context.Background(), env.alice, "laptop", "k")
@@ -343,7 +345,7 @@ func TestSuccessfulSSHKeyChangesAreAudited(t *testing.T) {
 
 	key := newPublicKey(t)
 	env := newFixture(t, fakeParser{keys: map[string]domain.SSHPublicKey{"k": key}})
-	registerCtx := app.WithAuditMetadata(context.Background(), app.AuditMetadata{
+	registerCtx := appaudit.WithMetadata(context.Background(), appaudit.Metadata{
 		RequestID: "register-request",
 		SourceIP:  "192.0.2.10",
 		Method:    "POST",
@@ -354,7 +356,7 @@ func TestSuccessfulSSHKeyChangesAreAudited(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	deleteCtx := app.WithAuditMetadata(context.Background(), app.AuditMetadata{
+	deleteCtx := appaudit.WithMetadata(context.Background(), appaudit.Metadata{
 		RequestID: "delete-request",
 		SourceIP:  "192.0.2.10",
 		Method:    "DELETE",
@@ -370,7 +372,7 @@ func TestSuccessfulSSHKeyChangesAreAudited(t *testing.T) {
 		t.Fatalf("audit events = %d, want 2", len(events))
 	}
 
-	for index, want := range []app.AuditEvent{
+	for index, want := range []appaudit.Event{
 		{
 			OccurredAt: time.Date(2026, 10, 26, 9, 0, 0, 0, time.UTC),
 			RequestID:  "register-request",
@@ -562,7 +564,7 @@ func TestDeleteSSHKeyByAnotherUserRecordsRejectionAndKeepsNotFound(t *testing.T)
 	}
 
 	env.audit.err = errAuditDatabaseUnavailable
-	ctx := app.WithAuditMetadata(context.Background(), app.AuditMetadata{
+	ctx := appaudit.WithMetadata(context.Background(), appaudit.Metadata{
 		RequestID: "request-123",
 		SourceIP:  "192.0.2.5",
 	})
@@ -575,7 +577,7 @@ func TestDeleteSSHKeyByAnotherUserRecordsRejectionAndKeepsNotFound(t *testing.T)
 		t.Fatalf("audit events = %d, want 2", len(events))
 	}
 
-	want := app.AuditEvent{
+	want := appaudit.Event{
 		OccurredAt: time.Date(2026, 10, 26, 9, 0, 0, 0, time.UTC),
 		RequestID:  "request-123",
 		ActorID:    "bob",
@@ -692,7 +694,7 @@ func TestUnknownCallerIsUnauthenticated(t *testing.T) {
 	t.Parallel()
 
 	env := newFixture(t, fakeParser{keys: nil, errs: nil})
-	ghost := app.Principal{UserID: "ghost", Role: "borrower"}
+	ghost := appactor.Principal{UserID: "ghost", Role: "borrower"}
 
 	_, err := env.service.ListSSHKeys(context.Background(), ghost)
 
@@ -705,14 +707,14 @@ func TestUnknownCallerIsUnauthenticated(t *testing.T) {
 func TestPrincipalFromContext(t *testing.T) {
 	t.Parallel()
 
-	_, err := app.PrincipalFromContext(context.Background())
+	_, err := appactor.PrincipalFromContext(context.Background())
 	if err == nil {
 		t.Fatal("empty context must be unauthenticated")
 	}
 
-	want := app.Principal{UserID: "alice", Role: "borrower"}
+	want := appactor.Principal{UserID: "alice", Role: "borrower"}
 
-	got, err := app.PrincipalFromContext(app.WithPrincipal(context.Background(), want))
+	got, err := appactor.PrincipalFromContext(appactor.WithPrincipal(context.Background(), want))
 	if err != nil || got != want {
 		t.Fatalf("got %+v, err = %v", got, err)
 	}

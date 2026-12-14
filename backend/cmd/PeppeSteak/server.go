@@ -42,7 +42,7 @@ func serve(
 		serveErr <- server.Serve(listener)
 	}()
 
-	recordLifecycleAudit(ctx, auditLogger, logger, "application.started", outcome.Success(), "")
+	recordLifecycleAudit(ctx, auditLogger, "application.started", outcome.Success(), "")
 	logger.Info(
 		"application started",
 		slog.String("request_id", ""),
@@ -58,7 +58,6 @@ func serve(
 		recordLifecycleAudit(
 			context.WithoutCancel(ctx),
 			auditLogger,
-			logger,
 			"application.stopped",
 			outcome.Error(),
 			"serve.failed",
@@ -86,7 +85,6 @@ func shutdown(
 		recordLifecycleAudit(
 			shutdownCtx,
 			auditLogger,
-			logger,
 			"application.stopped",
 			outcome.Error(),
 			"shutdown.failed",
@@ -98,7 +96,6 @@ func shutdown(
 	recordLifecycleAudit(
 		shutdownCtx,
 		auditLogger,
-		logger,
 		"application.stopped",
 		outcome.Success(),
 		"",

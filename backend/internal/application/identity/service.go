@@ -6,7 +6,10 @@ import (
 	"errors"
 	"time"
 
+	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
+	appaudit "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/audit"
+	appclock "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/clock"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/outcome"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/retry"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/identity"
@@ -16,9 +19,9 @@ import (
 type Service struct {
 	users  domain.Repository
 	parser KeyParser
-	clock  Clock
+	clock  appclock.Clock
 	ids    IDGenerator
-	audit  AuditLogger
+	audit  appaudit.Logger
 	// organizations は GET /me の所属の判定に使う。nil なら組織を返さない。
 	organizations domain.OrganizationReader
 }
@@ -28,9 +31,9 @@ func NewService(
 	users domain.Repository,
 	organizations domain.OrganizationReader,
 	parser KeyParser,
-	clock Clock,
+	clock appclock.Clock,
 	ids IDGenerator,
-	audit AuditLogger,
+	audit appaudit.Logger,
 ) *Service {
 	return &Service{
 		users:         users,
@@ -51,7 +54,10 @@ type SSHKeyView struct {
 }
 
 // ListSSHKeys は呼び出し元の公開鍵の一覧を返す。
-func (s *Service) ListSSHKeys(ctx context.Context, caller Principal) ([]SSHKeyView, error) {
+func (s *Service) ListSSHKeys(
+	ctx context.Context,
+	caller appactor.Principal,
+) ([]SSHKeyView, error) {
 	user, err := s.loadCaller(ctx, caller)
 	if err != nil {
 		return nil, err
@@ -70,7 +76,7 @@ func (s *Service) ListSSHKeys(ctx context.Context, caller Principal) ([]SSHKeyVi
 // RegisterSSHKey は新しい公開鍵を解析し、呼び出し元に登録する。
 func (s *Service) RegisterSSHKey(
 	ctx context.Context,
-	caller Principal,
+	caller appactor.Principal,
 	name, authorizedKey string,
 ) (SSHKeyView, error) {
 	publicKey, err := s.parser.Parse(authorizedKey)
@@ -88,7 +94,7 @@ func (s *Service) RegisterSSHKey(
 		return SSHKeyView{}, err
 	}
 
-	RecordRequestDecision(ctx, s.audit, s.clock, caller, AuditDecision{
+	appaudit.RecordRequestDecision(ctx, s.audit, s.clock, caller, appaudit.Decision{
 		Action: "ssh_key.register",
 		Target: "ssh_key/" + publicKey.Fingerprint(),
 		Result: outcome.Success(),
@@ -105,7 +111,7 @@ func (s *Service) RegisterSSHKey(
 
 // DeleteSSHKey は呼び出し元の公開鍵を削除する。他の利用者の鍵 ID は、
 // 存在しない ID と同じく対象なしとして扱う。
-func (s *Service) DeleteSSHKey(ctx context.Context, caller Principal, keyID string) error {
+func (s *Service) DeleteSSHKey(ctx context.Context, caller appactor.Principal, keyID string) error {
 	var removedKey domain.SSHKey
 
 	err := s.updateCaller(ctx, caller, func(user *domain.User) error {
@@ -116,7 +122,7 @@ func (s *Service) DeleteSSHKey(ctx context.Context, caller Principal, keyID stri
 		return removeErr
 	})
 	if err == nil {
-		RecordRequestDecision(ctx, s.audit, s.clock, caller, AuditDecision{
+		appaudit.RecordRequestDecision(ctx, s.audit, s.clock, caller, appaudit.Decision{
 			Action: "ssh_key.delete",
 			Target: "ssh_key/" + removedKey.PublicKey().Fingerprint(),
 			Result: outcome.Success(),
@@ -130,7 +136,7 @@ func (s *Service) DeleteSSHKey(ctx context.Context, caller Principal, keyID stri
 		return err
 	}
 
-	RecordRequestDecision(ctx, s.audit, s.clock, caller, AuditDecision{
+	appaudit.RecordRequestDecision(ctx, s.audit, s.clock, caller, appaudit.Decision{
 		Action: "ssh_key.delete",
 		Target: "ssh_key_id/" + keyID,
 		Result: outcome.Rejected(),
@@ -146,7 +152,7 @@ func isSSHKeyNotFound(err error) bool {
 	return ok && appErr.Kind == apperror.KindNotFound && appErr.Code == "ssh_key.not_found"
 }
 
-func (s *Service) loadCaller(ctx context.Context, caller Principal) (domain.User, error) {
+func (s *Service) loadCaller(ctx context.Context, caller appactor.Principal) (domain.User, error) {
 	user, err := s.users.FindByID(ctx, domain.UserID(caller.UserID))
 	if errors.Is(err, domain.ErrUserNotFound) {
 		return domain.User{}, apperror.Unauthenticated()
@@ -163,7 +169,7 @@ func (s *Service) loadCaller(ctx context.Context, caller Principal) (domain.User
 // 読み直して変更を再適用し、業務ルールを再確認する。
 func (s *Service) updateCaller(
 	ctx context.Context,
-	caller Principal,
+	caller appactor.Principal,
 	change func(*domain.User) error,
 ) error {
 	return retry.Run(domain.ErrVersionConflict, func() error {

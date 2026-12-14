@@ -3,7 +3,10 @@ package identity
 import (
 	"context"
 
+	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
+	appaudit "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/audit"
+	appclock "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/clock"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/identity"
 )
 
@@ -17,9 +20,9 @@ type ManagementService struct {
 // NewManagementService injects ports; no database or external SDK is required.
 func NewManagementService(
 	store ManagementStore,
-	clock Clock,
+	clock appclock.Clock,
 	secrets InvitationSecrets,
-	audit AuditLogger,
+	audit appaudit.Logger,
 ) *ManagementService {
 	return &ManagementService{
 		managementCore: newManagementCore(store, clock, audit),
@@ -28,7 +31,10 @@ func NewManagementService(
 }
 
 // ListUsers requires the current stored owner role.
-func (s *ManagementService) ListUsers(ctx context.Context, caller Principal) ([]UserView, error) {
+func (s *ManagementService) ListUsers(
+	ctx context.Context,
+	caller appactor.Principal,
+) ([]UserView, error) {
 	views := make([]UserView, 0)
 	err := s.transact(
 		ctx,
@@ -57,7 +63,7 @@ func (s *ManagementService) ListUsers(ctx context.Context, caller Principal) ([]
 // CreateUser registers only a borrower and atomically issues their first personal invitation.
 func (s *ManagementService) CreateUser(
 	ctx context.Context,
-	caller Principal,
+	caller appactor.Principal,
 	name string,
 ) (UserView, InvitationView, error) {
 	var (
@@ -106,7 +112,7 @@ func (s *ManagementService) CreateUser(
 // InviteUser issues a personal invitation for an existing user. Organization issuance belongs to organization APIs.
 func (s *ManagementService) InviteUser(
 	ctx context.Context,
-	caller Principal,
+	caller appactor.Principal,
 	id string,
 ) (InvitationView, error) {
 	var invite InvitationView
@@ -138,7 +144,7 @@ func (s *ManagementService) InviteUser(
 // UnlinkExternalIdentity removes a link and revokes all sessions for its owning user.
 func (s *ManagementService) UnlinkExternalIdentity(
 	ctx context.Context,
-	caller Principal,
+	caller appactor.Principal,
 	userID, linkID string,
 ) error {
 	return s.transact(
@@ -177,7 +183,7 @@ func (s *ManagementService) Logout(ctx context.Context) error {
 
 	return s.transact(
 		ctx,
-		Principal{UserID: session.UserID, Role: ""},
+		appactor.Principal{UserID: session.UserID, Role: ""},
 		"auth.logout",
 		"session",
 		managementAuthorizationNone,

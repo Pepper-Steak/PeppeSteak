@@ -482,13 +482,9 @@ func TestShutdownTimeoutStillPersistsFailureAuditEvent(t *testing.T) {
 		t.Fatalf("shutdown error = %v, want deadline exceeded", err)
 	}
 
-	var logs bytes.Buffer
-
-	logger := slog.New(slog.NewJSONHandler(&logs, nil))
 	recordLifecycleAudit(
 		shutdownCtx,
 		auditRecorder,
-		logger,
 		"application.stopped",
 		outcome.Error(),
 		"shutdown.failed",
@@ -503,7 +499,7 @@ func TestShutdownTimeoutStillPersistsFailureAuditEvent(t *testing.T) {
 		ORDER BY id DESC
 		LIMIT 1`).Scan(&requestID, &result, &reason)
 	if err != nil {
-		t.Fatalf("query shutdown audit after timed-out context: %v; logs = %s", err, logs.String())
+		t.Fatalf("query shutdown audit after timed-out context: %v", err)
 	}
 
 	if requestID == "" || result != "error" || reason != "shutdown.failed" {
@@ -531,7 +527,6 @@ func TestLifecycleAuditFailureIsLoggedAndDoesNotStopCaller(t *testing.T) {
 	recordLifecycleAudit(
 		context.Background(),
 		appaudit.NewService(recorder, logger),
-		logger,
 		"application.started",
 		outcome.Success(),
 		"",
