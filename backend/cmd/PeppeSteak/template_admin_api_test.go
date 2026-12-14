@@ -469,3 +469,35 @@ func TestTemplateAdminHTTPUnwired(t *testing.T) {
 		})
 	}
 }
+
+// 入力の検証は、未接続の 501 より先に動く。
+func TestTemplateAdminHTTPUnwiredValidatesInputFirst(t *testing.T) {
+	t.Parallel()
+
+	api := newUnwiredTemplateAPI(t)
+
+	for _, request := range []struct {
+		name, method, path, body, code string
+	}{
+		{"empty name", http.MethodPost, "/admin/templates", `{"name":"","sources":[]}`, "template.invalid_name"},
+		{
+			"duplicate host",
+			http.MethodPost,
+			"/admin/templates",
+			`{"name":"Linux","sources":[{"computeHostId":"h","vmid":100},{"computeHostId":"h","vmid":101}]}`,
+			"template.duplicate_host",
+		},
+		{"no changes", http.MethodPatch, "/admin/templates/x", `{}`, "template.no_changes"},
+	} {
+		t.Run(request.name, func(t *testing.T) {
+			t.Parallel()
+
+			expectTemplateProblem(
+				t,
+				api.call(t, "owner", request.method, request.path, request.body),
+				http.StatusUnprocessableEntity,
+				request.code,
+			)
+		})
+	}
+}

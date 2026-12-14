@@ -12,7 +12,8 @@ import (
 // TemplateAdminHandler はテンプレート管理 API を application へ転送する。
 type TemplateAdminHandler struct{ service *app.TemplateAdmin }
 
-// NewTemplateAdminHandler は保存の adapter が接続される前は nil の service で 501 を返す。
+// NewTemplateAdminHandler は service を受け取る。保存先や Proxmox の読み取りが未接続なら、
+// service に渡した未接続の adapter が 501 を返す。
 func NewTemplateAdminHandler(service *app.TemplateAdmin) *TemplateAdminHandler {
 	return &TemplateAdminHandler{service: service}
 }
