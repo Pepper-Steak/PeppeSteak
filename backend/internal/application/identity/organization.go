@@ -22,11 +22,22 @@ func (s *organizationSupport) organizationTransact(
 	action, target string,
 	fn func(tx ManagementTransaction, actor organizationActor, now time.Time) error,
 ) error {
-	return s.transact(
+	return s.organizationTransactFor(ctx, &auditSubject{caller: caller, target: target}, action, fn)
+}
+
+// organizationTransactFor は organizationTransact と同じで、callback の後の subject を監査に残す。
+func (s *organizationSupport) organizationTransactFor(
+	ctx context.Context,
+	subject *auditSubject,
+	action string,
+	fn func(tx ManagementTransaction, actor organizationActor, now time.Time) error,
+) error {
+	caller := subject.caller
+
+	return s.transactFor(
 		ctx,
-		caller,
+		subject,
 		action,
-		target,
 		managementAuthorizationNone,
 		func(tx ManagementTransaction) error {
 			actor, err := loadOrganizationActor(ctx, tx, caller)
@@ -159,7 +170,9 @@ func (s *OrganizationService) ApplyOrganization(
 ) (OrganizationView, error) {
 	var view OrganizationView
 
-	err := s.organizationTransact(ctx, caller, "organization.apply", "organizations",
+	subject := auditSubject{caller: caller, target: "organizations"}
+
+	err := s.organizationTransactFor(ctx, &subject, "organization.apply",
 		func(tx ManagementTransaction, actor organizationActor, now time.Time) error {
 			google, err := googleAccounts(input.GoogleAccounts)
 			if err != nil {
@@ -201,6 +214,7 @@ func (s *OrganizationService) ApplyOrganization(
 			}
 
 			view = organizationView(&organization, now)
+			subject.target = string(organization.ID())
 
 			return tx.AddOrganization(ctx, &organization)
 		})

@@ -377,3 +377,32 @@ type auditEvents struct{ events []app.AuditEvent }
 func (a *auditEvents) Record(_ context.Context, event *app.AuditEvent) {
 	a.events = append(a.events, *event)
 }
+
+func TestApplyOrganizationAuditsCreatedOrganization(t *testing.T) {
+	t.Parallel()
+
+	store := identitytest.NewStore()
+	store.Users["alice"] = domain.RestoreUser("alice", "Alice", domain.RoleBorrower, nil, 1).
+		WithPersonalInvitation()
+	recorder := &managementAuditRecorder{}
+	deps := &identitytest.Dependencies{}
+	organizations := app.NewOrganizationService(store, deps, deps, recorder)
+
+	view, err := organizations.ApplyOrganization(
+		t.Context(),
+		app.Principal{UserID: "alice", Role: "borrower"},
+		app.ApplyOrganizationInput{
+			Name:           "Lab",
+			Purpose:        "research",
+			GoogleAccounts: app.GoogleAccountsInput{Mode: "invited_only", Domain: ""},
+		},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if len(recorder.events) != 1 || recorder.events[0].Action != "organization.apply" ||
+		recorder.events[0].Target != view.ID || view.ID == "" {
+		t.Fatalf("audit = %+v, organization = %s", recorder.events, view.ID)
+	}
+}

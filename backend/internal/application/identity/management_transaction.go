@@ -17,6 +17,13 @@ const (
 	managementAuthorizationOwner
 )
 
+// auditSubject は監査に残す呼び出し元と対象。作成した ID や受け入れた招待のように
+// transaction の中で初めて分かる値は、callback が書き換えてから記録する。
+type auditSubject struct {
+	caller Principal
+	target string
+}
+
 func (s *managementCore) transact(
 	ctx context.Context,
 	caller Principal,
@@ -24,6 +31,25 @@ func (s *managementCore) transact(
 	authorization managementAuthorization,
 	fn func(ManagementTransaction) error,
 ) error {
+	return s.transactFor(
+		ctx,
+		&auditSubject{caller: caller, target: target},
+		action,
+		authorization,
+		fn,
+	)
+}
+
+// transactFor は subject の呼び出し元で認可し、callback の後の subject を監査に残す。
+func (s *managementCore) transactFor(
+	ctx context.Context,
+	subject *auditSubject,
+	action string,
+	authorization managementAuthorization,
+	fn func(ManagementTransaction) error,
+) error {
+	caller := subject.caller
+
 	err := retry.Run(domain.ErrVersionConflict, func() error {
 		return s.store.Transact(ctx, func(tx ManagementTransaction) error {
 			if authorization == managementAuthorizationOwner {
@@ -38,7 +64,7 @@ func (s *managementCore) transact(
 	})
 
 	err = managementError(err)
-	s.recordManagement(ctx, caller, action, target, err)
+	s.recordManagement(ctx, subject.caller, action, subject.target, err)
 
 	return err
 }

@@ -65,11 +65,12 @@ func (s *ManagementService) CreateUser(
 		invite InvitationView
 	)
 
-	err := s.transact(
+	subject := auditSubject{caller: caller, target: "users"}
+
+	err := s.transactFor(
 		ctx,
-		caller,
+		&subject,
 		"user.create",
-		"users",
 		managementAuthorizationOwner,
 		func(tx ManagementTransaction) error {
 			user, err := domain.NewUser(
@@ -82,6 +83,7 @@ func (s *ManagementService) CreateUser(
 			}
 
 			user = user.WithPersonalInvitation()
+			subject.target = string(user.ID())
 
 			err = tx.AddUser(ctx, user)
 			if err != nil {

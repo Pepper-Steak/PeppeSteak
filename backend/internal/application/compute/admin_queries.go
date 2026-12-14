@@ -46,7 +46,7 @@ func (q *AdminInstanceQueries) ListByLending(
 ) ([]InstanceView, error) {
 	var err error
 
-	err = authorization.RequireLender(ctx, q.access, q.clock, q.audit, caller, "instance")
+	err = authorization.RequireLender(ctx, q.access, q.clock, q.audit, caller, lendingID)
 	if err != nil {
 		return nil, err
 	}

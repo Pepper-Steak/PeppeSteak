@@ -22,16 +22,26 @@ func (s *ManagementService) AcceptInvitation(ctx context.Context, token string) 
 		return apperror.NotFound("invitation.not_found")
 	}
 
-	return s.transact(
+	// 初めて受け入れるセッションには利用者がまだないため、招待を読めたら招待先の利用者として記録する。
+	subject := auditSubject{
+		caller: Principal{UserID: session.UserID, Role: ""},
+		target: "invitation",
+	}
+
+	return s.transactFor(
 		ctx,
-		Principal{UserID: session.UserID, Role: ""},
+		&subject,
 		"invitation.accept",
-		"invitation",
 		managementAuthorizationNone,
 		func(tx ManagementTransaction) error {
 			invitation, err := tx.FindInvitation(ctx, s.invitations.secrets.Digest(token))
 			if err != nil {
 				return err
+			}
+
+			subject.target = string(invitation.ID())
+			if session.UserID == "" {
+				subject.caller.UserID = string(invitation.UserID())
 			}
 
 			now := s.clock.Now()

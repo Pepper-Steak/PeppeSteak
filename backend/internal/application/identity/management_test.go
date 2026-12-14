@@ -318,6 +318,62 @@ func TestManagementAuditResultFollowsErrorKind(t *testing.T) {
 	}
 }
 
+func TestManagementAuditIdentifiesTargetsFoundInTransaction(t *testing.T) {
+	t.Parallel()
+
+	store := identitytest.NewStore()
+
+	owner, err := domain.NewUser("owner", "Owner", domain.RoleOwner)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	store.Users[owner.ID()] = owner
+	recorder := &managementAuditRecorder{}
+	deps := &identitytest.Dependencies{}
+	service := app.NewManagementService(store, deps, deps, recorder)
+
+	user, invitation, err := service.CreateUser(
+		t.Context(),
+		app.Principal{UserID: "owner", Role: ""},
+		"Borrower",
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var invitationID string
+
+	for _, stored := range store.Invitations {
+		invitationID = string(stored.ID())
+	}
+
+	// 初めての受け入れでは、セッションにまだ利用者がない。
+	ctx := app.WithAuthenticatedSession(t.Context(), app.AuthenticatedSession{
+		Reference: "session", UserID: "", Issuer: "https://issuer.example",
+		Subject: "subject", DisplayName: "Name",
+	})
+
+	err = service.AcceptInvitation(ctx, invitation.Token)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	got := make([]string, 0, len(recorder.events))
+	for index := range recorder.events {
+		event := &recorder.events[index]
+		got = append(got, event.Action+" "+event.ActorID+" "+event.Target)
+	}
+
+	want := []string{
+		"user.create owner " + user.ID,
+		"invitation.accept " + user.ID + " " + invitationID,
+	}
+	if invitationID == "" || len(got) != len(want) || got[0] != want[0] || got[1] != want[1] {
+		t.Fatalf("audit = %q, want %q", got, want)
+	}
+}
+
 func TestOrganizationAcceptanceAtomicity(t *testing.T) {
 	t.Parallel()
 
