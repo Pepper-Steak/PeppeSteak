@@ -1,125 +1,113 @@
 package identity
 
 import (
-	"errors"
-
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/identity"
 )
 
-type organizationProblem struct {
-	target error
-	kind   apperror.Kind
-	code   string
-	field  string
-}
-
 const organizationInvalidCode = "organization.invalid"
 
-// organizationProblems は組織のドメインエラーと API の code の対応（api/openapi.yaml）。
+// organizationErrors は組織のドメインエラーと API の code の対応（api/openapi.yaml）。
+// 応答の文言はここで決め、ドメインのエラーの文字列を応答に出さない。
 //
-//nolint:gochecknoglobals // read-only lookup table
-var organizationProblems = []organizationProblem{
-	{domain.ErrOrganizationNotFound, apperror.KindNotFound, "organization.not_found", ""},
+//nolint:gochecknoglobals // immutable domain-to-API error lookup table
+var organizationErrors = []apperror.Mapping{
 	{
-		domain.ErrOrganizationMemberNotFound,
-		apperror.KindNotFound,
-		"organization_member.not_found",
-		"",
-	},
-	{domain.ErrInvalidOrganization, apperror.KindInvalid, organizationInvalidCode, ""},
-	{domain.ErrInvalidOrganizationName, apperror.KindInvalid, organizationInvalidCode, "name"},
-	{
-		domain.ErrInvalidOrganizationPurpose,
-		apperror.KindInvalid,
-		organizationInvalidCode,
-		"purpose",
+		Target: domain.ErrOrganizationNotFound, Kind: apperror.KindNotFound,
+		Code: "organization.not_found", Field: "", Message: "",
 	},
 	{
-		domain.ErrInvalidGoogleAccounts,
-		apperror.KindInvalid,
-		"organization.invalid_google_accounts",
-		"googleAccounts",
-	},
-	{domain.ErrInvalidGitHubOrg, apperror.KindInvalid, "github_org.invalid", "githubOrgId"},
-	{
-		domain.ErrMemberNotEligible,
-		apperror.KindInvalid,
-		"organization.member_not_eligible",
-		"organizationAdmin",
+		Target: domain.ErrOrganizationMemberNotFound, Kind: apperror.KindNotFound,
+		Code: "organization_member.not_found", Field: "", Message: "",
 	},
 	{
-		domain.ErrOrganizationApplicantRequired,
-		apperror.KindForbidden,
-		"organization.applicant_required",
-		"",
+		Target: domain.ErrInvalidOrganization, Kind: apperror.KindInvalid,
+		Code: organizationInvalidCode, Field: "", Message: "organization is invalid",
 	},
 	{
-		domain.ErrMemberRemovalRequiresLender,
-		apperror.KindForbidden,
-		apperror.CodeAuthOwnerRequired,
-		"",
+		Target: domain.ErrInvalidOrganizationName, Kind: apperror.KindInvalid,
+		Code: organizationInvalidCode, Field: "name", Message: "organization name is invalid",
 	},
 	{
-		domain.ErrOrganizationAlreadyApproved,
-		apperror.KindConflict,
-		"organization.already_approved",
-		"",
-	},
-	{domain.ErrOrganizationNotApproved, apperror.KindConflict, "organization.not_approved", ""},
-	{domain.ErrOrganizationAdminMissing, apperror.KindConflict, "organization.admin_missing", ""},
-	{
-		domain.ErrInvitationNotSupported,
-		apperror.KindConflict,
-		"organization.invitation_not_supported",
-		"",
+		Target: domain.ErrInvalidOrganizationPurpose, Kind: apperror.KindInvalid,
+		Code: organizationInvalidCode, Field: "purpose", Message: "organization purpose is invalid",
 	},
 	{
-		domain.ErrAdminNotSupported,
-		apperror.KindConflict,
-		"organization.admin_not_supported",
-		"",
+		Target: domain.ErrInvalidGoogleAccounts, Kind: apperror.KindInvalid,
+		Code: "organization.invalid_google_accounts", Field: "googleAccounts",
+		Message: "workspace needs one domain; invited_only takes none",
 	},
 	{
-		domain.ErrWorkspaceNotSupported,
-		apperror.KindConflict,
-		"organization.workspace_not_supported",
-		"",
+		Target: domain.ErrInvalidGitHubOrg, Kind: apperror.KindInvalid,
+		Code: "github_org.invalid", Field: "githubOrgId", Message: "GitHub org is invalid",
 	},
 	{
-		domain.ErrAlreadyGitHubOrganization,
-		apperror.KindConflict,
-		"organization.already_github_org",
-		"",
+		Target: domain.ErrMemberNotEligible, Kind: apperror.KindInvalid,
+		Code: "organization.member_not_eligible", Field: "organizationAdmin",
+		Message: "this member cannot become an organization administrator",
 	},
-	{domain.ErrOrganizationMemberExists, apperror.KindConflict, "organization.member_exists", ""},
-	{domain.ErrLastOrganizationAdmin, apperror.KindConflict, "organization.last_admin", ""},
 	{
-		domain.ErrMemberManagedByGitHub,
-		apperror.KindConflict,
-		"organization.member_managed_by_github",
-		"",
+		Target: domain.ErrOrganizationApplicantRequired, Kind: apperror.KindForbidden,
+		Code: "organization.applicant_required", Field: "",
+		Message: "only the applicant can withdraw the application",
+	},
+	{
+		Target: domain.ErrMemberRemovalRequiresLender, Kind: apperror.KindForbidden,
+		Code: apperror.CodeAuthOwnerRequired, Field: "",
+		Message: "only the lender can remove this member",
+	},
+	{
+		Target:  domain.ErrOrganizationAlreadyApproved,
+		Kind:    apperror.KindConflict,
+		Code:    "organization.already_approved",
+		Field:   "",
+		Message: "organization is already approved",
+	},
+	{
+		Target: domain.ErrOrganizationNotApproved, Kind: apperror.KindConflict,
+		Code: "organization.not_approved", Field: "", Message: "organization is not approved",
+	},
+	{
+		Target: domain.ErrOrganizationAdminMissing, Kind: apperror.KindConflict,
+		Code: "organization.admin_missing", Field: "",
+		Message: "organization has no administrator",
+	},
+	{
+		Target: domain.ErrInvitationNotSupported, Kind: apperror.KindConflict,
+		Code: "organization.invitation_not_supported", Field: "",
+		Message: "organization does not accept invitations",
+	},
+	{
+		Target: domain.ErrAdminNotSupported, Kind: apperror.KindConflict,
+		Code: "organization.admin_not_supported", Field: "",
+		Message: "organization has no administrators",
+	},
+	{
+		Target: domain.ErrWorkspaceNotSupported, Kind: apperror.KindConflict,
+		Code: "organization.workspace_not_supported", Field: "",
+		Message: "organization has no workspace policy",
+	},
+	{
+		Target: domain.ErrAlreadyGitHubOrganization, Kind: apperror.KindConflict,
+		Code: "organization.already_github_org", Field: "",
+		Message: "organization is already linked to GitHub",
+	},
+	{
+		Target: domain.ErrOrganizationMemberExists, Kind: apperror.KindConflict,
+		Code: "organization.member_exists", Field: "", Message: "member already exists",
+	},
+	{
+		Target: domain.ErrLastOrganizationAdmin, Kind: apperror.KindConflict,
+		Code: "organization.last_admin", Field: "",
+		Message: "the last organization administrator cannot be removed",
+	},
+	{
+		Target: domain.ErrMemberManagedByGitHub, Kind: apperror.KindConflict,
+		Code: "organization.member_managed_by_github", Field: "",
+		Message: "this member is managed by GitHub",
 	},
 }
 
 func organizationError(err error) error {
-	for _, problem := range organizationProblems {
-		if !errors.Is(err, problem.target) {
-			continue
-		}
-
-		if problem.kind == apperror.KindNotFound {
-			return apperror.NotFound(problem.code)
-		}
-
-		return &apperror.Error{
-			Kind:    problem.kind,
-			Code:    problem.code,
-			Field:   problem.field,
-			Message: problem.target.Error(),
-			Cause:   nil,
-		}
-	}
-
-	return err
+	return apperror.Map(err, organizationErrors)
 }

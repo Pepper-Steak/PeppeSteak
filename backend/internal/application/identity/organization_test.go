@@ -408,3 +408,25 @@ func TestApplyOrganizationAuditsCreatedOrganization(t *testing.T) {
 		t.Fatalf("audit = %+v, organization = %s", recorder.events, view.ID)
 	}
 }
+
+func TestOrganizationErrorsDoNotExposeDomainText(t *testing.T) {
+	t.Parallel()
+
+	fixture := newOrganizationFixture(t)
+
+	_, err := fixture.organizations.ApplyOrganization(
+		t.Context(),
+		fixture.bob,
+		app.ApplyOrganizationInput{
+			Name:           "",
+			Purpose:        "research",
+			GoogleAccounts: app.GoogleAccountsInput{Mode: "invited_only", Domain: ""},
+		},
+	)
+
+	problem, ok := apperror.As(err)
+	if !ok || problem.Code != "organization.invalid" || problem.Field != "name" ||
+		problem.Message == domain.ErrInvalidOrganizationName.Error() {
+		t.Fatalf("problem = %+v", problem)
+	}
+}

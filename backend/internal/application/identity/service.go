@@ -140,7 +140,7 @@ func (s *Service) DeleteSSHKey(ctx context.Context, caller appactor.Principal, k
 		Action: "ssh_key.delete",
 		Target: "ssh_key_id/" + keyID,
 		Result: outcome.Rejected(),
-		Reason: "ssh_key.not_found",
+		Reason: codeSSHKeyNotFound,
 	})
 
 	return err
@@ -149,7 +149,7 @@ func (s *Service) DeleteSSHKey(ctx context.Context, caller appactor.Principal, k
 func isSSHKeyNotFound(err error) bool {
 	appErr, ok := apperror.As(err)
 
-	return ok && appErr.Kind == apperror.KindNotFound && appErr.Code == "ssh_key.not_found"
+	return ok && appErr.Kind == apperror.KindNotFound && appErr.Code == codeSSHKeyNotFound
 }
 
 func (s *Service) loadCaller(ctx context.Context, caller appactor.Principal) (domain.User, error) {
@@ -199,38 +199,49 @@ func sshKeyView(key domain.SSHKey) SSHKeyView {
 // toKeyError はドメインのエラーをクライアントが対処できるエラーに変換する。
 // 未知のエラーはそのまま返し、presentation で HTTP 500 に変換する。
 func toKeyError(err error) error {
-	switch {
-	case errors.Is(err, domain.ErrUnsupportedKeyType):
-		return apperror.Invalid(
-			"publicKey",
-			"ssh_key.unsupported_type",
-			"only ssh-ed25519 keys are accepted",
-		)
-	case errors.Is(err, domain.ErrPrivateKey):
-		return apperror.Invalid(
-			"publicKey",
-			"ssh_key.private_key",
-			"this looks like a private key; paste the .pub file",
-		)
-	case errors.Is(err, domain.ErrMalformedKey):
-		return apperror.Invalid("publicKey", "ssh_key.malformed", "not a valid OpenSSH public key")
-	case errors.Is(err, domain.ErrInvalidSSHKeyName):
-		return apperror.Invalid("name", "ssh_key.invalid_name", "name must be 1 to 64 characters")
-	case errors.Is(err, domain.ErrSSHKeyLimitExceeded):
-		return apperror.New(
-			apperror.KindConflict,
-			"ssh_key.limit_reached",
-			"this account has reached the SSH key limit",
-		)
-	case errors.Is(err, domain.ErrDuplicateSSHKey), errors.Is(err, domain.ErrFingerprintTaken):
-		return apperror.New(
-			apperror.KindConflict,
-			"ssh_key.already_registered",
-			"this key is already registered",
-		)
-	case errors.Is(err, domain.ErrSSHKeyNotFound):
-		return apperror.NotFound("ssh_key.not_found")
-	default:
-		return err
-	}
+	return apperror.Map(err, keyErrors)
+}
+
+const (
+	publicKeyField     = "publicKey"
+	codeSSHKeyNotFound = "ssh_key.not_found"
+)
+
+//nolint:gochecknoglobals // immutable domain-to-API error lookup table
+var keyErrors = []apperror.Mapping{
+	{
+		Target: domain.ErrUnsupportedKeyType, Kind: apperror.KindInvalid,
+		Code: "ssh_key.unsupported_type", Field: publicKeyField,
+		Message: "only ssh-ed25519 keys are accepted",
+	},
+	{
+		Target: domain.ErrPrivateKey, Kind: apperror.KindInvalid,
+		Code: "ssh_key.private_key", Field: publicKeyField,
+		Message: "this looks like a private key; paste the .pub file",
+	},
+	{
+		Target: domain.ErrMalformedKey, Kind: apperror.KindInvalid,
+		Code: "ssh_key.malformed", Field: publicKeyField, Message: "not a valid OpenSSH public key",
+	},
+	{
+		Target: domain.ErrInvalidSSHKeyName, Kind: apperror.KindInvalid,
+		Code: "ssh_key.invalid_name", Field: "name", Message: "name must be 1 to 64 characters",
+	},
+	{
+		Target: domain.ErrSSHKeyLimitExceeded, Kind: apperror.KindConflict,
+		Code: "ssh_key.limit_reached", Field: "",
+		Message: "this account has reached the SSH key limit",
+	},
+	{
+		Target: domain.ErrDuplicateSSHKey, Kind: apperror.KindConflict,
+		Code: "ssh_key.already_registered", Field: "", Message: "this key is already registered",
+	},
+	{
+		Target: domain.ErrFingerprintTaken, Kind: apperror.KindConflict,
+		Code: "ssh_key.already_registered", Field: "", Message: "this key is already registered",
+	},
+	{
+		Target: domain.ErrSSHKeyNotFound, Kind: apperror.KindNotFound,
+		Code: codeSSHKeyNotFound, Field: "", Message: "",
+	},
 }
