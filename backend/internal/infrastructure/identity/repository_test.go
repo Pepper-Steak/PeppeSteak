@@ -212,6 +212,56 @@ func TestRepositorySaveAddsAndRemovesKeys(t *testing.T) {
 	}
 }
 
+// 同じ ID の利用者の追加は版の競合にし、最初の利用者を書き換えない。
+func TestRepositoryAddRejectsDuplicateID(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	repo := newRepository(t)
+	now := time.Date(2026, 10, 26, 9, 0, 0, 0, time.UTC)
+
+	first := newUser(t, "alice")
+
+	err := first.AddSSHKey("key-1", "laptop", newPublicKey(t), now)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = repo.Add(ctx, first)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	second, err := domain.NewUser("alice", "Another Alice", domain.RoleBorrower)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = second.AddSSHKey("key-2", "desktop", newPublicKey(t), now)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = repo.Add(ctx, second)
+	if !errors.Is(err, domain.ErrVersionConflict) {
+		t.Fatalf("duplicate add = %v, want domain.ErrVersionConflict", err)
+	}
+
+	stored, err := repo.FindByID(ctx, "alice")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	keys := stored.SSHKeys()
+	if stored.DisplayName() != "alice" || len(keys) != 1 || keys[0].ID() != "key-1" {
+		t.Fatalf(
+			"stored = %q with %d keys, want the first user unchanged",
+			stored.DisplayName(),
+			len(keys),
+		)
+	}
+}
+
 func TestRepositorySaveDetectsVersionConflict(t *testing.T) {
 	t.Parallel()
 
