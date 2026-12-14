@@ -151,6 +151,7 @@ func (s *OrganizationService) ListOrganizations(
 				return err
 			}
 
+			views = make([]OrganizationView, 0, len(organizations))
 			for index := range organizations {
 				if organizationVisibleToBorrower(&organizations[index], actor.user.ID(), now) {
 					views = append(views, organizationView(&organizations[index], now))

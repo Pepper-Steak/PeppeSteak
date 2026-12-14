@@ -430,3 +430,116 @@ func TestOrganizationErrorsDoNotExposeDomainText(t *testing.T) {
 		t.Fatalf("problem = %+v", problem)
 	}
 }
+
+// conflictAfterCallbackStore は conflictAt の番号の transaction を、callback を実行した後に
+// 版の競合で取り消す。読み直しで結果が重ならないことを確かめる。
+type conflictAfterCallbackStore struct {
+	app.ManagementStore
+
+	conflictAt map[int]bool
+	calls      int
+}
+
+func (s *conflictAfterCallbackStore) Transact(
+	ctx context.Context,
+	fn func(app.ManagementTransaction) error,
+) error {
+	s.calls++
+	if !s.conflictAt[s.calls] {
+		return s.ManagementStore.Transact(ctx, fn)
+	}
+
+	return s.ManagementStore.Transact(ctx, func(tx app.ManagementTransaction) error {
+		err := fn(tx)
+		if err != nil {
+			return err
+		}
+
+		return domain.ErrVersionConflict
+	})
+}
+
+func TestOrganizationListsDoNotRepeatAfterRetry(t *testing.T) {
+	t.Parallel()
+
+	for _, test := range []struct {
+		name       string
+		conflictAt int
+		list       func(t *testing.T, fixture *organizationFixture, store app.ManagementStore) int
+	}{
+		{name: "borrower organizations", conflictAt: 1, list: listBorrowerOrganizations},
+		{name: "lender organizations", conflictAt: 1, list: listLenderOrganizations},
+		// 1回目は貸し手の確認、2回目が一覧の transaction。
+		{name: "github installations", conflictAt: 2, list: listGitHubInstallations},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			fixture := newOrganizationFixture(t)
+			store := &conflictAfterCallbackStore{
+				ManagementStore: fixture.store,
+				conflictAt:      map[int]bool{test.conflictAt: true},
+				calls:           0,
+			}
+
+			got := test.list(t, &fixture, store)
+			if got != 1 || store.calls != test.conflictAt+1 {
+				t.Fatalf("items = %d after %d transactions, want 1 after a retry", got, store.calls)
+			}
+		})
+	}
+}
+
+func listBorrowerOrganizations(
+	t *testing.T,
+	fixture *organizationFixture,
+	store app.ManagementStore,
+) int {
+	t.Helper()
+
+	deps := &identitytest.Dependencies{}
+
+	views, err := app.NewOrganizationService(store, deps, deps, nil).
+		ListOrganizations(t.Context(), fixture.alice)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return len(views)
+}
+
+func listLenderOrganizations(
+	t *testing.T,
+	fixture *organizationFixture,
+	store app.ManagementStore,
+) int {
+	t.Helper()
+
+	deps := &identitytest.Dependencies{}
+
+	views, err := app.NewOrganizationAdminService(store, deps, deps, nil, fixture.github).
+		AdminListOrganizations(t.Context(), fixture.owner)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return len(views)
+}
+
+func listGitHubInstallations(
+	t *testing.T,
+	fixture *organizationFixture,
+	store app.ManagementStore,
+) int {
+	t.Helper()
+
+	deps := &identitytest.Dependencies{}
+
+	views, err := app.NewOrganizationAdminService(store, deps, deps, nil, fixture.github).
+		AdminListGitHubInstallations(t.Context(), fixture.owner)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return len(views)
+}

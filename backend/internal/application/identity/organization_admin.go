@@ -32,6 +32,7 @@ func (s *OrganizationAdminService) AdminListOrganizations(
 				return err
 			}
 
+			views = make([]OrganizationView, 0, len(organizations))
 			for index := range organizations {
 				views = append(views, organizationView(&organizations[index], now))
 			}
@@ -142,6 +143,7 @@ func (s *OrganizationAdminService) AdminListGitHubInstallations(
 				return listErr
 			}
 
+			views = make([]GitHubInstallationView, 0, len(installations))
 			for _, installation := range installations {
 				linked := ""
 
