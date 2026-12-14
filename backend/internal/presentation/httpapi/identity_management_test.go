@@ -451,6 +451,9 @@ func TestSessionWithoutUserReachesOnlyInvitationAndLogout(t *testing.T) {
 		{"GET", "/me", ""},
 		{"GET", "/admin/users", ""},
 		{"GET", "/organizations", ""},
+		// 契約にない経路とメソッドも 401 にし、404・405 で経路の有無を漏らさない。
+		{"GET", "/does-not-exist", ""},
+		{"GET", "/auth/logout", ""},
 	} {
 		managementStatus(
 			t,

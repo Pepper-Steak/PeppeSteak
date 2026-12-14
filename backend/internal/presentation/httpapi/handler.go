@@ -54,7 +54,7 @@ func NewHandler(cfg Config) (http.Handler, error) {
 	routeHandler := withRouteProblemErrors(routes, cfg.Logger)
 
 	// Checks run in this order: cache policy, login, CSRF, body size and JSON. Unknown paths under
-	// /api/v1/ also need a session, so unauthenticated callers learn nothing about the routes.
+	// /api/v1/ also need a session with a user, so callers without one learn nothing about the routes.
 	// The access log wraps login so that rejected requests are logged too, and a panic becomes a
 	// logged 500 inside it.
 	protected := chain(routeHandler,
