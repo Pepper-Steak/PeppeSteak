@@ -374,6 +374,56 @@ func TestManagementAuditIdentifiesTargetsFoundInTransaction(t *testing.T) {
 	}
 }
 
+// 受け入れに失敗した試行は、トークンの招待先の利用者の操作として監査に残さない。
+func TestFailedInvitationAcceptanceKeepsTheCallerEmpty(t *testing.T) {
+	t.Parallel()
+
+	store := identitytest.NewStore()
+
+	owner, err := domain.NewUser("owner", "Owner", domain.RoleOwner)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	store.Users[owner.ID()] = owner
+	recorder := &managementAuditRecorder{}
+	deps := &identitytest.Dependencies{}
+	service := app.NewManagementService(store, deps, deps, recorder)
+
+	_, invitation, err := service.CreateUser(
+		t.Context(),
+		app.Principal{UserID: "owner", Role: ""},
+		"Borrower",
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	session := func(subject string) context.Context {
+		return app.WithAuthenticatedSession(t.Context(), app.AuthenticatedSession{
+			Reference: subject, UserID: "", Issuer: "https://issuer.example",
+			Subject: subject, DisplayName: "Name",
+		})
+	}
+
+	err = service.AcceptInvitation(session("invited"), invitation.Token)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// 使われた招待のトークンを、別の人が利用者のないセッションで送る。
+	err = service.AcceptInvitation(session("someone-else"), invitation.Token)
+	if err == nil {
+		t.Fatal("a consumed invitation was accepted again")
+	}
+
+	last := recorder.events[len(recorder.events)-1]
+	if last.Action != "invitation.accept" || last.ActorID != "" ||
+		last.Result.String() == "success" {
+		t.Fatalf("audit of the failed acceptance = %+v, want an empty caller", last)
+	}
+}
+
 func TestOrganizationAcceptanceAtomicity(t *testing.T) {
 	t.Parallel()
 
