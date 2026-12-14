@@ -1,0 +1,9 @@
+# 開発ツールの版を mise（https://mise.jdx.dev/）で揃える。`mise install` で全部入る。
+# 版の正本は次のファイルで、ここは写し。正本を変えたらここも揃える。
+#   Node.js: .node-version / pnpm: package.json の packageManager
+#   Go: backend/go.mod / golangci-lint: backend/makefile の GOLANGCI_LINT_VERSION
+[tools]
+node = "26"
+"npm:pnpm" = "12.23.0"
+go = "1.27"
+golangci-lint = "2.15.0"
