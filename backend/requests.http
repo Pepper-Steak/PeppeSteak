@@ -131,7 +131,7 @@ Idempotency-Key: example-csrf-001
 GET {{baseUrl}}/api/v1/admin/lendings/missing-lending
 Cookie: __Host-session={{ownerSession}}
 
-### 過去の期限。未終了貸出のない登録済み借り手に対して422 lending.invalid_expiry
+### 過去の期限。未終了貸出のない登録済み借り手に対して422 lending.expires_at_not_future
 POST {{baseUrl}}/api/v1/admin/lendings
 Cookie: __Host-session={{ownerSession}}
 Origin: {{origin}}
