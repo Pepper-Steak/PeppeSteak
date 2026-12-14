@@ -538,14 +538,14 @@ func allocate(
 		)
 	}
 
-	ledger := lending.AllocationLedger{
+	allocation := lending.Allocation{
 		Remaining: lease.Free,
 		Hosts:     offer.Hosts,
 		SpareIPs:  lease.SpareIPs,
 		FreeIPs:   lease.FreeIPs,
 	}
 
-	return lending.AllocateVM(&ledger, offer.Size)
+	return lending.AllocateVM(&allocation, offer.Size)
 }
 
 // borrowerPublicKeys は VM に配る公開鍵を集める。個人は本人、組織は所属するメンバーの鍵を使う。

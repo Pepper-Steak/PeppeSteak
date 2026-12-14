@@ -20,9 +20,9 @@ type Store interface {
 }
 
 type (
-	// Resources expresses the VM size in ledger units.
+	// Resources は VM の大きさを割当台帳の単位で表す。lending が公開する割当ての契約の型。
 	Resources = lending.Capacity
-	// Host is a registered placement candidate.
+	// Host は配置先の候補の提供ホスト。lending が公開する割当ての契約の型。
 	Host = lending.PlacementHost
 	// Scope identifies a borrower and active members at acceptance time.
 	Scope struct {
