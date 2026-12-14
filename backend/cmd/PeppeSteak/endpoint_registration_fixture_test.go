@@ -2,19 +2,15 @@ package main
 
 import (
 	"context"
-	"errors"
-	"fmt"
-	"maps"
 	"net/http"
-	"sync"
 	"testing"
 	"time"
 
 	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
 	appclock "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/clock"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/processmanager"
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/publication"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/publication/publicationtest"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/publication"
 	prescompute "github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/compute"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/httpapi"
@@ -22,241 +18,17 @@ import (
 	pres "github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/publication"
 )
 
-type endpointRegistrationStore struct {
-	mu        sync.Mutex
-	data      endpointRegistrationTx
-	conflicts int
-}
+// endpointSessions は Cookie の値をそのまま利用者 ID として認証する。
+type endpointSessions struct{}
 
-type endpointRegistrationTx struct {
-	lendings   map[appactor.BorrowerReference]app.RegistrationLending
-	instances  map[string]app.RegistrationInstance
-	names      map[string]domain.NameClaim
-	receipts   map[[2]string]processmanager.Receipt
-	operations map[string]processmanager.OperationView
-	endpoints  map[domain.EndpointID]app.RemovalEndpoint
-	sequence   int
-	failWrite  bool
-}
-
-var errPublicationWrite = errors.New("test publication write failed")
-
-func (s *endpointRegistrationStore) Transact(
-	_ context.Context,
-	apply func(app.RegistrationTx) error,
-) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	tx := s.data
-	tx.lendings = maps.Clone(tx.lendings)
-	tx.names = maps.Clone(tx.names)
-	tx.receipts = maps.Clone(tx.receipts)
-	tx.operations = maps.Clone(tx.operations)
-	tx.endpoints = maps.Clone(tx.endpoints)
-
-	err := apply(&tx)
-	if err != nil {
-		return err
-	}
-
-	if s.conflicts > 0 && len(tx.operations) > len(s.data.operations) {
-		s.conflicts--
-
-		return app.ErrConcurrentUpdate
-	}
-
-	s.data = tx
-
-	return nil
-}
-
-func (tx *endpointRegistrationTx) Lending(
-	_ context.Context,
-	borrower appactor.BorrowerReference,
-) (app.RegistrationLending, error) {
-	lease, found := tx.lendings[borrower]
-	if !found {
-		return lease, apperror.NotFound("lending.not_found")
-	}
-
-	return lease, nil
-}
-
-func (tx *endpointRegistrationTx) LendingByID(
-	_ context.Context,
-	id string,
-) (app.RegistrationLending, error) {
-	for _, lease := range tx.lendings {
-		if lease.ID == id {
-			return lease, nil
-		}
-	}
-
-	return app.RegistrationLending{}, apperror.NotFound("lending.not_found")
-}
-
-func (tx *endpointRegistrationTx) Endpoint(
-	_ context.Context,
-	id domain.EndpointID,
-) (app.RemovalEndpoint, error) {
-	record, found := tx.endpoints[id]
-	if !found {
-		return record, apperror.NotFound("endpoint.not_found")
-	}
-
-	return record, nil
-}
-
-func (tx *endpointRegistrationTx) Instance(
-	_ context.Context,
-	id string,
-) (app.RegistrationInstance, error) {
-	instance, found := tx.instances[id]
-	if !found {
-		return instance, apperror.NotFound("instance.not_found")
-	}
-
-	return instance, nil
-}
-
-func (tx *endpointRegistrationTx) Name(_ context.Context, label string) (domain.NameClaim, error) {
-	return tx.names[label], nil
-}
-
-func (tx *endpointRegistrationTx) FindReceipt(
-	_ context.Context,
-	actor, key string,
-) (processmanager.Receipt, bool, error) {
-	receipt, found := tx.receipts[[2]string{actor, key}]
-
-	return receipt, found, nil
-}
-
-func (tx *endpointRegistrationTx) FindOperation(
-	_ context.Context,
-	id string,
-) (processmanager.OperationView, bool, error) {
-	operation, found := tx.operations[id]
-
-	return operation, found, nil
-}
-
-func (tx *endpointRegistrationTx) NewID(kind string) string {
-	tx.sequence++
-
-	return fmt.Sprintf("%s-%d", kind, tx.sequence)
-}
-
-func (tx *endpointRegistrationTx) Register(
-	_ context.Context,
-	registration *app.Registration,
-) error {
-	endpoint := registration.Endpoint.Snapshot()
-	lendingID := tx.instances[endpoint.InstanceID].LendingID
-
-	claim, err := domain.RestoreNameClaim(registration.Name, lendingID, time.Time{})
-	if err != nil {
-		return err
-	}
-
-	tx.names[registration.Name.Name()] = claim
-	tx.endpoints[endpoint.ID] = app.RemovalEndpoint{
-		Endpoint:  registration.Endpoint,
-		Borrower:  tx.instances[endpoint.InstanceID].Borrower,
-		LendingID: lendingID,
-	}
-
-	if registration.ReserveQuota {
-		tx.reserveName(lendingID)
-	}
-
-	if tx.failWrite {
-		return errPublicationWrite
-	}
-
-	return nil
-}
-
-func (tx *endpointRegistrationTx) ScheduleRemoval(
-	_ context.Context,
-	removal *app.EndpointRemoval,
-) error {
-	id := removal.Endpoint.Snapshot().ID
-	record := tx.endpoints[id]
-	record.Endpoint = removal.Endpoint
-	tx.endpoints[id] = record
-
-	if tx.failWrite {
-		return errPublicationWrite
-	}
-
-	return nil
-}
-
-func (tx *endpointRegistrationTx) AddReceipt(
-	_ context.Context,
-	receipt *processmanager.Receipt,
-) error {
-	tx.operations[receipt.Operation.ID] = receipt.Operation
-	tx.receipts[[2]string{receipt.ActorID, receipt.Key}] = *receipt
-
-	return nil
-}
-
-func (tx *endpointRegistrationTx) reserveName(lendingID string) {
-	for borrower, lease := range tx.lendings {
-		if lease.ID != lendingID {
-			continue
-		}
-
-		quota := *lease.Quota
-		quota.Used++
-		lease.Quota = &quota
-		tx.lendings[borrower] = lease
-
-		return
-	}
-}
-
-type endpointRegistrationAccess struct {
-	memberUntil time.Time
-}
-
-func (a *endpointRegistrationAccess) ActingBorrower(
-	_ context.Context,
-	userID, borrowerID string,
-	now time.Time,
-) (appactor.BorrowerReference, error) {
-	if userID == borrowerID {
-		return appactor.BorrowerReference{UserID: userID}, nil
-	}
-
-	if userID == "alice" && borrowerID == "team" && now.Before(a.memberUntil) {
-		return appactor.BorrowerReference{OrganizationID: borrowerID}, nil
-	}
-
-	return appactor.BorrowerReference{}, apperror.NotFound("borrower.not_found")
-}
-
-func (*endpointRegistrationAccess) IsLender(
-	_ context.Context,
-	caller appactor.Principal,
-) (bool, error) {
-	return caller.UserID == "owner", nil
-}
-
-func (*endpointRegistrationAccess) Authenticate(
-	_ context.Context,
-	token string,
-) (appactor.Principal, error) {
+func (endpointSessions) Authenticate(_ context.Context, token string) (appactor.Principal, error) {
 	return appactor.Principal{UserID: token, Role: "borrower"}, nil
 }
 
 type endpointRegistrationFixture struct {
 	api    *apiClient
-	store  *endpointRegistrationStore
-	access *endpointRegistrationAccess
+	store  *publicationtest.Store
+	access *publicationtest.Access
 	now    time.Time
 }
 
@@ -264,40 +36,8 @@ func newEndpointRegistrationFixture(t *testing.T) endpointRegistrationFixture {
 	t.Helper()
 
 	now := time.Date(2026, time.December, 8, 1, 0, 0, 0, time.UTC)
-	alice := appactor.BorrowerReference{UserID: "alice"}
-	team := appactor.BorrowerReference{OrganizationID: "team"}
-	store := &endpointRegistrationStore{data: endpointRegistrationTx{
-		lendings: map[appactor.BorrowerReference]app.RegistrationLending{
-			alice: {
-				ID:        "alice-lease",
-				Borrower:  alice,
-				Status:    "active",
-				ExpiresAt: now.Add(time.Hour),
-				Quota:     &domain.NameQuota{Limit: 1},
-			},
-			team: {
-				ID:        "team-lease",
-				Borrower:  team,
-				Status:    "active",
-				ExpiresAt: now.Add(time.Hour),
-				Quota:     &domain.NameQuota{Limit: 1},
-			},
-		},
-		instances: map[string]app.RegistrationInstance{
-			"alice-vm": {Borrower: alice, LendingID: "alice-lease"},
-			"team-vm":  {Borrower: team, LendingID: "team-lease"},
-			"old-vm":   {Borrower: alice, LendingID: "old-lease"},
-			"bob-vm": {
-				Borrower:  appactor.BorrowerReference{UserID: "bob"},
-				LendingID: "alice-lease",
-			},
-		},
-		names:      make(map[string]domain.NameClaim),
-		receipts:   make(map[[2]string]processmanager.Receipt),
-		operations: make(map[string]processmanager.OperationView),
-		endpoints:  make(map[domain.EndpointID]app.RemovalEndpoint),
-	}}
-	access := &endpointRegistrationAccess{memberUntil: now.Add(time.Hour)}
+	store := publicationtest.NewStore(now)
+	access := &publicationtest.Access{MemberUntil: now.Add(time.Hour)}
 	service := app.NewRegistrations(
 		store,
 		access,
@@ -316,7 +56,7 @@ func newEndpointRegistrationFixture(t *testing.T) endpointRegistrationFixture {
 			OperationQueries:         presoperations.NewHandler(operations, nil),
 		},
 	)
-	client := newTestAPI(t, withAPI(server, access))
+	client := newTestAPI(t, withAPI(server, endpointSessions{}))
 
 	return endpointRegistrationFixture{
 		api:    client,
@@ -363,5 +103,5 @@ func (f *endpointRegistrationFixture) claim(
 		t.Fatal(err)
 	}
 
-	f.store.data.names[label] = claim
+	f.store.Data.Names[label] = claim
 }

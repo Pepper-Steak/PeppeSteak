@@ -36,9 +36,9 @@ func TestPublicationRegistrationAcceptance(t *testing.T) {
 	res = fixture.api.as("bob", http.MethodGet, "/operations/"+operation.Id, nil)
 	requireProblem(t, res, http.StatusNotFound, "operation.not_found")
 
-	progress := fixture.store.data.operations[operation.Id]
+	progress := fixture.store.Data.Operations[operation.Id]
 	progress.Status = "running"
-	fixture.store.data.operations[operation.Id] = progress
+	fixture.store.Data.Operations[operation.Id] = progress
 
 	replay := fixture.post("alice", "alice", "endpoint-key", endpointRequest)
 	if replay.status != http.StatusAccepted || replay.header.Get("Location") != location ||
@@ -106,15 +106,15 @@ func checkPublicationReservation(
 ) {
 	t.Helper()
 
-	saved := fixture.store.data
-	endpoint := saved.endpoints[domain.EndpointID(endpointID)].Endpoint
+	saved := fixture.store.Data
+	endpoint := saved.Endpoints[domain.EndpointID(endpointID)].Endpoint
 	state := endpoint.Snapshot()
-	lease := saved.lendings[appactor.BorrowerReference{UserID: "alice"}]
+	lease := saved.Lendings[appactor.BorrowerReference{UserID: "alice"}]
 
-	claim := saved.names["demo"]
-	if len(saved.operations) != 1 || len(saved.receipts) != 1 || len(saved.endpoints) != 1 ||
+	claim := saved.Names["demo"]
+	if len(saved.Operations) != 1 || len(saved.Receipts) != 1 || len(saved.Endpoints) != 1 ||
 		len(
-			saved.names,
+			saved.Names,
 		) != 1 || lease.Quota.Used != 1 || claim.PublicName().Status() != domain.InUse ||
 		claim.LendingID() != lease.ID || state.ActiveOperationID == "" ||
 		state.DNS != domain.Pending || state.Route != domain.Pending || state.TLS != domain.Pending ||
@@ -192,7 +192,7 @@ func TestPublicationRegistrationOrganization(t *testing.T) {
 	first := fixture.post("alice", "team", "endpoint-key", body)
 	operation := assertPublicationAcceptance(t, first, "team-lease", "organization", "team")
 
-	fixture.access.memberUntil = fixture.now
+	fixture.access.MemberUntil = fixture.now
 
 	res := fixture.post("alice", "team", "endpoint-key", body)
 	requireProblem(t, res, http.StatusNotFound, "borrower.not_found")
@@ -219,14 +219,14 @@ func TestPublicationRegistrationLendingConditions(t *testing.T) {
 			fixture := newEndpointRegistrationFixture(t)
 			alice := appactor.BorrowerReference{UserID: "alice"}
 
-			lease := fixture.store.data.lendings[alice]
+			lease := fixture.store.Data.Lendings[alice]
 			if testCase.status == "expired" {
 				lease.ExpiresAt = fixture.now
 			} else {
 				lease.Status = testCase.status
 			}
 
-			fixture.store.data.lendings[alice] = lease
+			fixture.store.Data.Lendings[alice] = lease
 
 			res := fixture.post("alice", "alice", "endpoint-key", endpointRequest)
 			requireProblem(t, res, http.StatusConflict, "lending.inactive")
@@ -239,7 +239,7 @@ func TestPublicationRegistrationHeldName(t *testing.T) {
 
 	fixture := newEndpointRegistrationFixture(t)
 	alice := appactor.BorrowerReference{UserID: "alice"}
-	lease := fixture.store.data.lendings[alice]
+	lease := fixture.store.Data.Lendings[alice]
 	lease.Quota.Used = 1
 	fixture.claim(t, "kept", lease.ID, domain.Held, time.Time{})
 
@@ -254,8 +254,8 @@ func TestPublicationRegistrationHeldName(t *testing.T) {
 	)
 	assertPublicationAcceptance(t, res, lease.ID, "user", "alice")
 
-	claim := fixture.store.data.names["kept"]
-	if fixture.store.data.lendings[alice].Quota.Used != 1 ||
+	claim := fixture.store.Data.Names["kept"]
+	if fixture.store.Data.Lendings[alice].Quota.Used != 1 ||
 		claim.PublicName().Status() != domain.InUse {
 		t.Fatal("reusing a held name must change its state without reserving another slot")
 	}
@@ -306,20 +306,20 @@ func TestPublicationRegistrationWithQuotaUnavailable(t *testing.T) {
 
 	fixture := newEndpointRegistrationFixture(t)
 	alice := appactor.BorrowerReference{UserID: "alice"}
-	lease := fixture.store.data.lendings[alice]
+	lease := fixture.store.Data.Lendings[alice]
 	withoutQuota := lease
 	withoutQuota.Quota = nil
-	fixture.store.data.lendings[alice] = withoutQuota
+	fixture.store.Data.Lendings[alice] = withoutQuota
 
 	res := fixture.post("alice", "alice", "endpoint-key", endpointRequest)
 	requireProblem(t, res, http.StatusServiceUnavailable, "publication.quota_unavailable")
 
-	saved := &fixture.store.data
-	if len(saved.names)+len(saved.endpoints)+len(saved.operations)+len(saved.receipts) != 0 {
+	saved := &fixture.store.Data
+	if len(saved.Names)+len(saved.Endpoints)+len(saved.Operations)+len(saved.Receipts) != 0 {
 		t.Fatal("registration with unavailable quota changed storage")
 	}
 
-	fixture.store.data.lendings[alice] = lease
+	fixture.store.Data.Lendings[alice] = lease
 
 	res = fixture.post("alice", "alice", "endpoint-key", endpointRequest)
 	assertPublicationAcceptance(t, res, lease.ID, "user", "alice")
@@ -329,12 +329,12 @@ func TestPublicationRegistrationConcurrentAndRollback(t *testing.T) {
 	t.Parallel()
 
 	fixture := newEndpointRegistrationFixture(t)
-	fixture.store.data.failWrite = true
+	fixture.store.Data.FailWrite = true
 	res := fixture.post("alice", "alice", "endpoint-key", endpointRequest)
 	requireProblem(t, res, http.StatusInternalServerError, "internal")
 
-	fixture.store.data.failWrite = false
-	fixture.store.conflicts = 1
+	fixture.store.Data.FailWrite = false
+	fixture.store.Conflicts = 1
 
 	results := make(chan response, 2)
 
@@ -356,7 +356,7 @@ func TestPublicationRegistrationKeyUsedByAnotherOperation(t *testing.T) {
 	t.Parallel()
 
 	fixture := newEndpointRegistrationFixture(t)
-	fixture.store.data.receipts[[2]string{"alice", "endpoint-key"}] = processmanager.Receipt{
+	fixture.store.Data.Receipts[[2]string{"alice", "endpoint-key"}] = processmanager.Receipt{
 		ActorID: "alice",
 		Key:     "endpoint-key",
 		Request: processmanager.NewRequestIdentity("compute", "create_instance"),
