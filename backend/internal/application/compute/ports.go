@@ -54,30 +54,37 @@ type Offer struct {
 // Tx is bound to the request context. Missing objects return application NotFound errors.
 type Tx interface {
 	operationStore
-	Scope(borrower string, now time.Time) (Scope, error)
-	// Lease selects the current lending for creation, or the exact original lending otherwise.
-	Lease(borrower, lendingID string) (Lease, error)
-	Instance(id string) (domain.Snapshot, error)
+	allocationLedger
+	Scope(ctx context.Context, borrower string, now time.Time) (Scope, error)
+	Instance(ctx context.Context, id string) (domain.Snapshot, error)
 	// Offer returns the specified template and fixed size, with eligible registered hosts only.
-	Offer(template, size string) (Offer, error)
+	Offer(ctx context.Context, template, size string) (Offer, error)
 	// PublicKeys returns registered SSH keys whose fingerprints are unique across all users.
-	PublicKeys(userID string) ([]string, error)
-	// Reserve claims host and borrower capacity and an IP, preferring the lending's spare IPs.
-	Reserve(instanceID, lendingID string, reservation lending.Reservation) error
-	Save(state *domain.Snapshot) error
+	PublicKeys(ctx context.Context, userID string) ([]string, error)
+	Save(ctx context.Context, state *domain.Snapshot) error
 	NewID(kind string) string
+}
+
+// allocationLedger reads the lending's remaining resources and reserves placement.
+type allocationLedger interface {
+	// Lease selects the current lending for creation, or the exact original lending otherwise.
+	Lease(ctx context.Context, borrower, lendingID string) (Lease, error)
+	// Reserve claims host and borrower capacity and an IP, preferring the lending's spare IPs.
+	Reserve(
+		ctx context.Context,
+		instanceID, lendingID string,
+		reservation lending.Reservation,
+	) error
 }
 
 // operationStore reads progress and records the immutable acceptance receipt.
 type operationStore interface {
 	processmanager.AcceptanceStore
-	// IsOwner reads the current identity role for operation polling.
-	IsOwner(userID string) (bool, error)
 	// Operation reads current worker progress, independent of the original acceptance receipt.
-	Operation(id string) (processmanager.OperationView, bool, error)
+	Operation(ctx context.Context, id string) (processmanager.OperationView, bool, error)
 	// CancelCreation atomically cancels a stopped creation, retaining its steps and failure.
 	// A concurrent status change must return ErrConcurrentUpdate. The receipt stays unchanged.
-	CancelCreation(id string, now time.Time) error
+	CancelCreation(ctx context.Context, id string, now time.Time) error
 	// SaveOperationKeys snapshots the authorized keys used by the Worker for a new VM.
-	SaveOperationKeys(operationID string, keys []string) error
+	SaveOperationKeys(ctx context.Context, operationID string, keys []string) error
 }

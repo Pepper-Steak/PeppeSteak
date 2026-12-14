@@ -158,7 +158,7 @@ func (s *Service) DeleteInstance(
 				Kind: Delete, Steps: nil,
 			}, now,
 			func(instance *domain.Instance, operationID string) error {
-				return deleteInstance(tx, instance, operationID, now)
+				return deleteInstance(ctx, tx, instance, operationID, now)
 			},
 		)
 	})
@@ -175,23 +175,24 @@ func (s *Service) SetKeyLookup(
 		s.store,
 		ErrConcurrentUpdate,
 		func(tx Tx) (InstanceView, error) {
-			return updateKeyLookup(tx, caller, command, s.clock.Now().UTC())
+			return updateKeyLookup(ctx, tx, caller, command, s.clock.Now().UTC())
 		},
 	)
 }
 
 func updateKeyLookup(
+	ctx context.Context,
 	tx Tx,
 	caller appactor.Principal,
 	command SetKeyLookupCommand,
 	now time.Time,
 ) (InstanceView, error) {
-	state, scope, err := authorizeInstance(tx, caller.UserID, command.InstanceID, now)
+	state, scope, err := authorizeInstance(ctx, tx, caller.UserID, command.InstanceID, now)
 	if err != nil {
 		return InstanceView{}, err
 	}
 
-	lease, err := tx.Lease(scope.Borrower.ID, state.LendingID)
+	lease, err := tx.Lease(ctx, scope.Borrower.ID, state.LendingID)
 	if err != nil {
 		return InstanceView{}, err
 	}
@@ -212,7 +213,7 @@ func updateKeyLookup(
 
 	state = instance.Snapshot()
 
-	err = tx.Save(&state)
+	err = tx.Save(ctx, &state)
 	if err != nil {
 		return InstanceView{}, err
 	}
@@ -251,12 +252,12 @@ func acceptCreation(
 		return replay, err
 	}
 
-	scope, err := authorizeBorrower(tx, actor, command.BorrowerID, now)
+	scope, err := authorizeBorrower(ctx, tx, actor, command.BorrowerID, now)
 	if err != nil {
 		return processmanager.OperationView{}, err
 	}
 
-	lease, err := tx.Lease(scope.Borrower.ID, "")
+	lease, err := tx.Lease(ctx, scope.Borrower.ID, "")
 	if err != nil {
 		return processmanager.OperationView{}, err
 	}
@@ -267,12 +268,12 @@ func acceptCreation(
 
 	operationID := tx.NewID("operation")
 
-	state, keys, err := createVM(tx, scope, &lease, command, operationID, now)
+	state, keys, err := createVM(ctx, tx, scope, &lease, command, operationID, now)
 	if err != nil {
 		return processmanager.OperationView{}, mutationError(err)
 	}
 
-	err = tx.Save(&state)
+	err = tx.Save(ctx, &state)
 	if err != nil {
 		return processmanager.OperationView{}, err
 	}
@@ -310,12 +311,12 @@ func acceptInstanceOperation(
 		return replay, err
 	}
 
-	state, scope, err := authorizeInstance(tx, caller.UserID, acceptance.InstanceID, now)
+	state, scope, err := authorizeInstance(ctx, tx, caller.UserID, acceptance.InstanceID, now)
 	if err != nil {
 		return processmanager.OperationView{}, err
 	}
 
-	lease, err := tx.Lease(scope.Borrower.ID, state.LendingID)
+	lease, err := tx.Lease(ctx, scope.Borrower.ID, state.LendingID)
 	if err != nil {
 		return processmanager.OperationView{}, err
 	}
@@ -338,7 +339,7 @@ func acceptInstanceOperation(
 
 	state = instance.Snapshot()
 
-	err = tx.Save(&state)
+	err = tx.Save(ctx, &state)
 	if err != nil {
 		return processmanager.OperationView{}, err
 	}
@@ -370,11 +371,16 @@ func recordOperation(
 		return err
 	}
 
-	return tx.SaveOperationKeys(operation.ID, keys)
+	return tx.SaveOperationKeys(ctx, operation.ID, keys)
 }
 
-func authorizeBorrower(tx Tx, actor, borrowerID string, now time.Time) (Scope, error) {
-	scope, err := tx.Scope(borrowerID, now)
+func authorizeBorrower(
+	ctx context.Context,
+	tx Tx,
+	actor, borrowerID string,
+	now time.Time,
+) (Scope, error) {
+	scope, err := tx.Scope(ctx, borrowerID, now)
 	if err != nil {
 		return Scope{}, err
 	}
@@ -387,16 +393,17 @@ func authorizeBorrower(tx Tx, actor, borrowerID string, now time.Time) (Scope, e
 }
 
 func authorizeInstance(
+	ctx context.Context,
 	tx Tx,
 	actor, instanceID string,
 	now time.Time,
 ) (domain.Snapshot, Scope, error) {
-	state, err := tx.Instance(instanceID)
+	state, err := tx.Instance(ctx, instanceID)
 	if err != nil {
 		return state, Scope{}, err
 	}
 
-	scope, err := tx.Scope(state.BorrowerID, now)
+	scope, err := tx.Scope(ctx, state.BorrowerID, now)
 	if err != nil {
 		return state, Scope{}, err
 	}
@@ -467,6 +474,7 @@ func powerStateDetails(state PowerState) (powerStateOperation, error) {
 }
 
 func createVM(
+	ctx context.Context,
 	tx Tx,
 	scope Scope,
 	lease *Lease,
@@ -490,7 +498,7 @@ func createVM(
 		return domain.Snapshot{}, nil, err
 	}
 
-	reservation, err := allocate(tx, lease, command.TemplateID, command.SizeID)
+	reservation, err := allocate(ctx, tx, lease, command.TemplateID, command.SizeID)
 	if err != nil {
 		return domain.Snapshot{}, nil, err
 	}
@@ -500,23 +508,24 @@ func createVM(
 		return domain.Snapshot{}, nil, err
 	}
 
-	keys, err := borrowerPublicKeys(tx, scope)
+	keys, err := borrowerPublicKeys(ctx, tx, scope)
 	if err != nil {
 		return domain.Snapshot{}, nil, err
 	}
 
 	state := instance.Snapshot()
 
-	return state, keys, tx.Reserve(state.ID, lease.ID, reservation)
+	return state, keys, tx.Reserve(ctx, state.ID, lease.ID, reservation)
 }
 
 // allocate は有効なテンプレートとサイズの組み合わせについて、貸出の残りの資源から割当てを決める。
 func allocate(
+	ctx context.Context,
 	tx Tx,
 	lease *Lease,
 	templateID, sizeID string,
 ) (lending.Reservation, error) {
-	offer, err := tx.Offer(templateID, sizeID)
+	offer, err := tx.Offer(ctx, templateID, sizeID)
 	if err != nil {
 		return lending.Reservation{}, err
 	}
@@ -540,7 +549,7 @@ func allocate(
 }
 
 // borrowerPublicKeys は VM に配る公開鍵を集める。個人は本人、組織は所属するメンバーの鍵を使う。
-func borrowerPublicKeys(tx Tx, scope Scope) ([]string, error) {
+func borrowerPublicKeys(ctx context.Context, tx Tx, scope Scope) ([]string, error) {
 	users := scope.Members
 	if scope.Borrower.Kind == appactor.BorrowerKindUser {
 		users = []string{scope.Borrower.ID}
@@ -549,7 +558,7 @@ func borrowerPublicKeys(tx Tx, scope Scope) ([]string, error) {
 	var keys []string
 
 	for _, user := range users {
-		registered, err := tx.PublicKeys(user)
+		registered, err := tx.PublicKeys(ctx, user)
 		if err != nil {
 			return nil, err
 		}
@@ -605,7 +614,7 @@ func replayReceipt(
 		return empty, false, err
 	}
 
-	scope, err := tx.Scope(receipt.Operation.Borrower.ID, now)
+	scope, err := tx.Scope(ctx, receipt.Operation.Borrower.ID, now)
 	if err != nil {
 		return empty, false, err
 	}

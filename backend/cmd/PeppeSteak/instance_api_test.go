@@ -49,7 +49,11 @@ func newVMAPI(t *testing.T) *vmAPI {
 		operationAccess{},
 		appclock.Func(time.Now),
 		appoperations.UnavailableDetails{},
-		instances,
+		app.NewOperations(
+			store,
+			&computetest.Access{MemberUntil: time.Now().Add(time.Hour)},
+			appclock.Func(time.Now),
+		),
 	)
 	server := httpapi.NewServer(httpapi.Handlers{
 		Instances:        pres.Handler{Service: instances},

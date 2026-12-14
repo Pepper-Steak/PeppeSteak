@@ -5,7 +5,7 @@ import (
 	"time"
 
 	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
-	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/clock"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/processmanager"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/compute"
 )
@@ -13,6 +13,7 @@ import (
 // deleteInstance は削除を受け付ける。作成が終わっていなければ、止まった作成を取り消して置き換える。
 // どちらで受け付けるかは集約が決め、ここでは作成の Operation の読み取りと取り消しだけを行う。
 func deleteInstance(
+	ctx context.Context,
 	tx Tx,
 	instance *domain.Instance,
 	operationID string,
@@ -23,7 +24,7 @@ func deleteInstance(
 		return instance.RequestDeletion(operationID)
 	}
 
-	creation, found, err := tx.Operation(creationID)
+	creation, found, err := tx.Operation(ctx, creationID)
 	if err != nil {
 		return err
 	}
@@ -38,11 +39,23 @@ func deleteInstance(
 		return err
 	}
 
-	return tx.CancelCreation(creation.ID, now)
+	return tx.CancelCreation(ctx, creation.ID, now)
 }
 
-// FindOperation returns authorized VM progress or found=false when the connected store has no such ID.
-func (s *Service) FindOperation(
+// Operations は VM の Operation の詳細を、貸し手か対象の借り手として操作できる呼び出し元にだけ返す。
+type Operations struct {
+	store  Store
+	access processmanager.Access
+	clock  clock.Clock
+}
+
+// NewOperations は Operation の詳細の読み取りを組み立てる。
+func NewOperations(store Store, access processmanager.Access, current clock.Clock) *Operations {
+	return &Operations{store: store, access: access, clock: current}
+}
+
+// FindOperation は見せてよい Operation を返す。ID がなければ found=false を返し、認可はしない。
+func (o *Operations) FindOperation(
 	ctx context.Context,
 	caller appactor.Principal,
 	id string,
@@ -51,30 +64,21 @@ func (s *Service) FindOperation(
 
 	var found bool
 
-	err := s.store.Transact(ctx, func(tx Tx) error {
+	err := o.store.Transact(ctx, func(tx Tx) error {
 		var readErr error
 
-		view, found, readErr = tx.Operation(id)
-		if readErr != nil || !found {
-			return readErr
-		}
+		view, found, readErr = tx.Operation(ctx, id)
 
-		owner, readErr := tx.IsOwner(caller.UserID)
-		if readErr != nil || owner {
-			return readErr
-		}
-
-		scope, readErr := tx.Scope(view.Borrower.ID, s.clock.Now())
-		if readErr != nil {
-			return readErr
-		}
-
-		if scope.Borrower == view.Borrower && scope.permits(caller.UserID) {
-			return nil
-		}
-
-		return apperror.NotFound(apperror.CodeOperationNotFound)
+		return readErr
 	})
+	if err != nil || !found {
+		return processmanager.OperationView{}, false, err
+	}
 
-	return view, found, err
+	err = processmanager.AuthorizeDetail(ctx, o.access, caller, view.Borrower, o.clock.Now())
+	if err != nil {
+		return processmanager.OperationView{}, false, err
+	}
+
+	return view, true, nil
 }

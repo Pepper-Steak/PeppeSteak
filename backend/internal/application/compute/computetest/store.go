@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/compute"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/lending"
@@ -130,13 +131,19 @@ func (s *Store) Transact(_ context.Context, fn func(app.Tx) error) error {
 }
 
 // Scope は呼び出し元によらず CallerScope を返す。
-func (s *Tx) Scope(string, time.Time) (app.Scope, error) { return s.CallerScope, nil }
+func (s *Tx) Scope(
+	context.Context,
+	string,
+	time.Time,
+) (app.Scope, error) {
+	return s.CallerScope, nil
+}
 
 // Lease は借り手によらず ActiveLease を返す。
-func (s *Tx) Lease(string, string) (app.Lease, error) { return s.ActiveLease, nil }
+func (s *Tx) Lease(context.Context, string, string) (app.Lease, error) { return s.ActiveLease, nil }
 
 // Instance は保存した VM だけを返す。
-func (s *Tx) Instance(id string) (domain.Snapshot, error) {
+func (s *Tx) Instance(_ context.Context, id string) (domain.Snapshot, error) {
 	if id != s.VM.ID {
 		return domain.Snapshot{}, apperror.NotFound("instance.not_found")
 	}
@@ -145,10 +152,10 @@ func (s *Tx) Instance(id string) (domain.Snapshot, error) {
 }
 
 // Offer はテンプレートとサイズによらず SizeOffer を返す。
-func (s *Tx) Offer(string, string) (app.Offer, error) { return s.SizeOffer, nil }
+func (s *Tx) Offer(context.Context, string, string) (app.Offer, error) { return s.SizeOffer, nil }
 
 // PublicKeys は利用者ごとに1本の公開鍵を返す。
-func (s *Tx) PublicKeys(id string) ([]string, error) {
+func (s *Tx) PublicKeys(_ context.Context, id string) ([]string, error) {
 	if s.NoKeys {
 		return nil, nil
 	}
@@ -157,7 +164,7 @@ func (s *Tx) PublicKeys(id string) ([]string, error) {
 }
 
 // Reserve は予約の回数を数え、空きの台数を1減らす。
-func (s *Tx) Reserve(_, _ string, _ lending.Reservation) error {
+func (s *Tx) Reserve(_ context.Context, _, _ string, _ lending.Reservation) error {
 	s.Reserved++
 	s.ActiveLease.Free.Instances--
 
@@ -165,7 +172,7 @@ func (s *Tx) Reserve(_, _ string, _ lending.Reservation) error {
 }
 
 // Save は VM を置き換える。
-func (s *Tx) Save(state *domain.Snapshot) error {
+func (s *Tx) Save(_ context.Context, state *domain.Snapshot) error {
 	s.VM = *state
 
 	return nil
@@ -182,14 +189,14 @@ func (s *Tx) FindReceipt(
 }
 
 // Operation は ReadError を設定していればそれを返す。
-func (s *Tx) Operation(id string) (processmanager.OperationView, bool, error) {
+func (s *Tx) Operation(_ context.Context, id string) (processmanager.OperationView, bool, error) {
 	operation, found := s.Operations[id]
 
 	return operation, found, s.ReadError
 }
 
 // CancelCreation は作成の Operation を取り消し済みにする。
-func (s *Tx) CancelCreation(id string, now time.Time) error {
+func (s *Tx) CancelCreation(_ context.Context, id string, now time.Time) error {
 	operation := s.Operations[id]
 	operation.Status = "canceled"
 	operation.UpdatedAt = now
@@ -197,9 +204,6 @@ func (s *Tx) CancelCreation(id string, now time.Time) error {
 
 	return nil
 }
-
-// IsOwner は利用者 owner だけを貸し手とみなす。
-func (*Tx) IsOwner(id string) (bool, error) { return id == "owner", nil }
 
 // AddReceipt は受付記録と Operation を保存する。
 func (s *Tx) AddReceipt(_ context.Context, receipt *processmanager.Receipt) error {
@@ -214,7 +218,7 @@ func (s *Tx) AddReceipt(_ context.Context, receipt *processmanager.Receipt) erro
 }
 
 // SaveOperationKeys は作成の Operation の公開鍵だけを残す。
-func (s *Tx) SaveOperationKeys(operationID string, keys []string) error {
+func (s *Tx) SaveOperationKeys(_ context.Context, operationID string, keys []string) error {
 	if s.Operations[operationID].Kind == app.Create {
 		s.Keys = keys
 	}
@@ -227,4 +231,31 @@ func (s *Tx) NewID(kind string) string {
 	s.seq++
 
 	return fmt.Sprintf("%s-%d", kind, s.seq)
+}
+
+// Access は owner を貸し手とし、MemberUntil より前の alice・bob を組織 team のメンバーとみなす。
+type Access struct {
+	MemberUntil time.Time
+}
+
+// IsLender は owner だけを貸し手とみなす。
+func (*Access) IsLender(_ context.Context, caller appactor.Principal) (bool, error) {
+	return caller.UserID == "owner", nil
+}
+
+// ActingBorrower は本人か、所属が有効な組織 team の借り手だけを返す。
+func (a *Access) ActingBorrower(
+	_ context.Context,
+	userID, borrowerID string,
+	now time.Time,
+) (appactor.BorrowerReference, error) {
+	if userID == borrowerID {
+		return appactor.BorrowerReference{UserID: userID, OrganizationID: ""}, nil
+	}
+
+	if (userID == "alice" || userID == "bob") && borrowerID == "team" && now.Before(a.MemberUntil) {
+		return appactor.BorrowerReference{UserID: "", OrganizationID: borrowerID}, nil
+	}
+
+	return appactor.BorrowerReference{}, apperror.NotFound(apperror.CodeBorrowerNotFound)
 }

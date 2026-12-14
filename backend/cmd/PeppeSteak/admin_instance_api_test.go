@@ -180,11 +180,12 @@ func TestAdminDeleteInstanceAcceptsTerminatedLending(t *testing.T) {
 		t.Fatalf("audit = %v", got)
 	}
 
-	view, found, err := app.NewService(api.store, appclock.Func(time.Now)).FindOperation(
-		appactor.WithPrincipal(t.Context(), appactor.Principal{UserID: "owner", Role: "owner"}),
-		appactor.Principal{UserID: "owner", Role: "owner"},
-		operation.Id,
-	)
+	view, found, err := app.NewOperations(api.store, &computetest.Access{}, appclock.Func(time.Now)).
+		FindOperation(
+			appactor.WithPrincipal(t.Context(), appactor.Principal{UserID: "owner", Role: "owner"}),
+			appactor.Principal{UserID: "owner", Role: "owner"},
+			operation.Id,
+		)
 	if err != nil || !found || view.RequestedBy != "owner" {
 		t.Fatalf("lender cannot poll the operation: %v %v", found, err)
 	}

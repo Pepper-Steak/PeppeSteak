@@ -35,7 +35,7 @@ func (f *templateRegistryFake) Transact(_ context.Context, apply func(app.Templa
 	return apply(f)
 }
 
-func (f *templateRegistryFake) Templates() ([]domain.RegisteredTemplate, error) {
+func (f *templateRegistryFake) Templates(context.Context) ([]domain.RegisteredTemplate, error) {
 	result := make([]domain.RegisteredTemplate, 0, len(f.items))
 	for _, item := range f.items {
 		result = append(result, item)
@@ -44,7 +44,10 @@ func (f *templateRegistryFake) Templates() ([]domain.RegisteredTemplate, error) 
 	return result, nil
 }
 
-func (f *templateRegistryFake) Template(id string) (domain.RegisteredTemplate, error) {
+func (f *templateRegistryFake) Template(
+	_ context.Context,
+	id string,
+) (domain.RegisteredTemplate, error) {
 	item, found := f.items[id]
 	if !found {
 		return domain.RegisteredTemplate{}, domain.ErrTemplateNotFound
@@ -53,7 +56,7 @@ func (f *templateRegistryFake) Template(id string) (domain.RegisteredTemplate, e
 	return item, nil
 }
 
-func (f *templateRegistryFake) Save(item domain.RegisteredTemplate) error {
+func (f *templateRegistryFake) Save(_ context.Context, item domain.RegisteredTemplate) error {
 	f.items[item.ID()] = item
 
 	return nil
@@ -95,11 +98,11 @@ func (*templateRegistryFake) IsLender(_ context.Context, caller appactor.Princip
 }
 
 // ListTemplates は公開カタログが同じ登録簿を読む様子を再現する。
-func (f *templateRegistryFake) ListTemplates(context.Context) ([]domain.Template, error) {
+func (f *templateRegistryFake) ListTemplates(ctx context.Context) ([]domain.Template, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 
-	items, _ := f.Templates()
+	items, _ := f.Templates(ctx)
 	projected := make([]domain.Template, 0, len(items))
 
 	for _, item := range items {

@@ -144,7 +144,7 @@ func acceptAdminDelete(
 		return replay, false, err
 	}
 
-	state, err := requestAdminDeletion(tx, instanceID, now)
+	state, err := requestAdminDeletion(ctx, tx, instanceID, now)
 	if err != nil {
 		return empty, false, err
 	}
@@ -180,13 +180,18 @@ func findAdminDeleteReplay(
 }
 
 // requestAdminDeletion は終了した貸出に残った VM の削除を受け付け、保存した状態を返す。
-func requestAdminDeletion(tx Tx, instanceID string, now time.Time) (domain.Snapshot, error) {
-	state, err := tx.Instance(instanceID)
+func requestAdminDeletion(
+	ctx context.Context,
+	tx Tx,
+	instanceID string,
+	now time.Time,
+) (domain.Snapshot, error) {
+	state, err := tx.Instance(ctx, instanceID)
 	if err != nil {
 		return domain.Snapshot{}, err
 	}
 
-	lease, err := tx.Lease(state.BorrowerID, state.LendingID)
+	lease, err := tx.Lease(ctx, state.BorrowerID, state.LendingID)
 	if err != nil {
 		return domain.Snapshot{}, err
 	}
@@ -198,7 +203,7 @@ func requestAdminDeletion(tx Tx, instanceID string, now time.Time) (domain.Snaps
 
 	err = instance.CheckAdminDeletion(lendingProgress(lease.Status))
 	if err == nil {
-		err = deleteInstance(tx, &instance, tx.NewID("operation"), now)
+		err = deleteInstance(ctx, tx, &instance, tx.NewID("operation"), now)
 	}
 
 	err = mapAdminDeleteError(err)
@@ -208,7 +213,7 @@ func requestAdminDeletion(tx Tx, instanceID string, now time.Time) (domain.Snaps
 
 	state = instance.Snapshot()
 
-	err = tx.Save(&state)
+	err = tx.Save(ctx, &state)
 	if err != nil {
 		return domain.Snapshot{}, err
 	}

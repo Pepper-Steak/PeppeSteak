@@ -59,7 +59,7 @@ func (f *templateFixture) Transact(_ context.Context, apply func(compute.Templat
 	return err
 }
 
-func (f *templateFixture) Templates() ([]domain.RegisteredTemplate, error) {
+func (f *templateFixture) Templates(context.Context) ([]domain.RegisteredTemplate, error) {
 	result := make([]domain.RegisteredTemplate, 0, len(f.items))
 	for _, item := range f.items {
 		result = append(result, item)
@@ -68,7 +68,10 @@ func (f *templateFixture) Templates() ([]domain.RegisteredTemplate, error) {
 	return result, nil
 }
 
-func (f *templateFixture) Template(id string) (domain.RegisteredTemplate, error) {
+func (f *templateFixture) Template(
+	_ context.Context,
+	id string,
+) (domain.RegisteredTemplate, error) {
 	item, found := f.items[id]
 	if !found {
 		return domain.RegisteredTemplate{}, domain.ErrTemplateNotFound
@@ -77,7 +80,7 @@ func (f *templateFixture) Template(id string) (domain.RegisteredTemplate, error)
 	return item, nil
 }
 
-func (f *templateFixture) Save(item domain.RegisteredTemplate) error {
+func (f *templateFixture) Save(_ context.Context, item domain.RegisteredTemplate) error {
 	f.events = append(f.events, "save")
 	f.items[item.ID()] = item
 
@@ -505,8 +508,8 @@ func TestUpdateTemplate(t *testing.T) {
 
 type catalogOf struct{ fixture *templateFixture }
 
-func (c catalogOf) ListTemplates(context.Context) ([]domain.Template, error) {
-	items, err := c.fixture.Templates()
+func (c catalogOf) ListTemplates(ctx context.Context) ([]domain.Template, error) {
+	items, err := c.fixture.Templates(ctx)
 	if err != nil {
 		return nil, err
 	}
