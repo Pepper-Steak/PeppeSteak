@@ -245,13 +245,11 @@ func wireCompute(deps *apiDependencies, handlers *httpapi.Handlers) {
 		deps.audit,
 	)
 	adminDeletion := appcompute.NewAdminDeletion(vmStore, deps.access, deps.clock, deps.audit)
-	// テンプレートの管理は保存先・Proxmox の読み取り・ID の生成がそろって初めて動くため、
-	// TemplateAdmin は3つのどれかが nil なら、貸し手の確認の後に 501 を返す。
 	templateAdmin := appcompute.NewTemplateAdmin(
-		nil,
-		nil,
+		unavailable.Store[appcompute.TemplateTx]{Reason: "template registry is unavailable"},
+		appcompute.UnavailableTemplateSources{},
 		deps.access,
-		nil,
+		infracompute.RandomIDs{},
 		deps.clock,
 		deps.audit,
 	)

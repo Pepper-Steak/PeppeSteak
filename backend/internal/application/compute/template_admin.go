@@ -92,7 +92,7 @@ type TemplateAdmin struct {
 	audit  appaudit.Logger
 }
 
-// NewTemplateAdmin は port を受け取る。store・reader・ids のどれかが nil の間は 501 を返す。
+// NewTemplateAdmin は port を受け取る。保存先や Proxmox の読み取りが未接続なら、それぞれの adapter が 501 を返す。
 func NewTemplateAdmin(
 	store TemplateStore,
 	reader TemplateSourceReader,
@@ -277,30 +277,13 @@ func applyTemplateUpdate(
 	return current, nil
 }
 
-// authorize は未認証を 401、貸し手でない利用者を 403 にし、配線前なら 501 にする。
+// authorize は未認証を 401、貸し手でない利用者を 403 にする。
 func (s *TemplateAdmin) authorize(ctx context.Context, caller appactor.Principal) error {
 	if caller.UserID == "" {
 		return apperror.Unauthenticated()
 	}
 
-	if s == nil || s.access == nil {
-		return unavailable()
-	}
-
-	err := authorization.RequireLender(ctx, s.access, s.clock, s.audit, caller, "template")
-	if err != nil {
-		return err
-	}
-
-	if s.store == nil || s.reader == nil || s.ids == nil {
-		return unavailable()
-	}
-
-	return nil
-}
-
-func unavailable() error {
-	return apperror.NotImplemented("template registry is unavailable")
+	return authorization.RequireLender(ctx, s.access, s.clock, s.audit, caller, "template")
 }
 
 func (s *TemplateAdmin) transact(ctx context.Context, apply func(TemplateTx) error) error {

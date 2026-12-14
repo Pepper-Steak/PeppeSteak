@@ -13,6 +13,7 @@ import (
 
 	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/compute"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/unavailable"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/compute"
 	pres "github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/compute"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/httpapi"
@@ -138,7 +139,14 @@ func newUnwiredTemplateAPI(t *testing.T) *templateAPI {
 	t.Helper()
 
 	registry := &templateRegistryFake{items: map[string]domain.RegisteredTemplate{}}
-	service := app.NewTemplateAdmin(nil, nil, registry, nil, registry, nil)
+	service := app.NewTemplateAdmin(
+		unavailable.Store[app.TemplateTx]{Reason: "template registry is unavailable"},
+		app.UnavailableTemplateSources{},
+		registry,
+		registry,
+		registry,
+		nil,
+	)
 
 	return newTemplateAPIWith(t, registry, service)
 }

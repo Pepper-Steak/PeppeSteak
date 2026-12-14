@@ -12,6 +12,7 @@ import (
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
 	appaudit "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/audit"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/compute"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/unavailable"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/compute"
 )
 
@@ -231,26 +232,36 @@ func TestTemplateAdminUnwired(t *testing.T) {
 	t.Parallel()
 
 	fixture := newTemplateFixture()
+	unwired := compute.NewTemplateAdmin(
+		unavailable.Store[compute.TemplateTx]{Reason: "template registry is unavailable"},
+		compute.UnavailableTemplateSources{},
+		fixture,
+		fixture,
+		fixture,
+		fixture,
+	)
 
-	var unwired *compute.TemplateAdmin
-
-	_, err := unwired.List(asUser("owner"), callerFrom(asUser("owner")))
-	requireCode(t, err, apperror.KindUnavailable, "api.not_implemented")
-
-	_, err = unwired.List(context.Background(), callerFrom(context.Background()))
+	_, err := unwired.List(context.Background(), callerFrom(context.Background()))
 	requireCode(t, err, apperror.KindUnauthenticated, "auth.unauthenticated")
 
-	noStore := compute.NewTemplateAdmin(nil, nil, fixture, nil, fixture, nil)
-
-	_, err = noStore.Register(asUser("owner"), callerFrom(asUser("owner")), validRegistration())
-	requireCode(t, err, apperror.KindUnavailable, "api.not_implemented")
-
-	_, err = noStore.List(asUser("alice"), callerFrom(asUser("alice")))
+	// 未接続でも、貸し手の確認が先に働く。
+	_, err = unwired.List(asUser("alice"), callerFrom(asUser("alice")))
 	requireCode(t, err, apperror.KindForbidden, "auth.owner_required")
 
-	noIDs := compute.NewTemplateAdmin(fixture, fixture, fixture, nil, fixture, fixture)
+	_, err = unwired.List(asUser("owner"), callerFrom(asUser("owner")))
+	requireCode(t, err, apperror.KindUnavailable, "api.not_implemented")
 
-	_, err = noIDs.Register(asUser("owner"), callerFrom(asUser("owner")), validRegistration())
+	_, err = unwired.Register(asUser("owner"), callerFrom(asUser("owner")), validRegistration())
+	requireCode(t, err, apperror.KindUnavailable, "api.not_implemented")
+
+	enabled := false
+
+	_, err = unwired.Update(
+		asUser("owner"),
+		callerFrom(asUser("owner")),
+		"x",
+		compute.UpdateTemplateCommand{Name: nil, Enabled: &enabled},
+	)
 	requireCode(t, err, apperror.KindUnavailable, "api.not_implemented")
 }
 

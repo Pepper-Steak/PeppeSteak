@@ -30,10 +30,6 @@ func authorizeOperation(
 	owner BorrowerData,
 	now time.Time,
 ) (bool, error) {
-	if access == nil {
-		return false, unavailable()
-	}
-
 	lender, err := access.IsLender(ctx, caller)
 	if err != nil {
 		return false, err

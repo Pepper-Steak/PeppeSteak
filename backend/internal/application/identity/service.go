@@ -22,7 +22,7 @@ type Service struct {
 	clock  appclock.Clock
 	ids    IDGenerator
 	audit  appaudit.Logger
-	// organizations は GET /me の所属の判定に使う。nil なら組織を返さない。
+	// organizations は GET /me の所属の判定に使う。組織を読まない組み立てでは NoOrganizations を渡す。
 	organizations domain.OrganizationReader
 }
 

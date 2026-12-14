@@ -4,6 +4,7 @@ import (
 	"context"
 
 	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/compute"
 )
 
@@ -34,6 +35,17 @@ func (UnavailableInventory) ReadConnection(
 // ListLendingInstances は 501 を返す。
 func (UnavailableInventory) ListLendingInstances(context.Context, string) ([]InstanceView, error) {
 	return nil, inventoryUnavailable()
+}
+
+// UnavailableTemplateSources は提供ホストの Proxmox を読む adapter をつなぐまで組み立てで渡す。501 を返す。
+type UnavailableTemplateSources struct{}
+
+// MissingSources は 501 を返す。
+func (UnavailableTemplateSources) MissingSources(
+	context.Context,
+	[]domain.TemplateSource,
+) ([]domain.TemplateSource, error) {
+	return nil, apperror.NotImplemented("template source reader is unavailable")
 }
 
 // NoTemplates はテンプレートの登録先をつなぐまで組み立てで渡す。カタログは空になる。
