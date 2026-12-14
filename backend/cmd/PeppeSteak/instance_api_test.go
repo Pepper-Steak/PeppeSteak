@@ -9,10 +9,10 @@ import (
 	"testing"
 	"time"
 
-	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	appclock "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/clock"
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/compute"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/compute/computetest"
+	appidentity "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	appoperations "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/processmanager"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/compute"
 	pres "github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/compute"
@@ -23,8 +23,11 @@ import (
 
 type vmSessions struct{}
 
-func (vmSessions) Authenticate(_ context.Context, token string) (appactor.Principal, error) {
-	return appactor.Principal{UserID: token, Role: "borrower"}, nil
+func (vmSessions) Authenticate(
+	_ context.Context,
+	token string,
+) (appidentity.AuthenticatedSession, error) {
+	return tokenSession(token), nil
 }
 
 const (

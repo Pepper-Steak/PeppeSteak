@@ -34,10 +34,15 @@ func NewHandler(cfg Config) (http.Handler, error) {
 		return nil, fmt.Errorf("load OpenAPI request validator: %w", err)
 	}
 
-	strict := openapi.NewStrictHandlerWithOptions(cfg.Server, nil, openapi.StrictHTTPServerOptions{
-		RequestErrorHandlerFunc:  handleRequestError(cfg.Logger),
-		ResponseErrorHandlerFunc: handleResponseError(cfg.Logger),
-	})
+	middlewares := []openapi.StrictMiddlewareFunc{requireLinkedUser}
+	strict := openapi.NewStrictHandlerWithOptions(
+		cfg.Server,
+		middlewares,
+		openapi.StrictHTTPServerOptions{
+			RequestErrorHandlerFunc:  handleRequestError(cfg.Logger),
+			ResponseErrorHandlerFunc: handleResponseError(cfg.Logger),
+		},
+	)
 
 	routes := http.NewServeMux()
 	openapi.HandlerWithOptions(strict, openapi.StdHTTPServerOptions{

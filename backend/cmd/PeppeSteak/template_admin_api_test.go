@@ -13,6 +13,7 @@ import (
 
 	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/compute"
+	appidentity "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/unavailable"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/compute"
 	pres "github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/compute"
@@ -90,7 +91,7 @@ func (*templateRegistryFake) Now() time.Time {
 }
 
 func (*templateRegistryFake) IsLender(_ context.Context, caller appactor.Principal) (bool, error) {
-	return caller.Role == "owner", nil
+	return caller.UserID == "owner", nil
 }
 
 // ListTemplates は公開カタログが同じ登録簿を読む様子を再現する。
@@ -111,13 +112,11 @@ func (f *templateRegistryFake) ListTemplates(context.Context) ([]domain.Template
 // templateSessions は Cookie の値を利用者 ID とし、"owner" だけを貸し手にする。
 type templateSessions struct{}
 
-func (templateSessions) Authenticate(_ context.Context, token string) (appactor.Principal, error) {
-	role := "borrower"
-	if token == "owner" {
-		role = "owner"
-	}
-
-	return appactor.Principal{UserID: token, Role: role}, nil
+func (templateSessions) Authenticate(
+	_ context.Context,
+	token string,
+) (appidentity.AuthenticatedSession, error) {
+	return tokenSession(token), nil
 }
 
 type templateAPI struct {

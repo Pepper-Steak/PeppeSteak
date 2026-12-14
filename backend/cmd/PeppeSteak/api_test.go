@@ -26,6 +26,17 @@ import (
 
 const testOrigin = "https://ui.example.test"
 
+// tokenSession は Cookie の値を利用者 ID とする、検証済みのセッションを返す。
+func tokenSession(userID string) appidentity.AuthenticatedSession {
+	return appidentity.AuthenticatedSession{
+		Reference:   "session-" + userID,
+		UserID:      userID,
+		Issuer:      "",
+		Subject:     "",
+		DisplayName: "",
+	}
+}
+
 type apiClient struct {
 	t      *testing.T
 	server *httptest.Server

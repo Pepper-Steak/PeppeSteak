@@ -10,9 +10,9 @@ import (
 	"time"
 
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actionrequired"
-	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
 	appclock "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/clock"
+	appidentity "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	appoperations "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/processmanager"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/actionrequired"
 	pres "github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/actionrequired"
@@ -40,13 +40,11 @@ func (store *actionStore) Load(context.Context, time.Time) (*domain.Snapshot, er
 
 type actionSessions struct{}
 
-func (actionSessions) Authenticate(_ context.Context, token string) (appactor.Principal, error) {
-	role := "borrower"
-	if token == "org-admin" {
-		role = "organization_admin"
-	}
-
-	return appactor.Principal{UserID: token, Role: role}, nil
+func (actionSessions) Authenticate(
+	_ context.Context,
+	token string,
+) (appidentity.AuthenticatedSession, error) {
+	return tokenSession(token), nil
 }
 
 func newActionClient(

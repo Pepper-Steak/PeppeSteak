@@ -9,7 +9,6 @@ import (
 	"strings"
 	"testing"
 
-	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity/identitytest"
@@ -23,11 +22,7 @@ import (
 
 type managementAuth struct{ store *identitytest.Store }
 
-func (managementAuth) Authenticate(context.Context, string) (appactor.Principal, error) {
-	return appactor.Principal{}, apperror.Unauthenticated()
-}
-
-func (a managementAuth) VerifySession(
+func (a managementAuth) Authenticate(
 	_ context.Context,
 	token string,
 ) (app.AuthenticatedSession, error) {
@@ -61,7 +56,7 @@ func managementHTTP(t *testing.T) (http.Handler, *identitytest.Store) {
 			Server: httpapi.NewServer(httpapi.Handlers{
 				Identity: presentation.NewHandler(nil, presentation.ManagementServices{
 					Users: service,
-				}, true),
+				}, service),
 				Lending:                  nil,
 				Compute:                  nil,
 				Instances:                prescompute.Handler{},
@@ -444,4 +439,25 @@ func TestManagementHTTPInvalidRequests(t *testing.T) {
 			}
 		})
 	}
+}
+
+// 利用者に結び付いていないセッションは、招待の受け入れとログアウトのほかは 401 になる。
+func TestSessionWithoutUserReachesOnlyInvitationAndLogout(t *testing.T) {
+	t.Parallel()
+
+	handler, _ := managementHTTP(t)
+
+	for _, request := range []struct{ method, path, body string }{
+		{"GET", "/me", ""},
+		{"GET", "/admin/users", ""},
+		{"GET", "/organizations", ""},
+	} {
+		managementStatus(
+			t,
+			managementRequest(t, handler, request.method, request.path, request.body, "visitor"),
+			401,
+		)
+	}
+
+	managementStatus(t, managementRequest(t, handler, "POST", "/auth/logout", "", "visitor"), 204)
 }

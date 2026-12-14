@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	appclock "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/clock"
+	appidentity "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/processmanager"
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/publication"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/publication/publicationtest"
@@ -21,8 +21,11 @@ import (
 // endpointSessions は Cookie の値をそのまま利用者 ID として認証する。
 type endpointSessions struct{}
 
-func (endpointSessions) Authenticate(_ context.Context, token string) (appactor.Principal, error) {
-	return appactor.Principal{UserID: token, Role: "borrower"}, nil
+func (endpointSessions) Authenticate(
+	_ context.Context,
+	token string,
+) (appidentity.AuthenticatedSession, error) {
+	return tokenSession(token), nil
 }
 
 type endpointRegistrationFixture struct {

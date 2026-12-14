@@ -55,11 +55,10 @@ func (f *publicNamesFixture) ActingBorrower(
 	return appactor.BorrowerReference{}, apperror.NotFound("borrower.not_found")
 }
 
-func (*publicNamesFixture) Authenticate(
-	_ context.Context,
+func (*publicNamesFixture) Authenticate(_ context.Context,
 	token string,
-) (appactor.Principal, error) {
-	return appactor.Principal{UserID: token, Role: "borrower"}, nil
+) (identity.AuthenticatedSession, error) {
+	return tokenSession(token), nil
 }
 
 func newPublicNamesClient(t *testing.T, now time.Time) *apiClient {

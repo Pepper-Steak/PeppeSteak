@@ -188,7 +188,7 @@ func authenticate(
 				return
 			}
 
-			ctx, err := authenticateSession(r.Context(), r.URL.Path, authenticator, cookie.Value)
+			ctx, err := authenticateSession(r.Context(), authenticator, cookie.Value)
 			if err != nil {
 				logAuthenticationFailure(r, logger, err)
 				handleResponseError(logger)(w, r, err)

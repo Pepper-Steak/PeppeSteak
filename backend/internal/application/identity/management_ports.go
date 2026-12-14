@@ -5,7 +5,6 @@ import (
 	"errors"
 	"time"
 
-	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/identity"
 )
 
@@ -83,15 +82,11 @@ type AuthenticatedSession struct {
 	DisplayName string
 }
 
-// SessionAuthenticator resolves a session token to the shared caller contract.
+// SessionAuthenticator verifies a session token's lifetime and revocation against session storage and
+// returns its evidence. Unknown, expired or revoked sessions answer apperror.Unauthenticated.
+// It makes no external IdP requests.
 type SessionAuthenticator interface {
-	Authenticate(ctx context.Context, token string) (appactor.Principal, error)
-}
-
-// VerifiedSessionAuthenticator verifies lifetime/revocation and resolves the provider identity from session storage.
-// No external IdP requests are made in the application transaction.
-type VerifiedSessionAuthenticator interface {
-	VerifySession(ctx context.Context, token string) (AuthenticatedSession, error)
+	Authenticate(ctx context.Context, token string) (AuthenticatedSession, error)
 }
 type authenticatedSessionKey struct{}
 

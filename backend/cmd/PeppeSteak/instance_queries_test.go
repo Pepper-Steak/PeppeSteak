@@ -11,6 +11,7 @@ import (
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
 	appclock "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/clock"
 	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/compute"
+	appidentity "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/compute"
 	pres "github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/compute"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/presentation/httpapi"
@@ -78,8 +79,11 @@ func (f *queryFixture) ActingBorrower(
 	return appactor.BorrowerReference{}, apperror.NotFound("borrower.not_found")
 }
 
-func (*queryFixture) Authenticate(_ context.Context, token string) (appactor.Principal, error) {
-	return appactor.Principal{UserID: token, Role: "borrower"}, nil
+func (*queryFixture) Authenticate(
+	_ context.Context,
+	token string,
+) (appidentity.AuthenticatedSession, error) {
+	return tokenSession(token), nil
 }
 
 func instanceQueryClient(t *testing.T, now time.Time) *apiClient {

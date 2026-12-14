@@ -227,7 +227,7 @@ func wireIdentity(deps *apiDependencies, handlers *httpapi.Handlers) {
 	handlers.Identity = presidentity.NewHandler(
 		deps.identity,
 		newManagementServices(deps.db, deps.audit),
-		false,
+		appidentity.SessionsNotConnected{},
 	)
 }
 
