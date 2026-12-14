@@ -138,7 +138,12 @@ func (tx *transaction) Save(_ context.Context, lending domain.Lending) error {
 		return err
 	}
 
-	if tx.lendings[lending.ID()].Version() != lending.Version() {
+	current, found := tx.lendings[lending.ID()]
+	if !found {
+		return domain.ErrNotFound
+	}
+
+	if current.Version() != lending.Version() {
 		return domain.ErrVersionConflict
 	}
 
