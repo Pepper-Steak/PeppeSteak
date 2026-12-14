@@ -4,16 +4,18 @@ name: CI
 # 時間を縮めるため、check を check:web と check:go（make -C backend check）に分けて並列に走らせ、
 # check:go はさらに make の target ごとに分ける。
 on:
+  # main の ruleset はこのワークフローの job（web・go (lint)・go (generated, test)）の成功を必須にする。
+  # 走らなかった PR はマージできなくなるため、PR では paths-ignore を使わず常に走らせる。
+  # job の名前を変えるときは ruleset の必須チェックも揃える。
   pull_request:
-    # Biome が Markdown・YAML・JSON も検査するため、資料の変更でも走らせる。
-    # 除くのは Biome の対象外で、check のどの手順も読まないファイルだけ。
-    paths-ignore: &paths-ignore
+    branches: [main]
+  push:
+    branches: [main]
+    # Biome の対象外で、check のどの手順も読まないファイルだけの変更では走らせない。
+    paths-ignore:
       - docs/decisions.md
       - docs/design/mock/**
       - docs/design/system/**
-  push:
-    branches: [main]
-    paths-ignore: *paths-ignore
 
 permissions:
   contents: read
