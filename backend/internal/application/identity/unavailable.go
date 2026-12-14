@@ -45,7 +45,7 @@ type NoOrganizations struct{}
 func (NoOrganizations) ListOrganizationsForUser(
 	context.Context,
 	domain.UserID,
-) ([]domain.Organization, error) {
+) ([]domain.UserMembership, error) {
 	return nil, nil
 }
 

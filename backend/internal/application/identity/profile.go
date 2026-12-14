@@ -32,8 +32,8 @@ type MeView struct {
 
 // NewMeView は保存済みの利用者と組織から、now の時点の MeView を作る。
 // 承認の前の組織は資源を使えないので、借り手に含めない（D-79）。
-func NewMeView(user *domain.User, organizations []domain.Organization, now time.Time) MeView {
-	canCreate := domain.CanCreateOrganization(user, organizations, now)
+func NewMeView(user *domain.User, memberships []domain.UserMembership, now time.Time) MeView {
+	canCreate := domain.CanCreateOrganization(user, memberships, now)
 	borrowers := []BorrowerView{{
 		Kind:              appactor.BorrowerKindUser,
 		ID:                string(user.ID()),
@@ -41,17 +41,17 @@ func NewMeView(user *domain.User, organizations []domain.Organization, now time.
 		OrganizationAdmin: false,
 	}}
 
-	for index := range organizations {
-		organization := &organizations[index]
-		if !organization.Approved() || !organization.IsActiveMember(user.ID(), now) {
+	for index := range memberships {
+		membership := &memberships[index]
+		if !membership.Approved() || !membership.Active(now) {
 			continue
 		}
 
 		borrowers = append(borrowers, BorrowerView{
 			Kind:              appactor.BorrowerKindOrganization,
-			ID:                string(organization.ID()),
-			DisplayName:       organization.Name(),
-			OrganizationAdmin: canCreate && organization.HasActiveAdminRole(user.ID(), now),
+			ID:                string(membership.OrganizationID()),
+			DisplayName:       membership.OrganizationName(),
+			OrganizationAdmin: canCreate && membership.ActiveAdmin(now),
 		})
 	}
 
@@ -71,12 +71,12 @@ func (s *Service) GetMe(ctx context.Context, caller appactor.Principal) (MeView,
 		return MeView{}, err
 	}
 
-	organizations, err := s.organizations.ListOrganizationsForUser(ctx, user.ID())
+	memberships, err := s.organizations.ListOrganizationsForUser(ctx, user.ID())
 	if err != nil {
 		return MeView{}, err
 	}
 
-	return NewMeView(&user, organizations, s.clock.Now()), nil
+	return NewMeView(&user, memberships, s.clock.Now()), nil
 }
 
 func requireOwnerRole(role domain.Role) error {

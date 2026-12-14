@@ -176,17 +176,13 @@ func (s *Store) ListOrganizations(context.Context) ([]domain.Organization, error
 	return organizations, nil
 }
 
-// ListOrganizationsForUser returns the organizations containing the user.
+// ListOrganizationsForUser returns the user's own memberships.
 func (s *Store) ListOrganizationsForUser(
 	ctx context.Context, id domain.UserID,
-) ([]domain.Organization, error) {
+) ([]domain.UserMembership, error) {
 	organizations, err := s.ListOrganizations(ctx)
 
-	return slices.DeleteFunc(organizations, func(organization domain.Organization) bool {
-		_, ok := organization.Member(id)
-
-		return !ok
-	}), err
+	return domain.UserMemberships(id, organizations), err
 }
 
 // HasPendingOrganizationApplication checks the applicant, independent of memberships.

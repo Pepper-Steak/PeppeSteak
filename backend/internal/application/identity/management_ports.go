@@ -46,7 +46,7 @@ type OrganizationTransaction interface {
 	// FindOrganization returns domain.ErrOrganizationNotFound when the organization does not exist.
 	FindOrganization(ctx context.Context, id domain.OrganizationID) (domain.Organization, error)
 	ListOrganizations(ctx context.Context) ([]domain.Organization, error)
-	ListOrganizationsForUser(ctx context.Context, id domain.UserID) ([]domain.Organization, error)
+	ListOrganizationsForUser(ctx context.Context, id domain.UserID) ([]domain.UserMembership, error)
 	HasPendingOrganizationApplication(ctx context.Context, id domain.UserID) (bool, error)
 	AddOrganization(ctx context.Context, organization *domain.Organization) error
 	// SaveOrganization replaces members, routes and exclusions when the stored version matches.

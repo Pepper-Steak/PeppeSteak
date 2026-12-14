@@ -402,7 +402,7 @@ func (o *Organization) AddGitHubAccount(
 // 立場は organizations（この組織を含む、その時点のすべての組織）から判断する。
 func (o *Organization) AppointAdmin(
 	user *User,
-	organizations []Organization,
+	memberships []UserMembership,
 	now time.Time,
 ) error {
 	index, err := o.adminTarget(user.ID())
@@ -414,7 +414,7 @@ func (o *Organization) AppointAdmin(
 		return ErrMemberNotEligible
 	}
 
-	if !CanCreateOrganization(user, organizations, now) {
+	if !CanCreateOrganization(user, memberships, now) {
 		return ErrMemberNotEligible
 	}
 
@@ -645,7 +645,7 @@ func (o *Organization) adminTarget(userID UserID) (int, error) {
 // CanCreateOrganization は利用者が招待制の組織を作れる立場かを、その時点の所属から判断する（D-79）。
 // 個人招待の記録または組織への有効な招待があれば作れる。
 // GitHub の Org の経路だけの人は作れず、Workspace の経路は組織の設定による（D-78）。
-func CanCreateOrganization(user *User, organizations []Organization, now time.Time) bool {
+func CanCreateOrganization(user *User, memberships []UserMembership, now time.Time) bool {
 	if user.Role() != RoleBorrower {
 		return false
 	}
@@ -654,8 +654,9 @@ func CanCreateOrganization(user *User, organizations []Organization, now time.Ti
 		return true
 	}
 
-	for index := range organizations {
-		if organizations[index].permitsOrganizationCreation(user.ID(), now) {
+	for index := range memberships {
+		if memberships[index].userID == user.ID() &&
+			memberships[index].permitsOrganizationCreation(now) {
 			return true
 		}
 	}

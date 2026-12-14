@@ -181,12 +181,12 @@ func (s *OrganizationService) ApplyOrganization(
 				return err
 			}
 
-			organizations, err := tx.ListOrganizationsForUser(ctx, actor.user.ID())
+			memberships, err := tx.ListOrganizationsForUser(ctx, actor.user.ID())
 			if err != nil {
 				return err
 			}
 
-			if !domain.CanCreateOrganization(&actor.user, organizations, now) {
+			if !domain.CanCreateOrganization(&actor.user, memberships, now) {
 				return apperror.New(
 					apperror.KindForbidden,
 					"organization.creation_not_allowed",

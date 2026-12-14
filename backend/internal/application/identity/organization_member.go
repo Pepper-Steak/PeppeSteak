@@ -372,12 +372,12 @@ func changeAdmin(
 		return organization.DismissAdmin(target.ID(), now, eligible)
 	}
 
-	organizations, err := tx.ListOrganizationsForUser(ctx, target.ID())
+	memberships, err := tx.ListOrganizationsForUser(ctx, target.ID())
 	if err != nil {
 		return err
 	}
 
-	return organization.AppointAdmin(target, organizations, now)
+	return organization.AppointAdmin(target, memberships, now)
 }
 
 // saveOrganizationMemberView reads eligibility after saving the new membership in the same transaction.

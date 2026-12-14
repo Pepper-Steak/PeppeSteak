@@ -359,7 +359,7 @@ func deleteUnusedInvitations(
 func (t organizationTables) listForUser(
 	ctx context.Context,
 	id domain.UserID,
-) ([]domain.Organization, error) {
+) ([]domain.UserMembership, error) {
 	membershipRows, err := t.queries.ListUserOrganizationMemberships(ctx, string(id))
 	if err != nil {
 		return nil, fmt.Errorf("list user memberships: %w", err)
@@ -385,32 +385,35 @@ func (t organizationTables) listForUser(
 		return nil, fmt.Errorf("list user organizations: %w", err)
 	}
 
-	result := make([]domain.Organization, 0, len(rows))
+	organizations := make([]domain.Organization, 0, len(rows))
 	for i := range rows {
 		record := organizationRecordFromSQL(&rows[i])
 
-		result = append(result, restoreOrganization(&record, byOrganization[record.id], nil))
+		organizations = append(
+			organizations,
+			restoreOrganization(&record, byOrganization[record.id], nil),
+		)
 	}
 
-	return result, nil
+	return domain.UserMemberships(id, organizations), nil
 }
 
-// ListOrganizationsForUser は利用者本人の所属判定に必要な部分だけを読み取る。
+// ListOrganizationsForUser は利用者本人の所属を読み取り専用の値で返す。
 func (r *Repository) ListOrganizationsForUser(
 	ctx context.Context,
 	id domain.UserID,
-) ([]domain.Organization, error) {
-	var organizations []domain.Organization
+) ([]domain.UserMembership, error) {
+	var memberships []domain.UserMembership
 
 	err := r.inTx(ctx, func(queries *identitysql.Queries) error {
 		var queryErr error
 
-		organizations, queryErr = queryTables(queries).listForUser(ctx, id)
+		memberships, queryErr = queryTables(queries).listForUser(ctx, id)
 
 		return queryErr
 	})
 
-	return organizations, err
+	return memberships, err
 }
 
 // FindOrganization は組織を読む（domain.OrganizationReader）。

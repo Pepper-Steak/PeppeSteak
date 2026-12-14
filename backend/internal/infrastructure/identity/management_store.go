@@ -142,7 +142,7 @@ func (m *managementTransaction) ListOrganizations(
 func (m *managementTransaction) ListOrganizationsForUser(
 	ctx context.Context,
 	id domain.UserID,
-) ([]domain.Organization, error) {
+) ([]domain.UserMembership, error) {
 	return queryTables(m.queries).listForUser(ctx, id)
 }
 
