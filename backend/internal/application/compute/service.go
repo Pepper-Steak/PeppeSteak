@@ -569,7 +569,7 @@ func acceptedOperation(
 	return processmanager.OperationView{
 		ID:          id,
 		Kind:        kind,
-		TargetType:  operationTargetInstance,
+		TargetType:  processmanager.TargetInstance,
 		TargetID:    state.ID,
 		Borrower:    processmanager.BorrowerData{ID: state.BorrowerID, Kind: state.BorrowerKind},
 		LendingID:   state.LendingID,

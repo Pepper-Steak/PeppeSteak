@@ -18,9 +18,6 @@ const (
 	Terminate Action = "terminate_lending"
 )
 
-// Operation の対象の種類。API と同じ表記を使う。
-const targetLending = "lending"
-
 // operationStepNames は貸出の状態変更の段階を、実行する順に返す。
 // 順序は docs/architecture/architecture.md の処理の流れに従う。
 func operationStepNames(kind string) []string {
@@ -45,7 +42,7 @@ func operationView(
 ) processmanager.OperationView {
 	names := operationStepNames(operation.Kind)
 
-	operation.TargetType = targetLending
+	operation.TargetType = processmanager.TargetLending
 	operation.Borrower = borrowerData(lending.Borrower())
 	operation.LendingID = string(lending.ID())
 	operation.Steps = processmanager.PendingSteps(names...)

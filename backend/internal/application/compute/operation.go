@@ -10,8 +10,6 @@ import (
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/compute"
 )
 
-const operationTargetInstance = "instance"
-
 // deleteInstance は削除を受け付ける。作成が終わっていなければ、止まった作成を取り消して置き換える。
 // どちらで受け付けるかは集約が決め、ここでは作成の Operation の読み取りと取り消しだけを行う。
 func deleteInstance(
@@ -30,7 +28,7 @@ func deleteInstance(
 		return err
 	}
 
-	if !found || creation.Kind != Create || creation.TargetType != operationTargetInstance ||
+	if !found || creation.Kind != Create || creation.TargetType != processmanager.TargetInstance ||
 		creation.TargetID != instance.ID() {
 		return domain.ErrState
 	}

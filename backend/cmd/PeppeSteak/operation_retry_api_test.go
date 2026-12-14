@@ -368,7 +368,7 @@ func TestRetryLendingGuard(t *testing.T) {
 
 			record := retryHistory(now)[test.index]
 			store := newRetryStore(&record, now)
-			store.lease.State = test.state
+			store.lease.State = domain.LendingState(test.state)
 			api := newOperationHTTP(
 				t,
 				store,
@@ -474,7 +474,7 @@ func assertStoppedLendingRetry(
 	}
 
 	store := newRetryStore(&record, now)
-	store.lease.State = expectation.state
+	store.lease.State = domain.LendingState(expectation.state)
 	api := newOperationHTTP(t, store, store, operationAccess{}, func() time.Time { return now })
 
 	got := api.retry("owner", record.ID, retryKeyFirst)

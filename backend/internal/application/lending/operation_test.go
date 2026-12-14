@@ -335,3 +335,17 @@ func TestOperationStatesAndKeys(t *testing.T) {
 		})
 	}
 }
+
+// 依頼キーの形式は、ほかの Operation の受付と同じく認可より先に確かめる。
+func TestRequestStateChangeValidatesKeyBeforeAuthorization(t *testing.T) {
+	t.Parallel()
+
+	env := newFixture()
+	view := create(t, &env)
+
+	_, err := env.service.RequestStateChange(t.Context(), env.alice, view.ID, "1234567", app.Pause)
+	assertCode(t, err, "request.invalid_idempotency_key")
+
+	_, err = env.service.RequestStateChange(t.Context(), env.alice, view.ID, "12345678", app.Pause)
+	assertCode(t, err, "auth.owner_required")
+}
