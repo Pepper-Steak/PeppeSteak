@@ -15,6 +15,7 @@ import (
 	"testing/fstest"
 	"time"
 
+	app "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/identity"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/identity"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/database"
 	infra "github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/identity"
@@ -573,5 +574,100 @@ func TestIdentityMigrationPreservesExistingSSHKeys(t *testing.T) {
 	if err != nil || len(stored.SSHKeys()) != 1 ||
 		stored.SSHKeys()[0].PublicKey().Fingerprint() != key.Fingerprint() {
 		t.Fatalf("migrated keys = %+v, err = %v", stored.SSHKeys(), err)
+	}
+}
+
+// 利用者の集約は、どちらの保存先から読み書きしても公開鍵と外部 ID をともに保つ。
+func TestUserAggregateKeepsKeysAndIdentitiesThroughBothStores(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	db := openDatabase(t, filepath.Join(t.TempDir(), "aggregate.db"))
+	repo := infra.NewRepository(db)
+	management := infra.NewManagementStore(db)
+	now := time.Date(2026, 10, 26, 9, 0, 0, 0, time.UTC)
+
+	user := newUser(t, "alice")
+
+	link, err := domain.NewExternalIdentity(
+		"link-1",
+		"https://issuer.example",
+		"subject",
+		"Alice",
+		now,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = user.LinkExternalIdentity(link)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = repo.Add(ctx, user)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	loaded, err := repo.FindByID(ctx, "alice")
+	if err != nil || len(loaded.ExternalIdentities()) != 1 {
+		t.Fatalf(
+			"repository load = %d identities, %v; want the linked identity",
+			len(loaded.ExternalIdentities()),
+			err,
+		)
+	}
+
+	err = loaded.AddSSHKey("key-1", "laptop", newPublicKey(t), now)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = repo.Save(ctx, loaded)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = management.Transact(ctx, func(tx app.ManagementTransaction) error {
+		account, findErr := tx.FindUser(ctx, "alice")
+		if findErr != nil {
+			return findErr
+		}
+
+		if len(account.SSHKeys()) != 1 || len(account.ExternalIdentities()) != 1 {
+			t.Errorf(
+				"management load = %d keys, %d identities",
+				len(account.SSHKeys()),
+				len(account.ExternalIdentities()),
+			)
+		}
+
+		second, linkErr := domain.NewExternalIdentity(
+			"link-2",
+			"https://other.example",
+			"subject",
+			"Alice",
+			now,
+		)
+		if linkErr != nil {
+			return linkErr
+		}
+
+		linkErr = account.LinkExternalIdentity(second)
+		if linkErr != nil {
+			return linkErr
+		}
+
+		return tx.SaveUser(ctx, account)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	saved, err := repo.FindByID(ctx, "alice")
+	if err != nil || len(saved.SSHKeys()) != 1 || len(saved.ExternalIdentities()) != 2 {
+		t.Fatalf("after management save: %d keys, %d identities, %v",
+			len(saved.SSHKeys()), len(saved.ExternalIdentities()), err)
 	}
 }

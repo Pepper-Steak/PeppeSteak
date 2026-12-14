@@ -49,40 +49,7 @@ func (m *managementTransaction) FindUser(
 	ctx context.Context,
 	id domain.UserID,
 ) (domain.User, error) {
-	row, err := m.queries.GetUser(ctx, string(id))
-	if errors.Is(err, sql.ErrNoRows) {
-		return domain.User{}, domain.ErrUserNotFound
-	}
-
-	if err != nil {
-		return domain.User{}, fmt.Errorf("get user: %w", err)
-	}
-
-	keys, err := loadSSHKeys(ctx, m.queries, id)
-	if err != nil {
-		return domain.User{}, err
-	}
-
-	links, err := loadExternalIdentities(ctx, m.queries, id)
-	if err != nil {
-		return domain.User{}, err
-	}
-
-	account := domain.RestoreUserWithIdentities(
-		domain.UserID(
-			row.ID,
-		),
-		row.DisplayName,
-		domain.Role(row.Role),
-		keys,
-		links,
-		int(row.Version),
-	)
-	if row.PersonalInvite {
-		account = account.WithPersonalInvitation()
-	}
-
-	return account, nil
+	return loadUser(ctx, m.queries, id)
 }
 
 func (m *managementTransaction) ListUsers(ctx context.Context) ([]domain.User, error) {
@@ -105,60 +72,11 @@ func (m *managementTransaction) ListUsers(ctx context.Context) ([]domain.User, e
 }
 
 func (m *managementTransaction) AddUser(ctx context.Context, account domain.User) error {
-	err := m.queries.AddUser(ctx, identitysql.AddUserParams{
-		ID: string(account.ID()), DisplayName: account.DisplayName(), Role: string(account.Role()),
-		PersonalInvite: account.PersonallyInvited(), Version: int64(account.Version()),
-	})
-	if isIdentityConstraintError(err) {
-		return domain.ErrVersionConflict
-	}
-
-	if err != nil {
-		return fmt.Errorf("insert user: %w", err)
-	}
-
-	err = insertKeys(ctx, m.queries, account.ID(), account.SSHKeys())
-	if err != nil {
-		return err
-	}
-
-	for _, link := range account.ExternalIdentities() {
-		err = insertExternalIdentity(ctx, m.queries, account.ID(), link)
-		if err != nil {
-			return err
-		}
-	}
-
-	return nil
+	return insertUser(ctx, m.queries, account)
 }
 
 func (m *managementTransaction) SaveUser(ctx context.Context, account domain.User) error {
-	updated, err := m.queries.UpdateUser(ctx, identitysql.UpdateUserParams{
-		DisplayName: account.DisplayName(),
-		ID:          string(account.ID()),
-		Version:     int64(account.Version()),
-	})
-	if err != nil {
-		return fmt.Errorf("update user: %w", err)
-	}
-
-	if updated == 0 {
-		return domain.ErrVersionConflict
-	}
-
-	err = m.queries.DeleteUserExternalIdentities(ctx, string(account.ID()))
-	if err != nil {
-		return fmt.Errorf("delete external identities: %w", err)
-	}
-
-	for _, link := range account.ExternalIdentities() {
-		err = insertExternalIdentity(ctx, m.queries, account.ID(), link)
-		if err != nil {
-			return err
-		}
-	}
-
-	return nil
+	return updateUser(ctx, m.queries, account)
 }
 
 func (m *managementTransaction) FindInvitation(
