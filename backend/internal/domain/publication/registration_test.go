@@ -189,7 +189,8 @@ func mustPublicName(t *testing.T, label string) publication.PublicName {
 	return name
 }
 
-func TestRegisterKeepsTheClaimedLabel(t *testing.T) {
+// 確保できない依頼では、確保を変えずに ErrInvalidNameClaim を返す。
+func TestRegisterRejectsInvalidRequests(t *testing.T) {
 	t.Parallel()
 
 	held, err := publication.RestorePublicName("demo", publication.Held)
@@ -197,16 +198,36 @@ func TestRegisterKeepsTheClaimedLabel(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	claim, err := publication.RestoreNameClaim(held, "mine", time.Time{})
+	heldClaim, err := publication.RestoreNameClaim(held, "mine", time.Time{})
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	before := claim
-	quota := &publication.NameQuota{Limit: 1, Used: 1}
+	for _, testCase := range []struct {
+		name      string
+		claim     publication.NameClaim
+		requested publication.PublicName
+		lendingID string
+	}{
+		{name: "another label", claim: heldClaim, requested: mustPublicName(t, "other"), lendingID: "mine"},
+		{name: "no lending", claim: publication.NameClaim{}, requested: mustPublicName(t, "demo"), lendingID: ""},
+		{name: "name not in use", claim: publication.NameClaim{}, requested: held, lendingID: "mine"},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
 
-	_, err = claim.Register(mustPublicName(t, "other"), "mine", quota, time.Now())
-	if !errors.Is(err, publication.ErrInvalidNameClaim) || claim != before {
-		t.Fatalf("register with another label: claim = %+v, error = %v", claim, err)
+			claim := testCase.claim
+			quota := &publication.NameQuota{Limit: 2, Used: 1}
+
+			_, registerErr := claim.Register(
+				testCase.requested,
+				testCase.lendingID,
+				quota,
+				time.Now(),
+			)
+			if !errors.Is(registerErr, publication.ErrInvalidNameClaim) || claim != testCase.claim {
+				t.Fatalf("claim = %+v, error = %v", claim, registerErr)
+			}
+		})
 	}
 }
