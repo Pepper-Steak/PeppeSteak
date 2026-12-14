@@ -470,7 +470,7 @@ func TestTemplateAdminHTTPUnwired(t *testing.T) {
 	}
 }
 
-// 入力の検証は、未接続の 501 より先に動く。
+// 登録の本文の検証と、何も変えない変更の拒否は、未接続の 501 より先に動く。
 func TestTemplateAdminHTTPUnwiredValidatesInputFirst(t *testing.T) {
 	t.Parallel()
 
