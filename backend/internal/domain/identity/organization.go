@@ -399,7 +399,7 @@ func (o *Organization) AddGitHubAccount(
 }
 
 // AppointAdmin は組織の管理者を指名する。指名できるのは組織を作れる立場のメンバー（D-82）。
-// 立場は organizations（この組織を含む、その時点のすべての組織）から判断する。
+// 立場は memberships（この組織を含む、その時点の利用者のすべての所属）から判断する。
 func (o *Organization) AppointAdmin(
 	user *User,
 	memberships []UserMembership,
