@@ -396,7 +396,7 @@ func TestFailedInvitationAcceptanceKeepsTheCallerEmpty(t *testing.T) {
 
 	_, invitation, err := service.CreateUser(
 		t.Context(),
-		app.Principal{UserID: "owner", Role: ""},
+		appactor.Principal{UserID: "owner", Role: ""},
 		"Borrower",
 	)
 	if err != nil {
