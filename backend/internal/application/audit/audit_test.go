@@ -1,4 +1,4 @@
-package identity_test
+package audit_test
 
 import (
 	"bytes"
