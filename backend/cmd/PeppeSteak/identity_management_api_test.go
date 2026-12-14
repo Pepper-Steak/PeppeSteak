@@ -128,3 +128,24 @@ func TestUnconnectedIdentitySessionOperations(t *testing.T) {
 		})
 	}
 }
+
+// セッションの保存先が未接続でも、貸し手でない利用者には 501 ではなく 403 を返す（認可が先）。
+func TestUnlinkExternalIdentityAuthorizesBeforeUnconnectedSessions(t *testing.T) {
+	t.Parallel()
+
+	client := newTestAPI(t)
+	borrower := client.login("dev-alice")
+	headers := map[string]string{
+		"Cookie":         "__Host-session=" + borrower,
+		"Origin":         testOrigin,
+		"Sec-Fetch-Site": "same-origin",
+	}
+
+	res := client.raw(
+		http.MethodDelete,
+		"/api/v1/admin/users/dev-alice/external-identities/link",
+		nil,
+		headers,
+	)
+	requireProblem(t, res, http.StatusForbidden, "auth.owner_required")
+}

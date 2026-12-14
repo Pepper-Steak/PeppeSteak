@@ -4,10 +4,13 @@ package actionrequired
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
+	appaudit "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/audit"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/authorization"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/clock"
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/actionrequired"
 )
@@ -25,11 +28,6 @@ type Store interface {
 	Load(ctx context.Context, now time.Time) (*domain.Snapshot, error)
 }
 
-// OwnerAccess is the current role check exposed by the identity application.
-type OwnerAccess interface {
-	RequireOwner(ctx context.Context, caller appactor.Principal) error
-}
-
 // ItemView contains only the fields needed to display a finding.
 type ItemView struct {
 	ID         string
@@ -44,14 +42,20 @@ type ItemView struct {
 
 // Service evaluates the findings after authorizing the current lender.
 type Service struct {
-	store  Store
-	access OwnerAccess
-	clock  clock.Clock
+	store   Store
+	lenders authorization.Lenders
+	clock   clock.Clock
+	audit   appaudit.Logger
 }
 
-// NewService wires the snapshot port, identity access and a clock.
-func NewService(store Store, access OwnerAccess, current clock.Clock) *Service {
-	return &Service{store: store, access: access, clock: current}
+// NewService wires the snapshot port, the lender check, a clock and the audit log of denials.
+func NewService(
+	store Store,
+	lenders authorization.Lenders,
+	current clock.Clock,
+	audit appaudit.Logger,
+) *Service {
+	return &Service{store: store, lenders: lenders, clock: current, audit: audit}
 }
 
 // List returns the lender's current action items.
@@ -62,7 +66,7 @@ func (s *Service) List(ctx context.Context, caller appactor.Principal) ([]ItemVi
 
 	var err error
 
-	err = s.access.RequireOwner(ctx, caller)
+	err = authorization.RequireLender(ctx, s.lenders, s.clock, s.audit, caller, "action_required")
 	if err != nil {
 		return nil, err
 	}
@@ -101,13 +105,19 @@ func (s *Service) List(ctx context.Context, caller appactor.Principal) ([]ItemVi
 }
 
 // snapshotError は未接続を 501 のまま返し、それ以外の読み取りの失敗は詳細を隠して 500 にする。
-// 依存先の apperror には外部の値が含まれうるため、そのまま返さない。
+// 依存先の apperror には外部の値が含まれうるため、応答に使われないよう、コードだけを記録に残す。
+// それ以外の失敗は記録のために原因を包む。
 func snapshotError(err error) error {
 	if errors.Is(err, errUnavailable) {
 		return err
 	}
 
-	return errSnapshotRead
+	problem, ok := apperror.As(err)
+	if ok {
+		return fmt.Errorf("%w: source answered %s", errSnapshotRead, problem.Code)
+	}
+
+	return fmt.Errorf("%w: %w", errSnapshotRead, err)
 }
 
 func unavailable() error { return errUnavailable }

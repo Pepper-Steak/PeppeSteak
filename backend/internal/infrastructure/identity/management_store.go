@@ -13,10 +13,6 @@ import (
 	identitysql "github.com/Pepper-Steak/PeppeSteak/backend/internal/infrastructure/identity/sqlc"
 )
 
-var errManagementUnavailable = errors.New(
-	"identity: session storage is not connected",
-)
-
 // ManagementStore persists identity changes in a single SQLite transaction.
 type ManagementStore struct{ db *sql.DB }
 
@@ -280,10 +276,12 @@ func (m *managementTransaction) DeleteUnusedInvitations(
 	return deleteUnusedInvitations(ctx, m.queries, id)
 }
 
+// RevokeSession has no session table yet; persistent sessions are not implemented.
 func (*managementTransaction) RevokeSession(context.Context, string) error {
-	return errManagementUnavailable
+	return app.ErrSessionStoreUnavailable
 }
 
+// RevokeUserSessions has no session table yet; persistent sessions are not implemented.
 func (*managementTransaction) RevokeUserSessions(context.Context, domain.UserID) error {
-	return errManagementUnavailable
+	return app.ErrSessionStoreUnavailable
 }

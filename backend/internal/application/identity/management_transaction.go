@@ -107,6 +107,13 @@ func managementError(err error) error {
 //nolint:gochecknoglobals // immutable domain-to-API error lookup table
 var managementErrors = []apperror.Mapping{
 	{
+		Target:  ErrSessionStoreUnavailable,
+		Kind:    apperror.KindUnavailable,
+		Code:    "identity.not_connected",
+		Field:   "",
+		Message: "identity session management ports are not connected",
+	},
+	{
 		Target:  domain.ErrUserNotFound,
 		Kind:    apperror.KindNotFound,
 		Code:    "user.not_found",

@@ -116,7 +116,7 @@ func newAdminFixture(t *testing.T, lendingStatus string) *adminFixture {
 	clock := fixedClock{}
 	admin := pres.NewAdminHandler(
 		app.NewAdminInstanceQueries(adminReader{views: views}, adminAccess{}, clock, audit),
-		app.NewAdminDeletion(store, clock, audit),
+		app.NewAdminDeletion(store, adminAccess{}, clock, audit),
 	)
 	api := newVMAPIWithServer(t, store, httpapi.NewServer(
 		httpapi.Handlers{Instances: pres.Handler{}, AdminInstances: admin},
@@ -251,6 +251,11 @@ func TestAdminDeleteInstanceRejections(t *testing.T) {
 		res := api.call(t, "alice", http.MethodDelete, adminDeletePath, adminKey, "")
 		api.problem(t, res, http.StatusForbidden, "auth.owner_required")
 		api.unchanged(t)
+
+		if got := api.audit.actions(); len(got) != 1 ||
+			got[0] != "authorization.denied/auth.owner_required" {
+			t.Fatalf("denial audit = %v", got)
+		}
 	})
 
 	t.Run("unknown instance", func(t *testing.T) {
@@ -347,6 +352,7 @@ func TestAdminInstancesWithoutStore(t *testing.T) {
 			),
 			app.NewAdminDeletion(
 				unavailable.Store[app.Tx]{Reason: "VM persistence is unavailable"},
+				adminAccess{},
 				fixedClock{},
 				nil,
 			),
@@ -368,6 +374,11 @@ func TestAdminInstancesWithoutStore(t *testing.T) {
 		t,
 		api.call(t, "owner", http.MethodDelete, adminDeletePath, adminKey, ""),
 		http.StatusNotImplemented,
+	)
+	expectVMStatus(
+		t,
+		api.call(t, "alice", http.MethodDelete, adminDeletePath, adminKey, ""),
+		http.StatusForbidden,
 	)
 	expectVMStatus(
 		t,

@@ -7,6 +7,7 @@ import (
 	appactor "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/actor"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/apperror"
 	appaudit "github.com/Pepper-Steak/PeppeSteak/backend/internal/application/audit"
+	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/authorization"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/clock"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/idempotency"
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/application/lending"
@@ -31,21 +32,24 @@ const (
 // 受け付けるだけで、容量の解放も IP の冷却も行わない。どちらも Worker が VM の削除を確認してから
 // 行う（D-46、#10）。Operation の受付と冪等性は借り手の削除と同じ Store・Receipt を使う。
 type AdminDeletion struct {
-	store Store
-	clock clock.Clock
-	audit appaudit.Logger
+	store   Store
+	lenders authorization.Lenders
+	clock   clock.Clock
+	audit   appaudit.Logger
 }
 
-// NewAdminDeletion は削除の保存先、時計、監査の記録先を受け取る。
+// NewAdminDeletion は削除の保存先、貸し手の確認、時計、監査の記録先を受け取る。
 func NewAdminDeletion(
 	store Store,
+	lenders authorization.Lenders,
 	current clock.Clock,
 	audit appaudit.Logger,
 ) *AdminDeletion {
-	return &AdminDeletion{store: store, clock: current, audit: audit}
+	return &AdminDeletion{store: store, lenders: lenders, clock: current, audit: audit}
 }
 
 // Delete は貸し手の依頼を認可し、VM を deleting にして delete_instance の Operation を受け付ける。
+// 認可は保存先に触れる前に行い、保存先が未接続でも貸し手でない呼び出し元には 403 を返す。
 // 同じ鍵と同じ依頼の再送には、最初に受け付けた Operation を返し、新しく作らない。
 func (s *AdminDeletion) Delete(
 	ctx context.Context,
@@ -55,6 +59,11 @@ func (s *AdminDeletion) Delete(
 	var view processmanager.OperationView
 
 	err := idempotency.ValidateKey(key)
+	if err != nil {
+		return view, err
+	}
+
+	err = authorization.RequireLender(ctx, s.lenders, s.clock, s.audit, caller, "instance")
 	if err != nil {
 		return view, err
 	}
@@ -99,7 +108,7 @@ func (s *AdminDeletion) Delete(
 	return view, nil
 }
 
-// recordFailure は貸し手以外の依頼と、削除できない状態の拒否を監査に残す。
+// recordFailure は削除できない状態の拒否を監査に残す。貸し手でない依頼は RequireLender が残す。
 func (s *AdminDeletion) recordFailure(
 	ctx context.Context,
 	caller appactor.Principal,
@@ -107,22 +116,14 @@ func (s *AdminDeletion) recordFailure(
 	err error,
 ) {
 	problem, ok := apperror.As(err)
-	if !ok {
-		return
-	}
-
-	result := outcome.Rejected()
-
-	if problem.Kind == apperror.KindForbidden {
-		result = outcome.Denied()
-	} else if problem.Kind != apperror.KindConflict {
+	if !ok || problem.Kind != apperror.KindConflict {
 		return
 	}
 
 	appaudit.RecordRequestDecision(ctx, s.audit, s.clock, caller, appaudit.Decision{
 		Action: auditActionAdminDelete,
 		Target: instanceID,
-		Result: result,
+		Result: outcome.Rejected(),
 		Reason: problem.Code,
 	})
 }
@@ -135,11 +136,6 @@ func acceptAdminDelete(
 	now time.Time,
 ) (processmanager.OperationView, bool, error) {
 	var empty processmanager.OperationView
-
-	err := requireOwner(tx, actor)
-	if err != nil {
-		return empty, false, err
-	}
 
 	request := computeRequestIdentity(AdminDelete, instanceID, key, "", "", "", false)
 
@@ -161,24 +157,6 @@ func acceptAdminDelete(
 	err = tx.AddReceipt(ctx, &receipt)
 
 	return view, err == nil, err
-}
-
-// requireOwner は、保存された役割で呼び出し元が貸し手であることを transaction の中で確かめる。
-func requireOwner(tx Tx, actor string) error {
-	owner, err := tx.IsOwner(actor)
-	if err != nil {
-		return err
-	}
-
-	if !owner {
-		return apperror.New(
-			apperror.KindForbidden,
-			apperror.CodeAuthOwnerRequired,
-			"owner role required",
-		)
-	}
-
-	return nil
 }
 
 // findAdminDeleteReplay は同じ依頼キーで受け付けた削除があれば、その Operation を返す。

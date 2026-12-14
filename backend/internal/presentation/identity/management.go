@@ -90,11 +90,6 @@ func (h *Handler) AdminUnlinkExternalIdentity(
 		return nil, err
 	}
 
-	err = h.requireSessionManagement()
-	if err != nil {
-		return nil, err
-	}
-
 	err = h.management.Users.UnlinkExternalIdentity(
 		ctx,
 		caller,

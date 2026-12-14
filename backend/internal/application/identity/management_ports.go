@@ -2,10 +2,14 @@ package identity
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	domain "github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/identity"
 )
+
+// ErrSessionStoreUnavailable は、セッションを保存する先がまだなく、失効させられないことを示す。
+var ErrSessionStoreUnavailable = errors.New("identity: session storage is not connected")
 
 // ManagementStore serializes authorization, token consumption, global issuer/subject uniqueness,
 // membership insertion and revocation. All writes roll back on callback or commit failure.
@@ -32,6 +36,7 @@ type UserTransaction interface {
 	FindInvitation(ctx context.Context, digest string) (domain.Invitation, error)
 	// SaveInvitation enforces unique IDs/digests and prevents concurrent reuse.
 	SaveInvitation(ctx context.Context, invitation domain.Invitation) error
+	// RevokeSession と RevokeUserSessions は、保存先がなければ ErrSessionStoreUnavailable を返す。
 	RevokeSession(ctx context.Context, reference string) error
 	RevokeUserSessions(ctx context.Context, userID domain.UserID) error
 }

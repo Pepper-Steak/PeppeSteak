@@ -244,7 +244,7 @@ func wireCompute(deps *apiDependencies, handlers *httpapi.Handlers) {
 		deps.clock,
 		deps.audit,
 	)
-	adminDeletion := appcompute.NewAdminDeletion(vmStore, deps.clock, deps.audit)
+	adminDeletion := appcompute.NewAdminDeletion(vmStore, deps.access, deps.clock, deps.audit)
 	// テンプレートの管理は保存先・Proxmox の読み取り・ID の生成がそろって初めて動くため、
 	// TemplateAdmin は3つのどれかが nil なら、貸し手の確認の後に 501 を返す。
 	templateAdmin := appcompute.NewTemplateAdmin(
@@ -298,7 +298,7 @@ func wireProcessManager(deps *apiDependencies, handlers *httpapi.Handlers) {
 
 func wireActionRequired(deps *apiDependencies, handlers *httpapi.Handlers) {
 	handlers.ActionRequired = presactions.NewHandler(
-		appactions.NewService(appactions.UnavailableStore{}, deps.identity, deps.clock),
+		appactions.NewService(appactions.UnavailableStore{}, deps.access, deps.clock, deps.audit),
 	)
 }
 
