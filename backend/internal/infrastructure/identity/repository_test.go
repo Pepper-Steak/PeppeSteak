@@ -220,7 +220,28 @@ func TestRepositoryAddRejectsDuplicateID(t *testing.T) {
 	repo := newRepository(t)
 	now := time.Date(2026, 10, 26, 9, 0, 0, 0, time.UTC)
 
+	link := func(user *domain.User, id domain.ExternalIdentityID, subject string) {
+		t.Helper()
+
+		identity, err := domain.NewExternalIdentity(
+			id,
+			"https://issuer.example",
+			subject,
+			"Alice",
+			now,
+		)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		err = user.LinkExternalIdentity(identity)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+
 	first := newUser(t, "alice")
+	link(&first, "link-1", "first-subject")
 
 	err := first.AddSSHKey("key-1", "laptop", newPublicKey(t), now)
 	if err != nil {
@@ -236,6 +257,8 @@ func TestRepositoryAddRejectsDuplicateID(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
+	link(&second, "link-2", "second-subject")
 
 	err = second.AddSSHKey("key-2", "desktop", newPublicKey(t), now)
 	if err != nil {
@@ -253,11 +276,15 @@ func TestRepositoryAddRejectsDuplicateID(t *testing.T) {
 	}
 
 	keys := stored.SSHKeys()
-	if stored.DisplayName() != "alice" || len(keys) != 1 || keys[0].ID() != "key-1" {
+	identities := stored.ExternalIdentities()
+
+	if stored.DisplayName() != "alice" || len(keys) != 1 || keys[0].ID() != "key-1" ||
+		len(identities) != 1 || identities[0].ID() != "link-1" {
 		t.Fatalf(
-			"stored = %q with %d keys, want the first user unchanged",
+			"stored = %q with %d keys and %d identities, want the first user unchanged",
 			stored.DisplayName(),
 			len(keys),
+			len(identities),
 		)
 	}
 }
