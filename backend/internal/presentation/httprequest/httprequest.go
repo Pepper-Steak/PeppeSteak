@@ -78,35 +78,66 @@ func WithSourceIP(trustedProxies []netip.Prefix) func(http.Handler) http.Handler
 // LogAccess writes one access log line per request after the response is written, including
 // requests that authentication rejected. user_id is what authentication reported through
 // SetUserID; it is empty when the request was not authenticated, as for the console.
+// A response aborted by a panic is logged as an error with aborted=true, and the panic continues
+// so that net/http drops the connection.
 func LogAccess(logger *slog.Logger) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			entry := &accessEntry{userID: ""}
 			ctx := context.WithValue(r.Context(), accessEntryContextKey{}, entry)
 			response := &statusRecorder{ResponseWriter: w, status: 0}
+
+			defer func() {
+				recovered := recover()
+				if recovered != nil {
+					writeAccessLine(
+						logger,
+						r,
+						entry,
+						response.written(),
+						outcome.Error(),
+						slog.Bool("aborted", true),
+					)
+					panic(recovered)
+				}
+			}()
+
 			next.ServeHTTP(response, r.WithContext(ctx))
 
-			status := response.status
-			if status == 0 {
-				status = http.StatusOK
-			}
-
-			result := ResultFromStatus(status)
-
-			logger.LogAttrs(
-				r.Context(),
-				result.Level(),
-				"http request",
-				slog.String("request_id", RequestID(r.Context())),
-				slog.String("user_id", entry.userID),
-				slog.String("source_ip", SourceIP(r.Context())),
-				slog.String("method", r.Method),
-				slog.String("path", appaudit.TruncateTarget(r.URL.Path)),
-				slog.Int("status", status),
-				result.Attr(),
+			status := response.written()
+			writeAccessLine(
+				logger,
+				r,
+				entry,
+				status,
+				ResultFromStatus(status),
+				slog.Bool("aborted", false),
 			)
 		})
 	}
+}
+
+func writeAccessLine(
+	logger *slog.Logger,
+	r *http.Request,
+	entry *accessEntry,
+	status int,
+	result outcome.Result,
+	aborted slog.Attr,
+) {
+	logger.LogAttrs(
+		r.Context(),
+		result.Level(),
+		"http request",
+		slog.String("request_id", RequestID(r.Context())),
+		slog.String("user_id", entry.userID),
+		slog.String("source_ip", SourceIP(r.Context())),
+		slog.String("method", r.Method),
+		slog.String("path", appaudit.TruncateTarget(r.URL.Path)),
+		slog.Int("status", status),
+		aborted,
+		result.Attr(),
+	)
 }
 
 // ResultFromStatus は HTTP status から result を決める。
@@ -196,6 +227,15 @@ func (w *statusRecorder) Write(contents []byte) (int, error) {
 
 func (w *statusRecorder) Unwrap() http.ResponseWriter {
 	return w.ResponseWriter
+}
+
+// written は書いた status を返す。まだ書いていなければ net/http と同じく 200 とみなす。
+func (w *statusRecorder) written() int {
+	if w.status == 0 {
+		return http.StatusOK
+	}
+
+	return w.status
 }
 
 func newRequestID() (string, error) {

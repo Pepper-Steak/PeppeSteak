@@ -248,7 +248,9 @@ func recoverPanics(logger *slog.Logger) middleware {
 	}
 }
 
-// respondToPanic logs a recovered panic and answers 500 unless the response has started.
+// respondToPanic logs a recovered panic and answers 500. When the response has already started,
+// it aborts the response with http.ErrAbortHandler so that net/http drops the connection and the
+// client does not take a truncated body as complete.
 func respondToPanic(
 	w *startedResponseWriter,
 	r *http.Request,
@@ -275,16 +277,18 @@ func respondToPanic(
 		slog.String("stack", string(debug.Stack())),
 	)
 
-	if !w.started {
-		writeProblem(
-			w.ResponseWriter,
-			logger,
-			http.StatusInternalServerError,
-			"internal",
-			"internal error",
-			nil,
-		)
+	if w.started {
+		panic(http.ErrAbortHandler)
 	}
+
+	writeProblem(
+		w.ResponseWriter,
+		logger,
+		http.StatusInternalServerError,
+		"internal",
+		"internal error",
+		nil,
+	)
 }
 
 // startedResponseWriter remembers whether the response has started, so a recovered panic

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -180,4 +181,73 @@ func TestHandlerKeepsAbortHandlerPanic(t *testing.T) {
 	}()
 
 	handler.ServeHTTP(httptest.NewRecorder(), request)
+}
+
+// partialSSHKeys は 200 と本文の一部を書いてから panic する応答。
+type partialSSHKeys struct{}
+
+func (partialSSHKeys) VisitListSSHKeysResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
+
+	_, err := w.Write([]byte(`{"items":[`))
+	if err != nil {
+		return fmt.Errorf("write partial body: %w", err)
+	}
+
+	panic("broken encoder")
+}
+
+type partialResponseServer struct {
+	openapi.Unimplemented
+}
+
+func (partialResponseServer) ListSSHKeys(
+	context.Context,
+	openapi.ListSSHKeysRequestObject,
+) (openapi.ListSSHKeysResponseObject, error) {
+	return partialSSHKeys{}, nil
+}
+
+// 応答を書き始めた後の panic は、接続を切って途中の本文を完結した応答に見せず、
+// アクセスログには中断した error として残す。
+func TestHandlerAbortsResponseThatPanicsAfterStarting(t *testing.T) {
+	t.Parallel()
+
+	var output strings.Builder
+
+	handler := mustNewHandler(t, Config{
+		Server:        partialResponseServer{},
+		Authenticator: testAuthenticator{},
+		AllowedOrigin: "https://ui.example.test",
+		Logger:        slog.New(slog.NewJSONHandler(&output, nil)),
+	})
+	request := sshKeysRequest(t)
+	request.AddCookie(sessionCookie("session"))
+
+	func() {
+		defer func() {
+			recovered, ok := recover().(error)
+			if !ok || !errors.Is(recovered, http.ErrAbortHandler) {
+				t.Fatalf("recovered = %v, want http.ErrAbortHandler", recovered)
+			}
+		}()
+
+		handler.ServeHTTP(httptest.NewRecorder(), request)
+	}()
+
+	records := logRecords(t, output.String())
+
+	panicked := findRecord(records, "http handler panicked")
+	if panicked == nil || panicked["panic"] != "broken encoder" {
+		t.Fatalf("panic record = %+v", panicked)
+	}
+
+	access := findRecord(records, "http request")
+
+	aborted, ok := access["aborted"].(bool)
+	if !ok || !aborted || access["result"] != "error" ||
+		access["level"] != "ERROR" || access["request_id"] != panicked["request_id"] {
+		t.Fatalf("access record = %+v", access)
+	}
 }
