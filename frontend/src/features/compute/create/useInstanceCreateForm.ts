@@ -153,7 +153,7 @@ const useCreateForm = ({
         templateId: selectId(values.templateId, templates?.[0]?.id),
       };
       const send = submission ?? prepareCreate(owner.id, input);
-      setSubmission(send);
+      setSubmission(() => send);
       const operation = unwrapApiResult(await send());
       return operation.target.id;
     },
