@@ -57,8 +57,8 @@ const secondStepState = (hasKeys: boolean, hasInstance: boolean): "done" | "now"
   return "later";
 };
 
-const thirdStepState = (hasInstance: boolean): "now" | "later" => {
-  if (hasInstance) {
+const thirdStepState = (hasKeys: boolean, hasInstance: boolean): "now" | "later" => {
+  if (hasKeys && hasInstance) {
     return "now";
   }
   return "later";
@@ -77,7 +77,7 @@ const Steps = (props: ReadyProps): ReactElement => {
           steps={[
             { label: copy.firstStep, state: first },
             { label: copy.secondStep, state: secondStepState(props.hasKeys, props.hasInstance) },
-            { label: copy.thirdStep, state: thirdStepState(props.hasInstance) },
+            { label: copy.thirdStep, state: thirdStepState(props.hasKeys, props.hasInstance) },
           ]}
         />
       </Card>

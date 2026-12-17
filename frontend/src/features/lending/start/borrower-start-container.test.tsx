@@ -10,6 +10,8 @@ import { renderConsole } from "../../../testing/renderApiContainer.tsx";
 const startRoute = "/console/borrower/start";
 const instancesPath = "/borrowers/{borrowerId}/instances";
 const stepHeading = "利用開始までの3ステップ";
+const stepLabel = "利用開始までの手順";
+const inviteNotice = "招待を受け入れました。";
 const failureNotice = "利用開始の準備状況を取得できませんでした。";
 const unavailable = 503;
 const createdAt = "2026-12-01T00:00:00Z";
@@ -73,20 +75,37 @@ const retryWithNoVm = async (server: ReturnType<typeof listenConsole>): Promise<
   await user.click(screen.getByRole("button", { name: "再試行" }));
 };
 
-describe("はじめにのAPI連携", () => {
+const readSteps = (): HTMLElement[] =>
+  within(screen.getByRole("list", { name: stepLabel })).getAllByRole("listitem");
+
+describe("はじめにの案内と進捗", () => {
   it.each([
-    { hasKeys: false, hasInstance: false, nextAction: keyAction },
-    { hasKeys: true, hasInstance: false, nextAction: vmAction },
-    { hasKeys: true, hasInstance: true, nextAction: publishAction },
-    { hasKeys: false, hasInstance: true, nextAction: keyAction },
+    {
+      hasKeys: false,
+      hasInstance: false,
+      nextAction: keyAction,
+      states: ["now", "later", "later"],
+    },
+    { hasKeys: true, hasInstance: false, nextAction: vmAction, states: ["done", "now", "later"] },
+    {
+      hasKeys: true,
+      hasInstance: true,
+      nextAction: publishAction,
+      states: ["done", "done", "now"],
+    },
+    { hasKeys: false, hasInstance: true, nextAction: keyAction, states: ["now", "done", "later"] },
   ])(
     "鍵=$hasKeys、VM=$hasInstance のとき $nextAction.label を案内する",
-    async ({ hasKeys, hasInstance, nextAction }) => {
+    async ({ hasKeys, hasInstance, nextAction, states }) => {
       const server = listenConsole(mockMe(), mockKeys(hasKeys), mockInstances(hasInstance));
       try {
         renderConsole(startRoute);
         await screen.findByRole("heading", { name: stepHeading });
-
+        const steps = readSteps();
+        expect(steps.map((step) => step.getAttribute("data-state"))).toStrictEqual(states);
+        expect(steps.map((step) => step.getAttribute("aria-current") === "step")).toStrictEqual(
+          states.map((state) => state === "now"),
+        );
         expect(actions.map(readAction)).toStrictEqual(
           actions.map((action) => ({
             href: action.href,
@@ -98,7 +117,27 @@ describe("はじめにのAPI連携", () => {
       }
     },
   );
+});
 
+describe("はじめにへの入口", () => {
+  it.each([
+    { from: "invite", showNotice: true },
+    { from: "login", showNotice: false },
+  ])("$from からの案内を出し分ける", async ({ from, showNotice }) => {
+    const server = listenConsole(mockMe(), mockKeys(false), mockInstances(false));
+    try {
+      renderConsole({ pathname: startRoute, state: { from } });
+      await screen.findByRole("heading", { name: stepHeading });
+      expect(within(screen.getByRole("main")).queryAllByText(inviteNotice)).toHaveLength(
+        Number(showNotice),
+      );
+    } finally {
+      server.close();
+    }
+  });
+});
+
+describe("はじめにの取得エラー", () => {
   it("一覧の取得に失敗しても再試行して案内を表示できる", async () => {
     const server = listenConsole(
       mockMe(),
