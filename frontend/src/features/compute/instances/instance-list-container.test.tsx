@@ -1,8 +1,9 @@
-import { screen } from "@testing-library/react";
+import { act, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { HttpHandler } from "msw/http";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, type Mock, vi } from "vitest";
 import type { components } from "../../../api/schema.gen.ts";
+import { activeRefetchIntervalMs } from "../../../lib/refetchWhile.ts";
 import {
   listenConsole,
   mockMe,
@@ -33,12 +34,17 @@ const instance: components["schemas"]["Instance"] = {
   templateId: "linux",
 };
 
-const mockInstances = (items: components["schemas"]["Instance"][]): HttpHandler =>
-  mockApiJson("get", instancesPath, ok, { body: { items } });
+const mockInstances = (
+  items: components["schemas"]["Instance"][],
+  inspect: () => void = (): void => undefined,
+): HttpHandler => mockApiJson("get", instancesPath, ok, { body: { items }, inspect });
 
-const mockLending = (instanceCount: number): HttpHandler =>
+const mockLending = (
+  instanceCount: number,
+  status: components["schemas"]["LendingStatus"] = "active",
+): HttpHandler =>
   mockApiJson("get", lendingPath, ok, {
-    body: { ...personalLending, usage: { ...personalLending.usage, instanceCount } },
+    body: { ...personalLending, status, usage: { ...personalLending.usage, instanceCount } },
   });
 
 type ReadPath = typeof instancesPath | typeof lendingPath;
@@ -102,6 +108,63 @@ describe("借り手のVM一覧のAPI連携", () => {
       await retryWithEmptyList(server);
       expect(await screen.findByText(emptyNotice)).toBeDefined();
       expect(screen.queryByText(message)).toBeNull();
+    } finally {
+      server.close();
+    }
+  });
+});
+
+const creating: components["schemas"]["Instance"] = {
+  ...instance,
+  activeOperationId: "operation-vm",
+  lifecycle: "creating",
+};
+
+const advanceRefetchInterval = async (): Promise<void> => {
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(activeRefetchIntervalMs);
+  });
+};
+
+const loadSettledInstance = async (
+  server: ReturnType<typeof listenConsole>,
+  inspect: () => void,
+): Promise<HTMLElement> => {
+  server.use(mockInstances([instance], inspect));
+  await advanceRefetchInterval();
+  return screen.findByText("利用可能");
+};
+
+const startPollingScenario = (): {
+  readonly inspect: Mock<() => void>;
+  readonly server: ReturnType<typeof listenConsole>;
+} => {
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+  const inspect = vi.fn<() => void>();
+  const server = listenConsole(mockMe(), mockInstances([creating], inspect), mockLending(1));
+  return { inspect, server };
+};
+
+describe("借り手のVM一覧の処理中と貸出状態", () => {
+  it("処理中は一覧を自動取得し、処理完了後は自動取得を止める", async () => {
+    const { inspect, server } = startPollingScenario();
+    try {
+      renderConsole(vmRoute);
+      expect(await screen.findByText("作成中")).toBeDefined();
+      expect(await loadSettledInstance(server, inspect)).toBeDefined();
+      await advanceRefetchInterval();
+      expect(inspect).toHaveBeenCalledTimes(2);
+    } finally {
+      server.close();
+      vi.useRealTimers();
+    }
+  });
+
+  it("貸出が一時停止中ならVMを作成できない旨を表示する", async () => {
+    const server = listenConsole(mockMe(), mockInstances([instance]), mockLending(1, "paused"));
+    try {
+      renderConsole(vmRoute);
+      expect(await screen.findByText("貸出は一時停止中です。VM を作成できません。")).toBeDefined();
     } finally {
       server.close();
     }
