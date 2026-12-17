@@ -1,7 +1,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { type RenderResult, render } from "@testing-library/react";
 import type { ReactElement } from "react";
-import { createMemoryRouter, type DataRouter, type RouteObject } from "react-router";
+import { createMemoryRouter, type DataRouter, type Location, type RouteObject } from "react-router";
 import { App } from "../app/App.tsx";
 import { createQueryClient } from "../app/queryClient.ts";
 import { appRoutes } from "../app/routes.tsx";
@@ -38,5 +38,5 @@ export const renderApiContainer = (
     createMemoryRouter([{ element, path: "/example" }, ...routes], { initialEntries: [path] }),
   );
 
-export const renderConsole = (path = "/console/"): AppRenderResult =>
+export const renderConsole = (path: string | Partial<Location> = "/console/"): AppRenderResult =>
   renderApp(createMemoryRouter(appRoutes(), { basename: "/console", initialEntries: [path] }));
