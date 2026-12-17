@@ -10,6 +10,8 @@ const path = "/console/borrower/vms/create";
 const createRequest = "/borrowers/{borrowerId}/instances";
 const unavailable = 503;
 const conflict = 409;
+const serverProblem = "サーバーで問題が起きました。";
+const editedName = "retry-edited";
 const firstTemplate = { id: "template-1", name: "Ubuntu" };
 const chosenTemplate = { id: "template-2", name: "Debian" };
 const firstSize = { cpuCores: 1, id: "size-1", memoryMiB: 512, name: "Small", storageGiB: 5 };
@@ -98,7 +100,7 @@ describe("作成できなかった VM の再試行", () => {
       {
         status: unavailable,
         code: "internal",
-        message: "サーバーで問題が起きました。",
+        message: serverProblem,
         distinctKeys: 1,
       },
     ],
@@ -126,6 +128,25 @@ describe("作成できなかった VM の再試行", () => {
       expect(await readAttempts(requests)).toStrictEqual({
         bodies: [input, input],
         distinctKeys,
+        keysPresent: true,
+      });
+    } finally {
+      server.close();
+    }
+  });
+
+  it("結果不明のあとに名前を変えると新しい内容とキーで送る", async () => {
+    const { requests, server } = setup(unavailable, "internal");
+    try {
+      await openAndSubmit();
+      await screen.findByText(serverProblem);
+      expect(requests).toHaveLength(1);
+      fireEvent.change(nameField(), { target: { value: editedName } });
+      await userEvent.click(screen.getByRole("button", { name: "VM を作成" }));
+      await screen.findByText(serverProblem);
+      expect(await readAttempts(requests)).toStrictEqual({
+        bodies: [input, { ...input, name: editedName }],
+        distinctKeys: 2,
         keysPresent: true,
       });
     } finally {
