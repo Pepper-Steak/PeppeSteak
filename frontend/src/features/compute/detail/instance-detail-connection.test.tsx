@@ -1,7 +1,8 @@
 import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { HttpHandler } from "msw/http";
-import { describe, expect, it, type Mock, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { connectionOptions } from "../../../api/compute.ts";
 import type { components } from "../../../api/schema.gen.ts";
 import { activeRefetchIntervalMs } from "../../../lib/refetchWhile.ts";
 import {
@@ -53,10 +54,8 @@ const warning = "VM のホスト鍵を確認できません。接続可否は未
 const loading = "接続準備中です。接続案内が整うまでお待ちください。";
 const unavailable = 503;
 
-const mockConnection = (
-  body: Connection,
-  inspect: () => void = (): void => undefined,
-): HttpHandler => mockApiJson("get", connectionRoute, ok, { body, inspect });
+const mockConnection = (body: Connection): HttpHandler =>
+  mockApiJson("get", connectionRoute, ok, { body });
 
 const mountDetailApi = (connection: HttpHandler): TestServer =>
   listenConsole(
@@ -67,9 +66,12 @@ const mountDetailApi = (connection: HttpHandler): TestServer =>
     connection,
   );
 
-const openPreparing = async (inspect: Mock<() => void>): Promise<HTMLElement | undefined> => {
-  renderConsole(vmPath);
-  await waitFor(() => expect(inspect).toHaveBeenCalledTimes(1));
+const openPreparing = async (): Promise<HTMLElement | undefined> => {
+  const { queryClient } = renderConsole(vmPath);
+  const { queryKey } = connectionOptions(personal, instance.id);
+  await waitFor(() =>
+    expect(queryClient.getQueryData(queryKey)).toMatchObject({ status: "preparing" }),
+  );
   return (await screen.findAllByText(loading))[0];
 };
 
@@ -90,10 +92,10 @@ const retryConnection = async (server: TestServer): Promise<HTMLElement | undefi
 describe("借り手のVM詳細画面と接続案内API", () => {
   it("準備中は接続を案内せず、自動再取得でホスト鍵不明の警告に切り替える", async () => {
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
-    const inspect = vi.fn<() => void>();
-    const server = mountDetailApi(mockConnection(preparing, inspect));
+    const server = mountDetailApi(mockConnection(preparing));
     try {
-      expect(await openPreparing(inspect)).toBeDefined();
+      expect(await openPreparing()).toBeDefined();
+      expect(screen.queryByRole("heading", { name: "SSH 設定例" })).toBeNull();
       expect(await refreshConnection(server)).toBeDefined();
       expect(screen.queryByRole("heading", { name: "SSH 設定例" })).toBeNull();
     } finally {
