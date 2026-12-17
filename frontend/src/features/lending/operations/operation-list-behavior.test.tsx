@@ -59,8 +59,9 @@ describe("借り手の操作履歴に表示する操作", () => {
     try {
       renderConsole(route);
       await user.click(await screen.findByRole("button", { name: "相談用にコピー" }));
-      const content = within(screen.getByRole("main"));
-      expect(await content.findByText("相談用の情報をコピーしました。")).toBeDefined();
+      expect(
+        await within(screen.getByRole("main")).findByText("相談用の情報をコピーしました。"),
+      ).toBeDefined();
       expect(write).toHaveBeenCalledWith(
         expect.stringContaining(
           "操作 ID: operation-1\n種類: start_instance\n状態: failed\n失敗箇所: power_on",
