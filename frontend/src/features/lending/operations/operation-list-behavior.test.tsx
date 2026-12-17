@@ -1,4 +1,4 @@
-import { act, screen } from "@testing-library/react";
+import { act, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { HttpHandler } from "msw/http";
 import { describe, expect, it, vi } from "vitest";
@@ -59,7 +59,8 @@ describe("借り手の操作履歴に表示する操作", () => {
     try {
       renderConsole(route);
       await user.click(await screen.findByRole("button", { name: "相談用にコピー" }));
-      expect(await screen.findByText("相談用の情報をコピーしました。")).toBeDefined();
+      const content = within(screen.getByRole("main"));
+      expect(await content.findByText("相談用の情報をコピーしました。")).toBeDefined();
       expect(write).toHaveBeenCalledWith(
         expect.stringContaining(
           "操作 ID: operation-1\n種類: start_instance\n状態: failed\n失敗箇所: power_on",
