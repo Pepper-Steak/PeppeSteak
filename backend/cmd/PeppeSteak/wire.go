@@ -301,6 +301,14 @@ func wireProcessManager(deps *apiDependencies, handlers *httpapi.Handlers) {
 	)
 
 	handlers.OperationQueries = presprocessmanager.NewHandler(operations, operationRetry)
+	handlers.AdminOperations = presprocessmanager.NewAdminHandler(
+		appprocessmanager.NewAdminQueries(
+			appprocessmanager.UnavailableOperations{},
+			deps.access,
+			deps.clock,
+			deps.audit,
+		),
+	)
 }
 
 func wireActionRequired(deps *apiDependencies, handlers *httpapi.Handlers) {

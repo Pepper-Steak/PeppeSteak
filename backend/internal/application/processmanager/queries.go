@@ -83,6 +83,12 @@ func (q *Queries) List(
 		items = append(items, record)
 	}
 
+	sortNewestFirst(items)
+
+	return items, nil
+}
+
+func sortNewestFirst(items []OperationView) {
 	slices.SortFunc(items, func(left, right OperationView) int {
 		if order := right.CreatedAt.Compare(left.CreatedAt); order != 0 {
 			return order
@@ -90,8 +96,6 @@ func (q *Queries) List(
 
 		return cmp.Compare(left.ID, right.ID)
 	})
-
-	return items, nil
 }
 
 // Get authorizes the saved borrower, or the current lender, before returning progress.

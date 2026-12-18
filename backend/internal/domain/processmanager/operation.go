@@ -16,6 +16,33 @@ const (
 	Canceled        Status = "canceled"
 )
 
+// Kind is the operation kind published by the API contract.
+type Kind string
+
+// Operation kinds as defined by the API contract.
+const (
+	CreateEndpoint   Kind = "create_endpoint"
+	DeleteEndpoint   Kind = "delete_endpoint"
+	CreateInstance   Kind = "create_instance"
+	StartInstance    Kind = "start_instance"
+	StopInstance     Kind = "stop_instance"
+	DeleteInstance   Kind = "delete_instance"
+	PauseLending     Kind = "pause_lending"
+	ResumeLending    Kind = "resume_lending"
+	TerminateLending Kind = "terminate_lending"
+)
+
+// Valid reports whether the kind is part of the Operation contract.
+func (kind Kind) Valid() bool {
+	switch kind {
+	case CreateEndpoint, DeleteEndpoint, CreateInstance, StartInstance, StopInstance,
+		DeleteInstance, PauseLending, ResumeLending, TerminateLending:
+		return true
+	default:
+		return false
+	}
+}
+
 // Valid reports whether a saved status is part of the Operation contract.
 func (status Status) Valid() bool {
 	return status == Pending || status == Running || status == Succeeded || status.AllowsFailure()

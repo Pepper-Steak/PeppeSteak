@@ -57,6 +57,14 @@ func (inventory operationInventory) ListOperations(
 	return matches, inventory.err
 }
 
+// ListAllOperations deliberately ignores the filter: the use case must not rely on the store.
+func (inventory operationInventory) ListAllOperations(
+	_ context.Context,
+	_ app.OperationFilter,
+) ([]app.OperationView, error) {
+	return slices.Clone(inventory.records), inventory.err
+}
+
 type operationAccess struct {
 	membershipUntil time.Time
 	err             error
