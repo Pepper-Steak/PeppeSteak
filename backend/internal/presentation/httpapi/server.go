@@ -31,6 +31,7 @@ type Handlers struct {
 	TemplateAdmin            *computehandler.TemplateAdminHandler
 	VMQueries                computehandler.QueryHandler
 	AdminInstances           computehandler.AdminHandler
+	AdminEndpoints           publicationhandler.AdminHandler
 	Publication              *publicationhandler.Handler
 	PublicationRegistrations *publicationhandler.RegistrationHandler
 	OperationQueries         processmanager.Handler
@@ -112,6 +113,14 @@ func (s Server) AdminListLendingInstances(
 	request openapi.AdminListLendingInstancesRequestObject,
 ) (openapi.AdminListLendingInstancesResponseObject, error) {
 	return s.handlers.AdminInstances.AdminListLendingInstances(ctx, request)
+}
+
+// AdminListLendingEndpoints forwards to the publication admin handler.
+func (s Server) AdminListLendingEndpoints(
+	ctx context.Context,
+	request openapi.AdminListLendingEndpointsRequestObject,
+) (openapi.AdminListLendingEndpointsResponseObject, error) {
+	return s.handlers.AdminEndpoints.AdminListLendingEndpoints(ctx, request)
 }
 
 // AdminDeleteInstance forwards to the compute admin handler.

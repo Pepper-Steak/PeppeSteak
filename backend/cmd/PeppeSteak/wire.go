@@ -278,6 +278,12 @@ func wirePublication(deps *apiDependencies, handlers *httpapi.Handlers) {
 		deps.access,
 		deps.clock,
 	)
+	adminQueries := apppublication.NewAdminEndpointQueries(
+		apppublication.UnavailableLendingEndpoints{},
+		deps.access,
+		deps.clock,
+		deps.audit,
+	)
 	registrations := apppublication.NewRegistrations(
 		unavailable.Store[apppublication.RegistrationTx]{
 			Reason: "publication persistence is unavailable",
@@ -288,6 +294,7 @@ func wirePublication(deps *apiDependencies, handlers *httpapi.Handlers) {
 	)
 
 	handlers.Publication = prespublication.NewHandler(queries)
+	handlers.AdminEndpoints = prespublication.NewAdminHandler(adminQueries)
 	handlers.PublicationRegistrations = prespublication.NewRegistrationHandler(registrations)
 }
 

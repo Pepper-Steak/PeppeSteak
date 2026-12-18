@@ -125,6 +125,7 @@ GitHub の Org の同期は、Worker が10分ごとに行う（D-80）。
   - 提供ホストの保存先と Worker の観測の接続は [Issue #10](https://github.com/Pepper-Steak/PeppeSteak/issues/10)。接続までは 501 を返す。提供ホストの登録は構築時の手順（[インフラ構成](infrastructure.md#提供ホストの登録構築時)）。
 - 貸し手の依頼で、貸出を一時停止・再開する（D-68）。
 - 貸し手は、終了した貸出に残った VM を一覧し（`adminListLendingInstances`）、削除を依頼できる（`adminDeleteInstance`）。どちらも compute コンテキストで扱う。削除は終了した貸出の VM だけが対象で、それ以外は 409 `instance.lending_not_terminated`。受付は借り手の削除と同じ Operation と依頼キーの仕組みを使い、容量の解放と IP の冷却は Worker が削除を確認してから行う（D-46）。
+- 貸し手は、貸出の一時停止・終了前に、その貸出の公開サービスを一覧できる（`adminListLendingEndpoints`）。publication コンテキストで扱い、保存された貸出 ID で絞り込み、反映途中や失敗した公開サービスも返す。貸出がなければ 404 `lending.not_found`、貸出が存在して公開サービスが0件なら `200 {"items":[]}` を返す。読み取り先を接続するまでは、貸し手の認可後に 501 `api.not_implemented` を返す（[Issue #211](https://github.com/Pepper-Steak/PeppeSteak/issues/211)）。
 - API の契約は `api/openapi.yaml`、規約は [管理 UI 向け API](api.md)（D-90）。
 - 組織の申請・取り下げ・承認・却下・作成・種類の変更、メンバーの招待・外すこと・除外、組織の管理者の指名と解除を受け付ける。誰ができるかは D-82。
 - 組織に関する API の置き場所は [ADR](../adr/2026-11-20-organization-api.md) に従う。メンバーの管理は組織の管理者と貸し手の両方が行うので `/organizations/...` に置き、貸し手だけが行う承認・却下・GitHub の Org 連携を `/admin/organizations/...` に置く。
