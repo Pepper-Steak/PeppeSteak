@@ -219,7 +219,7 @@ describe("貸し手の要対応", () => {
       expect(await screen.findByText("組織に管理者がいません")).toBeDefined();
       expect(
         await Promise.all([historyHref("Worker が停止"), historyHref("再試行の上限です")]),
-      ).toEqual(["/console/lender/operations", "/console/lender/operations"]);
+      ).toStrictEqual(["/console/lender/operations", "/console/lender/operations"]);
       expect(screen.getByRole("link", { name: "組織へ" }).getAttribute("href")).toBe(
         "/console/lender/organizations",
       );
