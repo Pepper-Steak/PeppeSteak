@@ -199,6 +199,14 @@ describe("貸し手ホームの取得失敗", () => {
   });
 });
 
+const historyHref = async (summary: string): Promise<string | null> => {
+  const row = (await screen.findByText(summary)).closest<HTMLElement>(".ps-card__row");
+  if (row === null) {
+    throw new Error(`要対応の行が見つかりません: ${summary}`);
+  }
+  return within(row).getByRole("link", { name: "処理履歴へ" }).getAttribute("href");
+};
+
 describe("貸し手の要対応", () => {
   it("要対応の全件と適切なリンクを出す", async () => {
     const server = listenConsole(
@@ -209,6 +217,9 @@ describe("貸し手の要対応", () => {
       renderConsole("/console/lender/actions");
       expect(await screen.findByRole("heading", { name: "要対応" })).toBeDefined();
       expect(await screen.findByText("組織に管理者がいません")).toBeDefined();
+      expect(
+        await Promise.all([historyHref("Worker が停止"), historyHref("再試行の上限です")]),
+      ).toStrictEqual(["/console/lender/operations", "/console/lender/operations"]);
       expect(screen.getByRole("link", { name: "組織へ" }).getAttribute("href")).toBe(
         "/console/lender/organizations",
       );
