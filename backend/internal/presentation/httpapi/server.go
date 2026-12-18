@@ -34,6 +34,7 @@ type Handlers struct {
 	Publication              *publicationhandler.Handler
 	PublicationRegistrations *publicationhandler.RegistrationHandler
 	OperationQueries         processmanager.Handler
+	AdminOperations          processmanager.AdminHandler
 	ActionRequired           actionhandler.Handler
 }
 
@@ -296,6 +297,14 @@ func (s Server) ListOperations(
 	request openapi.ListOperationsRequestObject,
 ) (openapi.ListOperationsResponseObject, error) {
 	return s.handlers.OperationQueries.ListOperations(ctx, request)
+}
+
+// AdminListOperations forwards the lender-wide Operation history request.
+func (s Server) AdminListOperations(
+	ctx context.Context,
+	request openapi.AdminListOperationsRequestObject,
+) (openapi.AdminListOperationsResponseObject, error) {
+	return s.handlers.AdminOperations.AdminListOperations(ctx, request)
 }
 
 // GetOperation forwards the shared polling request.

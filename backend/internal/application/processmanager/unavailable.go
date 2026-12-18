@@ -37,6 +37,14 @@ func (UnavailableOperations) ListOperations(
 	return nil, unavailable()
 }
 
+// ListAllOperations は 501 を返す。
+func (UnavailableOperations) ListAllOperations(
+	context.Context,
+	OperationFilter,
+) ([]OperationView, error) {
+	return nil, unavailable()
+}
+
 // UnavailableRetryStore は再試行を保存する adapter をつなぐまで組み立てで渡す。どの操作も 501 を返す。
 type UnavailableRetryStore struct{}
 

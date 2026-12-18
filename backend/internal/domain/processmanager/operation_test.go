@@ -6,6 +6,28 @@ import (
 	"github.com/Pepper-Steak/PeppeSteak/backend/internal/domain/processmanager"
 )
 
+func TestOperationKind(t *testing.T) {
+	t.Parallel()
+
+	for _, kind := range []processmanager.Kind{
+		processmanager.CreateEndpoint, processmanager.DeleteEndpoint,
+		processmanager.CreateInstance, processmanager.StartInstance,
+		processmanager.StopInstance, processmanager.DeleteInstance,
+		processmanager.PauseLending, processmanager.ResumeLending,
+		processmanager.TerminateLending,
+	} {
+		if !kind.Valid() {
+			t.Errorf("%q must be valid", kind)
+		}
+	}
+
+	for _, kind := range []processmanager.Kind{"", "unexpected", "Start_Instance"} {
+		if kind.Valid() {
+			t.Errorf("%q must be invalid", kind)
+		}
+	}
+}
+
 func TestOperationStatus(t *testing.T) {
 	t.Parallel()
 
