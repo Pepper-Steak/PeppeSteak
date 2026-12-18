@@ -76,8 +76,8 @@ func adminOperationIDs(t *testing.T, res response) []string {
 	res.json(t, &list)
 
 	ids := make([]string, 0, len(list.Items))
-	for _, item := range list.Items {
-		ids = append(ids, item.Id)
+	for index := range list.Items {
+		ids = append(ids, list.Items[index].Id)
 	}
 
 	return ids

@@ -64,13 +64,11 @@ func invalidFilterResponse() openapi.AdminListOperationsResponseObject {
 	detail := "status or kind is not a known value"
 
 	return openapi.AdminListOperations400ApplicationProblemPlusJSONResponse{
-		BadRequestApplicationProblemPlusJSONResponse: openapi.BadRequestApplicationProblemPlusJSONResponse{
-			Type:   "about:blank",
-			Title:  http.StatusText(http.StatusBadRequest),
-			Status: http.StatusBadRequest,
-			Code:   "request.malformed",
-			Detail: &detail,
-			Errors: nil,
-		},
+		Type:   "about:blank",
+		Title:  http.StatusText(http.StatusBadRequest),
+		Status: http.StatusBadRequest,
+		Code:   "request.malformed",
+		Detail: &detail,
+		Errors: nil,
 	}
 }
