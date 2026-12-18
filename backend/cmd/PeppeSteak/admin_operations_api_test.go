@@ -138,7 +138,11 @@ func TestAdminOperationsRejections(t *testing.T) {
 	t.Parallel()
 
 	now := time.Unix(1000, 0).UTC()
-	api, audit := newAdminOperationAPI(t, operationInventory{records: adminOperationRecords(now)}, now)
+	api, audit := newAdminOperationAPI(
+		t,
+		operationInventory{records: adminOperationRecords(now)},
+		now,
+	)
 
 	res := api.as("alice", http.MethodGet, adminOperationsPath, nil)
 	assertProblem(t, res, http.StatusForbidden, "auth.owner_required")
@@ -155,7 +159,8 @@ func TestAdminOperationsRejections(t *testing.T) {
 	res = api.as("alice", http.MethodGet, adminOperationsPath+"?status=bogus", nil)
 	assertProblem(t, res, http.StatusForbidden, "auth.owner_required")
 
-	if got := audit.actions(); len(got) != 2 || got[0] != "authorization.denied/auth.owner_required" {
+	if got := audit.actions(); len(got) != 2 ||
+		got[0] != "authorization.denied/auth.owner_required" {
 		t.Fatalf("denials must be audited: %v", got)
 	}
 }
