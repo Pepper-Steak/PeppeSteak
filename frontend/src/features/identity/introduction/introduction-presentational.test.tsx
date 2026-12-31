@@ -31,7 +31,7 @@ describe("紹介画面", () => {
     expect(pricing.getByText("利用料金：メンバーに昼飯1回おごり")).toBeDefined();
     expect(
       pricing.getByText(
-        "この文言は F-14 のユーモア表示で、実際の料金を示すものではありません。",
+        "この表示はユーモア表現で、実際の利用料金を示すものではありません。",
       ),
     ).toBeDefined();
   });

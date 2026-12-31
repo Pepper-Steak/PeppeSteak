@@ -16,7 +16,7 @@ describe("利用案内の表示", () => {
     expect(screen.getByText(nightlyRestart)).toBeDefined();
     expect(screen.getByText("利用料金：メンバーに昼飯1回おごり")).toBeDefined();
     expect(
-      screen.getByText("この文言は F-14 のユーモア表示で、実際の料金を示すものではありません。"),
+      screen.getByText("この表示はユーモア表現で、実際の利用料金を示すものではありません。"),
     ).toBeDefined();
   });
 
@@ -27,7 +27,7 @@ describe("利用案内の表示", () => {
     expect(screen.getByRole("heading", { name: "元に戻す操作と確認" })).toBeDefined();
     expect(screen.queryByText("利用料金：メンバーに昼飯1回おごり")).toBeNull();
     expect(
-      screen.queryByText("この文言は F-14 のユーモア表示で、実際の料金を示すものではありません。"),
+      screen.queryByText("この表示はユーモア表現で、実際の利用料金を示すものではありません。"),
     ).toBeNull();
   });
 });

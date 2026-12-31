@@ -7,7 +7,7 @@ import { Text } from "../../../components/ui/Text/Text.tsx";
 import "../../../shell/app.css";
 
 const fee = "利用料金：メンバーに昼飯1回おごり";
-const feeExplanation = "この文言は F-14 のユーモア表示で、実際の料金を示すものではありません。";
+const feeExplanation = "この表示はユーモア表現で、実際の利用料金を示すものではありません。";
 const logIn = "ログイン";
 const lead = "自宅の計算資源を、借り手が使える形で貸し出すための管理画面です。";
 const eligibility = "招待されたアカウント、または参加している組織のアカウントで利用できます。";
@@ -67,9 +67,9 @@ const IntroductionPresentational = ({ loginTo }: { readonly loginTo: string }): 
     <Section title="利用料金">
       <Card>
         <Stack gap="small">
-        <Text>{fee}</Text>
-        <Text variant="muted">{feeExplanation}</Text>
-      </Stack>
+          <Text>{fee}</Text>
+          <Text variant="muted">{feeExplanation}</Text>
+        </Stack>
       </Card>
     </Section>
   </main>
