@@ -27,9 +27,11 @@ describe("紹介画面", () => {
       "必要なら Web サービスを公開します。",
       "期限が来ると、VM への接続や Web 公開が利用できなくなります。",
     ]);
+    const pricing = within(screen.getByRole("region", { name: "利用料金" }));
+    expect(pricing.getByText("利用料金：メンバーに昼飯1回おごり")).toBeDefined();
     expect(
-      within(screen.getByRole("region", { name: "利用料金" })).getByText(
-        "利用料金は未定です。決まり次第、案内を更新します。",
+      pricing.getByText(
+        "この文言は F-14 のユーモア表示で、実際の料金を示すものではありません。",
       ),
     ).toBeDefined();
   });

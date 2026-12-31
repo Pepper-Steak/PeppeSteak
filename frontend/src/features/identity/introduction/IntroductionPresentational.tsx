@@ -6,7 +6,8 @@ import { Stack } from "../../../components/ui/Stack/Stack.tsx";
 import { Text } from "../../../components/ui/Text/Text.tsx";
 import "../../../shell/app.css";
 
-const fee = "利用料金は未定です。決まり次第、案内を更新します。";
+const fee = "利用料金：メンバーに昼飯1回おごり";
+const feeExplanation = "この文言は F-14 のユーモア表示で、実際の料金を示すものではありません。";
 const logIn = "ログイン";
 const lead = "自宅の計算資源を、借り手が使える形で貸し出すための管理画面です。";
 const eligibility = "招待されたアカウント、または参加している組織のアカウントで利用できます。";
@@ -65,7 +66,10 @@ const IntroductionPresentational = ({ loginTo }: { readonly loginTo: string }): 
     </Section>
     <Section title="利用料金">
       <Card>
+        <Stack gap="small">
         <Text>{fee}</Text>
+        <Text variant="muted">{feeExplanation}</Text>
+      </Stack>
       </Card>
     </Section>
   </main>
