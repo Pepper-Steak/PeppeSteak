@@ -37,6 +37,8 @@ describe("紹介画面", () => {
     renderIntroduction();
     const pricing = within(screen.getByRole("region", { name: "利用料金" }));
     expect(pricing.getByText("利用料金：メンバーに昼飯1回おごり")).toBeDefined();
-    expect(pricing.getByText("この表示はユーモア表現で、実際の利用料金を示すものではありません。")).toBeDefined();
+    expect(
+      pricing.getByText("この表示はユーモア表現で、実際の利用料金を示すものではありません。"),
+    ).toBeDefined();
   });
 });
