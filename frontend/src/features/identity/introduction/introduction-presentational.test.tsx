@@ -29,7 +29,7 @@ describe("紹介画面", () => {
     ]);
     expect(
       within(screen.getByRole("region", { name: "利用料金" })).getByText(
-        "利用料金：メンバーに昼飯1回おごり",
+        "利用料金は未定です。決まり次第、案内を更新します。",
       ),
     ).toBeDefined();
   });

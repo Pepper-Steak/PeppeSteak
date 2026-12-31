@@ -14,7 +14,7 @@ describe("利用案内の表示", () => {
     expect(screen.getByText(ninetyDays)).toBeDefined();
     expect(screen.getByText(oneYear)).toBeDefined();
     expect(screen.getByText(nightlyRestart)).toBeDefined();
-    expect(screen.getByText("利用料金：メンバーに昼飯1回おごり")).toBeDefined();
+    expect(screen.getByText("利用料金は未定です。決まり次第、案内を更新します。")).toBeDefined();
   });
 
   it("貸し手には貸出終了と確認の案内を表示し、借り手向けの料金は表示しない", () => {
@@ -22,6 +22,6 @@ describe("利用案内の表示", () => {
     expect(screen.getByRole("heading", { level: 1, name: "利用案内（貸し手）" })).toBeDefined();
     expect(screen.getByRole("heading", { name: "期限と貸出の終了" })).toBeDefined();
     expect(screen.getByRole("heading", { name: "元に戻す操作と確認" })).toBeDefined();
-    expect(screen.queryByText("利用料金：メンバーに昼飯1回おごり")).toBeNull();
+    expect(screen.queryByText("利用料金は未定です。決まり次第、案内を更新します。")).toBeNull();
   });
 });
